@@ -256,6 +256,52 @@ func TestStartTargetAndNewTenant(t *testing.T) {
 	}
 }
 
+func TestResolveTarget(t *testing.T) {
+	var hs []app.HostView
+	for _, n := range []string{"web-frontend", "web-backend", "db1", "Web"} {
+		hs = append(hs, app.HostView{Host: config.Host{Name: n, Host: "10.0.1.15"}})
+	}
+	for _, c := range []struct {
+		q, name, target string
+		matches         []string
+	}{
+		{q: "db1", target: "db1"}, // exact name
+		{q: "Web", target: "Web"}, // exact name wins over substring
+		{q: "db", target: "db1"},  // unique substring
+		{q: "FRONT", target: "web-frontend"},
+		{q: "web", matches: []string{"web-frontend", "web-backend", "Web"}},
+		{q: "web", name: "new", target: "web"},      // -n: new address
+		{q: "web@10.0.1.1", target: "web@10.0.1.1"}, // address
+		{q: "10.0.1.15:2222", target: "10.0.1.15:2222"},
+		{q: "ops", target: "ops"}, // no match: new address
+	} {
+		target, matches := resolveTarget(c.q, c.name, hs)
+		if target != c.target || strings.Join(matches, ",") != strings.Join(c.matches, ",") {
+			t.Errorf("resolveTarget(%q, %q) = %q, %v; want %q, %v", c.q, c.name, target, matches, c.target, c.matches)
+		}
+	}
+}
+
+func TestStartTargetSeveralMatches(t *testing.T) {
+	setup(t, "lab")
+	for _, n := range []string{"web-frontend", "web-backend"} {
+		if err := app.AddHost("lab", config.Host{Name: n, Host: "10.0.1.15"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tm := start(t, Options{Tenant: "lab", Target: "web", Args: []string{"-p", "2222"}})
+	waitFor(t, tm, "web-backend")
+	tm.Quit()
+	tm.WaitFinished(t, teatest.WithFinalTimeout(3*time.Second))
+	out := tm.FinalModel(t).(*model)
+	if out.status != `2 hosts match "web": choose one, or use user@web for a new address` || !out.isErr {
+		t.Fatalf("status %q", out.status)
+	}
+	if out.filter.Value() != "web" || len(out.shown) != 2 || out.conn != nil {
+		t.Fatal("connected or list not filtered")
+	}
+}
+
 func TestNewTenantDeclinedQuits(t *testing.T) {
 	setup(t)
 	tm := start(t, Options{Tenant: "nope"})

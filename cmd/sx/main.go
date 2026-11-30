@@ -21,8 +21,9 @@ var version = "dev"
 const usage = `usage: sx [-t tenant] [-f filter] [-n name] [target [ssh-options] [-- command]]
 
 sx is a terminal UI for SSH hosts. Without a target it opens the host list.
-With a target (saved host or [user@]host[:port]) it connects right away and
-opens the list after ssh exits. Any address you log in to is saved.
+With a target (saved host, the only saved host whose name contains it, or
+[user@]host[:port]) it connects right away and opens the list after ssh exits.
+Any address you log in to is saved.
 
   -t, --tenant <t>   tenant (default: last used, else global); a new tenant
                      is created after confirmation
