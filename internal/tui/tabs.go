@@ -300,14 +300,17 @@ func (m *model) shutdown() {
 	}
 }
 
-// sessionKey sends a key to the focused pane of tab t.
+// sessionKey sends a key to the focused pane of tab t, and to every sync
+// pane of the tab when the focused one is sync.
 func (m *model) sessionKey(t *tab, k tea.KeyMsg) tea.Cmd {
 	p := t.focus
 	if p == nil {
 		return nil
 	}
 	if !p.done {
-		p.scr.key(k)
+		for _, q := range t.targets() {
+			q.scr.key(k)
+		}
 		return nil
 	}
 	switch k.String() {
@@ -345,7 +348,36 @@ func (m *model) prefixCmd(k tea.KeyMsg) tea.Cmd {
 	switch s := k.String(); s {
 	case prefixKey:
 		if p != nil && !p.done {
-			p.scr.send("\x1c")
+			for _, q := range t.targets() {
+				q.scr.send("\x1c")
+			}
+		}
+	case "s", "a":
+		if !panes {
+			m.setStatus("multi-input needs panes: split with ^\\ % or ^\\ \"", true)
+			return nil
+		}
+		on := !p.sync
+		if s == "a" {
+			on = t.syncCount() < len(t.root.panes())
+			for _, q := range t.root.panes() {
+				q.sync = on
+			}
+		} else {
+			p.sync = on
+		}
+		n := t.syncCount()
+		what := fmt.Sprintf("%d panes", n)
+		if n == 1 {
+			what = "1 pane"
+		}
+		switch {
+		case n == 0:
+			m.setStatus("multi-input off", false)
+		case p.sync:
+			m.setStatus("multi-input: "+what, false)
+		default:
+			m.setStatus("multi-input: "+what+", not this one", false)
 		}
 	case "c", "0":
 		m.switchTab(0)
@@ -474,7 +506,11 @@ func (m *model) tabBar() string {
 	sep := stBar.Foreground(lipgloss.Color("240")).Render("│")
 	parts := []string{tabLabel("0", "hosts", m.active == 0, false, false)}
 	for i, t := range m.tabs {
-		parts = append(parts, tabLabel(strconv.Itoa(i+1), t.name, m.active == i+1, t.done(), t.activity))
+		name := t.name
+		if t.syncCount() > 0 {
+			name = "⇉" + name
+		}
+		parts = append(parts, tabLabel(strconv.Itoa(i+1), name, m.active == i+1, t.done(), t.activity))
 	}
 	left := strings.Join(parts, sep)
 	var right string
@@ -513,6 +549,30 @@ func tabLabel(n, name string, active, done, activity bool) string {
 		return stBar.Bold(true).Foreground(lipgloss.Color("179")).Render(s)
 	}
 	return stBar.Render(s)
+}
+
+// targets are the live panes that get the keys typed in the focused pane.
+func (t *tab) targets() []*pane {
+	if !t.focus.sync {
+		return []*pane{t.focus}
+	}
+	var out []*pane
+	for _, q := range t.root.panes() {
+		if q.sync && !q.done {
+			out = append(out, q)
+		}
+	}
+	return out
+}
+
+func (t *tab) syncCount() int {
+	n := 0
+	for _, q := range t.root.panes() {
+		if q.sync {
+			n++
+		}
+	}
+	return n
 }
 
 // done: every session of the tab has exited.

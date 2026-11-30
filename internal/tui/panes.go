@@ -23,6 +23,7 @@ type pane struct {
 	scr     *screen
 	done    bool // ssh exited; the pane waits for enter
 	closing bool // closed by the user or on quit
+	sync    bool // receives the keys typed in any sync pane of its tab
 	gone    chan struct{}
 }
 
@@ -258,6 +259,9 @@ func (m *model) renderPane(t *tab, p *pane, w, h int) []string {
 
 func paneTitle(p *pane, focus bool, w int) string {
 	s := " " + p.label()
+	if p.sync {
+		s = " ⇉" + s
+	}
 	if p.done {
 		s += " ✗"
 	}
@@ -265,6 +269,9 @@ func paneTitle(p *pane, focus bool, w int) string {
 	if focus {
 		s = pad(s, min(w, lipgloss.Width(s)))
 		return stTabOn.Render(s) + stBar.Render(strings.Repeat(" ", max(0, w-lipgloss.Width(s))))
+	}
+	if p.sync {
+		return stBar.Foreground(lipgloss.Color("179")).Render(pad(s, w))
 	}
 	return stBar.Foreground(lipgloss.Color("245")).Render(pad(s, w))
 }
