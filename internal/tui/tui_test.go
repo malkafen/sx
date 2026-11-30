@@ -139,10 +139,10 @@ func TestAddWithoutConnecting(t *testing.T) {
 	waitFor(t, tm, "no hosts yet")
 	key(tm, tea.KeyCtrlA)
 	waitFor(t, tm, "new host")
-	tm.Type("deploy@10.0.1.15:2222") // address field has focus
-	key(tm, tea.KeyShiftTab)         // name
-	tm.Type("web1")
-	for i := 0; i < 6; i++ { // name -> groups
+	tm.Type("web1")     // name field has focus
+	key(tm, tea.KeyTab) // address
+	tm.Type("deploy@10.0.1.15:2222")
+	for i := 0; i < 5; i++ { // address -> groups
 		key(tm, tea.KeyTab)
 	}
 	tm.Type("prod, web")
@@ -178,6 +178,175 @@ func TestAddWithoutConnecting(t *testing.T) {
 	if len(hostsOf(t, "lab").Hosts) != 0 {
 		t.Fatal("not deleted")
 	}
+}
+
+// TestFormInitialFocus covers issue 1: add, edit and copy all start on the
+// first field (name), not address.
+func TestFormInitialFocus(t *testing.T) {
+	setup(t, "lab")
+	tm := start(t, Options{Tenant: "lab"})
+	waitFor(t, tm, "no hosts yet")
+
+	key(tm, tea.KeyCtrlA)
+	waitFor(t, tm, "new host")
+	tm.Type("newname") // name field has focus, not address
+	key(tm, tea.KeyTab)
+	tm.Type("10.0.2.1")
+	key(tm, tea.KeyCtrlS)
+	waitFor(t, tm, "saved newname")
+	if h := hostsOf(t, "lab").Find("newname"); h == nil || h.Host != "10.0.2.1" {
+		t.Fatalf("%+v", hostsOf(t, "lab").Hosts)
+	}
+
+	key(tm, tea.KeyCtrlY)
+	waitFor(t, tm, "copy of newname")
+	for i := 0; i < 10; i++ { // clear the pre-filled copy name, also on the name field
+		key(tm, tea.KeyBackspace)
+	}
+	tm.Type("copyname")
+	key(tm, tea.KeyCtrlS)
+	waitFor(t, tm, "saved copyname")
+	if h := hostsOf(t, "lab").Find("copyname"); h == nil || h.Host != "10.0.2.1" {
+		t.Fatalf("%+v", hostsOf(t, "lab").Hosts)
+	}
+}
+
+// TestFormAuthChoice covers issue 2: auth is a key/password choice, not free
+// text, and an untouched auth round-trips unchanged.
+func TestFormAuthChoice(t *testing.T) {
+	setup(t, "lab")
+	if err := app.AddHost("lab", config.Host{Name: "plain", Host: "10.0.4.1"}); err != nil {
+		t.Fatal(err)
+	}
+	tm := start(t, Options{Tenant: "lab"})
+	waitFor(t, tm, "plain")
+
+	key(tm, tea.KeyCtrlA)
+	waitFor(t, tm, "new host")
+	tm.Type("authhost")
+	key(tm, tea.KeyTab)
+	tm.Type("10.0.3.1")
+	for i := 0; i < 7; i++ { // address -> auth
+		key(tm, tea.KeyTab)
+	}
+	tm.Type("xyz")        // free text must be ignored
+	key(tm, tea.KeyRight) // toggles key -> password
+	key(tm, tea.KeyCtrlS)
+	waitFor(t, tm, "saved authhost")
+	if h := hostsOf(t, "lab").Find("authhost"); h == nil || h.Auth != "password" {
+		t.Fatalf("%+v", hostsOf(t, "lab").Hosts)
+	}
+
+	key(tm, tea.KeyCtrlE)
+	waitFor(t, tm, "edit authhost")
+	for i := 0; i < 8; i++ { // name -> auth
+		key(tm, tea.KeyTab)
+	}
+	tm.Type("k") // the k shortcut selects "key" directly
+	key(tm, tea.KeyCtrlS)
+	// the status text repeats ("saved authhost" again), so poll the saved
+	// file instead of waiting for new output.
+	eventually(t, "auth changed to key", func() bool {
+		h := hostsOf(t, "lab").Find("authhost")
+		return h != nil && h.Auth == "key"
+	})
+
+	// an unset auth is not changed by an unrelated edit.
+	tm.Type("plain") // filter down to the "plain" host
+	key(tm, tea.KeyCtrlE)
+	waitFor(t, tm, "edit plain")
+	for i := 0; i < 7; i++ { // name -> note
+		key(tm, tea.KeyTab)
+	}
+	tm.Type("hello")
+	key(tm, tea.KeyCtrlS)
+	waitFor(t, tm, "saved plain")
+	if h := hostsOf(t, "lab").Find("plain"); h == nil || h.Auth != "" || h.Note != "hello" {
+		t.Fatalf("%+v", hostsOf(t, "lab").Hosts)
+	}
+}
+
+// TestFormEscDiscardsConfirms covers issue 3: Esc on a changed form asks for
+// confirmation; "n" returns to the form with values and focus intact, "y"
+// discards. An untouched form closes right away.
+func TestFormEscDiscardsConfirms(t *testing.T) {
+	setup(t, "lab")
+	tm := start(t, Options{Tenant: "lab"})
+	waitFor(t, tm, "no hosts yet")
+
+	key(tm, tea.KeyCtrlA)
+	waitFor(t, tm, "new host")
+	key(tm, tea.KeyEsc) // untouched: closes right away
+	waitFor(t, tm, "not saved")
+
+	key(tm, tea.KeyCtrlA)
+	waitFor(t, tm, "new host")
+	tm.Type("unsaved")
+	key(tm, tea.KeyEsc)
+	waitFor(t, tm, "Discard changes?")
+	tm.Type("n")
+	waitFor(t, tm, "new host")
+	key(tm, tea.KeyTab)
+	tm.Type("10.0.5.1")
+	key(tm, tea.KeyEsc)
+	waitFor(t, tm, "Discard changes?")
+	tm.Type("y")
+	// the status text repeats ("not saved" again); give the async discard a
+	// moment instead of waiting for new output that may be deduped away.
+	time.Sleep(100 * time.Millisecond)
+	if hostsOf(t, "lab").Find("unsaved") != nil {
+		t.Fatal("discarded host saved")
+	}
+}
+
+// TestFormSaveErrorFocusesField covers issue 4: a failed save moves focus to
+// the offending field, even if the user had since moved away from it.
+func TestFormSaveErrorFocusesField(t *testing.T) {
+	setup(t, "lab")
+	tm := start(t, Options{Tenant: "lab"})
+	waitFor(t, tm, "no hosts yet")
+
+	key(tm, tea.KeyCtrlA)
+	waitFor(t, tm, "new host")
+	tm.Type("badport")
+	key(tm, tea.KeyTab) // address
+	tm.Type("10.0.6.1")
+	key(tm, tea.KeyTab) // port
+	tm.Type("abc")
+	key(tm, tea.KeyTab) // user: moved away from port before saving
+	key(tm, tea.KeyCtrlS)
+	waitFor(t, tm, "port must be 1-65535")
+	for i := 0; i < 10; i++ { // replaces "abc" only if focus jumped back to port
+		key(tm, tea.KeyBackspace)
+	}
+	tm.Type("2200")
+	key(tm, tea.KeyCtrlS)
+	waitFor(t, tm, "saved badport")
+	if h := hostsOf(t, "lab").Find("badport"); h == nil || h.Port != 2200 || h.User != "" {
+		t.Fatalf("%+v", hostsOf(t, "lab").Hosts)
+	}
+
+	// a config-level validation error (bad ssh option syntax) also refocuses.
+	key(tm, tea.KeyCtrlE)
+	waitFor(t, tm, "edit badport")
+	for i := 0; i < 10; i++ { // name -> options
+		key(tm, tea.KeyTab)
+	}
+	tm.Type("nope")
+	key(tm, tea.KeyTab) // wraps to name: moved away before saving
+	key(tm, tea.KeyCtrlS)
+	waitFor(t, tm, `option "nope": use Key=Value`)
+	for i := 0; i < 10; i++ { // replaces "nope" only if focus jumped back to options
+		key(tm, tea.KeyBackspace)
+	}
+	tm.Type("ForwardAgent=no")
+	key(tm, tea.KeyCtrlS)
+	// "saved badport" repeats, so poll the saved file instead of waiting for
+	// new output.
+	eventually(t, "option saved", func() bool {
+		h := hostsOf(t, "lab").Find("badport")
+		return h != nil && h.Options["ForwardAgent"] == "no"
+	})
 }
 
 func TestConnectAddressSaves(t *testing.T) {

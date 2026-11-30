@@ -61,6 +61,9 @@ In the TUI:
 The USED column shows "open" for a host with a live session in any tab, otherwise how long
 ago its last session ended.
 
+In the add/edit form, auth is a key/password choice (space, ←/→, k or p select
+it, no free text); Esc asks to discard changes if the form was touched.
+
 How connecting works:
 
 - A "connecting to …" screen is shown while ssh logs in; Esc cancels. Unreachable hosts fail

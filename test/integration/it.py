@@ -172,7 +172,7 @@ ok("nouser" not in h and "port: 2\n" not in h, "nothing saved for failures", h)
 # --- ctrl+a: password host behind the jump, without connecting ---
 t.send(CTRL["a"])
 ok(t.expect(r"new host"), "ctrl+a form")
-t.send("pwuser@target")
+t.send(TAB + "pwuser@target")     # name stays empty: defaults to the address
 t.send(TAB * 4 + "bastion")       # address -> port, user, key, jump
 t.send(TAB * 3 + " ")              # groups, note, auth: toggle -> password
 t.send(TAB + PW)                   # password

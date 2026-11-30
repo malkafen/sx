@@ -51,6 +51,7 @@ type hostForm struct {
 	old    string
 	orig   config.Host
 	in     [nFields]textinput.Model
+	init   [nFields]string // values the form was opened with, for the esc dirty check
 	focus  int
 	err    string
 	tenant string
@@ -81,11 +82,20 @@ func newHostForm(title, tenant, old string, h config.Host) *hostForm {
 		_ = in.Cursor.SetMode(cursor.CursorStatic)
 		f.in[i] = in
 	}
+	f.init = vals
 	f.setFocus(fName)
-	if old == "" && h.Name == "" {
-		f.setFocus(fAddress)
-	}
 	return f
+}
+
+// dirty reports whether any field differs from what the form was opened
+// with, for the esc "discard changes?" confirmation.
+func (f *hostForm) dirty() bool {
+	for i := range f.in {
+		if f.in[i].Value() != f.init[i] {
+			return true
+		}
+	}
+	return false
 }
 
 func (f *hostForm) setFocus(i int) {
@@ -103,6 +113,13 @@ func (f *hostForm) update(m *model, msg tea.Msg) tea.Cmd {
 	if k, ok := msg.(tea.KeyMsg); ok {
 		switch k.String() {
 		case "esc", "ctrl+c":
+			if f.dirty() {
+				m.ov = &confirm{ttl: "discard", text: []string{"Discard changes? [y/N]"},
+					yes: func(m *model) tea.Cmd { m.setStatus("not saved", false); return nil },
+					no:  func(m *model) tea.Cmd { m.ov = f; return nil },
+				}
+				return nil
+			}
 			m.close(f)
 			m.setStatus("not saved", false)
 			return nil
@@ -122,18 +139,41 @@ func (f *hostForm) update(m *model, msg tea.Msg) tea.Cmd {
 			return f.save(m)
 		case " ", "left", "right":
 			if f.focus == fAuth {
-				if f.in[fAuth].Value() == "password" {
-					f.in[fAuth].SetValue("key")
-				} else {
-					f.in[fAuth].SetValue("password")
-				}
+				f.toggleAuth()
 				return nil
 			}
+		case "k", "K":
+			if f.focus == fAuth {
+				f.in[fAuth].SetValue("key")
+				return nil
+			}
+		case "p", "P":
+			if f.focus == fAuth {
+				f.in[fAuth].SetValue("password")
+				return nil
+			}
+		}
+		if f.focus == fAuth {
+			return nil // auth is a key/password choice, not free text
 		}
 	}
 	var cmd tea.Cmd
 	f.in[f.focus], cmd = f.in[f.focus].Update(msg)
 	return cmd
+}
+
+// toggleAuth switches auth between key and password; an empty (unset) value
+// behaves like "key", its effective default (see model.detail).
+func (f *hostForm) toggleAuth() {
+	cur := f.in[fAuth].Value()
+	if cur == "" {
+		cur = "key"
+	}
+	if cur == "key" {
+		f.in[fAuth].SetValue("password")
+	} else {
+		f.in[fAuth].SetValue("key")
+	}
 }
 
 func (f *hostForm) view(w, h int) []string {
@@ -146,7 +186,11 @@ func (f *hostForm) view(w, h int) []string {
 		} else {
 			label = stDim.Render(label)
 		}
-		out = append(out, " "+label+"  "+f.in[i].View())
+		val := f.in[i].View()
+		if i == fAuth {
+			val = f.authView()
+		}
+		out = append(out, " "+label+"  "+val)
 	}
 	out = append(out, "")
 	if f.err != "" {
@@ -155,8 +199,25 @@ func (f *hostForm) view(w, h int) []string {
 	return out
 }
 
-// host builds the host from the fields.
-func (f *hostForm) host() (config.Host, error) {
+// authView renders auth as a key/password choice, with the active one
+// highlighted; an empty (unset) value is shown as its default, "key".
+func (f *hostForm) authView() string {
+	cur := f.in[fAuth].Value()
+	if cur == "" {
+		cur = "key"
+	}
+	opt := func(name string) string {
+		if name == cur {
+			return stSel.Render(name)
+		}
+		return stDim.Render(name)
+	}
+	return opt("key") + stDim.Render(" | ") + opt("password")
+}
+
+// host builds the host from the fields. On error it also returns the field
+// to focus, or -1 if none can be determined.
+func (f *hostForm) host() (config.Host, int, error) {
 	v := func(i int) string { return strings.TrimSpace(f.in[i].Value()) }
 	h := f.orig
 	h.Name, h.Host, h.User, h.Identity, h.Jump, h.Note, h.Auth = v(fName), v(fAddress), v(fUser), v(fKey), v(fJump), v(fNote), v(fAuth)
@@ -164,14 +225,14 @@ func (f *hostForm) host() (config.Host, error) {
 	if p := v(fPort); p != "" {
 		n, err := strconv.Atoi(p)
 		if err != nil || n < 1 || n > 65535 {
-			return h, fmt.Errorf("port must be 1-65535")
+			return h, fPort, fmt.Errorf("port must be 1-65535")
 		}
 		h.Port = n
 	}
 	if strings.ContainsAny(h.Host, "@:") {
 		u, hn, p, err := config.ParseAddress(h.Host)
 		if err != nil {
-			return h, err
+			return h, fAddress, err
 		}
 		h.Host = hn
 		if u != "" {
@@ -182,7 +243,7 @@ func (f *hostForm) host() (config.Host, error) {
 		}
 	}
 	if h.Host == "" {
-		return h, fmt.Errorf("address is required")
+		return h, fAddress, fmt.Errorf("address is required")
 	}
 	if h.Port == 22 {
 		h.Port = 0
@@ -196,19 +257,55 @@ func (f *hostForm) host() (config.Host, error) {
 	}
 	opts, err := parseOptions(v(fOptions))
 	if err != nil {
-		return h, err
+		return h, fOptions, err
 	}
 	h.Options = opts
 	if f.in[fPassword].Value() != "" {
 		h.Auth = "password"
 	}
-	return h, h.Validate()
+	if err := h.Validate(); err != nil {
+		return h, fieldForError(err.Error()), err
+	}
+	return h, -1, nil
+}
+
+// fieldForError maps a plain-text error from internal/config or internal/app
+// to the field it is about, best effort since those errors are not
+// structured; returns -1 if no field can be determined.
+func fieldForError(msg string) int {
+	switch {
+	case strings.Contains(msg, "already exists"), strings.Contains(msg, "host name"):
+		return fName
+	case strings.Contains(msg, "address"):
+		return fAddress
+	case strings.Contains(msg, "port"):
+		return fPort
+	case strings.Contains(msg, "user"):
+		return fUser
+	case strings.Contains(msg, "identity"):
+		return fKey
+	case strings.Contains(msg, "jump"):
+		return fJump
+	case strings.Contains(msg, "group"):
+		return fGroups
+	case strings.Contains(msg, "note"):
+		return fNote
+	case strings.Contains(msg, "auth"):
+		return fAuth
+	case strings.Contains(msg, "option"):
+		return fOptions
+	default:
+		return -1
+	}
 }
 
 func (f *hostForm) save(m *model) tea.Cmd {
-	h, err := f.host()
+	h, field, err := f.host()
 	if err != nil {
 		f.err = err.Error()
+		if field >= 0 {
+			f.setFocus(field)
+		}
 		return nil
 	}
 	pw := f.in[fPassword].Value()
@@ -220,6 +317,9 @@ func (f *hostForm) save(m *model) tea.Cmd {
 	}
 	if err != nil && !app.IsWarning(err) {
 		f.err = err.Error()
+		if field := fieldForError(err.Error()); field >= 0 {
+			f.setFocus(field)
+		}
 		return nil
 	}
 	m.close(f)
