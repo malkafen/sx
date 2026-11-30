@@ -22,28 +22,10 @@ const prefixKey = "ctrl+\\"
 
 type tab struct {
 	name     string
-	s        *app.Session
-	c        *connecting // source of the session events
-	scr      *screen
-	done     bool // ssh exited; the tab waits for enter
-	closing  bool // closed by the user or on quit
+	root     *node
+	focus    *pane
+	zoom     bool // only the focused pane is shown
 	activity bool // output while the tab was not shown
-	gone     chan struct{}
-}
-
-type tabOutputMsg struct{ t *tab }
-
-// watch waits for output of the tab's session.
-func (t *tab) watch() tea.Cmd {
-	return func() tea.Msg {
-		select {
-		case <-t.scr.changed:
-		case <-t.gone:
-			return nil
-		}
-		time.Sleep(10 * time.Millisecond) // draw bursts of output at once
-		return tabOutputMsg{t}
-	}
 }
 
 // tab returns the active session tab, nil for the host list.
@@ -63,13 +45,25 @@ func (m *model) tabIndex(t *tab) int {
 	return -1
 }
 
-func (m *model) tabOf(c *connecting) *tab {
+// paneOf finds the pane whose session c started.
+func (m *model) paneOf(c *connecting) *pane {
 	for _, t := range m.tabs {
-		if t.c == c {
-			return t
+		for _, p := range t.root.panes() {
+			if p.c == c {
+				return p
+			}
 		}
 	}
 	return nil
+}
+
+// allPanes lists the panes of all tabs.
+func (m *model) allPanes() []*pane {
+	var out []*pane
+	for _, t := range m.tabs {
+		out = append(out, t.root.panes()...)
+	}
+	return out
 }
 
 // switchTab makes tab i (0 = host list) active.
@@ -83,55 +77,154 @@ func (m *model) switchTab(i int) {
 	}
 }
 
-// sessionSize is the terminal size of a session: the whole screen below
-// the tab bar.
+// sessionSize is the area for sessions: the whole screen below the tab bar.
 func (m *model) sessionSize() (w, h int) { return m.w, max(1, m.h-1) }
 
-// openTab shows a logged-in session in a new active tab.
-func (m *model) openTab(c *connecting) tea.Cmd {
-	w, h := m.sessionSize()
-	t := &tab{name: c.s.Label(), s: c.s, c: c, scr: newScreen(w, h), gone: make(chan struct{})}
-	t.scr.connect(c.s.Attach(t.scr))
-	for _, k := range c.typed {
-		t.scr.key(k)
-	}
-	m.tabs = append(m.tabs, t)
-	m.switchTab(len(m.tabs))
-	return t.watch()
+// batch opens several hosts one after another into the panes of one tab.
+type batch struct {
+	reqs []app.Request
+	n    int  // number of hosts
+	t    *tab // target tab; nil: a new tab for the first one
+	wide bool // split direction for a single host into t
 }
 
-// tabOutput marks activity and keeps watching.
-func (m *model) tabOutput(t *tab) tea.Cmd {
-	i := m.tabIndex(t)
-	if i < 0 {
+// open connects to the hosts; into tab t (split of its focused pane) or,
+// for t == nil, a new tab. Several hosts are tiled in one tab.
+func (m *model) open(reqs []app.Request, t *tab, wide bool) tea.Cmd {
+	if len(reqs) == 0 {
+		return nil
+	}
+	m.batch = &batch{reqs: reqs[1:], n: len(reqs), t: t, wide: wide}
+	return m.connect(reqs[0])
+}
+
+// connEnded starts the next host of a batch after a login has ended.
+func (m *model) connEnded(c *connecting) tea.Cmd {
+	b := m.batch
+	if b == nil {
+		return nil
+	}
+	if c.aborted || len(b.reqs) == 0 {
+		m.batch = nil
+		return nil
+	}
+	r := b.reqs[0]
+	b.reqs = b.reqs[1:]
+	return m.connect(r)
+}
+
+// batchLabel is "(2/5)" while a batch connects.
+func (m *model) batchLabel() string {
+	if b := m.batch; b != nil && b.n > 1 {
+		return fmt.Sprintf(" (%d/%d)", b.n-len(b.reqs), b.n)
+	}
+	return ""
+}
+
+// openPane shows a logged-in session: in a new tab or as a split.
+func (m *model) openPane(c *connecting) tea.Cmd {
+	p := &pane{s: c.s, c: c, scr: newScreen(m.sessionSize()), gone: make(chan struct{})}
+	p.scr.connect(c.s.Attach(p.scr))
+	for _, k := range c.typed {
+		p.scr.key(k)
+	}
+	b := m.batch
+	var t *tab
+	if b != nil && b.t != nil && m.tabIndex(b.t) > 0 {
+		t = b.t
+	}
+	if t == nil {
+		t = &tab{name: p.label(), root: &node{p: p}}
+		p.t = t
+		m.tabs = append(m.tabs, t)
+		if b != nil {
+			b.t = t
+		}
+	} else {
+		if t.focus == nil || t.root.find(t.focus) == nil {
+			ps := t.root.panes()
+			t.focus = ps[len(ps)-1]
+		}
+		t.split(t.focus, p, b.wide)
+		if b.n > 1 {
+			t.tile()
+		}
+		t.zoom = false
+	}
+	t.focus = p
+	m.switchTab(m.tabIndex(t))
+	m.relayout(t)
+	return p.watch()
+}
+
+// paneOutput marks activity and keeps watching.
+func (m *model) paneOutput(p *pane) tea.Cmd {
+	i := m.tabIndex(p.t)
+	if i < 0 || p.t.root.find(p) == nil {
 		return nil
 	}
 	if i != m.active {
-		t.activity = true
+		p.t.activity = true
 	}
-	return t.watch()
+	return p.watch()
 }
 
-// tabExited handles the end of a session shown in a tab: a normal end of an
-// interactive session closes the tab, otherwise the output stays until enter.
-func (m *model) tabExited(t *tab) tea.Cmd {
-	t.done = true
-	r := t.s.Finish()
-	if t.closing || (r.Authed && !t.s.HasCommand()) {
-		return m.closeTab(t)
+// paneExited handles the end of a session shown in a pane: a normal end
+// of an interactive session closes the pane, otherwise the output stays
+// until enter.
+func (m *model) paneExited(p *pane) tea.Cmd {
+	p.done = true
+	r := p.s.Finish()
+	if p.closing || (r.Authed && !p.s.HasCommand()) {
+		return m.closePane(p)
 	}
 	return nil
 }
 
-// closeTab removes a tab whose ssh has exited and reports the result.
-func (m *model) closeTab(t *tab) tea.Cmd {
-	i := m.tabIndex(t)
-	if i < 0 {
+// closePane removes a pane whose ssh has exited and reports the result;
+// the last pane takes its tab with it.
+func (m *model) closePane(p *pane) tea.Cmd {
+	t := p.t
+	if t.root.find(p) == nil {
 		return nil
 	}
+	ps := t.root.panes()
+	next := -1
+	for i, x := range ps {
+		if x == p {
+			next = max(0, i-1)
+		}
+	}
+	t.remove(p)
+	close(p.gone)
+	p.scr.close()
+	if t.root == nil {
+		m.dropTab(t)
+	} else {
+		if t.focus == p {
+			ps = t.root.panes()
+			t.focus = ps[min(next, len(ps)-1)]
+		}
+		t.zoom = t.zoom && t.root.p == nil
+		m.relayout(t)
+	}
+	cmd := m.connDone(p.s)
+	if p.closing {
+		name := p.label()
+		if t.root == nil {
+			name = t.name
+		}
+		m.setStatus("closed "+name, false)
+	}
+	return cmd
+}
+
+func (m *model) dropTab(t *tab) {
+	i := m.tabIndex(t)
+	if i < 0 {
+		return
+	}
 	m.tabs = append(m.tabs[:i-1], m.tabs[i:]...)
-	close(t.gone)
-	t.scr.close()
 	switch {
 	case m.active == i:
 		m.active = 0
@@ -141,28 +234,32 @@ func (m *model) closeTab(t *tab) tea.Cmd {
 	if m.last >= i {
 		m.last = max(0, m.last-1)
 	}
-	cmd := m.connDone(t.s)
-	if t.closing {
-		m.setStatus("closed "+t.name, false)
-	}
-	return cmd
 }
 
-// endTab asks ssh of a tab to exit; the tab closes when it has.
-func (m *model) endTab(t *tab) tea.Cmd {
-	t.closing = true
-	if t.done {
-		return m.closeTab(t)
+// endPane asks ssh of a pane to exit; the pane closes when it has.
+func (m *model) endPane(p *pane) tea.Cmd {
+	p.closing = true
+	if p.done {
+		return m.closePane(p)
 	}
-	t.s.Close()
+	p.s.Close()
 	return nil
 }
 
-// liveTabs counts tabs with a running ssh.
-func (m *model) liveTabs() int {
+// endTab ends all panes of a tab.
+func (m *model) endTab(t *tab) tea.Cmd {
+	var cmds []tea.Cmd
+	for _, p := range t.root.panes() {
+		cmds = append(cmds, m.endPane(p))
+	}
+	return tea.Batch(cmds...)
+}
+
+// liveSessions counts panes with a running ssh.
+func (m *model) liveSessions() int {
 	n := 0
-	for _, t := range m.tabs {
-		if !t.done {
+	for _, p := range m.allPanes() {
+		if !p.done {
 			n++
 		}
 	}
@@ -171,7 +268,7 @@ func (m *model) liveTabs() int {
 
 // quit leaves sx; open sessions are closed after a confirmation.
 func (m *model) quit() tea.Cmd {
-	n := m.liveTabs()
+	n := m.liveSessions()
 	if n == 0 {
 		return tea.Quit
 	}
@@ -180,28 +277,21 @@ func (m *model) quit() tea.Cmd {
 		s = " is"
 	}
 	m.ov = &confirm{ttl: "quit", text: []string{fmt.Sprintf("%d ssh session%s open. Close and quit? [y/N]", n, s)},
-		yes: func(m *model) tea.Cmd {
-			for _, t := range m.tabs {
-				t.closing = true
-				if !t.done {
-					t.s.Close()
-				}
-			}
-			return tea.Quit
-		}}
+		yes: func(m *model) tea.Cmd { return tea.Quit }} // shutdown closes them
 	return nil
 }
 
 // shutdown ends all sessions after the program has stopped, so that new
 // addresses are still saved and history is written.
 func (m *model) shutdown() {
-	for _, t := range m.tabs {
-		t.s.Close()
+	ps := m.allPanes()
+	for _, p := range ps {
+		p.s.Close()
 	}
 	deadline := time.After(3 * time.Second)
-	for _, t := range m.tabs {
+	for _, p := range ps {
 		res := make(chan struct{})
-		go func() { t.s.Finish(); close(res) }()
+		go func() { p.s.Finish(); close(res) }()
 		select {
 		case <-res:
 		case <-deadline:
@@ -210,36 +300,98 @@ func (m *model) shutdown() {
 	}
 }
 
-// sessionKey sends a key to the session of tab t.
+// sessionKey sends a key to the focused pane of tab t.
 func (m *model) sessionKey(t *tab, k tea.KeyMsg) tea.Cmd {
-	if !t.done {
-		t.scr.key(k)
+	p := t.focus
+	if p == nil {
+		return nil
+	}
+	if !p.done {
+		p.scr.key(k)
 		return nil
 	}
 	switch k.String() {
 	case "enter", "esc", "q", " ":
-		return m.closeTab(t)
+		return m.closePane(p)
 	}
 	return nil
 }
 
-// prefixCmd runs the tab command after the prefix key.
+// pick shows the host list to choose the host of a new pane.
+func (m *model) pick(t *tab, wide bool) {
+	m.picking = &batch{t: t, wide: wide}
+	m.switchTab(0)
+	m.setStatus("choose the host for the new pane: enter (space marks several), esc back", false)
+}
+
+// cancelPick leaves the pick mode back to its tab.
+func (m *model) cancelPick() {
+	t := m.picking.t
+	m.picking = nil
+	m.setStatus("", false)
+	if i := m.tabIndex(t); i > 0 {
+		m.switchTab(i)
+	}
+}
+
+// prefixCmd runs the tab or pane command after the prefix key.
 func (m *model) prefixCmd(k tea.KeyMsg) tea.Cmd {
 	t := m.tab()
+	var p *pane
+	if t != nil {
+		p = t.focus
+	}
+	panes := t != nil && t.root.p == nil
 	switch s := k.String(); s {
 	case prefixKey:
-		if t != nil && !t.done {
-			t.scr.send("\x1c")
+		if p != nil && !p.done {
+			p.scr.send("\x1c")
 		}
 	case "c", "0":
 		m.switchTab(0)
 		if len(m.tabs) > 0 {
 			m.setStatus("enter opens the host in a new tab", false)
 		}
-	case "n", "right", "tab":
+	case "n", "tab":
 		m.switchTab((m.active + 1) % (len(m.tabs) + 1))
-	case "p", "left", "shift+tab":
+	case "p", "shift+tab":
 		m.switchTab((m.active + len(m.tabs)) % (len(m.tabs) + 1))
+	case "left", "right", "up", "down":
+		if !panes || t.zoom {
+			switch s {
+			case "right":
+				m.switchTab((m.active + 1) % (len(m.tabs) + 1))
+			case "left":
+				m.switchTab((m.active + len(m.tabs)) % (len(m.tabs) + 1))
+			}
+			return nil
+		}
+		if q := m.neighbour(t, s); q != nil {
+			t.focus = q
+		}
+	case "o":
+		if panes {
+			ps := t.root.panes()
+			for i, x := range ps {
+				if x == t.focus {
+					t.focus = ps[(i+1)%len(ps)]
+					break
+				}
+			}
+			t.zoom = false
+			m.relayout(t)
+		}
+	case "z":
+		if panes {
+			t.zoom = !t.zoom
+			m.relayout(t)
+		}
+	case "%", "\"":
+		if t == nil {
+			m.setStatus("split a session tab: open a host first", true)
+			return nil
+		}
+		m.pick(t, s == "%")
 	case "l":
 		m.switchTab(m.last)
 	case ",":
@@ -248,14 +400,29 @@ func (m *model) prefixCmd(k tea.KeyMsg) tea.Cmd {
 			return nil
 		}
 		return m.renameTab(t)
-	case "x", "&":
+	case "x":
+		if p == nil {
+			return nil
+		}
+		if p.done {
+			return m.closePane(p)
+		}
+		what := "tab " + t.name
+		if panes {
+			what = "pane " + p.label()
+		}
+		m.ov = &confirm{ttl: "close", text: []string{fmt.Sprintf("Close %s and its ssh session? [y/N]", what)},
+			yes: func(m *model) tea.Cmd { return m.endPane(p) }}
+	case "&":
 		if t == nil {
 			return nil
 		}
-		if t.done {
-			return m.closeTab(t)
+		n := len(t.root.panes())
+		what := "its ssh session"
+		if n > 1 {
+			what = fmt.Sprintf("its %d ssh sessions", n)
 		}
-		m.ov = &confirm{ttl: "close tab", text: []string{fmt.Sprintf("Close tab %s and its ssh session? [y/N]", t.name)},
+		m.ov = &confirm{ttl: "close tab", text: []string{fmt.Sprintf("Close tab %s and %s? [y/N]", t.name, what)},
 			yes: func(m *model) tea.Cmd { return m.endTab(t) }}
 	case "w":
 		m.ov = m.tabMenu()
@@ -267,7 +434,7 @@ func (m *model) prefixCmd(k tea.KeyMsg) tea.Cmd {
 			m.switchTab(n)
 			return nil
 		}
-		m.setStatus("unknown tab command ^\\ "+s+" (^\\ ? for keys)", true)
+		m.setStatus("unknown command ^\\ "+s+" (^\\ ? for keys)", true)
 	}
 	return nil
 }
@@ -279,7 +446,7 @@ func (m *model) renameTab(t *tab) tea.Cmd {
 	p.submit = func(m *model, v string) tea.Cmd {
 		m.close(p)
 		if v = strings.TrimSpace(v); v == "" {
-			v = t.s.Label()
+			v = t.root.panes()[0].label()
 		}
 		t.name = v
 		m.setStatus("tab renamed to "+v, false)
@@ -294,8 +461,8 @@ func (m *model) tabMenu() overlay {
 	u.items = append(u.items, menuItem{"0 hosts", func(m *model) tea.Cmd { m.switchTab(0); return nil }})
 	for i, t := range m.tabs {
 		i, label := i+1, fmt.Sprintf("%d %s", i+1, t.name)
-		if t.done {
-			label += " (exited)"
+		if n := len(t.root.panes()); n > 1 {
+			label += fmt.Sprintf(" (%d panes)", n)
 		}
 		u.items = append(u.items, menuItem{label, func(m *model) tea.Cmd { m.switchTab(i); return nil }})
 	}
@@ -307,7 +474,7 @@ func (m *model) tabBar() string {
 	sep := stBar.Foreground(lipgloss.Color("240")).Render("│")
 	parts := []string{tabLabel("0", "hosts", m.active == 0, false, false)}
 	for i, t := range m.tabs {
-		parts = append(parts, tabLabel(strconv.Itoa(i+1), t.name, m.active == i+1, t.done, t.activity))
+		parts = append(parts, tabLabel(strconv.Itoa(i+1), t.name, m.active == i+1, t.done(), t.activity))
 	}
 	left := strings.Join(parts, sep)
 	var right string
@@ -348,16 +515,12 @@ func tabLabel(n, name string, active, done, activity bool) string {
 	return stBar.Render(s)
 }
 
-// sessionView draws the active session below the tab bar.
-func (m *model) sessionView(t *tab) []string {
-	lines := t.scr.lines(!t.done && !m.prefix)
-	if t.done {
-		r := t.s.Result
-		msg := fmt.Sprintf(" %s: exit %d · press Enter to close the tab ", t.name, r.Code)
-		if !r.Authed && r.LastLine != "" {
-			msg = fmt.Sprintf(" %s: %s · press Enter to close the tab ", t.name, r.LastLine)
+// done: every session of the tab has exited.
+func (t *tab) done() bool {
+	for _, p := range t.root.panes() {
+		if !p.done {
+			return false
 		}
-		lines[len(lines)-1] = stSel.Render(pad(msg, m.w))
 	}
-	return lines
+	return true
 }

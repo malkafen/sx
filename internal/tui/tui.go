@@ -119,6 +119,9 @@ type model struct {
 	active  int         // shown tab
 	last    int         // previously shown tab
 	prefix  bool        // the prefix key was pressed: next key is a tab command
+	batch   *batch      // hosts still to open into panes
+	picking *batch      // choosing the host of a new pane in the list
+	marked  []string    // hosts marked with space, opened together
 }
 
 type startMsg struct{}
@@ -153,6 +156,7 @@ func (m *model) close(o overlay) {
 // enterTenant makes t the active tenant and remembers it for the next start.
 func (m *model) enterTenant(t string) {
 	m.tenant = t
+	m.marked = nil
 	m.tenants = app.Tenants()
 	_ = app.UseTenant(t)
 	m.cur, m.top = 0, 0
@@ -212,14 +216,11 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.conn.s.Resize(h, w)
 		}
 		for _, t := range m.tabs {
-			t.scr.resize(w, h)
-			if !t.done {
-				t.s.Resize(h, w)
-			}
+			m.relayout(t)
 		}
 		return m, nil
-	case tabOutputMsg:
-		return m, m.tabOutput(msg.t)
+	case paneOutputMsg:
+		return m, m.paneOutput(msg.p)
 	case connEventMsg:
 		return m, m.connEvent(msg)
 	case connTickMsg:
@@ -261,12 +262,25 @@ func (m *model) key(k tea.KeyMsg) tea.Cmd {
 	case "ctrl+c":
 		return m.quit()
 	case "esc":
-		if m.filter.Value() != "" {
+		switch {
+		case m.filter.Value() != "":
 			m.filter.SetValue("")
 			m.apply()
+		case len(m.marked) > 0:
+			m.marked = nil
+		case m.picking != nil:
+			m.cancelPick()
+		default:
+			return m.quit()
+		}
+		return nil
+	case " ":
+		q := strings.TrimSpace(m.filter.Value())
+		if h != nil && !strings.ContainsAny(q, "@ ") {
+			m.toggleMark(h.Name)
+			m.cur = min(max(0, len(m.shown)-1), m.cur+1)
 			return nil
 		}
-		return m.quit()
 	case "up", "ctrl+k":
 		m.cur = max(0, m.cur-1)
 		return nil
@@ -360,8 +374,36 @@ func (m *model) formSeed() config.Host {
 	return config.Host{Host: h, User: u, Port: p}
 }
 
-// enter connects to the selected host or to the address in the filter.
+// enter connects to the marked hosts, the selected host or the address
+// in the filter; in the pick mode into a new pane of the tab.
 func (m *model) enter() tea.Cmd {
+	r := m.target()
+	var reqs []app.Request
+	if len(m.marked) > 0 {
+		for _, name := range m.marked {
+			reqs = append(reqs, app.Request{Tenant: m.tenant, Target: name})
+		}
+		m.marked = nil
+	} else if r != nil {
+		reqs = []app.Request{*r}
+	}
+	if len(reqs) == 0 {
+		return nil
+	}
+	var t *tab
+	wide := false
+	if pk := m.picking; pk != nil {
+		m.picking = nil
+		m.setStatus("", false)
+		if m.tabIndex(pk.t) > 0 {
+			t, wide = pk.t, pk.wide
+		}
+	}
+	return m.open(reqs, t, wide)
+}
+
+// target is the selected host or the address in the filter.
+func (m *model) target() *app.Request {
 	q := strings.TrimSpace(m.filter.Value())
 	fields := strings.Fields(q)
 	h := m.selected()
@@ -371,16 +413,35 @@ func (m *model) enter() tea.Cmd {
 			exact = true
 		}
 	}
-	if q != "" && !exact && (h == nil || strings.ContainsAny(q, "@ ")) {
-		return m.connect(app.Request{Tenant: m.tenant, Target: fields[0], Args: fields[1:]})
+	switch {
+	case q != "" && !exact && (h == nil || strings.ContainsAny(q, "@ ")):
+		return &app.Request{Tenant: m.tenant, Target: fields[0], Args: fields[1:]}
+	case exact:
+		return &app.Request{Tenant: m.tenant, Target: q}
+	case h != nil:
+		return &app.Request{Tenant: m.tenant, Target: h.Name}
 	}
-	if exact {
-		return m.connect(app.Request{Tenant: m.tenant, Target: q})
+	return nil
+}
+
+// toggleMark marks a host to open with the others, or unmarks it.
+func (m *model) toggleMark(name string) {
+	for i, x := range m.marked {
+		if x == name {
+			m.marked = append(m.marked[:i], m.marked[i+1:]...)
+			return
+		}
 	}
-	if h == nil {
-		return nil
+	m.marked = append(m.marked, name)
+}
+
+func (m *model) isMarked(name string) bool {
+	for _, x := range m.marked {
+		if x == name {
+			return true
+		}
 	}
-	return m.connect(app.Request{Tenant: m.tenant, Target: h.Name})
+	return false
 }
 
 // askPassword asks for a host password and stores it.
@@ -775,15 +836,21 @@ ctrl+x        tools: import ~/.ssh/config, Include in ~/.ssh/config, doctor
 ?             this help
 esc           clear the filter / close / quit
 
+space         mark hosts; enter opens the marked ones as panes of one tab
+
 Tabs: every session opens in its own tab; the host list is tab 0.
 In a session all keys go to ssh, except the prefix ctrl+\ followed by:
   c 0         host list (enter there opens another tab)
   1 … 9       tab 1 … 9
-  n p         next / previous tab (also → ←)
+  n p         next / previous tab
   l           the previously shown tab
   w           choose a tab from a list
   ,           rename the tab
-  x           close the tab (ends its ssh session)
+  % "         split: a new pane right / below, the host is chosen in the list
+  ← → ↑ ↓ o   focus the pane in that direction / the next pane
+  z           zoom the pane to the whole tab and back
+  x           close the pane (ends its ssh session)
+  &           close the tab with all its panes
   ctrl+\      send ctrl+\ to the session
   ?           this help
 
@@ -856,7 +923,7 @@ func (m *model) View() string {
 		return m.listView()
 	}
 	if t := m.tab(); t != nil && m.ov == nil {
-		return m.tabBar() + "\n" + strings.Join(m.sessionView(t), "\n")
+		return m.tabBar() + "\n" + strings.Join(m.render(t), "\n")
 	}
 	return m.tabBar() + "\n" + m.listView()
 }
@@ -902,10 +969,17 @@ func (m *model) listView() string {
 		}
 		h := m.shown[i]
 		row := pad(h.Name, nameW) + "  " + pad(app.Addr(&h.Host), addrW) + "  " + pad(strings.Join(h.Groups, ","), rest) + " " + fmt.Sprintf("%8s", ago(h.LastUsed))
-		if i == m.cur {
+		mark := "  "
+		if m.isMarked(h.Name) {
+			mark = stMark.Render("● ")
+		}
+		switch {
+		case i == m.cur && mark != "  ":
+			body = append(body, stSel.Render(pad("● "+ansi.Strip(row), inner)))
+		case i == m.cur:
 			body = append(body, stSel.Render(pad("▸ "+ansi.Strip(row), inner)))
-		} else {
-			body = append(body, "  "+row)
+		default:
+			body = append(body, mark+row)
 		}
 	}
 	if len(m.all) == 0 {
@@ -922,8 +996,18 @@ func (m *model) listView() string {
 	if len(m.shown) != len(m.all) {
 		right = fmt.Sprintf("%d/%d hosts", len(m.shown), len(m.all))
 	}
-	return frame(w, title, right, body,
-		"enter connect · ^a add · ^e edit · ^t tenants · ? help · esc quit")
+	hints := "enter connect · space mark · ^a add · ^e edit · ^t tenants · ? help · esc quit"
+	if n := len(m.marked); n > 0 {
+		right = fmt.Sprintf("%d marked · ", n) + right
+		hints = fmt.Sprintf("enter open %d in panes · space mark · esc unmark", n)
+	}
+	if m.picking != nil {
+		title += stDim.Render(" · ") + stTitle.Render("new pane in "+m.picking.t.name)
+		if len(m.marked) == 0 {
+			hints = "enter open in the pane · space mark several · esc back"
+		}
+	}
+	return frame(w, title, right, body, hints)
 }
 
 func (m *model) detail() string {

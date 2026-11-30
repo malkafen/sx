@@ -32,6 +32,8 @@ type connecting struct {
 	frame   int
 	notice  string
 	aborted bool
+	of      string       // "(2/5)" in a batch
+	prefix  bool         // the prefix key was typed: drop the next key
 	typed   []tea.KeyMsg // typed ahead of the login event, replayed into the tab
 }
 
@@ -46,8 +48,12 @@ func (c *connecting) update(m *model, msg tea.Msg) tea.Cmd {
 	switch k.String() {
 	case "esc", "ctrl+c":
 		c.abort()
+	case prefixKey:
+		c.prefix = true // a tab command is not for the session
 	default:
-		if c.s != nil && len(c.typed) < 256 {
+		if c.prefix {
+			c.prefix = false
+		} else if c.s != nil && len(c.typed) < 256 {
 			c.typed = append(c.typed, k)
 		}
 	}
@@ -62,7 +68,7 @@ func (c *connecting) abort() {
 }
 
 func (c *connecting) view(w, h int) []string {
-	state := "connecting to " + c.label
+	state := "connecting to " + c.label + c.of
 	if c.aborted {
 		state = "cancelling " + c.label
 	}
@@ -94,9 +100,9 @@ func (m *model) connect(r app.Request) tea.Cmd {
 	s, err := app.Prepare(r)
 	if err != nil {
 		m.setErr(err)
-		return nil
+		return m.connEnded(&connecting{})
 	}
-	c := &connecting{label: s.Label(), since: time.Now()}
+	c := &connecting{label: s.Label(), since: time.Now(), of: m.batchLabel()}
 	m.conn = c
 	if !s.NeedsVault() {
 		return m.startConn(c, s)
@@ -120,7 +126,7 @@ func (m *model) connect(r app.Request) tea.Cmd {
 		}
 		m.endConn(c)
 		m.setStatus("not connected: "+err.Error(), true)
-		return nil
+		return m.connEnded(c)
 	}))
 }
 
@@ -130,7 +136,7 @@ func (m *model) startConn(c *connecting, s *app.Session) tea.Cmd {
 	if err := s.Start(h, w); err != nil {
 		m.endConn(c)
 		m.setStatus("ssh: "+err.Error(), true)
-		return nil
+		return m.connEnded(c)
 	}
 	c.s = s
 	c.since = time.Now()
@@ -147,10 +153,10 @@ func (m *model) endConn(c *connecting) {
 
 func (m *model) connEvent(msg connEventMsg) tea.Cmd {
 	c := msg.c
-	if t := m.tabOf(c); t != nil {
+	if p := m.paneOf(c); p != nil {
 		switch ev := msg.ev; {
 		case ev.Exited:
-			return m.tabExited(t)
+			return m.paneExited(p)
 		case ev.Prompt != nil:
 			return tea.Batch(m.askSSH(c, ev.Prompt), c.wait())
 		}
@@ -174,11 +180,11 @@ func (m *model) connEvent(msg connEventMsg) tea.Cmd {
 				m.setStatus(m.status+"; "+err.Error(), true)
 			}
 		}
-		return tea.Batch(m.openTab(c), c.wait())
+		return tea.Batch(m.openPane(c), c.wait(), m.connEnded(c))
 	case ev.Exited:
 		m.endConn(c)
 		c.s.Finish()
-		return m.connDone(c.s)
+		return tea.Batch(m.connDone(c.s), m.connEnded(c))
 	case ev.Prompt != nil:
 		return tea.Batch(m.askSSH(c, ev.Prompt), c.wait())
 	}
