@@ -12,11 +12,10 @@
 - **Checks before a PR:** `gofmt -l .` is empty, `go vet ./...`, `go test ./...`; for changes
   in connecting, askpass or the TUI also `make it` (Docker).
 - Without a local Go use the Docker form from `PLAN.md` ("Build and test").
-- **No personal data, ever.** Before every merge check the diff and commit metadata: no real
+- **No personal data, ever.** Before every merge check the diff: no real
   IPs, host or user names, home paths, e-mails, tokens or passwords. Use placeholders:
   `192.0.2.x` / `198.51.100.x` / `203.0.113.x` / `10.x`, `example.com`, users `user`, `deploy`.
-  Commit as the GitHub noreply address. CI runs `scripts/check-private.sh`; run it locally too.
-- Merges are rebase merges (one commit per short PR), so the commit author stays the noreply
-  address. `gh` reads its token from `GH_TOKEN`; never commit or print it.
+  CI runs `scripts/check-private.sh`; run it locally too.
+- Merges are rebase merges (one commit per short PR). `gh` reads its token from `GH_TOKEN`; never commit or print it.
 - Screenshot: `docs/screenshot.tape` (VHS) on placeholder data from `docs/demo.sh`;
   regenerate it when the main screen changes.

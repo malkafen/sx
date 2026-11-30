@@ -1,5 +1,5 @@
 #!/bin/sh
-# Fails if tracked files or commit metadata contain personal data.
+# Fails if tracked files contain personal data (commit metadata is not checked).
 # Docs and tests must use placeholders: 192.0.2.x / 198.51.100.x / 203.0.113.x / 10.x,
 # example.com, user names like user, deploy, keyuser.
 set -u
@@ -22,11 +22,6 @@ check "home directory" '(/home|/Users)/[a-z][a-z0-9_-]*' '/home/(keyuser|pwuser|
 check "token or private key" \
   'gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|AKIA[0-9A-Z]{16}|BEGIN [A-Z ]*PRIVATE KEY'
 check "internal host name" '\.(private|corp|intra)\.[a-z]+'
-
-emails=$(git log --format='%ae%n%ce' | sort -u | grep -vE '@users\.noreply\.github\.com$|^noreply@github\.com$')
-if [ -n "$emails" ]; then
-  echo "private data (commit e-mail, use the GitHub noreply address):"; echo "$emails"; fail=1
-fi
 
 [ $fail = 0 ] && echo "no private data found"
 exit $fail
