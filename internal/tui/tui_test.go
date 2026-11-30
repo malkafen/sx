@@ -1,0 +1,274 @@
+package tui
+
+import (
+	"bytes"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/x/exp/teatest"
+
+	"github.com/malkafen/sx/internal/app"
+	"github.com/malkafen/sx/internal/config"
+	"github.com/malkafen/sx/internal/vault"
+)
+
+const fakeSSH = `#!/bin/sh
+log=
+prev=
+for a in "$@"; do
+  [ "$prev" = "-E" ] && log=$a
+  prev=$a
+done
+case "$*" in
+  *bad.example*) echo 'ssh: Could not resolve hostname bad.example' >> "$log"; exit 255 ;;
+esac
+echo 'Authenticated to h ([10.0.0.1]:22) using "publickey".' >> "$log"
+exit 0
+`
+
+func setup(t *testing.T, tenants ...string) {
+	t.Helper()
+	dir := t.TempDir()
+	t.Setenv("HOME", dir)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(dir, "cfg"))
+	t.Setenv("XDG_STATE_HOME", filepath.Join(dir, "state"))
+	t.Setenv("XDG_RUNTIME_DIR", filepath.Join(dir, "run"))
+	vault.WorkFactor = 10
+	prog := filepath.Join(dir, "ssh")
+	if err := os.WriteFile(prog, []byte(fakeSSH), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	old := app.SSHProg
+	app.SSHProg = prog
+	t.Cleanup(func() { app.SSHProg = old })
+	for _, tn := range tenants {
+		if err := config.CreateTenant(tn); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func start(t *testing.T, o Options) *teatest.TestModel {
+	t.Helper()
+	tm := teatest.NewTestModel(t, New(o), teatest.WithInitialTermSize(110, 30))
+	t.Cleanup(func() { _ = tm.Quit() })
+	return tm
+}
+
+func waitFor(t *testing.T, tm *teatest.TestModel, s string) {
+	t.Helper()
+	teatest.WaitFor(t, tm.Output(), func(b []byte) bool { return bytes.Contains(b, []byte(s)) },
+		teatest.WithDuration(5*time.Second), teatest.WithCheckInterval(20*time.Millisecond))
+}
+
+func key(tm *teatest.TestModel, k tea.KeyType) { tm.Send(tea.KeyMsg{Type: k}) }
+
+func hostsOf(t *testing.T, tn string) *config.HostsFile {
+	t.Helper()
+	f, err := config.LoadHosts(tn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return f
+}
+
+func eventually(t *testing.T, what string, cond func() bool) {
+	t.Helper()
+	for i := 0; i < 250; i++ {
+		if cond() {
+			return
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	t.Fatal("timeout: " + what)
+}
+
+func TestAddWithoutConnecting(t *testing.T) {
+	setup(t, "lab")
+	tm := start(t, Options{Tenant: "lab"})
+	waitFor(t, tm, "no hosts yet")
+	key(tm, tea.KeyCtrlA)
+	waitFor(t, tm, "new host")
+	tm.Type("deploy@10.0.1.15:2222") // address field has focus
+	key(tm, tea.KeyShiftTab)         // name
+	tm.Type("web1")
+	for i := 0; i < 6; i++ { // name -> groups
+		key(tm, tea.KeyTab)
+	}
+	tm.Type("prod, web")
+	key(tm, tea.KeyCtrlS)
+	waitFor(t, tm, "saved web1")
+	h := hostsOf(t, "lab").Find("web1")
+	if h == nil || h.Host != "10.0.1.15" || h.User != "deploy" || h.Port != 2222 || len(h.Groups) != 2 {
+		t.Fatalf("%+v", hostsOf(t, "lab").Hosts)
+	}
+
+	// edit: rename
+	key(tm, tea.KeyCtrlE)
+	waitFor(t, tm, "edit web1")
+	for i := 0; i < 10; i++ {
+		key(tm, tea.KeyBackspace)
+	}
+	tm.Type("front")
+	key(tm, tea.KeyCtrlS)
+	waitFor(t, tm, "saved front")
+	if f := hostsOf(t, "lab"); f.Find("front") == nil || f.Find("web1") != nil {
+		t.Fatalf("rename: %+v", f.Hosts)
+	}
+
+	// delete needs y
+	key(tm, tea.KeyCtrlD)
+	waitFor(t, tm, "Delete host front")
+	tm.Type("n")
+	waitFor(t, tm, "cancelled")
+	key(tm, tea.KeyCtrlD)
+	waitFor(t, tm, "Delete host front")
+	tm.Type("y")
+	waitFor(t, tm, "deleted front")
+	if len(hostsOf(t, "lab").Hosts) != 0 {
+		t.Fatal("not deleted")
+	}
+}
+
+func TestConnectAddressSaves(t *testing.T) {
+	setup(t, "lab")
+	tm := start(t, Options{Tenant: "lab"})
+	waitFor(t, tm, "no hosts yet")
+	tm.Type("bad.example")
+	key(tm, tea.KeyEnter)
+	waitFor(t, tm, "(not saved)")
+	if len(hostsOf(t, "lab").Hosts) != 0 {
+		t.Fatal("failed login saved")
+	}
+	key(tm, tea.KeyEsc) // clear filter
+	tm.Type("root@10.0.0.7 -p 2200")
+	key(tm, tea.KeyEnter)
+	waitFor(t, tm, "as 10.0.0.7-2200")
+	h := hostsOf(t, "lab").Find("10.0.0.7-2200")
+	if h == nil || h.User != "root" || h.Port != 2200 {
+		t.Fatalf("%+v", hostsOf(t, "lab").Hosts)
+	}
+}
+
+func TestStartTargetAndNewTenant(t *testing.T) {
+	setup(t)
+	tm := start(t, Options{Tenant: "ops", Target: "admin@10.9.0.1", Name: "gw"})
+	waitFor(t, tm, `Tenant "ops" does not exist`)
+	tm.Type("y")
+	waitFor(t, tm, "saved admin@10.9.0.1 as gw")
+	if h := hostsOf(t, "ops").Find("gw"); h == nil || h.User != "admin" {
+		t.Fatalf("%+v", hostsOf(t, "ops").Hosts)
+	}
+	if config.CurrentTenant("") != "ops" {
+		t.Fatal("last used tenant not remembered")
+	}
+}
+
+func TestNewTenantDeclinedQuits(t *testing.T) {
+	setup(t)
+	tm := start(t, Options{Tenant: "nope"})
+	waitFor(t, tm, "does not exist")
+	tm.Type("n")
+	tm.WaitFinished(t, teatest.WithFinalTimeout(3*time.Second))
+	if app.TenantExists("nope") {
+		t.Fatal("tenant created")
+	}
+}
+
+func TestTenantsAndPassword(t *testing.T) {
+	setup(t, "global", "lab")
+	if err := app.AddHost("lab", config.Host{Name: "db", Host: "db.lan"}); err != nil {
+		t.Fatal(err)
+	}
+	tm := start(t, Options{Tenant: "global"})
+	waitFor(t, tm, "tenant: global")
+	key(tm, tea.KeyTab)
+	waitFor(t, tm, "tenant: lab")
+	eventually(t, "current tenant", func() bool { return config.CurrentTenant("") == "lab" })
+
+	// ctrl+p without a vault: password, then a new master twice
+	key(tm, tea.KeyCtrlP)
+	waitFor(t, tm, "password for db")
+	tm.Type("db-secret")
+	key(tm, tea.KeyEnter)
+	waitFor(t, tm, "new master password")
+	tm.Type("short")
+	key(tm, tea.KeyEnter)
+	waitFor(t, tm, "too short")
+	tm.Type("lab master pass")
+	key(tm, tea.KeyEnter)
+	waitFor(t, tm, "repeat master password")
+	tm.Type("lab master pass")
+	key(tm, tea.KeyEnter)
+	waitFor(t, tm, "stored in the vault")
+	pw, err := app.Passwords("lab", "lab master pass", []string{"db"})
+	if err != nil || pw["db"] != "db-secret" || !hostsOf(t, "lab").Find("db").IsPassword() {
+		t.Fatalf("%v %v", pw, err)
+	}
+
+	// ctrl+p again: wrong master three times
+	for i := 0; i < 2; i++ {
+		key(tm, tea.KeyCtrlP)
+		waitFor(t, tm, "master password (lab)")
+		tm.Type("wrong master pw")
+		key(tm, tea.KeyEnter)
+		waitFor(t, tm, "attempts left: 2")
+		tm.Type("wrong master pw")
+		key(tm, tea.KeyEnter)
+		waitFor(t, tm, "attempts left: 1")
+		if i == 0 {
+			tm.Type("wrong master pw")
+			key(tm, tea.KeyEnter)
+			waitFor(t, tm, "db: wrong master password")
+			continue
+		}
+		tm.Type("lab master pass")
+		key(tm, tea.KeyEnter)
+	}
+	waitFor(t, tm, "delete stored password")
+	key(tm, tea.KeyDown)
+	key(tm, tea.KeyEnter)
+	waitFor(t, tm, "password of db deleted")
+	if ok, _ := app.HasPassword("lab", "lab master pass", "db"); ok {
+		t.Fatal("not deleted")
+	}
+
+	// ctrl+t: new tenant
+	key(tm, tea.KeyCtrlT)
+	waitFor(t, tm, "+ new tenant")
+	key(tm, tea.KeyDown) // global, lab (current) -> new tenant
+	key(tm, tea.KeyEnter)
+	waitFor(t, tm, "name [a-z0-9-]")
+	tm.Type("dev")
+	key(tm, tea.KeyEnter)
+	waitFor(t, tm, "created tenant dev")
+	if !app.TenantExists("dev") {
+		t.Fatal("tenant not created")
+	}
+}
+
+func TestHelpAndFilter(t *testing.T) {
+	setup(t, "lab")
+	for _, h := range []config.Host{{Name: "web1", Host: "10.0.1.15"}, {Name: "db1", Host: "10.0.2.1", Note: "postgres"}} {
+		if err := app.AddHost("lab", h); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tm := start(t, Options{Tenant: "lab", Filter: "postg"})
+	waitFor(t, tm, "1/2 hosts")
+	key(tm, tea.KeyEsc)
+	waitFor(t, tm, "2 hosts")
+	tm.Type("?")
+	waitFor(t, tm, "this help")
+	key(tm, tea.KeyEsc)
+	key(tm, tea.KeyEsc)
+	tm.WaitFinished(t, teatest.WithFinalTimeout(3*time.Second))
+	out, _ := tm.FinalModel(t).(*model)
+	if out == nil || !strings.Contains(out.View(), "tenant: lab") {
+		t.Fatal("final view")
+	}
+}

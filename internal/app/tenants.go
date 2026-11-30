@@ -1,0 +1,55 @@
+package app
+
+import (
+	"fmt"
+
+	"github.com/malkafen/sx/internal/config"
+	"github.com/malkafen/sx/internal/sshconfig"
+)
+
+// Tenants lists existing tenants.
+func Tenants() []string { return config.Tenants() }
+
+// TenantExists reports whether tenant t exists.
+func TenantExists(t string) bool { return config.TenantExists(t) }
+
+// CreateTenant creates tenant t.
+func CreateTenant(t string) error {
+	if config.TenantExists(t) {
+		return fmt.Errorf("tenant %s already exists", t)
+	}
+	return config.CreateTenant(t)
+}
+
+// UseTenant makes t the tenant sx opens next time.
+func UseTenant(t string) error { return config.SetCurrentTenant(t) }
+
+// RemoveTenant deletes tenant t with its hosts, vault and history.
+func RemoveTenant(t string) error {
+	if !config.TenantExists(t) {
+		return fmt.Errorf("tenant %q: %w", t, config.ErrNotFound)
+	}
+	if err := config.RemoveTenant(t); err != nil {
+		return err
+	}
+	if err := sshconfig.Regenerate(); err != nil {
+		return &Warning{err}
+	}
+	return nil
+}
+
+// NextTenant returns the tenant after (or before, if d < 0) cur.
+func NextTenant(cur string, d int) string {
+	ts := config.Tenants()
+	if len(ts) == 0 {
+		return cur
+	}
+	i := 0
+	for j, t := range ts {
+		if t == cur {
+			i = j
+			break
+		}
+	}
+	return ts[((i+d)%len(ts)+len(ts))%len(ts)]
+}

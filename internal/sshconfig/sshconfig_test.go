@@ -1,0 +1,101 @@
+package sshconfig
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/malkafen/sx/internal/config"
+)
+
+func TestGenerate(t *testing.T) {
+	all := map[string]*config.HostsFile{
+		"a": {Hosts: []config.Host{
+			{Name: "web", Host: "10.0.0.1", User: "u", Port: 2222, Identity: "~/.ssh/k", Jump: "bastion"},
+			{Name: "bastion", Host: "b.example.com"},
+			{Name: "db", Host: "10.0.0.2", Auth: "password"},
+		}},
+		"b": {Hosts: []config.Host{{Name: "web", Host: "10.1.0.1"}}},
+	}
+	out := string(Generate(all))
+	for _, want := range []string{
+		"Host a.web\n", "Host b.web\n", "Host a.bastion bastion\n", "ProxyJump a.bastion",
+		"IdentitiesOnly yes", "Port 2222", "PreferredAuthentications keyboard-interactive,password",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %q in\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, "Host a.web web") {
+		t.Error("ambiguous short alias must not be generated")
+	}
+}
+
+func TestParse(t *testing.T) {
+	in := `Host *
+  User global
+Host web web-alias
+  HostName 10.0.0.1
+  User deploy
+  Port 2200
+  IdentityFile ~/.ssh/id_web
+  ProxyJump bastion
+  ServerAliveInterval 30
+Host bastion
+  HostName b.example.com
+  ProxyCommand nc %h %p
+Match host x
+  User nope
+Host evil*
+  HostName z
+`
+	hs, _ := Parse(strings.NewReader(in))
+	got := map[string]Imported{}
+	for _, h := range hs {
+		got[h.Host.Name] = h
+	}
+	w := got["web"].Host
+	if w.Host != "10.0.0.1" || w.User != "deploy" || w.Port != 2200 || w.Jump != "bastion" || w.Options["ServerAliveInterval"] != "30" {
+		t.Fatalf("web: %+v", w)
+	}
+	if _, ok := got["web-alias"]; !ok {
+		t.Error("second pattern of a Host line should be imported")
+	}
+	b := got["bastion"]
+	if _, ok := b.Host.Options["ProxyCommand"]; ok || len(b.Warnings) == 0 {
+		t.Errorf("ProxyCommand must be dropped with a warning: %+v", b)
+	}
+	if _, ok := got["evil*"]; ok {
+		t.Error("wildcards must be skipped")
+	}
+}
+
+func TestInclude(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
+	_ = os.MkdirAll(filepath.Join(home, ".ssh"), 0o700)
+	cfg := filepath.Join(home, ".ssh", "config")
+	_ = os.WriteFile(cfg, []byte("Host x\n  User y\n"), 0o600)
+	if HasInclude() {
+		t.Fatal("unexpected include")
+	}
+	if _, err := AddInclude(); err != nil {
+		t.Fatal(err)
+	}
+	b, _ := os.ReadFile(cfg)
+	if !HasInclude() || !strings.HasPrefix(strings.TrimLeft(string(b), "# sx\n"), "") || !strings.Contains(string(b), "Host x\n  User y") {
+		t.Fatalf("after add:\n%s", b)
+	}
+	if idx := strings.Index(string(b), "Include"); idx > strings.Index(string(b), "Host x") {
+		t.Fatal("Include must come before Host blocks")
+	}
+	if err := RemoveInclude(); err != nil {
+		t.Fatal(err)
+	}
+	b, _ = os.ReadFile(cfg)
+	if HasInclude() || !strings.Contains(string(b), "Host x") {
+		t.Fatalf("after remove:\n%s", b)
+	}
+}

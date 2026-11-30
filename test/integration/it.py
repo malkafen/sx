@@ -1,0 +1,253 @@
+#!/usr/bin/env python3
+"""sx integration test (TUI through a pty); runs inside the client container.
+
+bastion: keyuser (key ~/.ssh/k), pwuser (password); target: pwuser (password),
+reachable only through bastion.
+"""
+import fcntl, glob, os, pty, re, select, signal, struct, subprocess, termios, time
+
+SX = "/sx/sx"
+M = "Master-Pass-0042"
+PW = "Pw-Secret-4711"
+HOME = os.environ["HOME"]
+CFG = HOME + "/.config/sx"
+fails = 0
+
+ANSI = re.compile(r"\x1b\[[0-9;?<>=]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(\x07|\x1b\\)|\x1b[()][0-9A-Za-z]|\x1b[=>78DEHM]")
+
+UP, DOWN, ENTER, TAB, STAB = "\x1b[A", "\x1b[B", "\r", "\t", "\x1b[Z"
+CTRL = {c: chr(ord(c) - 96) for c in "adeptsxy"}
+
+
+def ok(cond, what, extra=""):
+    global fails
+    print(("PASS " if cond else "FAIL ") + what + ("" if cond else "  " + str(extra)[-800:]), flush=True)
+    if not cond:
+        fails += 1
+
+
+class TUI:
+    """sx with a controlling pty of 120x36."""
+
+    def __init__(self, *args):
+        self.pid, self.fd = pty.fork()
+        if self.pid == 0:
+            os.execv(SX, [SX, *args])
+        fcntl.ioctl(self.fd, termios.TIOCSWINSZ, struct.pack("HHHH", 36, 120, 0, 0))
+        self.raw = ""
+        self.buf = ""
+
+    def _read(self, t=0.2):
+        r, _, _ = select.select([self.fd], [], [], t)
+        if not r:
+            return False
+        try:
+            d = os.read(self.fd, 65536).decode(errors="replace")
+        except OSError:
+            return None
+        self.raw += d
+        self.buf += ANSI.sub("", d)
+        return True
+
+    def expect(self, pat, timeout=20):
+        end = time.time() + timeout
+        while True:
+            m = re.search(pat, self.buf)
+            if m:
+                self.buf = self.buf[m.end():]
+                return True
+            if time.time() > end or self._read() is None:
+                break
+        print("   expect %r timed out; screen: %r" % (pat, self.buf[-600:]))
+        return False
+
+    def send(self, s, pause=0.15):
+        os.write(self.fd, s.encode())
+        time.sleep(pause)
+
+    def esc(self):
+        self.send("\x1b", 0.4)  # bubbletea needs a gap to tell Esc from a sequence
+
+    def drain(self, t=0.5):
+        end = time.time() + t
+        while time.time() < end and self._read(0.1) is not None:
+            pass
+        self.buf = ""
+
+    def wait(self, timeout=15):
+        end = time.time() + timeout
+        while time.time() < end:
+            self._read(0.1)
+            pid, st = os.waitpid(self.pid, os.WNOHANG)
+            if pid:
+                return os.waitstatus_to_exitcode(st)
+        os.kill(self.pid, signal.SIGKILL)
+        os.waitpid(self.pid, 0)
+        return -1
+
+
+def hosts(tenant):
+    try:
+        return open(f"{CFG}/tenants/{tenant}/hosts.yaml").read()
+    except FileNotFoundError:
+        return ""
+
+
+def leaks(secret):
+    """Files and process args/env (other than sx itself) that contain secret."""
+    found = []
+    for root in (HOME + "/.config", HOME + "/.local", HOME + "/.ssh", HOME + "/.cache", "/tmp"):
+        for dp, _, fs in os.walk(root):
+            for f in fs:
+                try:
+                    if secret.encode() in open(os.path.join(dp, f), "rb").read():
+                        found.append(os.path.join(dp, f))
+                except OSError:
+                    pass
+    for p in glob.glob("/proc/[0-9]*"):
+        for what in ("cmdline", "environ"):
+            try:
+                if secret.encode() in open(f"{p}/{what}", "rb").read():
+                    found.append(f"{p}/{what}")
+            except OSError:
+                pass
+    return found
+
+
+# --- no tty, flags ---
+r = subprocess.run([SX], stdin=subprocess.DEVNULL, capture_output=True, text=True)
+ok(r.returncode == 64 and "terminal" in r.stderr, "no tty -> exit 64", r)
+r = subprocess.run([SX, "-v"], capture_output=True, text=True)
+ok(r.returncode == 0 and r.stdout.startswith("sx "), "sx -v", r)
+r = subprocess.run([SX, "--bogus"], capture_output=True, text=True)
+ok(r.returncode == 64 and "usage" in r.stderr, "unknown flag -> 64", r)
+
+# --- first start: tenant global, Include via ctrl+x ---
+t = TUI()
+ok(t.expect(r"tenant: global") and t.expect(r"no hosts yet"), "first start opens global")
+t.send(CTRL["x"])
+ok(t.expect(r"add Include"), "ctrl+x menu")
+t.send(DOWN + ENTER)
+ok(t.expect(r"\[y/N\]"), "Include confirmation")
+t.send("y")
+ok(t.expect(r"Include added"), "Include added")
+ok("Include ~/.config/sx/ssh_config" in open(HOME + "/.ssh/config").read(), "~/.ssh/config has Include")
+
+# --- address -> login -> saved ---
+t.send("keyuser@bastion -i ~/.ssh/k" + ENTER)
+ok(t.expect(r"keyuser@bastion:~\$|\$ $", 20), "ssh shell on bastion")
+t.send("echo REMOTE-$((40+2)); exit" + ENTER)
+ok(t.expect(r"REMOTE-42"), "remote command ran")
+ok(t.expect(r"saved keyuser@bastion as bastion"), "TUI back, address saved")
+h = hosts("global")
+ok("name: bastion" in h and "user: keyuser" in h and "identity: ~/.ssh/k" in h, "hosts.yaml has bastion", h)
+
+# --- failed logins are not saved ---
+t.send("nouser@bastion -o PasswordAuthentication=no -o KbdInteractiveAuthentication=no" + ENTER)
+ok(t.expect(r"Permission denied", 20) and t.expect(r"press Enter"), "refused login: error shown, pause")
+t.send(ENTER)
+ok(t.expect(r"Permission denied.*\(not saved\)"), "refused login: not saved")
+t.esc()
+t.send("keyuser@bastion:2" + ENTER)
+ok(t.expect(r"press Enter", 20), "closed port: pause")
+t.send(ENTER)
+ok(t.expect(r"\(not saved\)"), "closed port: not saved")
+t.esc()
+h = hosts("global")
+ok("nouser" not in h and "port: 2\n" not in h, "nothing saved for failures", h)
+
+# --- ctrl+a: password host behind the jump, without connecting ---
+t.send(CTRL["a"])
+ok(t.expect(r"new host"), "ctrl+a form")
+t.send("pwuser@target")
+t.send(TAB * 4 + "bastion")       # address -> port, user, key, jump
+t.send(TAB * 3 + " ")              # groups, note, auth: toggle -> password
+t.send(TAB + PW)                   # password
+t.send(CTRL["s"])
+ok(t.expect(r"new master password"), "new vault: master prompt")
+t.send(M + ENTER)
+ok(t.expect(r"repeat master password"), "repeat master")
+t.send(M + ENTER)
+ok(t.expect(r"stored in the vault", 30), "password stored")
+h = hosts("global")
+ok("name: target" in h and "jump: bastion" in h and "auth: password" in h and PW not in h, "target saved", h)
+ok(os.path.exists(f"{CFG}/tenants/global/vault.age"), "vault.age created")
+
+# --- connect via jump with the stored password (askpass) ---
+t.drain()
+t.send("target" + ENTER)
+ok(t.expect(r"master password \(global\)"), "master asked for password host")
+t.send(M + ENTER)
+seen = t.expect(r"\(yes/no", 30)
+if seen:  # unknown host key of target: asked on /dev/tty, not answered by askpass
+    t.send("yes" + ENTER)
+ok(t.expect(r"pwuser@target:~\$|\$ $", 30), "logged in to target with the stored password")
+time.sleep(0.5)
+ok(not leaks(PW), "password not in files/argv/env during session", leaks(PW))
+ok(not leaks(M), "master not in files/argv/env during session", leaks(M))
+t.send("echo T-$((1+1)); exit" + ENTER)
+ok(t.expect(r"T-2"), "command on target")
+ok(t.expect(r"back from target"), "TUI back after target")
+
+# --- wrong master three times ---
+t.drain()
+t.send("target" + ENTER)
+for want in (r"master password \(global\)", r"attempts left: 2", r"attempts left: 1"):
+    t.expect(want)
+    t.send("wrong-master-xyz" + ENTER)
+ok(t.expect(r"not connected: wrong master password"), "3 wrong masters -> not connected")
+t.esc()
+
+# --- plain ssh through the Include ---
+r = subprocess.run(["ssh", "-o", "BatchMode=yes", "global.bastion", "echo", "INC-OK"], capture_output=True, text=True,
+                   stdin=subprocess.DEVNULL, timeout=30)
+ok(r.returncode == 0 and "INC-OK" in r.stdout, "ssh global.bastion via Include", r)
+
+# --- manual password -> offer to store; new tenant via ctrl+t ---
+t.send(CTRL["t"])
+ok(t.expect(r"\+ new tenant"), "ctrl+t menu")
+t.send(DOWN + ENTER)
+ok(t.expect(r"name \[a-z0-9-\]"), "new tenant prompt")
+t.send("lab" + ENTER)
+ok(t.expect(r"created tenant lab"), "tenant lab created")
+t.send("pwuser@bastion" + ENTER)
+ok(t.expect(r"[Pp]assword:", 20), "ssh asks for the password")
+t.send(PW + ENTER)
+ok(t.expect(r"pwuser@bastion:~\$|\$ $", 20), "manual password login")
+t.send("exit" + ENTER)
+ok(t.expect(r"typed the password for bastion"), "offer to store the typed password")
+t.send("y")
+ok(t.expect(r"password for bastion: "), "password prompt")
+t.send(PW + ENTER)
+ok(t.expect(r"new master password"), "master for the new lab vault")
+t.send(M + "-lab" + ENTER)
+t.expect(r"repeat master password")
+t.send(M + "-lab" + ENTER)
+ok(t.expect(r"stored in the vault", 30), "typed password stored")
+ok("auth: password" in hosts("lab"), "lab/bastion switched to password auth", hosts("lab"))
+t.esc()
+ok(t.wait() == 0, "esc quits with 0")
+ok("current: lab" in open(f"{CFG}/config.yaml").read(), "last tenant remembered")
+
+# --- start with -t (new tenant) and a target with a command ---
+t = TUI("-t", "ops", "-n", "jump", "keyuser@bastion", "-i", "~/.ssh/k", "--", "hostname")
+ok(t.expect(r'Tenant "ops" does not exist'), "-t new tenant asks")
+t.send("y")
+ok(t.expect(r"bastion") and t.expect(r"press Enter"), "command output, pause")
+t.send(ENTER)
+ok(t.expect(r"saved keyuser@bastion as jump"), "saved under -n name")
+ok("name: jump" in hosts("ops"), "ops/jump in hosts.yaml", hosts("ops"))
+t.esc()
+ok(t.wait() == 0, "quit")
+
+# --- start with a saved host: runs at once, then the list ---
+t = TUI("-t", "global", "bastion", "--", "echo", "SAVED-OK")
+ok(t.expect(r"SAVED-OK") and t.expect(r"press Enter"), "saved host as target")
+t.send(ENTER)
+ok(t.expect(r"back from bastion|bastion: exit"), "list after command")
+t.esc()
+t.wait()
+
+ok(not leaks(PW) and not leaks(M), "no secrets left on disk", leaks(PW) + leaks(M))
+print("FAILED: %d" % fails if fails else "ALL PASSED", flush=True)
+raise SystemExit(1 if fails else 0)

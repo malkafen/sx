@@ -1,0 +1,5 @@
+FROM debian:13
+RUN apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq openssh-client python3 procps >/dev/null && rm -rf /var/lib/apt/lists/* \
+ && useradd -m -u 1000 -s /bin/bash tester
+USER tester
+WORKDIR /home/tester

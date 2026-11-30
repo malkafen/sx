@@ -1,0 +1,163 @@
+// Package app implements what the sx TUI does: connecting (with automatic
+// saving), host and tenant management, the vault and setup helpers.
+package app
+
+import (
+	"errors"
+	"fmt"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/malkafen/sx/internal/config"
+	"github.com/malkafen/sx/internal/history"
+	"github.com/malkafen/sx/internal/sshconfig"
+)
+
+// Warning is a non-fatal error: the main action succeeded.
+type Warning struct{ Err error }
+
+func (w *Warning) Error() string { return "warning: " + w.Err.Error() }
+func (w *Warning) Unwrap() error { return w.Err }
+
+// IsWarning reports whether err is only a warning.
+func IsWarning(err error) bool {
+	var w *Warning
+	return errors.As(err, &w)
+}
+
+// ok reports whether the main action behind err succeeded.
+func ok(err error) bool { return err == nil || IsWarning(err) }
+
+// HostView is a host with usage info.
+type HostView struct {
+	config.Host
+	Alias    string
+	LastUsed time.Time // zero if never used
+}
+
+// Hosts returns the hosts of tenant t, most used first, then by name.
+func Hosts(t string) ([]HostView, error) {
+	f, err := config.LoadHosts(t)
+	if err != nil {
+		return nil, err
+	}
+	recs := history.Read(t)
+	score := history.Frecency(recs, time.Now())
+	last := history.Last(recs)
+	out := make([]HostView, 0, len(f.Hosts))
+	for _, h := range f.Hosts {
+		out = append(out, HostView{Host: h, Alias: config.Alias(t, h.Name), LastUsed: last[h.Name]})
+	}
+	sort.SliceStable(out, func(i, j int) bool {
+		si, sj := score[out[i].Name], score[out[j].Name]
+		if si != sj {
+			return si > sj
+		}
+		return out[i].Name < out[j].Name
+	})
+	return out, nil
+}
+
+// Addr formats [user@]host[:port] (port only if not 22).
+func Addr(h *config.Host) string {
+	s := h.Host
+	if strings.Contains(s, ":") {
+		s = "[" + s + "]"
+	}
+	if h.User != "" {
+		s = h.User + "@" + s
+	}
+	if h.Port != 0 && h.Port != 22 {
+		s += ":" + strconv.Itoa(h.Port)
+	}
+	return s
+}
+
+// saveHosts writes hosts.yaml and regenerates ssh_config.
+func saveHosts(t string, f *config.HostsFile) error {
+	if err := config.SaveHosts(t, f); err != nil {
+		return err
+	}
+	if err := sshconfig.Regenerate(); err != nil {
+		return &Warning{err}
+	}
+	return nil
+}
+
+// AddHost adds a new host to tenant t without connecting.
+func AddHost(t string, h config.Host) error {
+	f, err := config.LoadHosts(t)
+	if err != nil {
+		return err
+	}
+	if f.Find(h.Name) != nil {
+		return fmt.Errorf("host %q already exists in tenant %s", h.Name, t)
+	}
+	f.Hosts = append(f.Hosts, h)
+	return saveHosts(t, f)
+}
+
+// UpdateHost replaces host old with h. A rename also renames jump references
+// and history; a stored password is moved separately (vault.go).
+func UpdateHost(t, old string, h config.Host) error {
+	f, err := config.LoadHosts(t)
+	if err != nil {
+		return err
+	}
+	if err := f.Replace(old, h); err != nil {
+		return err
+	}
+	err = saveHosts(t, f)
+	if ok(err) && h.Name != old {
+		_ = history.Rename(t, old, h.Name)
+	}
+	return err
+}
+
+// RemoveHost deletes a host and its history. Its stored password is dropped
+// the next time the vault is written.
+func RemoveHost(t, name string) error {
+	f, err := config.LoadHosts(t)
+	if err != nil {
+		return err
+	}
+	if users := f.UsedAsJump(name); len(users) > 0 {
+		return fmt.Errorf("%s is the jump host of %s", name, strings.Join(users, ", "))
+	}
+	if !f.Remove(name) {
+		return fmt.Errorf("host %q: %w", name, config.ErrNotFound)
+	}
+	err = saveHosts(t, f)
+	if ok(err) {
+		_ = history.Forget(t, name)
+	}
+	return err
+}
+
+// CopyName returns a free name for a copy of host name.
+func CopyName(t, name string) string {
+	f, err := config.LoadHosts(t)
+	if err != nil {
+		return name + "-2"
+	}
+	return f.FreeName(name)
+}
+
+// SetAuth sets the auth method of a host.
+func SetAuth(t, name, auth string) error {
+	f, err := config.LoadHosts(t)
+	if err != nil {
+		return err
+	}
+	h := f.Find(name)
+	if h == nil {
+		return fmt.Errorf("host %q: %w", name, config.ErrNotFound)
+	}
+	if h.Auth == auth {
+		return nil
+	}
+	h.Auth = auth
+	return saveHosts(t, f)
+}

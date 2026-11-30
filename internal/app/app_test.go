@@ -1,0 +1,316 @@
+package app
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/malkafen/sx/internal/config"
+	"github.com/malkafen/sx/internal/history"
+	"github.com/malkafen/sx/internal/vault"
+)
+
+// fakeSSH writes its argv to $FAKE_ARGS and, depending on $FAKE_MODE,
+// reports authentication in the -E log and exits.
+const fakeSSH = `#!/bin/sh
+printf '%s\n' "$@" > "$FAKE_ARGS"
+log=
+prev=
+for a in "$@"; do
+  [ "$prev" = "-E" ] && log=$a
+  prev=$a
+done
+case "$FAKE_MODE" in
+  key)      [ -n "$log" ] && echo 'Authenticated to h ([10.0.0.1]:22) using "publickey".' >> "$log"; exit 0 ;;
+  password) [ -n "$log" ] && echo 'Authenticated to h ([10.0.0.1]:22) using "password".' >> "$log"; exit 0 ;;
+  drop)     [ -n "$log" ] && echo 'Authenticated to h ([10.0.0.1]:22) using "publickey".' >> "$log"; exit 255 ;;
+  refused)  [ -n "$log" ] && echo 'user@h: Permission denied (publickey).' >> "$log"; exit 255 ;;
+  exit0)    exit 0 ;;
+esac
+exit 1
+`
+
+type env struct {
+	t    *testing.T
+	args string
+}
+
+func setup(t *testing.T) *env {
+	t.Helper()
+	dir := t.TempDir()
+	t.Setenv("HOME", dir)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(dir, "cfg"))
+	t.Setenv("XDG_STATE_HOME", filepath.Join(dir, "state"))
+	t.Setenv("XDG_RUNTIME_DIR", filepath.Join(dir, "run"))
+	vault.WorkFactor = 10
+	prog := filepath.Join(dir, "ssh")
+	if err := os.WriteFile(prog, []byte(fakeSSH), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	old := SSHProg
+	SSHProg = prog
+	t.Cleanup(func() { SSHProg = old })
+	e := &env{t: t, args: filepath.Join(dir, "args")}
+	t.Setenv("FAKE_ARGS", e.args)
+	if err := config.CreateTenant("lab"); err != nil {
+		t.Fatal(err)
+	}
+	return e
+}
+
+func (e *env) connect(mode, target string, args ...string) (*Session, Result) {
+	e.t.Helper()
+	return e.connectReq(mode, Request{Tenant: "lab", Target: target, Args: args})
+}
+
+func (e *env) connectReq(mode string, r Request) (*Session, Result) {
+	e.t.Helper()
+	e.t.Setenv("FAKE_MODE", mode)
+	s, err := Prepare(r)
+	if err != nil {
+		e.t.Fatalf("prepare %s: %v", r.Target, err)
+	}
+	s.SetStdin(strings.NewReader("\n"))
+	var out strings.Builder
+	s.SetStdout(&out)
+	s.SetStderr(&out)
+	if err := s.Run(); err != nil {
+		e.t.Fatal(err)
+	}
+	return s, s.Result
+}
+
+func (e *env) argv() []string {
+	b, _ := os.ReadFile(e.args)
+	return strings.Split(strings.TrimRight(string(b), "\n"), "\n")
+}
+
+func hosts(t *testing.T) *config.HostsFile {
+	t.Helper()
+	f, err := config.LoadHosts("lab")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return f
+}
+
+func TestAutosave(t *testing.T) {
+	e := setup(t)
+
+	_, r := e.connect("refused", "root@10.0.0.1")
+	if r.Authed || r.Host != "" || len(hosts(t).Hosts) != 0 {
+		t.Fatalf("refused login saved: %+v", r)
+	}
+	if !strings.Contains(r.LastLine, "Permission denied") {
+		t.Fatalf("last line %q", r.LastLine)
+	}
+
+	_, r = e.connect("key", "root@10.0.0.1:2222", "-i", "~/.ssh/k")
+	h := hosts(t).Find("10.0.0.1-2222")
+	if !r.Authed || !r.Saved || r.Host != "10.0.0.1-2222" || h == nil {
+		t.Fatalf("not saved: %+v %+v", r, hosts(t).Hosts)
+	}
+	if h.User != "root" || h.Port != 2222 || h.Identity != "~/.ssh/k" {
+		t.Fatalf("saved %+v", h)
+	}
+	if recs := history.Read("lab"); len(recs) != 1 || recs[0].Host != h.Name {
+		t.Fatalf("history %+v", recs)
+	}
+	argv := e.argv()
+	if argv[len(argv)-2] != "--" || argv[len(argv)-1] != "root@10.0.0.1:2222" {
+		t.Fatalf("argv %q", argv)
+	}
+
+	// same address again: the saved host is used, no duplicate
+	s, r := e.connect("key", "10.0.0.1", "-l", "root", "-p", "2222")
+	if s.Host != "10.0.0.1-2222" || r.Saved || len(hosts(t).Hosts) != 1 {
+		t.Fatalf("duplicate: %+v %+v", r, hosts(t).Hosts)
+	}
+	if argv := e.argv(); argv[len(argv)-1] != "lab.10.0.0.1-2222" {
+		t.Fatalf("saved host not used: %q", argv)
+	}
+	// a contradicting key makes a new host
+	_, r = e.connect("key", "root@10.0.0.1:2222", "-i", "~/.ssh/other")
+	if r.Host != "10.0.0.1-2222-2" {
+		t.Fatalf("contradicting key: %+v", r)
+	}
+
+	// connection dropped after login (reboot): still saved
+	_, r = e.connectReq("drop", Request{Tenant: "lab", Target: "deploy@10.0.0.2", Name: "web"})
+	if !r.Saved || r.Host != "web" || r.Code != 255 {
+		t.Fatalf("drop: %+v", r)
+	}
+
+	// user's own -v: exit code decides
+	_, r = e.connect("exit0", "10.0.0.3", "-v")
+	if !r.Saved {
+		t.Fatalf("-v exit 0: %+v", r)
+	}
+	for _, a := range e.argv() {
+		if a == "-E" {
+			t.Fatal("-E added although the user set -v")
+		}
+	}
+	_, r = e.connect("refused", "10.0.0.4", "-q")
+	if r.Saved || hosts(t).Find("10.0.0.4") != nil {
+		t.Fatalf("-q exit 255 saved: %+v", r)
+	}
+}
+
+func TestAutosaveJumpAndPassword(t *testing.T) {
+	e := setup(t)
+	if err := AddHost("lab", config.Host{Name: "bastion", Host: "b.lan", User: "jump"}); err != nil {
+		t.Fatal(err)
+	}
+	s, r := e.connect("password", "app@10.1.0.5", "-J", "bastion", "--", "uptime")
+	if !s.HasCommand() || !r.ManualPassword {
+		t.Fatalf("%+v", r)
+	}
+	h := hosts(t).Find("10.1.0.5")
+	if h == nil || h.Jump != "bastion" || h.User != "app" {
+		t.Fatalf("jump not saved: %+v", hosts(t).Hosts)
+	}
+	argv := strings.Join(e.argv(), " ")
+	if !strings.Contains(argv, "-J lab.bastion") || !strings.HasSuffix(argv, "-- app@10.1.0.5 uptime") {
+		t.Fatalf("argv %s", argv)
+	}
+	// -J to something that is not a tenant host is passed but not saved
+	_, r = e.connect("key", "10.1.0.6", "-J", "other.example")
+	if h := hosts(t).Find("10.1.0.6"); h == nil || h.Jump != "" {
+		t.Fatalf("foreign jump: %+v", h)
+	}
+	if !strings.Contains(strings.Join(e.argv(), " "), "-J other.example") {
+		t.Fatal("foreign jump not passed to ssh")
+	}
+
+	for _, bad := range [][]string{{"-o", "ProxyCommand=nc %h %p"}, {"-oLocalCommand=id"}} {
+		if _, err := Prepare(Request{Tenant: "lab", Target: "10.0.0.9", Args: bad}); err == nil {
+			t.Errorf("%v accepted", bad)
+		}
+	}
+	for _, bad := range []string{"-oProxyCommand=x", "a b", "u@h:99999", ""} {
+		if _, err := Prepare(Request{Tenant: "lab", Target: bad}); err == nil {
+			t.Errorf("target %q accepted", bad)
+		}
+	}
+}
+
+func TestHostsRenameRemove(t *testing.T) {
+	setup(t)
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	must(AddHost("lab", config.Host{Name: "b", Host: "b.lan"}))
+	must(AddHost("lab", config.Host{Name: "w", Host: "w.lan", Jump: "b"}))
+	if AddHost("lab", config.Host{Name: "w", Host: "x"}) == nil {
+		t.Fatal("duplicate name accepted")
+	}
+	if AddHost("lab", config.Host{Name: "x", Host: "x", Jump: "nope"}) == nil {
+		t.Fatal("unknown jump accepted")
+	}
+	must(history.Append("lab", history.Record{Host: "b", Op: "ssh"}))
+	if RemoveHost("lab", "b") == nil {
+		t.Fatal("removed a jump host in use")
+	}
+	must(UpdateHost("lab", "b", config.Host{Name: "bastion", Host: "b.lan", Groups: []string{"infra"}}))
+	f := hosts(t)
+	if f.Find("w").Jump != "bastion" || f.Find("bastion") == nil {
+		t.Fatalf("%+v", f.Hosts)
+	}
+	if recs := history.Read("lab"); len(recs) != 1 || recs[0].Host != "bastion" {
+		t.Fatalf("history not renamed: %+v", recs)
+	}
+	hs, _ := Hosts("lab")
+	if hs[0].Name != "bastion" || hs[0].LastUsed.IsZero() {
+		t.Fatalf("frecency order: %+v", hs)
+	}
+	must(RemoveHost("lab", "w"))
+	must(RemoveHost("lab", "bastion"))
+	if len(hosts(t).Hosts) != 0 || len(history.Read("lab")) != 0 {
+		t.Fatal("not removed")
+	}
+	if CopyName("lab", "x") != "x" {
+		t.Fatal("copy name")
+	}
+}
+
+func TestVaultOps(t *testing.T) {
+	setup(t)
+	const m1, m2 = "first master pw", "second master pw"
+	if err := AddHost("lab", config.Host{Name: "db", Host: "db.lan"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := SetPassword("lab", "short", "db", "x"); err == nil {
+		t.Fatal("short master accepted for a new vault")
+	}
+	if err := SetPassword("lab", m1, "db", "pw1"); err != nil {
+		t.Fatal(err)
+	}
+	if !hosts(t).Find("db").IsPassword() {
+		t.Fatal("auth not switched to password")
+	}
+	if _, err := Passwords("lab", "wrong master pw", []string{"db"}); err != vault.ErrBadPassword {
+		t.Fatalf("wrong master: %v", err)
+	}
+	if err := UpdateHost("lab", "db", config.Host{Name: "db1", Host: "db.lan", Auth: "password"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := MovePassword("lab", m1, "db", "db1"); err != nil {
+		t.Fatal(err)
+	}
+	if err := ChangeMaster("lab", m1, m2); err != nil {
+		t.Fatal(err)
+	}
+	pw, err := Passwords("lab", m2, []string{"db1", "db"})
+	if err != nil || pw["db1"] != "pw1" || len(pw) != 1 {
+		t.Fatalf("%v %v", pw, err)
+	}
+	if err := RemoveHost("lab", "db1"); err != nil {
+		t.Fatal(err)
+	}
+	if err := AddHost("lab", config.Host{Name: "x", Host: "x"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := SetPassword("lab", m2, "x", "pw2"); err != nil {
+		t.Fatal(err)
+	}
+	d, _ := OpenVault("lab", m2)
+	if _, ok := d.Passwords["db1"]; ok || d.Passwords["x"] != "pw2" {
+		t.Fatalf("password of removed host kept: %v", d.PasswordNames())
+	}
+	if err := DeletePassword("lab", m2, "x"); err != nil {
+		t.Fatal(err)
+	}
+	if ok, _ := HasPassword("lab", m2, "x"); ok {
+		t.Fatal("not deleted")
+	}
+
+	// the session asks for the vault only for password hosts
+	s, err := Prepare(Request{Tenant: "lab", Target: "x"})
+	if err != nil || !s.NeedsVault() || len(s.PasswordHosts()) != 1 {
+		t.Fatalf("%v", err)
+	}
+}
+
+func TestTenants(t *testing.T) {
+	setup(t)
+	if err := CreateTenant("lab"); err == nil {
+		t.Fatal("existing tenant created again")
+	}
+	if err := CreateTenant("ops"); err != nil {
+		t.Fatal(err)
+	}
+	if NextTenant("lab", 1) != "ops" || NextTenant("lab", -1) != "ops" || NextTenant("ops", 1) != "lab" {
+		t.Fatal("next tenant")
+	}
+	if err := RemoveTenant("ops"); err != nil {
+		t.Fatal(err)
+	}
+	if TenantExists("ops") {
+		t.Fatal("not removed")
+	}
+}

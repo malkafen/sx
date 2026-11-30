@@ -1,0 +1,111 @@
+package runner
+
+import (
+	"bufio"
+	"io"
+	"os"
+	"strings"
+	"sync"
+	"time"
+)
+
+// AuthLogArgs makes ssh write its log to path at a level that reports a
+// successful authentication ("Authenticated to ...").
+func AuthLogArgs(path string) []string {
+	return []string{"-E", path, "-o", "LogLevel=VERBOSE"}
+}
+
+// CanWatchAuth reports whether opts leave ssh logging alone, so AuthLogArgs
+// may be added without changing what the user asked for.
+func CanWatchAuth(opts []string) bool {
+	for i, o := range opts {
+		if len(o) < 2 || o[0] != '-' {
+			continue
+		}
+		for j := 1; j < len(o); j++ {
+			if strings.IndexByte("vqEy", o[j]) >= 0 {
+				return false
+			}
+			if strings.IndexByte(sshArgOpts, o[j]) < 0 {
+				continue
+			}
+			val := o[j+1:]
+			if val == "" && i+1 < len(opts) {
+				val = opts[i+1]
+			}
+			if o[j] == 'o' && strings.HasPrefix(strings.ToLower(val), "loglevel") {
+				return false
+			}
+			break
+		}
+	}
+	return true
+}
+
+// lines that only appear because of LogLevel=VERBOSE.
+var verboseOnly = []string{"Authenticated to ", "Transferred: ", "Bytes per second: "}
+
+// LogWatcher follows an ssh -E log file.
+type LogWatcher struct {
+	done chan struct{}
+	wg   sync.WaitGroup
+}
+
+// WatchLog forwards new lines of the ssh log at path to w, hiding the lines
+// added by AuthLogArgs, and calls onAuth once with the "Authenticated to"
+// line when ssh reports authentication.
+func WatchLog(path string, w io.Writer, onAuth func(line string)) *LogWatcher {
+	lw := &LogWatcher{done: make(chan struct{})}
+	lw.wg.Add(1)
+	go func() {
+		defer lw.wg.Done()
+		f, err := os.Open(path)
+		if err != nil {
+			return
+		}
+		defer f.Close()
+		r := bufio.NewReader(f)
+		var partial string
+		authed, final := false, false
+		for {
+			line, err := r.ReadString('\n')
+			partial += line
+			if err == nil {
+				l := strings.TrimRight(partial, "\r\n")
+				partial = ""
+				hide := false
+				for _, p := range verboseOnly {
+					if strings.HasPrefix(l, p) {
+						hide = true
+					}
+				}
+				if strings.HasPrefix(l, "Authenticated to ") && !authed {
+					authed = true
+					onAuth(l)
+				}
+				if !hide {
+					_, _ = io.WriteString(w, l+"\r\n")
+				}
+				continue
+			}
+			if final {
+				if partial != "" {
+					_, _ = io.WriteString(w, partial+"\r\n")
+				}
+				return
+			}
+			select {
+			case <-lw.done:
+				final = true // drain what ssh wrote before exiting
+			case <-time.After(100 * time.Millisecond):
+			}
+		}
+	}()
+	return lw
+}
+
+// Stop reads what is left in the log and stops following it.
+func (lw *LogWatcher) Stop() {
+	close(lw.done)
+	lw.wg.Wait()
+}

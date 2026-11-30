@@ -1,0 +1,7 @@
+FROM debian:13
+RUN apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq openssh-server >/dev/null && rm -rf /var/lib/apt/lists/* \
+ && mkdir -p /run/sshd \
+ && useradd -m -s /bin/bash pwuser && echo 'pwuser:Pw-Secret-4711' | chpasswd \
+ && useradd -m -s /bin/bash keyuser && mkdir -p /home/keyuser/.ssh && chown keyuser /home/keyuser/.ssh && chmod 700 /home/keyuser/.ssh \
+ && printf 'PasswordAuthentication yes\nKbdInteractiveAuthentication yes\nAllowTcpForwarding yes\n' > /etc/ssh/sshd_config.d/it.conf
+CMD ["/usr/sbin/sshd","-D","-e"]
