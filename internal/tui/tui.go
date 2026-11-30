@@ -389,9 +389,12 @@ func (m *model) key(k tea.KeyMsg) tea.Cmd {
 		return nil
 	case "?":
 		if m.filter.Value() == "" {
-			m.ov = &text{ttl: "keys", lines: textLines(helpText)}
+			m.ov = &text{ttl: "keys", lines: helpLines(false)}
 			return nil
 		}
+	case "f1":
+		m.ov = &text{ttl: "keys", lines: helpLines(false)}
+		return nil
 	}
 	var cmd tea.Cmd
 	m.filter, cmd = m.filter.Update(k)
@@ -859,7 +862,16 @@ func (m *model) toolsMenu() overlay {
 	return u
 }
 
-const helpText = `type          fuzzy filter by name, address, groups, note
+// helpLines orders the help: the section of the current context comes first.
+func helpLines(session bool) []string {
+	parts := []string{helpHosts, helpSession}
+	if session {
+		parts[0], parts[1] = parts[1], parts[0]
+	}
+	return textLines(strings.Join(append(parts, helpEnd), "\n\n"))
+}
+
+const helpHosts = `type          fuzzy filter by name, address, groups, note
 enter         connect to the selected host; with an address in the filter
               ([user@]host[:port] [-p port] [-i key] [-J jump]) connect and save it
 ↑↓ pgup pgdn  move
@@ -871,12 +883,12 @@ ctrl+p        set / delete the stored password of the host
 tab shift+tab next / previous tenant
 ctrl+t        tenants: switch, create, delete; vault master password
 ctrl+x        tools: import ~/.ssh/config, Include in ~/.ssh/config, doctor
-?             this help
+f1, ?         this help (? only when the search is empty)
 esc           clear the filter / close / quit
 
-space         mark hosts; enter opens the marked ones as panes of one tab
+space         mark hosts; enter opens the marked ones as panes of one tab`
 
-Tabs: every session opens in its own tab; the host list is tab 0.
+const helpSession = `Tabs: every session opens in its own tab; the host list is tab 0.
 In a session all keys go to ssh, except the prefix ctrl+\ followed by:
   c 0         host list (enter there opens another tab)
   1 … 9       tab 1 … 9
@@ -893,9 +905,9 @@ In a session all keys go to ssh, except the prefix ctrl+\ followed by:
   [ pgup      scroll mode: history of the pane (↑↓ j k, pgup pgdn,
               ctrl+u ctrl+d, g G); q esc enter leave it
   ctrl+\      send ctrl+\ to the session
-  ?           this help
+  ?           this help`
 
-Any address you log in to is saved to the current tenant.
+const helpEnd = `Any address you log in to is saved to the current tenant.
 Passwords of all tenants are kept in one vault; its master password is
 asked once and remembered until sx exits (ctrl+t: lock vault).`
 
@@ -1037,7 +1049,7 @@ func (m *model) listView() string {
 	if len(m.shown) != len(m.all) {
 		right = fmt.Sprintf("%d/%d hosts", len(m.shown), len(m.all))
 	}
-	hints := "enter connect · space mark · ^a add · ^e edit · ^t tenants · ? help · esc quit"
+	hints := "enter connect · space mark · ^a add · ^e edit · ^t tenants · f1 help · esc quit"
 	if n := len(m.marked); n > 0 {
 		right = fmt.Sprintf("%d marked · ", n) + right
 		hints = fmt.Sprintf("enter open %d in panes · space mark · esc unmark", n)

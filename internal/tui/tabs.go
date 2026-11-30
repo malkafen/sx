@@ -470,7 +470,7 @@ func (m *model) prefixCmd(k tea.KeyMsg) tea.Cmd {
 	case "w":
 		m.ov = m.tabMenu()
 	case "?":
-		m.ov = &text{ttl: "keys", lines: textLines(helpText)}
+		m.ov = &text{ttl: "keys", lines: helpLines(true)}
 	case "esc", "ctrl+c":
 	default:
 		if n, err := strconv.Atoi(s); err == nil && n >= 1 && n <= len(m.tabs) {

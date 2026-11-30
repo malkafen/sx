@@ -2,6 +2,7 @@ package tui
 
 import (
 	"bytes"
+	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -418,6 +419,82 @@ func TestHelpAndFilter(t *testing.T) {
 	out, _ := tm.FinalModel(t).(*model)
 	if out == nil || !strings.Contains(out.View(), "tenant: lab") {
 		t.Fatal("final view")
+	}
+}
+
+func TestHelpKeys(t *testing.T) {
+	setup(t, "lab")
+	if err := app.AddHost("lab", config.Host{Name: "db1", Host: "10.0.2.1", Note: "postgres"}); err != nil {
+		t.Fatal(err)
+	}
+	m := New(Options{Tenant: "lab", Filter: "postg"}).(*model)
+	m.Update(tea.KeyMsg{Type: tea.KeyF1})
+	if _, ok := m.ov.(*text); !ok {
+		t.Fatal("f1 with a filter does not open the help")
+	}
+	if m.filter.Value() != "postg" {
+		t.Fatalf("f1 changed the filter to %q", m.filter.Value())
+	}
+	m.ov = nil
+	m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("?")})
+	if m.ov != nil || m.filter.Value() != "postg?" {
+		t.Fatalf("? with a filter: overlay %v, filter %q", m.ov, m.filter.Value())
+	}
+	m.filter.SetValue("")
+	m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("?")})
+	if _, ok := m.ov.(*text); !ok {
+		t.Fatal("? with an empty filter does not open the help")
+	}
+}
+
+func TestHelpOrder(t *testing.T) {
+	if l := helpLines(false); !strings.HasPrefix(l[0], "type ") {
+		t.Fatalf("host list help starts with %q", l[0])
+	}
+	l := helpLines(true)
+	if !strings.HasPrefix(l[0], "Tabs: ") {
+		t.Fatalf("session help starts with %q", l[0])
+	}
+	if last := l[len(l)-1]; !strings.HasSuffix(last, "(ctrl+t: lock vault).") {
+		t.Fatalf("session help ends with %q", last)
+	}
+}
+
+func TestTextScroll(t *testing.T) {
+	var lines []string
+	for i := range 25 {
+		lines = append(lines, fmt.Sprint("line ", i))
+	}
+	tx := &text{ttl: "keys", lines: lines}
+	first := func() string { return tx.view(80, 10)[0] }
+	last := func() string { v := tx.view(80, 10); return v[len(v)-1] }
+	press := func(k tea.KeyType) { tx.update(nil, tea.KeyMsg{Type: k}) }
+	if first() != "line 0" {
+		t.Fatalf("start at %q", first())
+	}
+	press(tea.KeyPgDown)
+	if first() != "line 10" {
+		t.Fatalf("page down at %q", first())
+	}
+	press(tea.KeyPgDown)
+	press(tea.KeyDown)
+	if first() != "line 15" || last() != "line 24" {
+		t.Fatalf("past the end: %q .. %q", first(), last())
+	}
+	press(tea.KeyPgUp)
+	press(tea.KeyHome)
+	press(tea.KeySpace)
+	if first() != "line 10" {
+		t.Fatalf("space at %q", first())
+	}
+	press(tea.KeyEnd)
+	if first() != "line 15" {
+		t.Fatalf("end at %q", first())
+	}
+	short := &text{lines: lines[:5]}
+	short.update(nil, tea.KeyMsg{Type: tea.KeyPgDown})
+	if v := short.view(80, 10); len(v) != 5 || short.top != 0 {
+		t.Fatalf("short text scrolled to %d", short.top)
 	}
 }
 

@@ -69,7 +69,7 @@ Without a tty (pipe, cron) `sx` exits with code 64: the interface is interactive
 │   web2        deploy@10.0.1.16      prod,web   1d ago   │
 │ ─────────────────────────────────────────────────────── │
 │ web1 · deploy@10.0.1.15:22 · via bastion · auth key     │
-└ enter connect · ^a add · ^e edit · ^t tenants · ? help ┘
+└ enter connect · ^a add · ^e edit · ^t tenants · f1 help ┘
 ```
 
 | Key | Action |
@@ -84,7 +84,7 @@ Without a tty (pipe, cron) `sx` exits with code 64: the interface is interactive
 | Tab / shift+Tab | next / previous tenant |
 | ctrl+t | tenants: switch, create, delete; vault: create, change master password, lock |
 | ctrl+x | tools: import `~/.ssh/config`, add the Include to `~/.ssh/config`, diagnostics (doctor) |
-| ? | key help |
+| F1, ? | key help (`?` while the search is empty) |
 | Esc | clear the filter / close a form / quit |
 
 Connecting has two stages:
