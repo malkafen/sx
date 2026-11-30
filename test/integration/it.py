@@ -175,7 +175,7 @@ t.send("target" + ENTER)
 ok(t.expect(r"connecting to target"), "connecting screen, master remembered")
 seen = t.expect(r"\(yes/no", 30)
 if seen:  # unknown host key of target: asked in the TUI
-    t.send("y")
+    t.send("yes" + ENTER)
 ok(t.expect(r"pwuser@target:~\$|\$ $", 30), "logged in to target with the stored password")
 time.sleep(0.5)
 ok(not leaks(PW), "password not in files/argv/env during session", leaks(PW))

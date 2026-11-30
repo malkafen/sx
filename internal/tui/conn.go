@@ -61,7 +61,7 @@ func (c *connecting) view(w, h int) []string {
 	if c.aborted {
 		state = "cancelling " + c.label
 	}
-	out := []string{"", fmt.Sprintf("%s %s… %ds", spinner[c.frame%len(spinner)], state, int(time.Since(c.since).Seconds()))}
+	out := []string{"", stMark.Render(spinner[c.frame%len(spinner)]) + " " + state + "… " + stDim.Render(fmt.Sprintf("%ds", int(time.Since(c.since).Seconds())))}
 	if c.notice != "" {
 		out = append(out, "", c.notice)
 	}
@@ -171,33 +171,37 @@ func (m *model) askSSH(c *connecting, p *app.Prompt) tea.Cmd {
 	case app.PromptNotice:
 		c.notice = p.Text
 		return nil
-	case app.PromptYesNo, app.PromptConfirm:
-		yes, no := "yes", "no"
+	case app.PromptYesNo:
+		// ssh accepts yes, no or the expected fingerprint: a visible input.
+		pr := newPrompt("connecting to "+c.label, "yes / no / fingerprint", false)
+		pr.text = lines
+		pr.submit = func(m *model, v string) tea.Cmd {
+			ans, ok := yesNo(v)
+			if !ok {
+				pr.err = fmt.Sprintf("%q: type yes, no or the fingerprint (SHA256:…)", v)
+				return nil
+			}
+			p.Answer(ans)
+			back(m)
+			return nil
+		}
+		pr.cancel = func(m *model) tea.Cmd {
+			p.Answer("no")
+			back(m)
+			return nil
+		}
+		m.ov = pr
+		return textinput.Blink
+	case app.PromptConfirm:
 		m.ov = &confirm{ttl: "connecting to " + c.label, text: lines,
-			yes: func(m *model) tea.Cmd {
-				if p.Kind == app.PromptYesNo {
-					p.Answer(yes)
-				} else {
-					p.Answer("")
-				}
-				back(m)
-				return nil
-			},
-			no: func(m *model) tea.Cmd {
-				if p.Kind == app.PromptYesNo {
-					p.Answer(no)
-				} else {
-					p.Refuse()
-				}
-				back(m)
-				return nil
-			}}
+			yes: func(m *model) tea.Cmd { p.Answer(""); back(m); return nil },
+			no:  func(m *model) tea.Cmd { p.Refuse(); back(m); return nil }}
 		return nil
 	}
 	label := strings.TrimSuffix(strings.TrimSpace(lines[len(lines)-1]), ":")
 	pr := newPrompt("connecting to "+c.label, label, true)
 	if len(lines) > 1 {
-		pr.err = strings.Join(lines[:len(lines)-1], " ")
+		pr.text = lines[:len(lines)-1]
 	}
 	pr.submit = func(m *model, v string) tea.Cmd {
 		p.Answer(v)
@@ -270,4 +274,19 @@ func (m *model) connDone(msg connDoneMsg) tea.Cmd {
 			}}
 	}
 	return nil
+}
+
+// yesNo normalises an answer to ssh's "(yes/no/[fingerprint])" question.
+func yesNo(v string) (string, bool) {
+	v = strings.TrimSpace(v)
+	switch strings.ToLower(v) {
+	case "y", "yes":
+		return "yes", true
+	case "n", "no":
+		return "no", true
+	}
+	if strings.HasPrefix(v, "SHA256:") || strings.HasPrefix(v, "MD5:") {
+		return v, true
+	}
+	return "", false
 }

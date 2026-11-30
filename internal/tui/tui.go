@@ -22,15 +22,32 @@ import (
 	"github.com/malkafen/sx/internal/vault"
 )
 
+// Calm 256-colour palette: grey frame, muted steel blue accent, dark grey selection.
 var (
-	stTitle = lipgloss.NewStyle().Bold(true)
-	stSel   = lipgloss.NewStyle().Bold(true).Reverse(true)
-	stDim   = lipgloss.NewStyle().Faint(true)
-	stErr   = lipgloss.NewStyle().Foreground(lipgloss.Color("9"))
-	stHead  = lipgloss.NewStyle().Faint(true).Bold(true)
-	stMark  = lipgloss.NewStyle().Foreground(lipgloss.Color("12")).Bold(true)
-	stOK    = lipgloss.NewStyle().Foreground(lipgloss.Color("10"))
+	stBorder = lipgloss.NewStyle().Foreground(lipgloss.Color("240"))
+	stTitle  = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("110"))
+	stSel    = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("255")).Background(lipgloss.Color("238"))
+	stDim    = lipgloss.NewStyle().Foreground(lipgloss.Color("245"))
+	stErr    = lipgloss.NewStyle().Foreground(lipgloss.Color("174"))
+	stHead   = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("243"))
+	stMark   = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("67"))
+	stOK     = lipgloss.NewStyle().Foreground(lipgloss.Color("108"))
+	stKey    = lipgloss.NewStyle().Foreground(lipgloss.Color("110"))
 )
+
+// keyHints colours the key of each "key action · key action" hint.
+func keyHints(s string) string {
+	parts := strings.Split(s, " · ")
+	for i, p := range parts {
+		k, rest, ok := strings.Cut(p, " ")
+		if !ok {
+			parts[i] = stDim.Render(p)
+			continue
+		}
+		parts[i] = stKey.Render(k) + stDim.Render(" "+rest)
+	}
+	return strings.Join(parts, stBorder.Render(" · "))
+}
 
 // Options are the start parameters from the command line.
 type Options struct {
@@ -773,28 +790,29 @@ func pad(s string, w int) string {
 // frame draws the box: title on the top border, hints on the bottom one.
 func frame(w int, title, right string, body []string, hints string) string {
 	inner := max(10, w-4)
-	top := "┌ " + title + " "
+	top := stBorder.Render("┌ ") + title + " "
 	if right != "" {
-		right = " " + right + " ┐"
+		right = " " + stDim.Render(right) + stBorder.Render(" ┐")
 	} else {
-		right = "┐"
+		right = stBorder.Render("┐")
 	}
 	fill := w - lipgloss.Width(top) - lipgloss.Width(right)
+	side := stBorder.Render("│")
 	var b strings.Builder
-	b.WriteString(top + strings.Repeat("─", max(0, fill)) + right + "\n")
+	b.WriteString(top + stBorder.Render(strings.Repeat("─", max(0, fill))) + right + "\n")
 	for _, l := range body {
-		b.WriteString("│ " + pad(l, inner) + " │\n")
+		b.WriteString(side + " " + pad(l, inner) + " " + side + "\n")
 	}
-	hints = ansi.Truncate(hints, w-4, "…")
-	bottom := "└ " + hints + " "
-	b.WriteString(bottom + strings.Repeat("─", max(0, w-lipgloss.Width(bottom)-1)) + "┘")
+	hints = ansi.Truncate(keyHints(hints), w-4, "…")
+	bottom := stBorder.Render("└ ") + hints + " "
+	b.WriteString(bottom + stBorder.Render(strings.Repeat("─", max(0, w-lipgloss.Width(bottom)-1))+"┘"))
 	return b.String()
 }
 
 func (m *model) View() string {
 	w := max(40, m.w)
 	inner := w - 4
-	title := stTitle.Render("sx") + " · tenant: " + m.tenant
+	title := stTitle.Render("sx") + stDim.Render(" · tenant: ") + stMark.Render(m.tenant)
 	n := m.listHeight()
 	var body []string
 	if m.ov != nil {
@@ -804,10 +822,10 @@ func (m *model) View() string {
 		}
 		body = append(body, ov[:n+5]...)
 		body = append(body, m.statusLine())
-		return frame(w, title+" · "+m.ov.title(), "", body, m.ov.hints())
+		return frame(w, title+stDim.Render(" · ")+stTitle.Render(m.ov.title()), "", body, m.ov.hints())
 	}
 	m.filter.Width = inner - lipgloss.Width(m.filter.Prompt) - 1
-	rule := stDim.Render(strings.Repeat("─", inner))
+	rule := stBorder.Render(strings.Repeat("─", inner))
 	body = append(body, m.filter.View(), rule)
 	if m.cur < m.top {
 		m.top = m.cur
@@ -832,7 +850,7 @@ func (m *model) View() string {
 		h := m.shown[i]
 		row := pad(h.Name, nameW) + "  " + pad(app.Addr(&h.Host), addrW) + "  " + pad(strings.Join(h.Groups, ","), rest) + " " + fmt.Sprintf("%8s", ago(h.LastUsed))
 		if i == m.cur {
-			body = append(body, stSel.Render(pad("▸ "+row, inner)))
+			body = append(body, stSel.Render(pad("▸ "+ansi.Strip(row), inner)))
 		} else {
 			body = append(body, "  "+row)
 		}
@@ -845,6 +863,9 @@ func (m *model) View() string {
 	body = append(body, rule, m.detail())
 	body = append(body, m.statusLine())
 	right := fmt.Sprintf("%d hosts", len(m.all))
+	if len(m.all) == 1 {
+		right = "1 host"
+	}
 	if len(m.shown) != len(m.all) {
 		right = fmt.Sprintf("%d/%d hosts", len(m.shown), len(m.all))
 	}

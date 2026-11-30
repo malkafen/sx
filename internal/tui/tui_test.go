@@ -178,8 +178,12 @@ func TestConnectingAsksInTUI(t *testing.T) {
 	waitFor(t, tm, "no hosts yet")
 	tm.Type("u@ask.example")
 	key(tm, tea.KeyEnter)
-	waitFor(t, tm, "continue connecting")
+	waitFor(t, tm, "yes / no / fingerprint")
+	tm.Type("maybe") // visible, rejected, the question stays
+	key(tm, tea.KeyEnter)
+	waitFor(t, tm, "type yes, no or the fingerprint")
 	tm.Type("y")
+	key(tm, tea.KeyEnter)
 	waitFor(t, tm, "u@ask.example's password")
 	tm.Type("typed-pw")
 	key(tm, tea.KeyEnter)

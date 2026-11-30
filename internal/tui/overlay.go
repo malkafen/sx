@@ -23,6 +23,7 @@ type applyMsg func(m *model) tea.Cmd
 
 type prompt struct {
 	ttl, label, err string
+	text            []string // shown above the input
 	in              textinput.Model
 	busy            bool
 	submit          func(m *model, v string) tea.Cmd
@@ -76,7 +77,11 @@ func (p *prompt) update(m *model, msg tea.Msg) tea.Cmd {
 
 func (p *prompt) view(w, h int) []string {
 	p.in.Width = max(10, w-len(p.label)-6)
-	out := []string{"", p.label + ": " + p.in.View(), ""}
+	out := []string{""}
+	if len(p.text) > 0 {
+		out = append(append(out, p.text...), "")
+	}
+	out = append(out, stMark.Render(p.label+": ")+p.in.View(), "")
 	if p.busy {
 		out = append(out, stDim.Render("checking…"))
 	} else if p.err != "" {
@@ -90,6 +95,7 @@ func (p *prompt) view(w, h int) []string {
 type confirm struct {
 	ttl  string
 	text []string
+	miss bool // a key other than y/n was pressed
 	yes  func(m *model) tea.Cmd
 	no   func(m *model) tea.Cmd
 }
@@ -112,11 +118,19 @@ func (c *confirm) update(m *model, msg tea.Msg) tea.Cmd {
 			return c.no(m)
 		}
 		m.setStatus("cancelled", false)
+	default:
+		c.miss = k.Type == tea.KeyRunes || k.Type == tea.KeySpace
 	}
 	return nil
 }
 
-func (c *confirm) view(w, h int) []string { return append([]string{""}, c.text...) }
+func (c *confirm) view(w, h int) []string {
+	out := append([]string{""}, c.text...)
+	if c.miss {
+		out = append(out, "", stErr.Render("press y for yes, n or esc for no"))
+	}
+	return out
+}
 
 // --- menu ---
 
@@ -157,7 +171,7 @@ func (u *menu) view(w, h int) []string {
 	out := []string{""}
 	for i, it := range u.items {
 		if i == u.cur {
-			out = append(out, stSel.Render("▸ "+it.label))
+			out = append(out, stSel.Render(pad("▸ "+it.label, w)))
 		} else {
 			out = append(out, "  "+it.label)
 		}
