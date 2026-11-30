@@ -22,6 +22,7 @@ const prefixKey = "ctrl+\\"
 
 type tab struct {
 	name     string
+	num      int // shown in the bar; stable while the tab lives, lowest free number
 	root     *node
 	focus    *pane
 	zoom     bool // only the focused pane is shown
@@ -34,6 +35,40 @@ func (m *model) tab() *tab {
 		return m.tabs[m.active-1]
 	}
 	return nil
+}
+
+// nextTabNum is the lowest number ≥ 1 not used by a live tab.
+func (m *model) nextTabNum() int {
+	used := make(map[int]bool, len(m.tabs))
+	for _, t := range m.tabs {
+		used[t.num] = true
+	}
+	for n := 1; ; n++ {
+		if !used[n] {
+			return n
+		}
+	}
+}
+
+// insertTab adds t keeping m.tabs ordered by num, fixing up m.active and
+// m.last when the insertion shifts the tab they point at.
+func (m *model) insertTab(t *tab) {
+	pos := len(m.tabs)
+	for i, x := range m.tabs {
+		if x.num > t.num {
+			pos = i
+			break
+		}
+	}
+	m.tabs = append(m.tabs, nil)
+	copy(m.tabs[pos+1:], m.tabs[pos:])
+	m.tabs[pos] = t
+	if pos < m.active {
+		m.active++
+	}
+	if pos < m.last {
+		m.last++
+	}
 }
 
 func (m *model) tabIndex(t *tab) int {
@@ -134,9 +169,9 @@ func (m *model) openPane(c *connecting) tea.Cmd {
 		t = b.t
 	}
 	if t == nil {
-		t = &tab{name: p.label(), root: &node{p: p}}
+		t = &tab{name: p.label(), root: &node{p: p}, num: m.nextTabNum()}
 		p.t = t
-		m.tabs = append(m.tabs, t)
+		m.insertTab(t)
 		if b != nil {
 			b.t = t
 		}
@@ -206,6 +241,7 @@ func (m *model) closePane(p *pane) tea.Cmd {
 			t.focus = ps[min(next, len(ps)-1)]
 		}
 		t.zoom = t.zoom && t.root.p == nil
+		t.clearStaleSync()
 		m.relayout(t)
 	}
 	cmd := m.connDone(p.s)
@@ -473,8 +509,14 @@ func (m *model) prefixCmd(k tea.KeyMsg) tea.Cmd {
 		m.ov = &text{ttl: "keys", lines: helpLines(true)}
 	case "esc", "ctrl+c":
 	default:
-		if n, err := strconv.Atoi(s); err == nil && n >= 1 && n <= len(m.tabs) {
-			m.switchTab(n)
+		if n, err := strconv.Atoi(s); err == nil && n >= 1 {
+			for _, x := range m.tabs {
+				if x.num == n {
+					m.switchTab(m.tabIndex(x))
+					return nil
+				}
+			}
+			m.setStatus(fmt.Sprintf("no tab %d", n), true)
 			return nil
 		}
 		m.setStatus("unknown command ^\\ "+s+" (^\\ ? for keys)", true)
@@ -501,13 +543,13 @@ func (m *model) renameTab(t *tab) tea.Cmd {
 
 func (m *model) tabMenu() overlay {
 	u := &menu{ttl: "tabs", cur: m.active}
-	u.items = append(u.items, menuItem{"0 hosts", func(m *model) tea.Cmd { m.switchTab(0); return nil }})
+	u.items = append(u.items, menuItem{"0 list", func(m *model) tea.Cmd { m.switchTab(0); return nil }})
 	for i, t := range m.tabs {
-		i, label := i+1, fmt.Sprintf("%d %s", i+1, t.name)
+		pos, label := i+1, fmt.Sprintf("%d %s", t.num, t.name)
 		if n := len(t.root.panes()); n > 1 {
 			label += fmt.Sprintf(" (%d panes)", n)
 		}
-		u.items = append(u.items, menuItem{label, func(m *model) tea.Cmd { m.switchTab(i); return nil }})
+		u.items = append(u.items, menuItem{label, func(m *model) tea.Cmd { m.switchTab(pos); return nil }})
 	}
 	return u
 }
@@ -515,13 +557,26 @@ func (m *model) tabMenu() overlay {
 // tabBar is the top line when sessions are open.
 func (m *model) tabBar() string {
 	sep := stBar.Foreground(lipgloss.Color("240")).Render("│")
-	parts := []string{tabLabel("0", "hosts", m.active == 0, false, false)}
+	parts := []string{tabLabel("0", "list", m.active == 0, "", false)}
 	for i, t := range m.tabs {
 		name := t.name
+		if n := len(t.root.panes()); n > 1 {
+			name += " ⊞" + strconv.Itoa(n)
+		}
+		if t.zoom {
+			name += " Z"
+		}
 		if t.syncCount() > 0 {
 			name = "⇉" + name
 		}
-		parts = append(parts, tabLabel(strconv.Itoa(i+1), name, m.active == i+1, t.done(), t.activity))
+		mark := ""
+		if t.done() {
+			mark = "✗"
+			if t.ok() {
+				mark = "✓"
+			}
+		}
+		parts = append(parts, tabLabel(strconv.Itoa(t.num), name, m.active == i+1, mark, t.activity))
 	}
 	left := strings.Join(parts, sep)
 	var right, scroll string
@@ -548,18 +603,20 @@ func (m *model) tabBar() string {
 	return left + gap + right
 }
 
-func tabLabel(n, name string, active, done, activity bool) string {
+// tabLabel renders one entry of the tab bar; mark is "" (live), "✓" or "✗".
+func tabLabel(n, name string, active bool, mark string, activity bool) string {
 	s := " " + n + " " + name
-	if done {
-		s += " ✗"
-	} else if activity {
+	switch {
+	case mark != "":
+		s += " " + mark
+	case activity:
 		s += " •"
 	}
 	s += " "
 	switch {
 	case active:
 		return stTabOn.Render(s)
-	case done:
+	case mark != "":
 		return stBar.Foreground(lipgloss.Color("243")).Render(s)
 	case activity:
 		return stBar.Bold(true).Foreground(lipgloss.Color("179")).Render(s)
@@ -591,10 +648,28 @@ func (t *tab) syncCount() int {
 	return n
 }
 
+// clearStaleSync drops a leftover multi-input mark once a tab is down to a
+// single pane; multi-input needs at least two.
+func (t *tab) clearStaleSync() {
+	if t.root != nil && t.root.p != nil {
+		t.root.p.sync = false
+	}
+}
+
 // done: every session of the tab has exited.
 func (t *tab) done() bool {
 	for _, p := range t.root.panes() {
 		if !p.done {
+			return false
+		}
+	}
+	return true
+}
+
+// ok: every exited session of the tab ended successfully (t.done() first).
+func (t *tab) ok() bool {
+	for _, p := range t.root.panes() {
+		if !p.ok() {
 			return false
 		}
 	}

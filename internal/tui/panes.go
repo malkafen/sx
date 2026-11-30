@@ -54,6 +54,9 @@ func (p *pane) watch() tea.Cmd {
 
 func (p *pane) label() string { return p.s.Label() }
 
+// ok: the session exited successfully (login succeeded, command exit 0).
+func (p *pane) ok() bool { return p.s.Result.Authed && p.s.Result.Code == 0 }
+
 // panes lists the leaves from left to right, top to bottom.
 func (n *node) panes() []*pane {
 	if n == nil {
@@ -263,7 +266,11 @@ func paneTitle(p *pane, focus bool, w int) string {
 		s = " ⇉" + s
 	}
 	if p.done {
-		s += " ✗"
+		if p.ok() {
+			s += " ✓"
+		} else {
+			s += " ✗"
+		}
 	}
 	if l := p.scrollLabel(); l != "" {
 		s += " · " + l
