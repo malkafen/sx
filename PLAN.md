@@ -37,7 +37,7 @@ sx [-t tenant] [-f filter] [-n name] [target [ssh options] [-- command]]
                      a missing tenant is created after a confirmation in the TUI
   -f, --filter <q>   initial filter text
   -n, --name <name>  name to save a new address under (default: the address)
-  target             saved host (web1) or address [user@]host[:port]:
+  target             saved host (web1), a unique part of its name (web), or address [user@]host[:port]:
                      connect at once, then open the TUI on that host
   ssh options        -l user, -p port, -i key, -J jump (jump = host of the same tenant),
                      -o Key=Value (whitelist), anything else is passed to ssh as is

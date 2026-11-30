@@ -36,7 +36,12 @@ sx deploy@10.0.1.15 -p 2222          connect at once; saved after a successful l
 sx -t lab -n web1 deploy@10.0.1.15   save under the name web1
 sx -t lab db1 -J bastion             through the saved jump host bastion
 sx -t lab web1 -- uptime             run a command, then back to the TUI
+sx web                               a saved host whose name contains "web", if it is the only one
 ```
+
+A target that is not a saved host name connects to that saved host only if exactly one name
+contains it (case-insensitive). With several matches sx opens the list filtered by it and
+connects to none; use `user@web` for a new address.
 
 In the TUI:
 

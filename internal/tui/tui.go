@@ -139,7 +139,45 @@ func (m *model) startTarget() tea.Cmd {
 	}
 	o := m.start
 	m.start.Target = ""
-	return m.connect(app.Request{Tenant: m.tenant, Target: o.Target, Args: o.Args, Name: o.Name})
+	t, names := resolveTarget(o.Target, o.Name, m.all)
+	if len(names) > 1 {
+		m.filter.SetValue(o.Target)
+		m.apply()
+		m.setStatus(fmt.Sprintf("%d hosts match %q: choose one, or use user@%s for a new address", len(names), o.Target, o.Target), true)
+		return nil
+	}
+	if t != o.Target {
+		m.setStatus(o.Target+" → "+t, false)
+	}
+	return m.connect(app.Request{Tenant: m.tenant, Target: t, Args: o.Args, Name: o.Name})
+}
+
+// resolveTarget returns what a target from the command line connects to: the
+// saved host named q, else the address q. A q that is part of saved host
+// names connects to the name if it is the only one; several names are
+// returned with no target.
+func resolveTarget(q, name string, hosts []app.HostView) (string, []string) {
+	for _, h := range hosts {
+		if h.Name == q {
+			return q, nil
+		}
+	}
+	if name != "" || strings.ContainsAny(q, "@:") {
+		return q, nil
+	}
+	var names []string
+	for _, h := range hosts {
+		if strings.Contains(strings.ToLower(h.Name), strings.ToLower(q)) {
+			names = append(names, h.Name)
+		}
+	}
+	switch len(names) {
+	case 0:
+		return q, nil
+	case 1:
+		return names[0], nil
+	}
+	return "", names
 }
 
 func (m *model) setStatus(s string, isErr bool) { m.status, m.isErr = s, isErr }
