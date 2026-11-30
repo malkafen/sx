@@ -1,6 +1,12 @@
 package tui
 
-import "testing"
+import (
+	"strings"
+	"testing"
+
+	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/x/ansi"
+)
 
 func TestPaneTree(t *testing.T) {
 	m := &model{w: 81, h: 22} // panes get 81×21 below the tab bar
@@ -45,5 +51,43 @@ func TestPaneTree(t *testing.T) {
 	}
 	if tb.root != nil {
 		t.Fatal("empty tab keeps a tree")
+	}
+}
+
+func TestScrollMode(t *testing.T) {
+	s := newScreen(20, 5)
+	defer s.close()
+	var in syncBuf
+	s.connect(&in)
+	p := &pane{scr: s}
+	tb := &tab{root: &node{p: p}, focus: p}
+	p.t = tb
+	m := &model{w: 60, h: 6, tabs: []*tab{tb}, active: 1}
+	_, _ = s.Write([]byte(numbered(1, 30)))
+	press := func(k tea.KeyMsg) { m.key(k) }
+	runes := func(r string) tea.KeyMsg { return tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(r)} }
+
+	press(tea.KeyMsg{Type: tea.KeyCtrlBackslash})
+	press(runes("["))
+	if v := ansi.Strip(m.View()); !strings.Contains(v, "scroll 0/25") || !strings.Contains(v, "30") {
+		t.Fatalf("enter:\n%s", v)
+	}
+	press(runes("k"))
+	press(tea.KeyMsg{Type: tea.KeyPgUp})
+	press(runes("x"))
+	if v := ansi.Strip(m.View()); !strings.Contains(v, "scroll 5/25") || !strings.Contains(v, "\n21") {
+		t.Fatalf("scrolled:\n%s", v)
+	}
+	press(runes("q"))
+	press(runes("y"))
+	in.take(t, "y") // only the key typed after leaving reached ssh
+	if v := ansi.Strip(m.View()); strings.Contains(v, "scroll") || !strings.Contains(v, "\n26") {
+		t.Fatalf("live:\n%s", v)
+	}
+
+	press(tea.KeyMsg{Type: tea.KeyCtrlBackslash})
+	press(tea.KeyMsg{Type: tea.KeyPgUp}) // enters a page up
+	if _, off, _, _ := s.scrollPos(); off != 4 {
+		t.Fatalf("prefix pgup: %d", off)
 	}
 }

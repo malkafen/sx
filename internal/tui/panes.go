@@ -265,6 +265,9 @@ func paneTitle(p *pane, focus bool, w int) string {
 	if p.done {
 		s += " ✗"
 	}
+	if l := p.scrollLabel(); l != "" {
+		s += " · " + l
+	}
 	s += " "
 	if focus {
 		s = pad(s, min(w, lipgloss.Width(s)))
@@ -274,6 +277,41 @@ func paneTitle(p *pane, focus bool, w int) string {
 		return stBar.Foreground(lipgloss.Color("179")).Render(pad(s, w))
 	}
 	return stBar.Foreground(lipgloss.Color("245")).Render(pad(s, w))
+}
+
+// scrollLabel is the indicator of a pane in scroll mode, empty otherwise.
+func (p *pane) scrollLabel() string {
+	on, off, n, _ := p.scr.scrollPos()
+	if !on {
+		return ""
+	}
+	return fmt.Sprintf("scroll %d/%d · q quit · ↑↓ pgup pgdn", off, n)
+}
+
+// scrollKey moves the view of a pane in scroll mode; no key goes to ssh.
+func (p *pane) scrollKey(k tea.KeyMsg) {
+	_, _, _, page := p.scr.scrollPos()
+	const all = 1 << 30
+	switch k.String() {
+	case "up", "k":
+		p.scr.scrollBy(1)
+	case "down", "j":
+		p.scr.scrollBy(-1)
+	case "pgup", "b", "ctrl+b":
+		p.scr.scrollBy(page)
+	case "pgdown", "f", "ctrl+f", " ":
+		p.scr.scrollBy(-page)
+	case "ctrl+u":
+		p.scr.scrollBy(max(1, page/2))
+	case "ctrl+d":
+		p.scr.scrollBy(-max(1, page/2))
+	case "g", "home":
+		p.scr.scrollBy(all)
+	case "G", "end":
+		p.scr.scrollBy(-all)
+	case "q", "esc", "enter", "ctrl+c":
+		p.scr.setScroll(false)
+	}
 }
 
 // neighbour finds the pane next to the focused one in a direction.
