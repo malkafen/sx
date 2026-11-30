@@ -3,9 +3,9 @@
 // The sx process that holds decrypted passwords runs a Server on a unix socket
 // in a private 0700 directory. ssh invokes the sx binary as SSH_ASKPASS; in
 // that mode sx forwards the prompt text to the server. Passwords are returned
-// only for an exact "user@host" password prompt, once per credential. All
-// other prompts (host key confirmation, key passphrases, retries) go to the
-// human via /dev/tty.
+// only for an exact "user@host" password prompt, once per credential. Other
+// prompts (host key confirmation, key passphrases, retries) go to the Ask
+// handler, i.e. to the sx TUI; if it has none, to the human via /dev/tty.
 package askpass
 
 import (
@@ -39,13 +39,38 @@ type Cred struct {
 	used                     bool
 }
 
+// Prompt is a question ssh asks through askpass.
+type Prompt struct {
+	Text string
+	Kind string // SSH_ASKPASS_PROMPT: "" (answer), "confirm" or "none" (notice)
+}
+
+// AskFunc answers a prompt for the human. handled=false sends the prompt to
+// the terminal; ok=false refuses it.
+type AskFunc func(p Prompt) (answer string, ok, handled bool)
+
 // Server serves askpass requests for one ssh invocation.
 type Server struct {
 	dir, sock, token string
 	ln               net.Listener
+	ask              AskFunc
 	mu               sync.Mutex
 	creds            []*Cred
 	answered         int
+	typed            string
+}
+
+// Typed returns the last answer the human gave to a password prompt.
+func (s *Server) Typed() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.typed
+}
+
+// IsPasswordPrompt reports whether prompt asks for a login password.
+func IsPasswordPrompt(prompt string) bool {
+	p := strings.TrimSpace(prompt)
+	return strings.HasSuffix(p, "'s password:") || (strings.HasPrefix(p, "(") && strings.HasSuffix(p, ") Password:"))
 }
 
 // Answered returns how many prompts were answered from stored passwords.
@@ -58,11 +83,13 @@ func (s *Server) Answered() int {
 type request struct {
 	Token  string `json:"token"`
 	Prompt string `json:"prompt"`
+	Kind   string `json:"kind,omitempty"`
 }
 
 type response struct {
 	Answer string `json:"answer,omitempty"`
 	Found  bool   `json:"found"`
+	Deny   bool   `json:"deny,omitempty"`
 }
 
 // MatchPrompt reports whether prompt is a password prompt for user@host.
@@ -72,8 +99,8 @@ func MatchPrompt(prompt, user, host string) bool {
 	return p == a+"'s password:" || p == "("+a+") Password:"
 }
 
-// Start creates the socket.
-func Start(creds []Cred) (*Server, error) {
+// Start creates the socket. ask may be nil.
+func Start(creds []Cred, ask AskFunc) (*Server, error) {
 	base := paths.RuntimeDir()
 	if err := fsutil.EnsureDir(base); err != nil {
 		return nil, err
@@ -91,7 +118,7 @@ func Start(creds []Cred) (*Server, error) {
 		os.RemoveAll(dir)
 		return nil, err
 	}
-	s := &Server{dir: dir, sock: filepath.Join(dir, "s"), token: hex.EncodeToString(tok)}
+	s := &Server{dir: dir, sock: filepath.Join(dir, "s"), token: hex.EncodeToString(tok), ask: ask}
 	for i := range creds {
 		c := creds[i]
 		s.creds = append(s.creds, &c)
@@ -124,6 +151,7 @@ func (s *Server) Close() {
 	for _, c := range s.creds {
 		c.Password = ""
 	}
+	s.typed = ""
 	s.mu.Unlock()
 }
 
@@ -150,7 +178,7 @@ func (s *Server) handle(c net.Conn) {
 	var resp response
 	s.mu.Lock()
 	for _, cr := range s.creds {
-		if !cr.used && MatchPrompt(req.Prompt, cr.User, cr.HostName) {
+		if req.Kind == "" && !cr.used && MatchPrompt(req.Prompt, cr.User, cr.HostName) {
 			cr.used = true
 			resp = response{Answer: cr.Password, Found: true}
 			s.answered++
@@ -158,6 +186,22 @@ func (s *Server) handle(c net.Conn) {
 		}
 	}
 	s.mu.Unlock()
+	if !resp.Found && s.ask != nil {
+		_ = c.SetDeadline(time.Time{}) // the human may take a while
+		ans, ok, handled := s.ask(Prompt{Text: req.Prompt, Kind: req.Kind})
+		switch {
+		case handled && ok:
+			resp = response{Answer: ans, Found: true}
+			if req.Kind == "" && IsPasswordPrompt(req.Prompt) {
+				s.mu.Lock()
+				s.typed = ans
+				s.mu.Unlock()
+			}
+		case handled:
+			resp = response{Deny: true}
+		}
+		_ = c.SetDeadline(time.Now().Add(10 * time.Second))
+	}
 	_ = json.NewEncoder(c).Encode(resp)
 }
 
@@ -170,8 +214,15 @@ func ClientMain(args []string) int {
 	if len(args) > 0 {
 		prompt = args[0]
 	}
-	if ans, ok := ask(prompt); ok {
-		fmt.Println(ans)
+	kind := os.Getenv("SSH_ASKPASS_PROMPT")
+	resp, ok := ask(prompt, kind)
+	switch {
+	case ok && resp.Deny:
+		return 1
+	case ok && resp.Found && kind == "none":
+		select {} // notice shown; ssh kills us when done
+	case ok && resp.Found:
+		fmt.Println(resp.Answer)
 		return 0
 	}
 	tty, err := os.OpenFile("/dev/tty", os.O_RDWR, 0)
@@ -180,7 +231,7 @@ func ClientMain(args []string) int {
 		return 1
 	}
 	defer tty.Close()
-	switch os.Getenv("SSH_ASKPASS_PROMPT") {
+	switch kind {
 	case "none": // notification, e.g. "touch your security key"
 		fmt.Fprintln(tty, prompt)
 		select {} // ssh kills us when done
@@ -210,19 +261,19 @@ func ClientMain(args []string) int {
 	return 0
 }
 
-func ask(prompt string) (string, bool) {
+func ask(prompt, kind string) (response, bool) {
+	var resp response
 	c, err := net.DialTimeout("unix", os.Getenv(EnvSock), 5*time.Second)
 	if err != nil {
-		return "", false
+		return resp, false
 	}
 	defer c.Close()
-	_ = c.SetDeadline(time.Now().Add(10 * time.Second))
-	if err := json.NewEncoder(c).Encode(request{Token: os.Getenv(EnvToken), Prompt: prompt}); err != nil {
-		return "", false
+	_ = c.SetWriteDeadline(time.Now().Add(10 * time.Second))
+	if err := json.NewEncoder(c).Encode(request{Token: os.Getenv(EnvToken), Prompt: prompt, Kind: kind}); err != nil {
+		return resp, false
 	}
-	var resp response
-	if err := json.NewDecoder(c).Decode(&resp); err != nil || !resp.Found {
-		return "", false
+	if err := json.NewDecoder(c).Decode(&resp); err != nil {
+		return resp, false
 	}
-	return resp.Answer, true
+	return resp, true
 }

@@ -1,0 +1,273 @@
+package tui
+
+import (
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/charmbracelet/bubbles/textinput"
+	tea "github.com/charmbracelet/bubbletea"
+
+	"github.com/malkafen/sx/internal/app"
+)
+
+// Connecting: ssh runs in the background on its own pty while the TUI shows
+// progress and asks ssh's questions; the terminal is handed to ssh only
+// after a successful login.
+
+type connEventMsg struct {
+	c  *connecting
+	ev app.Event
+}
+
+type connTickMsg struct{ c *connecting }
+
+var spinner = []string{"⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"}
+
+// connecting is the overlay shown while logging in.
+type connecting struct {
+	s       *app.Session // nil while the vault is being opened
+	label   string
+	since   time.Time
+	frame   int
+	notice  string
+	aborted bool
+}
+
+func (c *connecting) title() string { return "connecting" }
+func (c *connecting) hints() string { return "esc cancel" }
+
+func (c *connecting) update(m *model, msg tea.Msg) tea.Cmd {
+	k, ok := msg.(tea.KeyMsg)
+	if !ok {
+		return nil
+	}
+	switch k.String() {
+	case "esc", "ctrl+c":
+		c.abort()
+	}
+	return nil
+}
+
+func (c *connecting) abort() {
+	c.aborted = true
+	if c.s != nil {
+		c.s.Cancel()
+	}
+}
+
+func (c *connecting) view(w, h int) []string {
+	state := "connecting to " + c.label
+	if c.aborted {
+		state = "cancelling " + c.label
+	}
+	out := []string{"", fmt.Sprintf("%s %s… %ds", spinner[c.frame%len(spinner)], state, int(time.Since(c.since).Seconds()))}
+	if c.notice != "" {
+		out = append(out, "", c.notice)
+	}
+	if c.s != nil {
+		if l := c.s.Output(); l != "" {
+			out = append(out, "", stDim.Render(l))
+		}
+	}
+	return out
+}
+
+func (c *connecting) tick() tea.Cmd {
+	c.frame++
+	return tea.Tick(120*time.Millisecond, func(time.Time) tea.Msg { return connTickMsg{c} })
+}
+
+func (c *connecting) wait() tea.Cmd {
+	s := c.s
+	return func() tea.Msg { return connEventMsg{c, <-s.Events()} }
+}
+
+// connect prepares a session, opens the vault if stored passwords may be
+// needed and starts ssh in the background.
+func (m *model) connect(r app.Request) tea.Cmd {
+	s, err := app.Prepare(r)
+	if err != nil {
+		m.setErr(err)
+		return nil
+	}
+	c := &connecting{label: s.Label(), since: time.Now()}
+	m.conn = c
+	if !s.NeedsVault() {
+		return m.startConn(c, s)
+	}
+	if m.master != "" {
+		m.ov = c
+	}
+	return tea.Batch(c.tick(), m.askMaster("connect "+s.Label(), func(master string) error {
+		pw, err := app.Passwords(r.Tenant, master, s.PasswordHosts())
+		if err != nil {
+			return err
+		}
+		return s.UsePasswords(pw)
+	}, func(m *model, err error) tea.Cmd {
+		switch {
+		case c.aborted:
+			err = fmt.Errorf("cancelled")
+		case err != nil:
+		default:
+			return m.startConn(c, s)
+		}
+		m.endConn(c)
+		m.setStatus("not connected: "+err.Error(), true)
+		return nil
+	}))
+}
+
+func (m *model) startConn(c *connecting, s *app.Session) tea.Cmd {
+	m.ov = c
+	if err := s.Start(m.h, m.w); err != nil {
+		m.endConn(c)
+		m.setStatus("ssh: "+err.Error(), true)
+		return nil
+	}
+	c.s = s
+	c.since = time.Now()
+	return tea.Batch(c.tick(), c.wait())
+}
+
+// endConn removes the connecting overlay and any ssh question on top of it.
+func (m *model) endConn(c *connecting) {
+	if m.conn == c {
+		m.conn = nil
+		m.ov = nil
+	}
+}
+
+func (m *model) connEvent(msg connEventMsg) tea.Cmd {
+	c := msg.c
+	if m.conn != c {
+		return nil
+	}
+	switch ev := msg.ev; {
+	case ev.Authed:
+		m.endConn(c)
+		m.setStatus("ssh "+c.label, false)
+		return tea.Exec(c.s, func(err error) tea.Msg { return connDoneMsg{c.s, err} })
+	case ev.Exited:
+		m.endConn(c)
+		c.s.Finish()
+		return m.connDone(connDoneMsg{s: c.s})
+	case ev.Prompt != nil:
+		return tea.Batch(m.askSSH(c, ev.Prompt), c.wait())
+	}
+	return c.wait()
+}
+
+// askSSH shows a question from ssh (host key, password, passphrase, code).
+func (m *model) askSSH(c *connecting, p *app.Prompt) tea.Cmd {
+	back := func(m *model) {
+		if m.conn == c {
+			m.ov = c
+		}
+	}
+	lines := textLines(p.Text)
+	switch p.Kind {
+	case app.PromptNotice:
+		c.notice = p.Text
+		return nil
+	case app.PromptYesNo, app.PromptConfirm:
+		yes, no := "yes", "no"
+		m.ov = &confirm{ttl: "connecting to " + c.label, text: lines,
+			yes: func(m *model) tea.Cmd {
+				if p.Kind == app.PromptYesNo {
+					p.Answer(yes)
+				} else {
+					p.Answer("")
+				}
+				back(m)
+				return nil
+			},
+			no: func(m *model) tea.Cmd {
+				if p.Kind == app.PromptYesNo {
+					p.Answer(no)
+				} else {
+					p.Refuse()
+				}
+				back(m)
+				return nil
+			}}
+		return nil
+	}
+	label := strings.TrimSuffix(strings.TrimSpace(lines[len(lines)-1]), ":")
+	pr := newPrompt("connecting to "+c.label, label, true)
+	if len(lines) > 1 {
+		pr.err = strings.Join(lines[:len(lines)-1], " ")
+	}
+	pr.submit = func(m *model, v string) tea.Cmd {
+		p.Answer(v)
+		back(m)
+		return nil
+	}
+	pr.cancel = func(m *model) tea.Cmd {
+		p.Refuse()
+		c.abort()
+		back(m)
+		return nil
+	}
+	m.ov = pr
+	return textinput.Blink
+}
+
+func (m *model) connDone(msg connDoneMsg) tea.Cmd {
+	r := msg.s.Result
+	t := msg.s.Tenant()
+	if t != m.tenant {
+		m.enterTenant(t)
+	}
+	if r.Host != "" {
+		m.filter.SetValue("")
+	}
+	m.reload(r.Host)
+	label := msg.s.Label()
+	switch {
+	case msg.err != nil:
+		m.setStatus("ssh: "+msg.err.Error(), true)
+	case r.Err != nil && !app.IsWarning(r.Err):
+		m.setStatus(r.Err.Error(), true)
+	case r.Cancelled && !r.Authed:
+		m.setStatus(label+": cancelled", false)
+	case !r.Authed:
+		line := r.LastLine
+		if line == "" {
+			line = fmt.Sprintf("exit %d", r.Code)
+		}
+		if r.Host == "" {
+			line += " (not saved)"
+		}
+		m.setStatus(label+": "+line, true)
+	case r.Saved:
+		m.setStatus(fmt.Sprintf("saved %s as %s (ctrl+e to edit)", label, r.Host), false)
+	case r.Code != 0:
+		m.setStatus(fmt.Sprintf("%s: exit %d", label, r.Code), r.Code == 255)
+	default:
+		m.setStatus("back from "+label, false)
+	}
+	if r.Err != nil && app.IsWarning(r.Err) {
+		m.setStatus(m.status+"; "+r.Err.Error(), true)
+	}
+	if r.ManualPassword && r.Host != "" {
+		host, typed := r.Host, r.Typed
+		m.ov = &confirm{ttl: "password",
+			text: []string{
+				fmt.Sprintf("You typed the password for %s by hand.", host),
+				"Store it in the vault? [y/N]",
+			},
+			yes: func(m *model) tea.Cmd {
+				if typed != "" {
+					return m.storePassword(t, host, typed)
+				}
+				return m.askPassword(t, host)
+			},
+			no: func(m *model) tea.Cmd {
+				m.setStatus("password not stored (ctrl+p to store it later)", false)
+				return nil
+			}}
+	}
+	return nil
+}

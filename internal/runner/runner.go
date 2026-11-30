@@ -6,7 +6,6 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"os/exec"
 	"strings"
@@ -99,48 +98,6 @@ func Creds(base []string, tenant string, chain []*config.Host, passwords map[str
 	return out, nil
 }
 
-// Spec describes one ssh invocation.
-type Spec struct {
-	Prog  string // ssh
-	Args  []string
-	Creds []askpass.Cred
-	// Terminal streams; nil means os.Stdin/os.Stdout/os.Stderr.
-	Stdin          io.Reader
-	Stdout, Stderr io.Writer
-}
-
-// Interactive runs with the terminal attached and returns the exit code and
-// how many password prompts were answered from stored passwords.
-func Interactive(s Spec) (code, answered int, err error) {
-	cmd := exec.Command(s.Prog, s.Args...)
-	cmd.Env = os.Environ()
-	if len(s.Creds) > 0 {
-		self, err := os.Executable()
-		if err != nil {
-			return 1, 0, err
-		}
-		srv, err := askpass.Start(s.Creds)
-		if err != nil {
-			return 1, 0, err
-		}
-		defer func() { answered = srv.Answered(); srv.Close() }()
-		cmd.Env = append(cmd.Env, srv.Env(self)...)
-	}
-	cmd.Stdin, cmd.Stdout, cmd.Stderr = s.Stdin, s.Stdout, s.Stderr
-	if cmd.Stdin == nil {
-		cmd.Stdin = os.Stdin
-	}
-	if cmd.Stdout == nil {
-		cmd.Stdout = os.Stdout
-	}
-	if cmd.Stderr == nil {
-		cmd.Stderr = os.Stderr
-	}
-	// Signals: the TUI ignores them while the terminal is handed to ssh.
-	code, err = exitCode(cmd.Run())
-	return code, answered, err
-}
-
 func exitCode(err error) (int, error) {
 	if err == nil {
 		return 0, nil
@@ -153,6 +110,24 @@ func exitCode(err error) (int, error) {
 		return ee.ExitCode(), nil
 	}
 	return 1, err
+}
+
+// MuxActive reports whether ssh with args (options, "--", destination) would
+// reuse a running ControlMaster connection, which logs no authentication.
+func MuxActive(prog string, args []string) bool {
+	out, err := exec.Command(prog, append([]string{"-G"}, args...)...).Output()
+	if err != nil {
+		return false
+	}
+	sc := bufio.NewScanner(bytes.NewReader(out))
+	for sc.Scan() {
+		k, v, _ := strings.Cut(sc.Text(), " ")
+		if k == "controlpath" && v != "" && v != "none" {
+			st, err := os.Stat(paths.Expand(v))
+			return err == nil && st.Mode()&os.ModeSocket != 0
+		}
+	}
+	return false
 }
 
 // SSHVersion returns `ssh -V` output.

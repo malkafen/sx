@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/malkafen/sx/internal/askpass"
@@ -41,17 +42,61 @@ type adhoc struct {
 
 // Result describes a finished connection.
 type Result struct {
-	Code   int
-	Authed bool   // login succeeded
-	Host   string // saved host used or created ("" if the address was not saved)
-	Saved  bool   // Host was created by this connection
-	// ManualPassword: the user typed a password that sx did not supply.
+	Code      int
+	Authed    bool   // login succeeded
+	Cancelled bool   // the user stopped the login
+	Host      string // saved host used or created ("" if the address was not saved)
+	Saved     bool   // Host was created by this connection
+	// ManualPassword: the user typed a password that sx did not supply;
+	// Typed is that password when it was typed into sx.
 	ManualPassword bool
+	Typed          string
 	LastLine       string // last ssh message line (for the status line)
 	Err            error  // launch or save error
 }
 
-// Session is one prepared ssh connection; it implements tea.ExecCommand.
+// Prompt is a question ssh asks during login, shown by the TUI.
+type Prompt struct {
+	Text  string
+	Kind  string // PromptSecret, PromptYesNo, PromptConfirm or PromptNotice
+	reply chan promptReply
+}
+
+const (
+	PromptSecret  = "secret"  // password, passphrase, code: hidden input
+	PromptYesNo   = "yesno"   // unknown host key: answer "yes" or "no"
+	PromptConfirm = "confirm" // y/n question
+	PromptNotice  = "notice"  // information only (e.g. touch the security key)
+)
+
+type promptReply struct {
+	text string
+	ok   bool
+}
+
+// Answer replies to the prompt.
+func (p *Prompt) Answer(text string) { p.send(promptReply{text, true}) }
+
+// Refuse declines the prompt; ssh treats it as cancelled.
+func (p *Prompt) Refuse() { p.send(promptReply{}) }
+
+func (p *Prompt) send(r promptReply) {
+	select {
+	case p.reply <- r:
+	default:
+	}
+}
+
+// Event is something that happened while ssh is logging in.
+type Event struct {
+	Prompt *Prompt // a question for the human
+	Authed bool    // login succeeded: hand the terminal over (Run)
+	Exited bool    // ssh exited; call Finish
+}
+
+// Session is one prepared ssh connection. Start launches ssh on its own pty
+// in the background; after the Authed event the session is run with the
+// terminal (it implements tea.ExecCommand), otherwise Finish ends it.
 type Session struct {
 	req     Request
 	Host    string // saved host name, "" for a new address
@@ -62,6 +107,20 @@ type Session struct {
 	command []string
 	creds   []askpass.Cred
 	watch   bool
+
+	proc      *runner.Proc
+	events    chan Event
+	stop      chan struct{} // closed when ssh has exited
+	exited    chan struct{} // closed when the log is drained
+	output    *lastLine
+	sink      *runner.Sink
+	attached  atomic.Bool
+	cancelled atomic.Bool
+	immediate bool // authentication cannot be observed: attach at once
+	started   time.Time
+	mu        sync.Mutex
+	authLine  string
+	finish    sync.Once
 
 	stdin          io.Reader
 	stdout, stderr io.Writer
@@ -143,7 +202,7 @@ func (s *Session) PasswordHosts() []string {
 
 // NeedsVault reports whether stored passwords may be needed.
 func (s *Session) NeedsVault() bool {
-	return len(s.PasswordHosts()) > 0 && vault.Exists(s.req.Tenant)
+	return len(s.PasswordHosts()) > 0 && vault.Exists()
 }
 
 // UsePasswords prepares askpass answers from decrypted vault passwords.
@@ -163,7 +222,123 @@ func (s *Session) SetStdin(r io.Reader)  { s.stdin = r }
 func (s *Session) SetStdout(w io.Writer) { s.stdout = w }
 func (s *Session) SetStderr(w io.Writer) { s.stderr = w }
 
-// Run runs ssh with the terminal, then saves a new address on success.
+// Start launches ssh in the background on a pty of the given size.
+func (s *Session) Start(rows, cols int) error {
+	s.events = make(chan Event, 64)
+	s.stop = make(chan struct{})
+	s.exited = make(chan struct{})
+	s.output = &lastLine{w: io.Discard}
+	s.sink = runner.NewSink(s.output)
+
+	dest := append(append([]string{}, s.opts...), "--", s.dest())
+	args := append([]string{}, s.base...)
+	var logPath string
+	if s.watch {
+		p, err := newLogFile()
+		if err != nil {
+			return err
+		}
+		logPath = p
+		args = append(args, runner.AuthLogArgs(logPath)...)
+		s.immediate = runner.MuxActive(SSHProg, append(append([]string{}, s.base...), dest...))
+	} else {
+		s.immediate = true
+	}
+	args = append(args, dest...)
+	args = append(args, s.command...)
+
+	var lw *runner.LogWatcher
+	if s.watch {
+		lw = runner.WatchLog(logPath, s.sink, func(l string) {
+			s.mu.Lock()
+			s.authLine = l
+			s.mu.Unlock()
+			if !s.immediate {
+				s.events <- Event{Authed: true}
+			}
+		})
+	}
+	proc, err := runner.Start(runner.Spec{
+		Prog: SSHProg, Args: args, Creds: s.creds, Ask: s.ask, Rows: rows, Cols: cols, Out: s.sink,
+	})
+	for i := range s.creds {
+		s.creds[i].Password = ""
+	}
+	s.creds = nil
+	if err != nil {
+		if lw != nil {
+			lw.Stop()
+		}
+		os.Remove(logPath)
+		return err
+	}
+	s.proc = proc
+	s.started = time.Now()
+	if s.immediate {
+		s.events <- Event{Authed: true}
+	}
+	go func() {
+		<-proc.Done()
+		close(s.stop)
+		if lw != nil {
+			lw.Stop()
+			os.Remove(logPath)
+		}
+		close(s.exited)
+		s.events <- Event{Exited: true}
+	}()
+	return nil
+}
+
+// Events delivers prompts, authentication and exit of a started session.
+func (s *Session) Events() <-chan Event { return s.events }
+
+// Output returns the last line ssh printed so far.
+func (s *Session) Output() string { return s.output.get() }
+
+// Cancel stops a login in progress.
+func (s *Session) Cancel() {
+	s.cancelled.Store(true)
+	s.proc.Kill()
+}
+
+// Resize sets the pty size.
+func (s *Session) Resize(rows, cols int) { s.proc.Resize(rows, cols) }
+
+// ask forwards an askpass prompt to the TUI while the terminal is not
+// attached; afterwards prompts go to the terminal.
+func (s *Session) ask(p askpass.Prompt) (string, bool, bool) {
+	if s.attached.Load() {
+		return "", false, false
+	}
+	pr := &Prompt{Text: strings.TrimRight(p.Text, " \r\n"), reply: make(chan promptReply, 1)}
+	switch {
+	case p.Kind == "none":
+		pr.Kind = PromptNotice
+	case p.Kind == "confirm":
+		pr.Kind = PromptConfirm
+	case strings.Contains(p.Text, "(yes/no"):
+		pr.Kind = PromptYesNo
+	default:
+		pr.Kind = PromptSecret
+	}
+	select {
+	case s.events <- Event{Prompt: pr}:
+	case <-s.stop:
+		return "", false, true
+	}
+	if pr.Kind == PromptNotice {
+		return "", true, true
+	}
+	select {
+	case r := <-pr.reply:
+		return r.text, r.ok, true
+	case <-s.stop:
+		return "", false, true
+	}
+}
+
+// Run hands the terminal to the logged-in ssh until it exits (tea.ExecCommand).
 func (s *Session) Run() error {
 	if s.stdin == nil {
 		s.stdin = os.Stdin
@@ -171,81 +346,68 @@ func (s *Session) Run() error {
 	if s.stdout == nil {
 		s.stdout = os.Stdout
 	}
-	if s.stderr == nil {
-		s.stderr = os.Stderr
-	}
-	res := &s.Result
-	stderr := &lastLine{w: s.stderr}
-
-	args := append([]string{}, s.base...)
-	var logPath string
-	if s.watch {
-		p, err := newLogFile()
-		if err != nil {
-			res.Err = err
-			return nil
-		}
-		logPath = p
-		defer os.Remove(logPath)
-		args = append(args, runner.AuthLogArgs(logPath)...)
-	}
-	args = append(args, s.opts...)
-	args = append(args, "--", s.dest())
-	args = append(args, s.command...)
-
-	var authLine string
-	var mu sync.Mutex
-	var lw *runner.LogWatcher
-	if s.watch {
-		lw = runner.WatchLog(logPath, stderr, func(l string) { mu.Lock(); authLine = l; mu.Unlock() })
-	}
-	start := time.Now()
-	code, answered, err := runner.Interactive(runner.Spec{
-		Prog: SSHProg, Args: args, Creds: s.creds,
-		Stdin: s.stdin, Stdout: s.stdout, Stderr: stderr,
-	})
-	if lw != nil {
-		lw.Stop()
-	}
-	for i := range s.creds {
-		s.creds[i].Password = ""
-	}
-	s.creds = nil
-	res.Code = code
-	res.LastLine = stderr.get()
-	if err != nil {
-		res.Err = err
-		return nil
-	}
-	mu.Lock()
-	defer mu.Unlock()
-	if s.watch {
-		res.Authed = authLine != ""
-		res.ManualPassword = res.Authed && answered == 0 && byPassword(authLine)
-	} else {
-		res.Authed = code != 255
-	}
-
-	host := s.Host
-	if host == "" && res.Authed {
-		name, err := s.save()
-		if !ok(err) {
-			res.Err = fmt.Errorf("connected, but not saved: %w", err)
-		} else {
-			res.Err = err
-			host, res.Saved = name, true
-		}
-	}
-	res.Host = host
-	if host != "" {
-		_ = history.Append(s.req.Tenant, history.Record{
-			Host: host, Op: "ssh", DurationMs: time.Since(start).Milliseconds(), Exit: code,
-		})
-	}
+	s.attached.Store(true)
+	in := s.proc.Attach(s.stdout)
+	restore := rawTerminal(s.stdin)
+	stopResize := followSize(s.stdout, s.proc)
+	stopInput := copyInput(in, s.stdin)
+	<-s.exited
+	stopInput()
+	stopResize()
+	res := s.Finish()
 	if s.HasCommand() || !res.Authed {
 		pause(s.stdin, s.stdout)
 	}
+	restore()
 	return nil
+}
+
+// Finish waits for ssh to exit, saves a new address after a successful
+// login and returns the result.
+func (s *Session) Finish() Result {
+	s.finish.Do(func() {
+		<-s.exited
+		res := &s.Result
+		code, answered, typed, err := s.proc.Result()
+		s.proc.Close()
+		res.Code = code
+		res.LastLine = s.output.get()
+		res.Cancelled = s.cancelled.Load()
+		if err != nil {
+			res.Err = err
+			return
+		}
+		s.mu.Lock()
+		authLine := s.authLine
+		s.mu.Unlock()
+		switch {
+		case authLine != "":
+			res.Authed = true
+			res.ManualPassword = answered == 0 && byPassword(authLine)
+			if res.ManualPassword {
+				res.Typed = typed
+			}
+		case s.immediate && !res.Cancelled:
+			res.Authed = code != 255
+		}
+		host := s.Host
+		if host == "" && res.Authed {
+			name, err := s.save()
+			if !ok(err) {
+				res.Err = fmt.Errorf("connected, but not saved: %w", err)
+			} else {
+				res.Err = err
+				host, res.Saved = name, true
+			}
+		}
+		res.Host = host
+		if host != "" && !res.Cancelled {
+			_ = history.Append(s.req.Tenant, history.Record{
+				Host: host, Op: "ssh", DurationMs: time.Since(s.started).Milliseconds(), Exit: code,
+			})
+		}
+	})
+	return s.Result
 }
 
 // dest is the ssh destination argument.

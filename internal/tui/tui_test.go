@@ -12,11 +12,13 @@ import (
 	"github.com/charmbracelet/x/exp/teatest"
 
 	"github.com/malkafen/sx/internal/app"
+	"github.com/malkafen/sx/internal/askpass"
 	"github.com/malkafen/sx/internal/config"
 	"github.com/malkafen/sx/internal/vault"
 )
 
 const fakeSSH = `#!/bin/sh
+for a in "$@"; do [ "$a" = "-G" ] && { echo "controlpath none"; exit 0; }; done
 log=
 prev=
 for a in "$@"; do
@@ -25,10 +27,26 @@ for a in "$@"; do
 done
 case "$*" in
   *bad.example*) echo 'ssh: Could not resolve hostname bad.example' >> "$log"; exit 255 ;;
+  *slow.example*) sleep 30 ;;
+  *ask.example*)
+    ans=$("$SSH_ASKPASS" "The authenticity of host 'ask.example' can't be established.
+Are you sure you want to continue connecting (yes/no/[fingerprint])? ")
+    [ "$ans" = yes ] || { echo 'Host key verification failed.' >> "$log"; exit 255; }
+    ans=$("$SSH_ASKPASS" "u@ask.example's password: ")
+    [ "$ans" = typed-pw ] || { echo 'u@ask.example: Permission denied (password).' >> "$log"; exit 255; }
+    echo 'Authenticated to ask.example ([10.0.0.1]:22) using "password".' >> "$log"
+    exit 0 ;;
 esac
 echo 'Authenticated to h ([10.0.0.1]:22) using "publickey".' >> "$log"
 exit 0
 `
+
+func TestMain(m *testing.M) {
+	if askpass.IsClient() { // ssh runs the test binary as askpass
+		os.Exit(askpass.ClientMain(os.Args[1:]))
+	}
+	os.Exit(m.Run())
+}
 
 func setup(t *testing.T, tenants ...string) {
 	t.Helper()
@@ -154,6 +172,45 @@ func TestConnectAddressSaves(t *testing.T) {
 	}
 }
 
+func TestConnectingAsksInTUI(t *testing.T) {
+	setup(t, "lab")
+	tm := start(t, Options{Tenant: "lab"})
+	waitFor(t, tm, "no hosts yet")
+	tm.Type("u@ask.example")
+	key(tm, tea.KeyEnter)
+	waitFor(t, tm, "continue connecting")
+	tm.Type("y")
+	waitFor(t, tm, "u@ask.example's password")
+	tm.Type("typed-pw")
+	key(tm, tea.KeyEnter)
+	// the typed password is offered for the vault without typing it again
+	waitFor(t, tm, "Store it in the vault?")
+	if hostsOf(t, "lab").Find("ask.example") == nil {
+		t.Fatal("not saved")
+	}
+	tm.Type("y")
+	waitFor(t, tm, "new master password for all tenants")
+	tm.Type("lab master pass")
+	key(tm, tea.KeyEnter)
+	waitFor(t, tm, "repeat master password")
+	tm.Type("lab master pass")
+	key(tm, tea.KeyEnter)
+	waitFor(t, tm, "stored in the vault")
+	if pw, _ := app.Passwords("lab", "lab master pass", []string{"ask.example"}); pw["ask.example"] != "typed-pw" {
+		t.Fatalf("%v", pw)
+	}
+
+	// esc cancels a login in progress
+	tm.Type("slow.example")
+	key(tm, tea.KeyEnter)
+	waitFor(t, tm, "connecting to slow.example")
+	key(tm, tea.KeyEsc)
+	waitFor(t, tm, "slow.example: cancelled")
+	if hostsOf(t, "lab").Find("slow.example") != nil {
+		t.Fatal("cancelled login saved")
+	}
+}
+
 func TestStartTargetAndNewTenant(t *testing.T) {
 	setup(t)
 	tm := start(t, Options{Tenant: "ops", Target: "admin@10.9.0.1", Name: "gw"})
@@ -210,10 +267,24 @@ func TestTenantsAndPassword(t *testing.T) {
 		t.Fatalf("%v %v", pw, err)
 	}
 
+	// the master password is remembered: ctrl+p opens the menu at once
+	key(tm, tea.KeyCtrlP)
+	waitFor(t, tm, "delete stored password")
+	key(tm, tea.KeyEsc)
+
+	// ctrl+t: lock the vault (global, lab, new tenant, change master, lock)
+	key(tm, tea.KeyCtrlT)
+	waitFor(t, tm, "lock vault")
+	key(tm, tea.KeyDown)
+	key(tm, tea.KeyDown)
+	key(tm, tea.KeyDown)
+	key(tm, tea.KeyEnter)
+	waitFor(t, tm, "vault locked")
+
 	// ctrl+p again: wrong master three times
 	for i := 0; i < 2; i++ {
 		key(tm, tea.KeyCtrlP)
-		waitFor(t, tm, "master password (lab)")
+		waitFor(t, tm, "master password: ")
 		tm.Type("wrong master pw")
 		key(tm, tea.KeyEnter)
 		waitFor(t, tm, "attempts left: 2")

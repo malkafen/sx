@@ -120,7 +120,7 @@ func Doctor() []Check {
 	}
 
 	var bad []string
-	for _, p := range []string{paths.ConfigRoot(), paths.GeneratedSSHConfig(), paths.GlobalConfig()} {
+	for _, p := range []string{paths.ConfigRoot(), paths.GeneratedSSHConfig(), paths.GlobalConfig(), paths.VaultFile()} {
 		if _, err := os.Stat(p); err != nil {
 			continue
 		}
@@ -129,7 +129,7 @@ func Doctor() []Check {
 		}
 	}
 	for _, t := range config.Tenants() {
-		for _, p := range []string{paths.TenantDir(t), paths.HostsFile(t), paths.VaultFile(t)} {
+		for _, p := range []string{paths.TenantDir(t), paths.HostsFile(t)} {
 			if _, err := os.Stat(p); err != nil {
 				continue
 			}

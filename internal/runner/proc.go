@@ -1,0 +1,155 @@
+package runner
+
+import (
+	"bytes"
+	"io"
+	"os"
+	"os/exec"
+	"sync"
+	"syscall"
+	"time"
+
+	"github.com/creack/pty"
+
+	"github.com/malkafen/sx/internal/askpass"
+)
+
+// Spec describes one ssh invocation.
+type Spec struct {
+	Prog       string // ssh
+	Args       []string
+	Creds      []askpass.Cred
+	Ask        askpass.AskFunc
+	Rows, Cols int
+	Out        *Sink // pty output; nil: discarded until Attach
+}
+
+// Proc is ssh running on a pty owned by sx. Its output is collected until
+// the terminal is attached, so nothing reaches the screen during login.
+type Proc struct {
+	cmd    *exec.Cmd
+	pty    *os.File
+	srv    *askpass.Server
+	out    *Sink
+	done   chan struct{}
+	outEOF chan struct{}
+	code   int
+	err    error
+}
+
+// Start launches ssh on a new pty with sx as its askpass program.
+func Start(s Spec) (*Proc, error) {
+	self, err := os.Executable()
+	if err != nil {
+		return nil, err
+	}
+	srv, err := askpass.Start(s.Creds, s.Ask)
+	if err != nil {
+		return nil, err
+	}
+	cmd := exec.Command(s.Prog, s.Args...)
+	cmd.Env = append(os.Environ(), srv.Env(self)...)
+	ptmx, err := pty.StartWithSize(cmd, size(s.Rows, s.Cols))
+	if err != nil {
+		srv.Close()
+		return nil, err
+	}
+	if s.Out == nil {
+		s.Out = NewSink(nil)
+	}
+	p := &Proc{cmd: cmd, pty: ptmx, srv: srv, out: s.Out,
+		done: make(chan struct{}), outEOF: make(chan struct{})}
+	go func() {
+		_, _ = io.Copy(p.out, ptmx)
+		close(p.outEOF)
+	}()
+	go func() {
+		p.code, p.err = exitCode(cmd.Wait())
+		// children (ProxyJump, askpass) may keep the pty open a little longer
+		select {
+		case <-p.outEOF:
+		case <-time.After(500 * time.Millisecond):
+		}
+		close(p.done)
+	}()
+	return p, nil
+}
+
+func size(rows, cols int) *pty.Winsize {
+	if rows <= 0 || cols <= 0 {
+		rows, cols = 24, 80
+	}
+	return &pty.Winsize{Rows: uint16(rows), Cols: uint16(cols)}
+}
+
+// Done is closed when ssh has exited.
+func (p *Proc) Done() <-chan struct{} { return p.done }
+
+// Result returns the exit code, the number of prompts answered from stored
+// passwords and the password the human typed (if any). Call after Done.
+func (p *Proc) Result() (code, answered int, typed string, err error) {
+	return p.code, p.srv.Answered(), p.srv.Typed(), p.err
+}
+
+// Close releases the pty and the askpass server. Call after Done.
+func (p *Proc) Close() {
+	p.srv.Close()
+	p.pty.Close()
+}
+
+// Resize sets the terminal size of the pty.
+func (p *Proc) Resize(rows, cols int) { _ = pty.Setsize(p.pty, size(rows, cols)) }
+
+// Kill stops ssh and everything it started.
+func (p *Proc) Kill() {
+	if p.cmd.Process != nil {
+		_ = syscall.Kill(-p.cmd.Process.Pid, syscall.SIGHUP)
+		_ = p.cmd.Process.Kill()
+	}
+}
+
+// Attach sends the collected and all further output to w and returns a
+// writer for the user's input.
+func (p *Proc) Attach(w io.Writer) io.Writer {
+	p.out.Attach(w)
+	return p.pty
+}
+
+// NewSink returns a Sink that also copies everything before Attach to pending.
+func NewSink(pending io.Writer) *Sink { return &Sink{pending: pending} }
+
+// Sink buffers output until a terminal is attached.
+type Sink struct {
+	mu      sync.Mutex
+	pending io.Writer // also gets everything before attach (may be nil)
+	buf     bytes.Buffer
+	w       io.Writer
+}
+
+const sinkMax = 256 << 10
+
+func (s *Sink) Write(b []byte) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.w != nil {
+		_, _ = s.w.Write(b)
+		return len(b), nil
+	}
+	if s.pending != nil {
+		_, _ = s.pending.Write(b)
+	}
+	s.buf.Write(b)
+	if s.buf.Len() > sinkMax {
+		s.buf.Next(s.buf.Len() - sinkMax)
+	}
+	return len(b), nil
+}
+
+// Attach writes the buffered output to w and forwards everything after.
+func (s *Sink) Attach(w io.Writer) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	_, _ = w.Write(s.buf.Bytes())
+	s.buf.Reset()
+	s.w = w
+}

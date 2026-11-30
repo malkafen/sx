@@ -1,5 +1,5 @@
-// Package vault stores per-tenant host passwords encrypted with age (scrypt)
-// under a master password that is typed only into the sx TUI.
+// Package vault stores host passwords of all tenants in one file encrypted
+// with age (scrypt) under a master password that is typed only into the sx TUI.
 package vault
 
 import (
@@ -28,19 +28,43 @@ var (
 	ErrNoVault     = errors.New("vault does not exist")
 )
 
-// Data is the decrypted vault content. Fields of older versions (approved,
-// policy) are ignored on read and dropped on the next write.
+// Data is the decrypted vault content: tenant -> host -> password.
 type Data struct {
-	Version   int               `json:"version"`
-	Passwords map[string]string `json:"passwords"`
+	Version int                          `json:"version"`
+	Tenants map[string]map[string]string `json:"tenants"`
 }
 
 func (d *Data) normalize() {
 	d.Version = 1
-	if d.Passwords == nil {
-		d.Passwords = map[string]string{}
+	if d.Tenants == nil {
+		d.Tenants = map[string]map[string]string{}
+	}
+	for t, m := range d.Tenants {
+		if len(m) == 0 {
+			delete(d.Tenants, t)
+		}
 	}
 }
+
+// Get returns the password of host in tenant t.
+func (d *Data) Get(t, host string) (string, bool) {
+	pw, ok := d.Tenants[t][host]
+	return pw, ok
+}
+
+// Set stores the password of host in tenant t.
+func (d *Data) Set(t, host, pw string) {
+	if d.Tenants == nil {
+		d.Tenants = map[string]map[string]string{}
+	}
+	if d.Tenants[t] == nil {
+		d.Tenants[t] = map[string]string{}
+	}
+	d.Tenants[t][host] = pw
+}
+
+// Delete removes the password of host in tenant t.
+func (d *Data) Delete(t, host string) { delete(d.Tenants[t], host) }
 
 // ValidateMaster checks a new master password.
 func ValidateMaster(pw string) error {
@@ -50,25 +74,25 @@ func ValidateMaster(pw string) error {
 	return nil
 }
 
-// PasswordNames returns host names with stored passwords.
-func (d *Data) PasswordNames() []string {
+// PasswordNames returns host names of tenant t with stored passwords.
+func (d *Data) PasswordNames(t string) []string {
 	var out []string
-	for k := range d.Passwords {
+	for k := range d.Tenants[t] {
 		out = append(out, k)
 	}
 	sort.Strings(out)
 	return out
 }
 
-// Exists reports whether tenant t has a vault.
-func Exists(t string) bool {
-	_, err := os.Stat(paths.VaultFile(t))
+// Exists reports whether the vault has been created.
+func Exists() bool {
+	_, err := os.Stat(paths.VaultFile())
 	return err == nil
 }
 
-// Open decrypts the vault of tenant t.
-func Open(t, master string) (*Data, error) {
-	b, err := os.ReadFile(paths.VaultFile(t))
+// Open decrypts the vault.
+func Open(master string) (*Data, error) {
+	b, err := os.ReadFile(paths.VaultFile())
 	if os.IsNotExist(err) {
 		return nil, ErrNoVault
 	}
@@ -100,7 +124,7 @@ func Open(t, master string) (*Data, error) {
 }
 
 // Save encrypts and atomically writes the vault.
-func Save(t, master string, d *Data) error {
+func Save(master string, d *Data) error {
 	d.normalize()
 	rcp, err := age.NewScryptRecipient(master)
 	if err != nil {
@@ -122,5 +146,5 @@ func Save(t, master string, d *Data) error {
 	if err := w.Close(); err != nil {
 		return err
 	}
-	return fsutil.WriteAtomic(paths.VaultFile(t), buf.Bytes(), 0o600)
+	return fsutil.WriteAtomic(paths.VaultFile(), buf.Bytes(), 0o600)
 }

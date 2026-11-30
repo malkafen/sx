@@ -5,7 +5,9 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/malkafen/sx/internal/askpass"
 	"github.com/malkafen/sx/internal/config"
 	"github.com/malkafen/sx/internal/history"
 	"github.com/malkafen/sx/internal/vault"
@@ -14,6 +16,7 @@ import (
 // fakeSSH writes its argv to $FAKE_ARGS and, depending on $FAKE_MODE,
 // reports authentication in the -E log and exits.
 const fakeSSH = `#!/bin/sh
+for a in "$@"; do [ "$a" = "-G" ] && { echo "controlpath none"; exit 0; }; done
 printf '%s\n' "$@" > "$FAKE_ARGS"
 log=
 prev=
@@ -27,13 +30,34 @@ case "$FAKE_MODE" in
   drop)     [ -n "$log" ] && echo 'Authenticated to h ([10.0.0.1]:22) using "publickey".' >> "$log"; exit 255 ;;
   refused)  [ -n "$log" ] && echo 'user@h: Permission denied (publickey).' >> "$log"; exit 255 ;;
   exit0)    exit 0 ;;
+  ask)      echo BANNER
+            ans=$("$SSH_ASKPASS" "u@h's password: ") || exit 255
+            [ "$ans" = "$FAKE_PW" ] || { echo 'u@h: Permission denied (password).' >> "$log"; exit 255; }
+            echo 'Authenticated to h ([10.0.0.1]:22) using "password".' >> "$log"
+            echo SHELL-OUTPUT; exit 0 ;;
+  hostkey)  ans=$(SSH_ASKPASS_PROMPT= "$SSH_ASKPASS" "The authenticity of host 'h' can't be established.
+Are you sure you want to continue connecting (yes/no/[fingerprint])? ")
+            [ "$ans" = yes ] || { echo 'Host key verification failed.' >> "$log"; exit 255; }
+            echo 'Authenticated to h ([10.0.0.1]:22) using "publickey".' >> "$log"; exit 0 ;;
+  hang)     sleep 30; exit 0 ;;
 esac
 exit 1
 `
 
 type env struct {
-	t    *testing.T
-	args string
+	t       *testing.T
+	args    string
+	answer  func(p *Prompt) // answers ssh questions; nil refuses them
+	out     strings.Builder // what reached the terminal after login
+	seen    []*Prompt
+	onStart func(s *Session)
+}
+
+func TestMain(m *testing.M) {
+	if askpass.IsClient() { // ssh runs the test binary as askpass
+		os.Exit(askpass.ClientMain(os.Args[1:]))
+	}
+	os.Exit(m.Run())
 }
 
 func setup(t *testing.T) *env {
@@ -71,12 +95,32 @@ func (e *env) connectReq(mode string, r Request) (*Session, Result) {
 	if err != nil {
 		e.t.Fatalf("prepare %s: %v", r.Target, err)
 	}
-	s.SetStdin(strings.NewReader("\n"))
-	var out strings.Builder
-	s.SetStdout(&out)
-	s.SetStderr(&out)
-	if err := s.Run(); err != nil {
+	if err := s.Start(24, 80); err != nil {
 		e.t.Fatal(err)
+	}
+	if e.onStart != nil {
+		e.onStart(s)
+	}
+	e.out.Reset()
+	for ev := range s.Events() {
+		switch {
+		case ev.Prompt != nil:
+			e.seen = append(e.seen, ev.Prompt)
+			if e.answer != nil {
+				e.answer(ev.Prompt)
+			} else {
+				ev.Prompt.Refuse()
+			}
+		case ev.Authed:
+			s.SetStdin(strings.NewReader("\n"))
+			s.SetStdout(&e.out)
+			if err := s.Run(); err != nil {
+				e.t.Fatal(err)
+			}
+			return s, s.Result
+		case ev.Exited:
+			return s, s.Finish()
+		}
 	}
 	return s, s.Result
 }
@@ -196,6 +240,50 @@ func TestAutosaveJumpAndPassword(t *testing.T) {
 	}
 }
 
+func TestLoginQuestionsAndOutput(t *testing.T) {
+	e := setup(t)
+	t.Setenv("FAKE_PW", "typed-secret")
+	e.answer = func(p *Prompt) { p.Answer("typed-secret") }
+	_, r := e.connect("ask", "u@10.2.0.1")
+	if len(e.seen) != 1 || e.seen[0].Kind != PromptSecret || e.seen[0].Text != "u@h's password:" {
+		t.Fatalf("prompts %+v", e.seen)
+	}
+	if !r.Saved || !r.ManualPassword || r.Typed != "typed-secret" {
+		t.Fatalf("%+v", r)
+	}
+	if out := e.out.String(); !strings.Contains(out, "BANNER") || !strings.Contains(out, "SHELL-OUTPUT") {
+		t.Fatalf("output after login %q", out)
+	}
+
+	// wrong answer: no terminal handed over, not saved
+	e.answer = func(p *Prompt) { p.Answer("wrong") }
+	e.out.Reset()
+	_, r = e.connect("ask", "u@10.2.0.2")
+	if r.Authed || r.Saved || e.out.Len() != 0 || !strings.Contains(r.LastLine, "Permission denied") {
+		t.Fatalf("%+v out=%q", r, e.out.String())
+	}
+
+	// unknown host key: yes/no question
+	e.seen = nil
+	e.answer = func(p *Prompt) { p.Answer("no") }
+	_, r = e.connect("hostkey", "10.2.0.3")
+	if len(e.seen) != 1 || e.seen[0].Kind != PromptYesNo || r.Authed || !strings.Contains(r.LastLine, "verification failed") {
+		t.Fatalf("%+v %+v", e.seen, r)
+	}
+	e.answer = func(p *Prompt) { p.Answer("yes") }
+	if _, r = e.connect("hostkey", "10.2.0.3"); !r.Saved {
+		t.Fatalf("%+v", r)
+	}
+
+	// cancelled while connecting
+	e.onStart = func(s *Session) { go func() { time.Sleep(200 * time.Millisecond); s.Cancel() }() }
+	start := time.Now()
+	_, r = e.connect("hang", "10.2.0.4")
+	if !r.Cancelled || r.Authed || r.Saved || time.Since(start) > 10*time.Second {
+		t.Fatalf("%+v", r)
+	}
+}
+
 func TestHostsRenameRemove(t *testing.T) {
 	setup(t)
 	must := func(err error) {
@@ -262,7 +350,7 @@ func TestVaultOps(t *testing.T) {
 	if err := MovePassword("lab", m1, "db", "db1"); err != nil {
 		t.Fatal(err)
 	}
-	if err := ChangeMaster("lab", m1, m2); err != nil {
+	if err := ChangeMaster(m1, m2); err != nil {
 		t.Fatal(err)
 	}
 	pw, err := Passwords("lab", m2, []string{"db1", "db"})
@@ -278,9 +366,35 @@ func TestVaultOps(t *testing.T) {
 	if err := SetPassword("lab", m2, "x", "pw2"); err != nil {
 		t.Fatal(err)
 	}
-	d, _ := OpenVault("lab", m2)
-	if _, ok := d.Passwords["db1"]; ok || d.Passwords["x"] != "pw2" {
-		t.Fatalf("password of removed host kept: %v", d.PasswordNames())
+	d, _ := vault.Open(m2)
+	if _, ok := d.Get("lab", "db1"); ok || d.Tenants["lab"]["x"] != "pw2" {
+		t.Fatalf("password of removed host kept: %v", d.PasswordNames("lab"))
+	}
+
+	// one vault for all tenants; a removed tenant's passwords are dropped
+	if err := CreateTenant("ops"); err != nil {
+		t.Fatal(err)
+	}
+	if err := AddHost("ops", config.Host{Name: "x", Host: "ops-x"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := SetPassword("ops", m2, "x", "ops-pw"); err != nil {
+		t.Fatal(err)
+	}
+	if a, _ := Passwords("lab", m2, []string{"x"}); a["x"] != "pw2" {
+		t.Fatalf("lab: %v", a)
+	}
+	if b, _ := Passwords("ops", m2, []string{"x"}); b["x"] != "ops-pw" {
+		t.Fatalf("ops: %v", b)
+	}
+	if err := RemoveTenant("ops"); err != nil {
+		t.Fatal(err)
+	}
+	if err := PruneVault(m2); err != nil {
+		t.Fatal(err)
+	}
+	if d, _ := vault.Open(m2); d.Tenants["ops"] != nil {
+		t.Fatalf("removed tenant kept: %v", d.Tenants)
 	}
 	if err := DeletePassword("lab", m2, "x"); err != nil {
 		t.Fatal(err)

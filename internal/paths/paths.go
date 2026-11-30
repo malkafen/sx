@@ -42,7 +42,7 @@ func GeneratedSSHConfig() string  { return filepath.Join(ConfigRoot(), "ssh_conf
 func TenantsDir() string          { return filepath.Join(ConfigRoot(), "tenants") }
 func TenantDir(t string) string   { return filepath.Join(TenantsDir(), t) }
 func HostsFile(t string) string   { return filepath.Join(TenantDir(t), "hosts.yaml") }
-func VaultFile(t string) string   { return filepath.Join(TenantDir(t), "vault.age") }
+func VaultFile() string           { return filepath.Join(ConfigRoot(), "vault.age") }
 func TenantState(t string) string { return filepath.Join(StateRoot(), t) }
 func HistoryFile(t string) string { return filepath.Join(TenantState(t), "history.jsonl") }
 func UserSSHConfig() string       { return filepath.Join(Home(), ".ssh", "config") }

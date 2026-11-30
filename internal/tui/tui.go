@@ -88,6 +88,8 @@ type model struct {
 	w, h    int
 	ov      overlay
 	start   Options
+	master  string      // remembered master password of the vault
+	conn    *connecting // login in progress
 }
 
 type startMsg struct{}
@@ -181,6 +183,16 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		m.w, m.h = msg.Width, msg.Height
+		if m.conn != nil && m.conn.s != nil {
+			m.conn.s.Resize(m.h, m.w)
+		}
+		return m, nil
+	case connEventMsg:
+		return m, m.connEvent(msg)
+	case connTickMsg:
+		if m.conn != nil && m.conn == msg.c {
+			return m, m.conn.tick()
+		}
 		return m, nil
 	case applyMsg:
 		return m, msg(m)
@@ -267,7 +279,7 @@ func (m *model) key(k tea.KeyMsg) tea.Cmd {
 					m.setStatus("deleted "+name, false)
 				}
 				m.reload("")
-				return nil
+				return m.prune()
 			}}
 		return nil
 	case "ctrl+p":
@@ -329,89 +341,6 @@ func (m *model) enter() tea.Cmd {
 	return m.connect(app.Request{Tenant: m.tenant, Target: h.Name})
 }
 
-// connect prepares a session, asks for the master password if stored
-// passwords may be needed, and hands the terminal to ssh.
-func (m *model) connect(r app.Request) tea.Cmd {
-	s, err := app.Prepare(r)
-	if err != nil {
-		m.setErr(err)
-		return nil
-	}
-	if !s.NeedsVault() {
-		return m.exec(s)
-	}
-	t := r.Tenant
-	return m.askMaster(t, "connect "+s.Label(), func(master string) error {
-		pw, err := app.Passwords(t, master, s.PasswordHosts())
-		if err != nil {
-			return err
-		}
-		return s.UsePasswords(pw)
-	}, func(m *model, err error) tea.Cmd {
-		if err != nil {
-			m.setStatus("not connected: "+err.Error(), true)
-			return nil
-		}
-		return m.exec(s)
-	})
-}
-
-func (m *model) exec(s *app.Session) tea.Cmd {
-	m.setStatus("ssh "+s.Label()+"…", false)
-	return tea.Exec(s, func(err error) tea.Msg { return connDoneMsg{s, err} })
-}
-
-func (m *model) connDone(msg connDoneMsg) tea.Cmd {
-	r := msg.s.Result
-	t := msg.s.Tenant()
-	if t != m.tenant {
-		m.enterTenant(t)
-	}
-	if r.Host != "" {
-		m.filter.SetValue("")
-	}
-	m.reload(r.Host)
-	label := msg.s.Label()
-	switch {
-	case msg.err != nil:
-		m.setStatus("ssh: "+msg.err.Error(), true)
-	case r.Err != nil && !app.IsWarning(r.Err):
-		m.setStatus(r.Err.Error(), true)
-	case !r.Authed:
-		line := r.LastLine
-		if line == "" {
-			line = fmt.Sprintf("exit %d", r.Code)
-		}
-		if r.Host == "" {
-			line += " (not saved)"
-		}
-		m.setStatus(label+": "+line, true)
-	case r.Saved:
-		m.setStatus(fmt.Sprintf("saved %s as %s (ctrl+e to edit)", label, r.Host), false)
-	case r.Code != 0:
-		m.setStatus(fmt.Sprintf("%s: exit %d", label, r.Code), r.Code == 255)
-	default:
-		m.setStatus("back from "+label, false)
-	}
-	if r.Err != nil && app.IsWarning(r.Err) {
-		m.setStatus(m.status+"; "+r.Err.Error(), true)
-	}
-	if r.ManualPassword && r.Host != "" {
-		host := r.Host
-		m.ov = &confirm{ttl: "password",
-			text: []string{
-				fmt.Sprintf("You typed the password for %s by hand.", host),
-				fmt.Sprintf("Store it in the vault of tenant %s? [y/N]", t),
-			},
-			yes: func(m *model) tea.Cmd { return m.askPassword(t, host) },
-			no: func(m *model) tea.Cmd {
-				m.setStatus("password not stored (ctrl+p to store it later)", false)
-				return nil
-			}}
-	}
-	return nil
-}
-
 // askPassword asks for a host password and stores it.
 func (m *model) askPassword(t, host string) tea.Cmd {
 	p := newPrompt("password of "+host, "password for "+host, true)
@@ -429,7 +358,7 @@ func (m *model) askPassword(t, host string) tea.Cmd {
 
 // storePassword saves a host password, creating the vault if needed.
 func (m *model) storePassword(t, host, pw string) tea.Cmd {
-	return m.withMaster(t, "store password of "+host,
+	return m.withMaster("store password of "+host,
 		func(master string) error { return app.SetPassword(t, master, host, pw) },
 		func(m *model, err error) tea.Cmd {
 			if err != nil && !app.IsWarning(err) {
@@ -448,12 +377,12 @@ func (m *model) storePassword(t, host, pw string) tea.Cmd {
 // passwordMenu: set or delete the stored password of a host (ctrl+p).
 func (m *model) passwordMenu(host string) tea.Cmd {
 	t := m.tenant
-	if !app.VaultExists(t) {
+	if !app.VaultExists() {
 		return m.askPassword(t, host)
 	}
 	var master string
 	var has bool
-	return m.askMaster(t, "password of "+host, func(pw string) error {
+	return m.askMaster("password of "+host, func(pw string) error {
 		var err error
 		has, err = app.HasPassword(t, pw, host)
 		master = pw
@@ -515,13 +444,26 @@ func background(op func() error, done func(m *model, err error) tea.Cmd) tea.Cmd
 	}
 }
 
-// askMaster asks for the master password of an existing vault (3 attempts)
-// and runs op with it in the background. done gets op's final error.
-func (m *model) askMaster(t, title string, op func(master string) error, done func(m *model, err error) tea.Cmd) tea.Cmd {
+// askMaster runs op with the master password in the background: the
+// remembered one, or one typed by the user (3 attempts), which is then
+// remembered until sx exits. done gets op's final error.
+func (m *model) askMaster(title string, op func(master string) error, done func(m *model, err error) tea.Cmd) tea.Cmd {
+	if m.master != "" {
+		master := m.master
+		return background(func() error { return op(master) }, func(m *model, err error) tea.Cmd {
+			if errors.Is(err, vault.ErrBadPassword) || errors.Is(err, vault.ErrNoVault) {
+				m.master = ""
+				if app.VaultExists() {
+					return m.askMaster(title, op, done)
+				}
+			}
+			return done(m, err)
+		})
+	}
 	attempts := 0
 	var open func(m *model, errText string) tea.Cmd
 	open = func(m *model, errText string) tea.Cmd {
-		p := newPrompt(title, "master password ("+t+")", true)
+		p := newPrompt(title, "master password", true)
 		p.err = errText
 		p.cancel = func(m *model) tea.Cmd { return done(m, errors.New("cancelled")) }
 		p.submit = func(m *model, v string) tea.Cmd {
@@ -535,6 +477,8 @@ func (m *model) askMaster(t, title string, op func(master string) error, done fu
 						if attempts < app.MaxMasterAttempts {
 							return open(m, fmt.Sprintf("wrong master password, attempts left: %d", app.MaxMasterAttempts-attempts))
 						}
+					} else if !errors.Is(err, vault.ErrNoVault) {
+						m.master = v
 					}
 					return done(m, err)
 				})
@@ -547,8 +491,8 @@ func (m *model) askMaster(t, title string, op func(master string) error, done fu
 }
 
 // newMaster asks for a new master password twice and runs op with it.
-func (m *model) newMaster(t, title string, op func(master string) error, done func(m *model, err error) tea.Cmd) tea.Cmd {
-	p1 := newPrompt(title, fmt.Sprintf("new master password for %s (min %d chars)", t, vault.MinMasterLen), true)
+func (m *model) newMaster(title string, op func(master string) error, done func(m *model, err error) tea.Cmd) tea.Cmd {
+	p1 := newPrompt(title, fmt.Sprintf("new master password for all tenants (min %d chars)", vault.MinMasterLen), true)
 	p1.cancel = func(m *model) tea.Cmd { return done(m, errors.New("cancelled")) }
 	p1.submit = func(m *model, first string) tea.Cmd {
 		if err := vault.ValidateMaster(first); err != nil {
@@ -567,6 +511,9 @@ func (m *model) newMaster(t, title string, op func(master string) error, done fu
 			p2.busy = true
 			return background(func() error { return op(first) }, func(m *model, err error) tea.Cmd {
 				m.close(p2)
+				if err == nil {
+					m.master = first
+				}
 				return done(m, err)
 			})
 		}
@@ -577,12 +524,23 @@ func (m *model) newMaster(t, title string, op func(master string) error, done fu
 	return textinput.Blink
 }
 
-// withMaster uses the existing vault or creates one.
-func (m *model) withMaster(t, title string, op func(master string) error, done func(m *model, err error) tea.Cmd) tea.Cmd {
-	if app.VaultExists(t) {
-		return m.askMaster(t, title, op, done)
+// withMaster uses the existing vault or creates it.
+func (m *model) withMaster(title string, op func(master string) error, done func(m *model, err error) tea.Cmd) tea.Cmd {
+	if app.VaultExists() {
+		return m.askMaster(title, op, done)
 	}
-	return m.newMaster(t, title+" · new vault", op, done)
+	m.master = ""
+	return m.newMaster(title+" · new vault", op, done)
+}
+
+// prune drops stored passwords of deleted hosts and tenants if the master
+// password is known; otherwise this happens on the next vault change.
+func (m *model) prune() tea.Cmd {
+	if m.master == "" || !app.VaultExists() {
+		return nil
+	}
+	master := m.master
+	return func() tea.Msg { _ = app.PruneVault(master); return nil }
 }
 
 func (m *model) tenantMenu() overlay {
@@ -617,38 +575,44 @@ func (m *model) tenantMenu() overlay {
 		return textinput.Blink
 	}})
 	cur := m.tenant
-	if app.VaultExists(cur) {
-		u.items = append(u.items, menuItem{"change master password of " + cur + "…", func(m *model) tea.Cmd {
+	if app.VaultExists() {
+		u.items = append(u.items, menuItem{"change master password…", func(m *model) tea.Cmd {
 			var old string
-			return m.askMaster(cur, "change master password", func(pw string) error {
-				_, err := app.OpenVault(cur, pw)
+			return m.askMaster("change master password", func(pw string) error {
 				old = pw
-				return err
+				return app.CheckMaster(pw)
 			}, func(m *model, err error) tea.Cmd {
 				if err != nil {
 					m.setStatus(err.Error(), true)
 					return nil
 				}
-				return m.newMaster(cur, "change master password", func(n string) error {
-					return app.ChangeMaster(cur, old, n)
+				return m.newMaster("change master password", func(n string) error {
+					return app.ChangeMaster(old, n)
 				}, func(m *model, err error) tea.Cmd {
 					if err != nil {
 						m.setStatus("master password not changed: "+err.Error(), true)
 					} else {
-						m.setStatus("master password of "+cur+" changed", false)
+						m.setStatus("master password changed", false)
 					}
 					return nil
 				})
 			})
 		}})
+		if m.master != "" {
+			u.items = append(u.items, menuItem{"lock vault (forget the master password)", func(m *model) tea.Cmd {
+				m.master = ""
+				m.setStatus("vault locked", false)
+				return nil
+			}})
+		}
 	} else {
-		u.items = append(u.items, menuItem{"create vault for " + cur + "…", func(m *model) tea.Cmd {
-			return m.newMaster(cur, "create vault", func(n string) error { return app.CreateVault(cur, n) },
+		u.items = append(u.items, menuItem{"create vault…", func(m *model) tea.Cmd {
+			return m.newMaster("create vault", app.CreateVault,
 				func(m *model, err error) tea.Cmd {
 					if err != nil {
 						m.setStatus("vault not created: "+err.Error(), true)
 					} else {
-						m.setStatus("vault of "+cur+" created", false)
+						m.setStatus("vault created", false)
 					}
 					return nil
 				})
@@ -673,7 +637,7 @@ func (m *model) tenantMenu() overlay {
 				}
 				m.enterTenant(next)
 				m.setStatus("deleted tenant "+cur, false)
-				return nil
+				return m.prune()
 			}}
 		return nil
 	}})
@@ -764,12 +728,14 @@ ctrl+y        copy the selected host
 ctrl+d        delete the selected host
 ctrl+p        set / delete the stored password of the host
 tab shift+tab next / previous tenant
-ctrl+t        tenants: switch, create, delete, vault master password
+ctrl+t        tenants: switch, create, delete; vault master password
 ctrl+x        tools: import ~/.ssh/config, Include in ~/.ssh/config, doctor
 ?             this help
 esc           clear the filter / close / quit
 
-Any address you log in to is saved to the current tenant.`
+Any address you log in to is saved to the current tenant.
+Passwords of all tenants are kept in one vault; its master password is
+asked once and remembered until sx exits (ctrl+t: lock vault).`
 
 // --- view ---
 

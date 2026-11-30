@@ -232,9 +232,9 @@ func (f *hostForm) save(m *model) tea.Cmd {
 	switch {
 	case pw != "":
 		return m.storePassword(t, h.Name, pw)
-	case f.old != "" && f.old != h.Name && f.orig.IsPassword() && app.VaultExists(t):
+	case f.old != "" && f.old != h.Name && f.orig.IsPassword() && app.VaultExists():
 		old, name := f.old, h.Name
-		return m.askMaster(t, "move stored password of "+old+" to "+name,
+		return m.askMaster("move stored password of "+old+" to "+name,
 			func(master string) error { return app.MovePassword(t, master, old, name) },
 			func(m *model, err error) tea.Cmd {
 				if err != nil {
