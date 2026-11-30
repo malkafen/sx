@@ -24,17 +24,21 @@ type Spec struct {
 	Out        *Sink // pty output; nil: discarded until Attach
 }
 
+// killGrace is how long Kill waits after SIGHUP before SIGKILL.
+const killGrace = 500 * time.Millisecond
+
 // Proc is ssh running on a pty owned by sx. Its output is collected until
 // the terminal is attached, so nothing reaches the screen during login.
 type Proc struct {
-	cmd    *exec.Cmd
-	pty    *os.File
-	srv    *askpass.Server
-	out    *Sink
-	done   chan struct{}
-	outEOF chan struct{}
-	code   int
-	err    error
+	cmd      *exec.Cmd
+	pty      *os.File
+	srv      *askpass.Server
+	out      *Sink
+	done     chan struct{}
+	outEOF   chan struct{}
+	code     int
+	err      error
+	killOnce sync.Once
 }
 
 // Start launches ssh on a new pty with sx as its askpass program.
@@ -100,12 +104,25 @@ func (p *Proc) Close() {
 // Resize sets the terminal size of the pty.
 func (p *Proc) Resize(rows, cols int) { _ = pty.Setsize(p.pty, size(rows, cols)) }
 
-// Kill stops ssh and everything it started.
+// Kill asks ssh to stop by sending SIGHUP to its process group (ssh exits
+// on its own) and only SIGKILLs the group if it is still around after a
+// short grace period. Non-blocking; safe to call more than once and after
+// ssh has already exited.
 func (p *Proc) Kill() {
-	if p.cmd.Process != nil {
-		_ = syscall.Kill(-p.cmd.Process.Pid, syscall.SIGHUP)
-		_ = p.cmd.Process.Kill()
-	}
+	p.killOnce.Do(func() {
+		if p.cmd.Process == nil {
+			return
+		}
+		pgid := -p.cmd.Process.Pid
+		_ = syscall.Kill(pgid, syscall.SIGHUP)
+		go func() {
+			select {
+			case <-p.done:
+			case <-time.After(killGrace):
+				_ = syscall.Kill(pgid, syscall.SIGKILL)
+			}
+		}()
+	})
 }
 
 // Attach sends the collected and all further output to w and returns a

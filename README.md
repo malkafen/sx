@@ -58,6 +58,9 @@ In the TUI:
 | F1 (or `?` while the filter is empty) | all keys |
 | Esc | clear the filter, close a window, quit |
 
+The USED column shows "open" for a host with a live session in any tab, otherwise how long
+ago its last session ended.
+
 How connecting works:
 
 - A "connecting to …" screen is shown while ssh logs in; Esc cancels. Unreachable hosts fail
