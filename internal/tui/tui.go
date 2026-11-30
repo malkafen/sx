@@ -941,6 +941,28 @@ func ago(t time.Time) string {
 	}
 }
 
+// openHostNames returns the names of hosts of the current tenant that have
+// at least one live (not yet exited) session pane in any tab, so the host
+// list can show them as in use even before any session has ended.
+func (m *model) openHostNames() map[string]bool {
+	open := map[string]bool{}
+	for _, p := range m.allPanes() {
+		if !p.done && p.s.Tenant() == m.tenant && p.s.Host != "" {
+			open[p.s.Host] = true
+		}
+	}
+	return open
+}
+
+// usedCell renders the USED column: "open" for a host with a live session,
+// otherwise how long ago its last session ended.
+func usedCell(isOpen bool, lastUsed time.Time) string {
+	if isOpen {
+		return stMark.Render(fmt.Sprintf("%8s", "open"))
+	}
+	return fmt.Sprintf("%8s", ago(lastUsed))
+}
+
 func pad(s string, w int) string {
 	s = ansi.Truncate(s, w, "…")
 	if n := lipgloss.Width(s); n < w {
@@ -1015,13 +1037,14 @@ func (m *model) listView() string {
 	rest := max(0, inner-2-nameW-addrW-4-9)
 	body = append(body, stHead.Render("  "+pad("NAME", nameW)+"  "+pad("ADDRESS", addrW)+"  "+pad("GROUPS", rest)+" "+fmt.Sprintf("%8s", "USED")))
 	list := len(body)
+	open := m.openHostNames()
 	for i := m.top; i < m.top+n; i++ {
 		if i >= len(m.shown) {
 			body = append(body, "")
 			continue
 		}
 		h := m.shown[i]
-		row := pad(h.Name, nameW) + "  " + pad(app.Addr(&h.Host), addrW) + "  " + pad(strings.Join(h.Groups, ","), rest) + " " + fmt.Sprintf("%8s", ago(h.LastUsed))
+		row := pad(h.Name, nameW) + "  " + pad(app.Addr(&h.Host), addrW) + "  " + pad(strings.Join(h.Groups, ","), rest) + " " + usedCell(open[h.Name], h.LastUsed)
 		mark := "  "
 		if m.isMarked(h.Name) {
 			mark = stMark.Render("● ")

@@ -643,3 +643,42 @@ func TestPanes(t *testing.T) {
 		}
 	}
 }
+
+func TestUsedCell(t *testing.T) {
+	if got := usedCell(true, time.Time{}); ansi.Strip(got) != "    open" {
+		t.Fatalf("open cell: %q", got)
+	}
+	last := time.Now().Add(-2 * time.Minute)
+	if got := usedCell(false, last); got != "  2m ago" || ansi.Strip(got) != got {
+		t.Fatalf("plain cell: %q", got)
+	}
+}
+
+// TestOpenHostNames checks that a host with a live pane is reported as
+// open only for the current tenant, and not once its pane has exited.
+func TestOpenHostNames(t *testing.T) {
+	setup(t, "lab", "other")
+	if err := app.AddHost("lab", config.Host{Name: "db1", Host: "10.0.2.1"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := app.AddHost("other", config.Host{Name: "db1", Host: "10.0.3.1"}); err != nil {
+		t.Fatal(err)
+	}
+	live, err := app.Prepare(app.Request{Tenant: "lab", Target: "db1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	otherTenant, err := app.Prepare(app.Request{Tenant: "other", Target: "db1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	exited, err := app.Prepare(app.Request{Tenant: "lab", Target: "db1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := &model{tenant: "lab", tabs: []*tab{{root: &node{p: &pane{s: live}}}, {root: &node{p: &pane{s: otherTenant}}}, {root: &node{p: &pane{s: exited, done: true}}}}}
+	open := m.openHostNames()
+	if !open["db1"] || len(open) != 1 {
+		t.Fatalf("open hosts: %v", open)
+	}
+}

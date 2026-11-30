@@ -87,6 +87,10 @@ Without a tty (pipe, cron) `sx` exits with code 64: the interface is interactive
 | F1, ? | key help (`?` while the search is empty) |
 | Esc | clear the filter / close a form / quit |
 
+The USED column is "open" for a host with a live session in any tab (any pane whose ssh has
+not exited yet), even before that session ends and is written to history; otherwise it is how
+long ago the last recorded session for that host ended.
+
 Connecting has two stages:
 1. A "connecting to X… Ns" screen (spinner, last line of ssh output, Esc cancels). ssh already
    runs on sx's own pty; every ssh question (host key `yes/no/fingerprint`, password,
@@ -120,7 +124,10 @@ exist, so the host list looks as before.
   windows.
 - Keys typed while a login completes go to the new session (not the prefix and its command).
 - Quit (Esc/ctrl+c on the list) with live sessions asks `N ssh sessions are open. Close and
-  quit? [y/N]`; the sessions are killed and still recorded in history.
+  quit? [y/N]`; the sessions are closed and still recorded in history.
+- Closing a session (pane/tab `x`/`&`, quit) sends SIGHUP to ssh's process group so it shuts
+  down the connection on its own; only if it is still around after ~500ms does sx SIGKILL the
+  group. Non-blocking: the kill runs in the background, callers only wait on the normal exit.
 
 Panes, like tmux: a tab is a binary tree; a split node holds two subtrees side by side or one
 above the other with a share (`ratio`) for the first. With more than one pane every pane has a
