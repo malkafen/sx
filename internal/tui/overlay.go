@@ -185,21 +185,34 @@ type text struct {
 	ttl   string
 	lines []string
 	top   int
+	h     int // window height seen by the last view
 }
 
 func (t *text) title() string { return t.ttl }
-func (t *text) hints() string { return "↑↓ scroll · esc close" }
+func (t *text) hints() string { return "↑↓ pgup pgdn scroll · esc close" }
+
+// maxTop is the first line at which the last line is at the bottom.
+func (t *text) maxTop() int { return max(0, len(t.lines)-t.h) }
 
 func (t *text) update(m *model, msg tea.Msg) tea.Cmd {
 	k, ok := msg.(tea.KeyMsg)
 	if !ok {
 		return nil
 	}
+	page := max(1, t.h)
 	switch k.String() {
 	case "up", "ctrl+k":
 		t.top = max(0, t.top-1)
 	case "down", "ctrl+j":
-		t.top = min(max(0, len(t.lines)-1), t.top+1)
+		t.top = min(t.maxTop(), t.top+1)
+	case "pgup":
+		t.top = max(0, t.top-page)
+	case "pgdown", " ":
+		t.top = min(t.maxTop(), t.top+page)
+	case "home":
+		t.top = 0
+	case "end":
+		t.top = t.maxTop()
 	case "esc", "enter", "q", "?", "ctrl+c":
 		m.close(t)
 	}
@@ -207,7 +220,9 @@ func (t *text) update(m *model, msg tea.Msg) tea.Cmd {
 }
 
 func (t *text) view(w, h int) []string {
-	lines := t.lines[min(t.top, len(t.lines)):]
+	t.h = h
+	t.top = min(t.top, t.maxTop())
+	lines := t.lines[t.top:]
 	if len(lines) > h {
 		lines = lines[:h]
 	}

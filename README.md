@@ -55,7 +55,7 @@ In the TUI:
 | Tab, shift+Tab | next / previous tenant |
 | ctrl+t | tenants and vault: switch, create, delete, change or lock the master password |
 | ctrl+x | import `~/.ssh/config`, add the Include to `~/.ssh/config`, diagnostics |
-| ? | all keys |
+| F1 (or `?` while the filter is empty) | all keys |
 | Esc | clear the filter, close a window, quit |
 
 How connecting works:
