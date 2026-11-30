@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -48,10 +49,26 @@ type env struct {
 	t       *testing.T
 	args    string
 	answer  func(p *Prompt) // answers ssh questions; nil refuses them
-	out     strings.Builder // what reached the terminal after login
+	out     syncBuf         // what reached the screen after login
 	seen    []*Prompt
 	onStart func(s *Session)
 }
+
+// syncBuf is a strings.Builder safe for the ssh output goroutine.
+type syncBuf struct {
+	mu sync.Mutex
+	b  strings.Builder
+}
+
+func (b *syncBuf) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.b.Write(p)
+}
+
+func (b *syncBuf) String() string { b.mu.Lock(); defer b.mu.Unlock(); return b.b.String() }
+func (b *syncBuf) Len() int       { return len(b.String()) }
+func (b *syncBuf) Reset()         { b.mu.Lock(); b.b.Reset(); b.mu.Unlock() }
 
 func TestMain(m *testing.M) {
 	if askpass.IsClient() { // ssh runs the test binary as askpass
@@ -112,12 +129,7 @@ func (e *env) connectReq(mode string, r Request) (*Session, Result) {
 				ev.Prompt.Refuse()
 			}
 		case ev.Authed:
-			s.SetStdin(strings.NewReader("\n"))
-			s.SetStdout(&e.out)
-			if err := s.Run(); err != nil {
-				e.t.Fatal(err)
-			}
-			return s, s.Result
+			s.Attach(&e.out)
 		case ev.Exited:
 			return s, s.Finish()
 		}

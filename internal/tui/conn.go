@@ -12,8 +12,8 @@ import (
 )
 
 // Connecting: ssh runs in the background on its own pty while the TUI shows
-// progress and asks ssh's questions; the terminal is handed to ssh only
-// after a successful login.
+// progress and asks ssh's questions; only after a successful login the
+// session gets its own tab.
 
 type connEventMsg struct {
 	c  *connecting
@@ -32,6 +32,7 @@ type connecting struct {
 	frame   int
 	notice  string
 	aborted bool
+	typed   []tea.KeyMsg // typed ahead of the login event, replayed into the tab
 }
 
 func (c *connecting) title() string { return "connecting" }
@@ -45,6 +46,10 @@ func (c *connecting) update(m *model, msg tea.Msg) tea.Cmd {
 	switch k.String() {
 	case "esc", "ctrl+c":
 		c.abort()
+	default:
+		if c.s != nil && len(c.typed) < 256 {
+			c.typed = append(c.typed, k)
+		}
 	}
 	return nil
 }
@@ -121,7 +126,8 @@ func (m *model) connect(r app.Request) tea.Cmd {
 
 func (m *model) startConn(c *connecting, s *app.Session) tea.Cmd {
 	m.ov = c
-	if err := s.Start(m.h, m.w); err != nil {
+	w, h := m.sessionSize()
+	if err := s.Start(h, w); err != nil {
 		m.endConn(c)
 		m.setStatus("ssh: "+err.Error(), true)
 		return nil
@@ -141,35 +147,61 @@ func (m *model) endConn(c *connecting) {
 
 func (m *model) connEvent(msg connEventMsg) tea.Cmd {
 	c := msg.c
+	if t := m.tabOf(c); t != nil {
+		switch ev := msg.ev; {
+		case ev.Exited:
+			return m.tabExited(t)
+		case ev.Prompt != nil:
+			return tea.Batch(m.askSSH(c, ev.Prompt), c.wait())
+		}
+		return c.wait()
+	}
 	if m.conn != c {
 		return nil
 	}
 	switch ev := msg.ev; {
 	case ev.Authed:
 		m.endConn(c)
-		m.setStatus("ssh "+c.label, false)
-		return tea.Exec(c.s, func(err error) tea.Msg { return connDoneMsg{c.s, err} })
+		m.setStatus("", false)
+		name, err := c.s.SaveAddress()
+		switch {
+		case err != nil && !app.IsWarning(err):
+			m.setStatus(err.Error(), true)
+		case name != "":
+			m.reload(name)
+			m.setStatus(fmt.Sprintf("saved %s as %s (ctrl+e to edit)", c.s.Target(), name), false)
+			if err != nil {
+				m.setStatus(m.status+"; "+err.Error(), true)
+			}
+		}
+		return tea.Batch(m.openTab(c), c.wait())
 	case ev.Exited:
 		m.endConn(c)
 		c.s.Finish()
-		return m.connDone(connDoneMsg{s: c.s})
+		return m.connDone(c.s)
 	case ev.Prompt != nil:
 		return tea.Batch(m.askSSH(c, ev.Prompt), c.wait())
 	}
 	return c.wait()
 }
 
-// askSSH shows a question from ssh (host key, password, passphrase, code).
+// askSSH shows a question from ssh (host key, password, passphrase, code),
+// during login or later in a session tab.
 func (m *model) askSSH(c *connecting, p *app.Prompt) tea.Cmd {
-	back := func(m *model) {
+	back := func(m *model, o overlay) {
 		if m.conn == c {
 			m.ov = c
+		} else {
+			m.close(o)
 		}
 	}
 	lines := textLines(p.Text)
 	switch p.Kind {
 	case app.PromptNotice:
 		c.notice = p.Text
+		if m.conn != c {
+			m.setStatus(c.label+": "+p.Text, false)
+		}
 		return nil
 	case app.PromptYesNo:
 		// ssh accepts yes, no or the expected fingerprint: a visible input.
@@ -182,20 +214,21 @@ func (m *model) askSSH(c *connecting, p *app.Prompt) tea.Cmd {
 				return nil
 			}
 			p.Answer(ans)
-			back(m)
+			back(m, pr)
 			return nil
 		}
 		pr.cancel = func(m *model) tea.Cmd {
 			p.Answer("no")
-			back(m)
+			back(m, pr)
 			return nil
 		}
 		m.ov = pr
 		return textinput.Blink
 	case app.PromptConfirm:
-		m.ov = &confirm{ttl: "connecting to " + c.label, text: lines,
-			yes: func(m *model) tea.Cmd { p.Answer(""); back(m); return nil },
-			no:  func(m *model) tea.Cmd { p.Refuse(); back(m); return nil }}
+		cf := &confirm{ttl: "connecting to " + c.label, text: lines}
+		cf.yes = func(m *model) tea.Cmd { p.Answer(""); back(m, cf); return nil }
+		cf.no = func(m *model) tea.Cmd { p.Refuse(); back(m, cf); return nil }
+		m.ov = cf
 		return nil
 	}
 	label := strings.TrimSuffix(strings.TrimSpace(lines[len(lines)-1]), ":")
@@ -205,22 +238,26 @@ func (m *model) askSSH(c *connecting, p *app.Prompt) tea.Cmd {
 	}
 	pr.submit = func(m *model, v string) tea.Cmd {
 		p.Answer(v)
-		back(m)
+		back(m, pr)
 		return nil
 	}
 	pr.cancel = func(m *model) tea.Cmd {
 		p.Refuse()
-		c.abort()
-		back(m)
+		if m.conn == c {
+			c.abort()
+		}
+		back(m, pr)
 		return nil
 	}
 	m.ov = pr
 	return textinput.Blink
 }
 
-func (m *model) connDone(msg connDoneMsg) tea.Cmd {
-	r := msg.s.Result
-	t := msg.s.Tenant()
+// connDone reports a finished session in the status line and offers to
+// store a password typed by hand.
+func (m *model) connDone(s *app.Session) tea.Cmd {
+	r := s.Result
+	t := s.Tenant()
 	if t != m.tenant {
 		m.enterTenant(t)
 	}
@@ -228,10 +265,8 @@ func (m *model) connDone(msg connDoneMsg) tea.Cmd {
 		m.filter.SetValue("")
 	}
 	m.reload(r.Host)
-	label := msg.s.Label()
+	label := s.Label()
 	switch {
-	case msg.err != nil:
-		m.setStatus("ssh: "+msg.err.Error(), true)
 	case r.Err != nil && !app.IsWarning(r.Err):
 		m.setStatus(r.Err.Error(), true)
 	case r.Cancelled && !r.Authed:
@@ -246,7 +281,7 @@ func (m *model) connDone(msg connDoneMsg) tea.Cmd {
 		}
 		m.setStatus(label+": "+line, true)
 	case r.Saved:
-		m.setStatus(fmt.Sprintf("saved %s as %s (ctrl+e to edit)", label, r.Host), false)
+		m.setStatus(fmt.Sprintf("saved %s as %s (ctrl+e to edit)", s.Target(), r.Host), false)
 	case r.Code != 0:
 		m.setStatus(fmt.Sprintf("%s: exit %d", label, r.Code), r.Code == 255)
 	default:

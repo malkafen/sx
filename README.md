@@ -56,9 +56,29 @@ How connecting works:
 
 - A "connecting to …" screen is shown while ssh logs in; Esc cancels.
 - ssh questions (unknown host key `yes / no / fingerprint`, password, one-time codes) appear
-  as TUI windows. The terminal is handed to ssh only after a successful login.
+  as TUI windows. After a successful login the session opens in a new tab, and a new address
+  is saved right away.
 - A failed login keeps you in the TUI with the error in the status line, and nothing is saved.
 - A password typed by hand can be stored in the vault after the session with one key (`y`).
+
+Tabs: one sx runs many ssh sessions. Tab 0 is the host list; Enter on it opens every new
+session in its own tab. A tab bar appears at the top while sessions are open. In a session
+all keys go to ssh except the prefix `ctrl+\` followed by:
+
+| Key | Action |
+|---|---|
+| `c` / `0` | the host list (sessions stay open) |
+| `1`..`9` | tab N |
+| `n` / `p` (→ / ←) | next / previous tab |
+| `l` | last used tab |
+| `,` | rename the tab |
+| `x` | close the tab and its ssh session (confirm with `y`) |
+| `w` | list of tabs |
+| `ctrl+\` | send `ctrl+\` itself to ssh |
+| `?` | all keys |
+
+When the remote shell exits the tab closes. A remote command (`-- cmd`) or a failure keeps
+the tab with its output until Enter. Esc on the host list asks before closing open sessions.
 
 ## Files
 
