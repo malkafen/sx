@@ -95,8 +95,9 @@ type Event struct {
 }
 
 // Session is one prepared ssh connection. Start launches ssh on its own pty
-// in the background; after the Authed event the session is run with the
-// terminal (it implements tea.ExecCommand), otherwise Finish ends it.
+// in the background; after the Authed event Attach connects its output to a
+// screen (a TUI tab). Prompts are always delivered as events; after the
+// Exited event Finish ends the session.
 type Session struct {
 	req     Request
 	Host    string // saved host name, "" for a new address
@@ -114,16 +115,13 @@ type Session struct {
 	exited    chan struct{} // closed when the log is drained
 	output    *lastLine
 	sink      *runner.Sink
-	attached  atomic.Bool
 	cancelled atomic.Bool
 	immediate bool // authentication cannot be observed: attach at once
+	saved     bool // SaveAddress created Host
 	started   time.Time
 	mu        sync.Mutex
 	authLine  string
 	finish    sync.Once
-
-	stdin          io.Reader
-	stdout, stderr io.Writer
 
 	Result Result
 }
@@ -181,6 +179,9 @@ func Prepare(r Request) (*Session, error) {
 // Tenant returns the tenant of the session.
 func (s *Session) Tenant() string { return s.req.Tenant }
 
+// Target is the host or address the session was asked for.
+func (s *Session) Target() string { return s.req.Target }
+
 // Label names the destination for messages.
 func (s *Session) Label() string {
 	if s.Host != "" {
@@ -217,10 +218,6 @@ func (s *Session) UsePasswords(pw map[string]string) error {
 
 // HasCommand reports whether a remote command was given.
 func (s *Session) HasCommand() bool { return len(s.command) > 0 }
-
-func (s *Session) SetStdin(r io.Reader)  { s.stdin = r }
-func (s *Session) SetStdout(w io.Writer) { s.stdout = w }
-func (s *Session) SetStderr(w io.Writer) { s.stderr = w }
 
 // Start launches ssh in the background on a pty of the given size.
 func (s *Session) Start(rows, cols int) error {
@@ -302,15 +299,14 @@ func (s *Session) Cancel() {
 	s.proc.Kill()
 }
 
+// Close ends a logged-in session (closing its tab); it still counts as used.
+func (s *Session) Close() { s.proc.Kill() }
+
 // Resize sets the pty size.
 func (s *Session) Resize(rows, cols int) { s.proc.Resize(rows, cols) }
 
-// ask forwards an askpass prompt to the TUI while the terminal is not
-// attached; afterwards prompts go to the terminal.
+// ask forwards an askpass prompt to the TUI.
 func (s *Session) ask(p askpass.Prompt) (string, bool, bool) {
-	if s.attached.Load() {
-		return "", false, false
-	}
 	pr := &Prompt{Text: strings.TrimRight(p.Text, " \r\n"), reply: make(chan promptReply, 1)}
 	switch {
 	case p.Kind == "none":
@@ -338,28 +334,24 @@ func (s *Session) ask(p askpass.Prompt) (string, bool, bool) {
 	}
 }
 
-// Run hands the terminal to the logged-in ssh until it exits (tea.ExecCommand).
-func (s *Session) Run() error {
-	if s.stdin == nil {
-		s.stdin = os.Stdin
+// Attach sends the buffered and all further output of ssh to w and returns
+// a writer for the user's input.
+func (s *Session) Attach(w io.Writer) io.Writer { return s.proc.Attach(w) }
+
+// SaveAddress saves a new address right after the Authed event, so that a
+// long session does not wait for its end. It returns the new host name, or
+// "" when nothing was saved (a saved host, or a login that could only be
+// judged by the exit code; Finish handles those).
+func (s *Session) SaveAddress() (string, error) {
+	if s.Host != "" || s.addr == nil || s.immediate {
+		return "", nil
 	}
-	if s.stdout == nil {
-		s.stdout = os.Stdout
+	name, err := s.save()
+	if !ok(err) {
+		return "", fmt.Errorf("connected, but not saved: %w", err)
 	}
-	s.attached.Store(true)
-	in := s.proc.Attach(s.stdout)
-	restore := rawTerminal(s.stdin)
-	stopResize := followSize(s.stdout, s.proc)
-	stopInput := copyInput(in, s.stdin)
-	<-s.exited
-	stopInput()
-	stopResize()
-	res := s.Finish()
-	if s.HasCommand() || !res.Authed {
-		pause(s.stdin, s.stdout)
-	}
-	restore()
-	return nil
+	s.Host, s.saved = name, true
+	return name, err
 }
 
 // Finish waits for ssh to exit, saves a new address after a successful
@@ -401,6 +393,7 @@ func (s *Session) Finish() Result {
 			}
 		}
 		res.Host = host
+		res.Saved = res.Saved || s.saved
 		if host != "" && !res.Cancelled {
 			_ = history.Append(s.req.Tenant, history.Record{
 				Host: host, Op: "ssh", DurationMs: time.Since(s.started).Milliseconds(), Exit: code,
@@ -559,18 +552,6 @@ func newLogFile() (string, error) {
 		return "", err
 	}
 	return name, f.Close()
-}
-
-// pause keeps ssh output visible until the user presses Enter.
-func pause(in io.Reader, out io.Writer) {
-	fmt.Fprint(out, "\r\n[sx] press Enter to return ")
-	b := make([]byte, 1)
-	for {
-		n, err := in.Read(b)
-		if err != nil || (n == 1 && (b[0] == '\n' || b[0] == '\r')) {
-			return
-		}
-	}
 }
 
 // lastLine forwards writes and remembers the last non-empty line.

@@ -91,13 +91,35 @@ Connecting has two stages:
 1. A "connecting to X… Ns" screen (spinner, last line of ssh output, Esc cancels). ssh already
    runs on sx's own pty; every ssh question (host key `yes/no/fingerprint`, password,
    keyboard-interactive, OTP) arrives through askpass and is shown as a TUI window.
-2. Only after `Authenticated to` is the terminal handed to ssh: buffered output (the banner) is
-   printed, input and window size are forwarded. After ssh exits the TUI comes back with the
-   cursor on the host that was used.
+2. After `Authenticated to` the session opens in a new tab: buffered output (the banner) is
+   fed to the tab's virtual terminal, keys and window size are forwarded. A new address is
+   saved at this moment, not at the end of the session.
 
-A failed login does not leave the TUI: the error goes to the status line. The terminal is
-handed over at once (no waiting screen) if the user passed `-v/-q/-E/-y/LogLevel` or a live
-ControlMaster socket exists for the host (`ssh -G` -> `controlpath`).
+A failed login does not leave the TUI: the error goes to the status line. The tab opens at
+once (no waiting screen) if the user passed `-v/-q/-E/-y/LogLevel` or a live ControlMaster
+socket exists for the host (`ssh -G` -> `controlpath`).
+
+### Tabs (v0.4)
+
+One sx process holds many ssh sessions, like tmux windows. Tab 0 is always the host list;
+Enter there opens a new tab. The top line is the tab bar (`0 hosts │ 1 web1 │ 2 db•`,
+`•` = new output, `✗` = exited, status messages on the right); it is shown only while tabs
+exist, so the host list looks as before.
+
+- Every tab owns a virtual terminal (`charmbracelet/x/vt`) of the window size minus the tab
+  bar. ssh writes into it and the TUI draws its cells (with a fake reversed cursor).
+- Keys: bubbletea key -> bytes through the emulator's encoder, so cursor-key and
+  bracketed-paste modes follow the remote program. No mouse forwarding.
+- Prefix `ctrl+\`, then: `c`/`0` list, `1`..`9` tab, `n`/`p` next/previous, `l` last,
+  `,` rename (empty = host name), `x` close with a confirmation, `w` tab menu, `?` help,
+  `ctrl+\` sends 0x1c.
+- After ssh exits: an interactive session that logged in closes its tab and the status says
+  `back from X`; a remote command or a failure keeps the tab with `exit N · press Enter to
+  close the tab`.
+- ssh prompts in a running session (e.g. a second password through ProxyJump) still open TUI
+  windows.
+- Quit (Esc/ctrl+c on the list) with live sessions asks `N ssh sessions are open. Close and
+  quit? [y/N]`; the sessions are killed and still recorded in history.
 
 ## Auto-save
 
@@ -187,7 +209,8 @@ hosts:
 ```
 cmd/sx/main.go      start flags (stdlib flag), askpass mode by env, TUI start
 internal/app        scenarios: connect (saved/address + auto-save), add/edit/rm, tenants, vault
-internal/tui        bubbletea: list, filter, forms, tenant menu, password and ssh prompts
+internal/tui        bubbletea: list, filter, forms, tenant menu, password and ssh prompts,
+                    tabs (tabs.go) with a virtual terminal per session (term.go)
 internal/config     tenants, host model, validation, FreeName/HasAddress, atomic writes
 internal/sshconfig  ssh_config generation, Include, import
 internal/vault      age storage
@@ -218,7 +241,8 @@ internal/paths, fsutil, secure, ttyio
 Implementation notes:
 - the host form has an `options` field (`K=V; K2=V2`, same whitelist);
 - after a remote command (`-- cmd`) or a failure without the waiting screen sx waits for Enter
-  so the ssh output stays visible; then the error goes to the status line with `(not saved)`;
+  so the ssh output stays visible (since v0.4 the tab stays open until Enter); then the error
+  goes to the status line with `(not saved)`;
 - `-J` with a tenant host name is replaced with its alias; with a foreign address the host is
   auto-saved without looking for a matching host and without `jump`; an ad-hoc address without
   a tenant jump runs without `-F` (the user's `~/.ssh/config` applies).
@@ -230,7 +254,14 @@ Implementation notes:
 - [x] a password typed by hand is stored without typing it again
 - [x] layout: search line, column header, details; calm 256-colour palette
 
+### v0.4 - tabs (done)
+- [x] sessions in tabs inside one sx, host list = tab 0, prefix `ctrl+\`
+- [x] rename, close, switch by number / next / previous / last, tab menu
+- [x] address saved at login; quit asks while sessions are open
+
 ### Next
+- [ ] split panes inside a tab (focus, close)
+- [ ] input into several panes of a tab at once (selected panes only)
 - [ ] keys in the vault + built-in ssh-agent; host key pinning
 - [ ] scp/sftp from the TUI, tunnels, run a command on a group
 - [ ] tenant sync (git), Homebrew

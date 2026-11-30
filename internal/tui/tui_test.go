@@ -25,7 +25,18 @@ for a in "$@"; do
   [ "$prev" = "-E" ] && log=$a
   prev=$a
 done
+auth() { echo 'Authenticated to h ([10.0.0.1]:22) using "publickey".' >> "$log"; }
 case "$*" in
+  *.shell*) # an interactive shell
+    auth
+    printf 'PROMPT$ '
+    while IFS= read -r l; do
+      [ "$l" = exit ] && exit 0
+      echo "got:$l"
+      printf 'PROMPT$ '
+    done
+    exit 0 ;;
+  *cmd.example*) auth; echo CMD-OUT; exit 3 ;;
   *bad.example*) echo 'ssh: Could not resolve hostname bad.example' >> "$log"; exit 255 ;;
   *slow.example*) sleep 30 ;;
   *ask.example*)
@@ -81,6 +92,20 @@ func waitFor(t *testing.T, tm *teatest.TestModel, s string) {
 	t.Helper()
 	teatest.WaitFor(t, tm.Output(), func(b []byte) bool { return bytes.Contains(b, []byte(s)) },
 		teatest.WithDuration(5*time.Second), teatest.WithCheckInterval(20*time.Millisecond))
+}
+
+// waitAll waits until every string has been printed; use it for strings
+// that may arrive in one frame.
+func waitAll(t *testing.T, tm *teatest.TestModel, ss ...string) {
+	t.Helper()
+	teatest.WaitFor(t, tm.Output(), func(b []byte) bool {
+		for _, s := range ss {
+			if !bytes.Contains(b, []byte(s)) {
+				return false
+			}
+		}
+		return true
+	}, teatest.WithDuration(5*time.Second), teatest.WithCheckInterval(20*time.Millisecond))
 }
 
 func key(tm *teatest.TestModel, k tea.KeyType) { tm.Send(tea.KeyMsg{Type: k}) }
@@ -346,4 +371,72 @@ func TestHelpAndFilter(t *testing.T) {
 	if out == nil || !strings.Contains(out.View(), "tenant: lab") {
 		t.Fatal("final view")
 	}
+}
+
+func prefix(tm *teatest.TestModel, k string) {
+	key(tm, tea.KeyCtrlBackslash)
+	tm.Type(k)
+}
+
+func TestTabs(t *testing.T) {
+	setup(t, "lab")
+	tm := start(t, Options{Tenant: "lab"})
+	waitFor(t, tm, "no hosts yet")
+	tm.Type("u@one.shell")
+	key(tm, tea.KeyEnter)
+	waitAll(t, tm, "saved u@one.shell as one.shell", "PROMPT$") // saved at login, not at the end
+	if hostsOf(t, "lab").Find("one.shell") == nil {
+		t.Fatal("not saved at login")
+	}
+	tm.Type("hello")
+	key(tm, tea.KeyEnter)
+	waitFor(t, tm, "got:hello")
+
+	// rename
+	prefix(tm, ",")
+	waitFor(t, tm, "rename tab")
+	key(tm, tea.KeyCtrlU)
+	tm.Type("api")
+	key(tm, tea.KeyEnter)
+	waitFor(t, tm, "tab renamed to api")
+
+	// a second tab from the host list
+	prefix(tm, "c")
+	waitFor(t, tm, "search:")
+	key(tm, tea.KeyEsc) // clear the filter
+	tm.Type("u@two.shell")
+	key(tm, tea.KeyEnter)
+	waitAll(t, tm, "PROMPT$", " 2 two.shell ")
+	prefix(tm, "1")
+	waitFor(t, tm, "got:hello")
+
+	// close tab 1: confirm, ssh ends, the list is shown
+	prefix(tm, "x")
+	waitFor(t, tm, "Close tab api")
+	tm.Type("y")
+	waitFor(t, tm, "closed api")
+
+	// exit in the shell closes the tab
+	prefix(tm, "1")
+	tm.Type("exit")
+	key(tm, tea.KeyEnter)
+	waitFor(t, tm, "saved u@two.shell as two.shell")
+
+	// a remote command keeps its output until enter
+	tm.Type("u@cmd.example -- true")
+	key(tm, tea.KeyEnter)
+	waitAll(t, tm, "CMD-OUT", "exit 3 · press Enter to close the tab")
+	key(tm, tea.KeyEnter)
+	waitFor(t, tm, "saved u@cmd.example as cmd.example")
+
+	// quitting with an open session asks first
+	tm.Type("one.shell")
+	key(tm, tea.KeyEnter)
+	waitAll(t, tm, "PROMPT$", " 1 one.shell ")
+	prefix(tm, "0")
+	key(tm, tea.KeyEsc) // clears the filter
+	key(tm, tea.KeyEsc)
+	waitFor(t, tm, "1 ssh session is open")
+	tm.Type("y")
+	tm.WaitFinished(t, teatest.WithFinalTimeout(5*time.Second))
 }

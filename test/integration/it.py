@@ -135,10 +135,17 @@ ok("Include ~/.config/sx/ssh_config" in open(HOME + "/.ssh/config").read(), "~/.
 
 # --- address -> login -> saved ---
 t.send("keyuser@bastion -i ~/.ssh/k" + ENTER)
-ok(t.expect(r"keyuser@bastion:~\$|\$ $", 20), "ssh shell on bastion")
-t.send("echo REMOTE-$((40+2)); exit" + ENTER)
-ok(t.expect(r"REMOTE-42"), "remote command ran")
-ok(t.expect(r"saved keyuser@bastion as bastion"), "TUI back, address saved")
+ok(t.expect(r"saved keyuser@bastion as bastion", 20), "address saved at login")
+ok(t.expect(r"keyuser@bastion:~\$|\$ $"), "ssh shell on bastion in a tab")
+t.send("echo REMOTE-$((40+2))" + ENTER)
+ok(t.expect(r"REMOTE-42"), "remote command ran in the tab")
+t.send("\x1c" + "c")  # ctrl+\ c: the host list, the session stays open
+ok(t.expect(r"enter opens the host in a new tab"), "prefix c shows the list")
+t.send("\x1c" + "1")
+t.send("echo TAB-$((1+2))" + ENTER)
+ok(t.expect(r"TAB-3"), "prefix 1 returns to the live session")
+t.send("exit" + ENTER)
+ok(t.expect(r"saved keyuser@bastion as bastion"), "exit closes the tab, list back")
 h = hosts("global")
 ok("name: bastion" in h and "user: keyuser" in h and "identity: ~/.ssh/k" in h, "hosts.yaml has bastion", h)
 
@@ -180,8 +187,9 @@ ok(t.expect(r"pwuser@target:~\$|\$ $", 30), "logged in to target with the stored
 time.sleep(0.5)
 ok(not leaks(PW), "password not in files/argv/env during session", leaks(PW))
 ok(not leaks(M), "master not in files/argv/env during session", leaks(M))
-t.send("echo T-$((1+1)); exit" + ENTER)
+t.send("echo T-$((1+1))" + ENTER)
 ok(t.expect(r"T-2"), "command on target")
+t.send("exit" + ENTER)
 ok(t.expect(r"back from target"), "TUI back after target")
 
 # --- lock the vault, then wrong master three times ---

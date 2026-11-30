@@ -1,6 +1,6 @@
 // Package tui is the sx user interface: host list with fuzzy filter, forms,
-// tenant and vault management. Connections run ssh with the terminal handed
-// over and return to the list.
+// tenant and vault management. Every ssh session runs in its own tab with a
+// virtual terminal; the host list is tab 0.
 package tui
 
 import (
@@ -33,6 +33,8 @@ var (
 	stMark   = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("67"))
 	stOK     = lipgloss.NewStyle().Foreground(lipgloss.Color("108"))
 	stKey    = lipgloss.NewStyle().Foreground(lipgloss.Color("110"))
+	stBar    = lipgloss.NewStyle().Foreground(lipgloss.Color("252")).Background(lipgloss.Color("236"))
+	stTabOn  = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("234")).Background(lipgloss.Color("110"))
 )
 
 // keyHints colours the key of each "key action · key action" hint.
@@ -91,7 +93,10 @@ func New(o Options) tea.Model {
 
 // Run starts the TUI.
 func Run(o Options) error {
-	_, err := tea.NewProgram(New(o), tea.WithAltScreen()).Run()
+	final, err := tea.NewProgram(New(o), tea.WithAltScreen()).Run()
+	if m, ok := final.(*model); ok {
+		m.shutdown()
+	}
 	return err
 }
 
@@ -110,14 +115,13 @@ type model struct {
 	start   Options
 	master  string      // remembered master password of the vault
 	conn    *connecting // login in progress
+	tabs    []*tab      // session tabs 1..n; tab 0 is the host list
+	active  int         // shown tab
+	last    int         // previously shown tab
+	prefix  bool        // the prefix key was pressed: next key is a tab command
 }
 
 type startMsg struct{}
-
-type connDoneMsg struct {
-	s   *app.Session
-	err error
-}
 
 func (m *model) Init() tea.Cmd {
 	if m.ov == nil && m.start.Target != "" {
@@ -203,10 +207,19 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		m.w, m.h = msg.Width, msg.Height
+		w, h := m.sessionSize()
 		if m.conn != nil && m.conn.s != nil {
-			m.conn.s.Resize(m.h, m.w)
+			m.conn.s.Resize(h, w)
+		}
+		for _, t := range m.tabs {
+			t.scr.resize(w, h)
+			if !t.done {
+				t.s.Resize(h, w)
+			}
 		}
 		return m, nil
+	case tabOutputMsg:
+		return m, m.tabOutput(msg.t)
 	case connEventMsg:
 		return m, m.connEvent(msg)
 	case connTickMsg:
@@ -218,8 +231,6 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, msg(m)
 	case startMsg:
 		return m, m.startTarget()
-	case connDoneMsg:
-		return m, m.connDone(msg)
 	}
 	if m.ov != nil {
 		return m, m.ov.update(m, msg)
@@ -234,17 +245,28 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (m *model) key(k tea.KeyMsg) tea.Cmd {
+	if m.prefix {
+		m.prefix = false
+		return m.prefixCmd(k)
+	}
+	if k.String() == prefixKey {
+		m.prefix = true
+		return nil
+	}
+	if t := m.tab(); t != nil {
+		return m.sessionKey(t, k)
+	}
 	h := m.selected()
 	switch k.String() {
 	case "ctrl+c":
-		return tea.Quit
+		return m.quit()
 	case "esc":
 		if m.filter.Value() != "" {
 			m.filter.SetValue("")
 			m.apply()
 			return nil
 		}
-		return tea.Quit
+		return m.quit()
 	case "up", "ctrl+k":
 		m.cur = max(0, m.cur-1)
 		return nil
@@ -753,6 +775,18 @@ ctrl+x        tools: import ~/.ssh/config, Include in ~/.ssh/config, doctor
 ?             this help
 esc           clear the filter / close / quit
 
+Tabs: every session opens in its own tab; the host list is tab 0.
+In a session all keys go to ssh, except the prefix ctrl+\ followed by:
+  c 0         host list (enter there opens another tab)
+  1 … 9       tab 1 … 9
+  n p         next / previous tab (also → ←)
+  l           the previously shown tab
+  w           choose a tab from a list
+  ,           rename the tab
+  x           close the tab (ends its ssh session)
+  ctrl+\      send ctrl+\ to the session
+  ?           this help
+
 Any address you log in to is saved to the current tenant.
 Passwords of all tenants are kept in one vault; its master password is
 asked once and remembered until sx exits (ctrl+t: lock vault).`
@@ -760,7 +794,15 @@ asked once and remembered until sx exits (ctrl+t: lock vault).`
 // --- view ---
 
 // listHeight: rows for hosts; the rest is frame(2), search, rule, header, rule, detail, status.
-func (m *model) listHeight() int { return max(1, m.h-9) }
+func (m *model) listHeight() int { return max(1, m.viewH()-9) }
+
+// viewH is the height below the tab bar (shown when sessions are open).
+func (m *model) viewH() int {
+	if len(m.tabs) > 0 {
+		return m.h - 1
+	}
+	return m.h
+}
 
 func ago(t time.Time) string {
 	if t.IsZero() {
@@ -810,6 +852,17 @@ func frame(w int, title, right string, body []string, hints string) string {
 }
 
 func (m *model) View() string {
+	if len(m.tabs) == 0 {
+		return m.listView()
+	}
+	if t := m.tab(); t != nil && m.ov == nil {
+		return m.tabBar() + "\n" + strings.Join(m.sessionView(t), "\n")
+	}
+	return m.tabBar() + "\n" + m.listView()
+}
+
+// listView is the framed host list or an overlay window.
+func (m *model) listView() string {
 	w := max(40, m.w)
 	inner := w - 4
 	title := stTitle.Render("sx") + stDim.Render(" · tenant: ") + stMark.Render(m.tenant)
