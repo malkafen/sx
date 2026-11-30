@@ -175,7 +175,7 @@ func (m *model) connEvent(msg connEventMsg) tea.Cmd {
 			m.setStatus(err.Error(), true)
 		case name != "":
 			m.reload(name)
-			m.setStatus(fmt.Sprintf("saved %s as %s (ctrl+e to edit)", c.s.Target(), name), false)
+			m.setStatus(savedMsg(c.s.Target(), name, c.s.Result.JumpSaved), false)
 			if err != nil {
 				m.setStatus(m.status+"; "+err.Error(), true)
 			}
@@ -259,6 +259,16 @@ func (m *model) askSSH(c *connecting, p *app.Prompt) tea.Cmd {
 	return textinput.Blink
 }
 
+// savedMsg is the status line for a newly saved address, mentioning the
+// jump host when one was saved along with it.
+func savedMsg(target, name, jump string) string {
+	msg := fmt.Sprintf("saved %s as %s (ctrl+e to edit)", target, name)
+	if jump != "" {
+		msg += fmt.Sprintf(" (jump %s saved too)", jump)
+	}
+	return msg
+}
+
 // connDone reports a finished session in the status line and offers to
 // store a password typed by hand.
 func (m *model) connDone(s *app.Session) tea.Cmd {
@@ -287,7 +297,7 @@ func (m *model) connDone(s *app.Session) tea.Cmd {
 		}
 		m.setStatus(label+": "+line, true)
 	case r.Saved:
-		m.setStatus(fmt.Sprintf("saved %s as %s (ctrl+e to edit)", s.Target(), r.Host), false)
+		m.setStatus(savedMsg(s.Target(), r.Host, r.JumpSaved), false)
 	case r.Code != 0:
 		m.setStatus(fmt.Sprintf("%s: exit %d", label, r.Code), r.Code == 255)
 	default:
