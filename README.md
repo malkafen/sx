@@ -58,7 +58,8 @@ How connecting works:
 - A "connecting to …" screen is shown while ssh logs in; Esc cancels.
 - ssh questions (unknown host key `yes / no / fingerprint`, password, one-time codes) appear
   as TUI windows. After a successful login the session opens in a new tab, and a new address
-  is saved right away.
+  is saved right away, together with a `-J` foreign jump address (a single `[user@]host[:port]`,
+  not a multi-hop list) as its own host.
 - A failed login keeps you in the TUI with the error in the status line, and nothing is saved.
 - A password typed by hand can be stored in the vault after the session with one key (`y`).
 

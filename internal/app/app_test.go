@@ -231,13 +231,57 @@ func TestAutosaveJumpAndPassword(t *testing.T) {
 	if !strings.Contains(argv, "-J lab.bastion") || !strings.HasSuffix(argv, "-- app@10.1.0.5 uptime") {
 		t.Fatalf("argv %s", argv)
 	}
-	// -J to something that is not a tenant host is passed but not saved
-	_, r = e.connect("key", "10.1.0.6", "-J", "other.example")
-	if h := hosts(t).Find("10.1.0.6"); h == nil || h.Jump != "" {
-		t.Fatalf("foreign jump: %+v", h)
+	// -J naming a foreign (unsaved) single address is saved as its own
+	// host and linked from the target. The target carries an explicit
+	// user so its saved name differs from the raw address (as in the
+	// real-world "pwuser@host -J pwuser@bastion" case), exercising the
+	// ad-hoc/findCompatible path on reconnect below.
+	_, r = e.connect("key", "pwuser@10.1.0.6", "-J", "user@other.example:2200")
+	h = hosts(t).Find("10.1.0.6")
+	jh := hosts(t).Find("other.example-2200")
+	if h == nil || jh == nil || h.Jump != jh.Name || r.JumpSaved != jh.Name {
+		t.Fatalf("foreign jump not saved: host=%+v jump=%+v result=%+v", h, jh, r)
 	}
-	if !strings.Contains(strings.Join(e.argv(), " "), "-J other.example") {
-		t.Fatal("foreign jump not passed to ssh")
+	if jh.User != "user" || jh.Port != 2200 {
+		t.Fatalf("jump host %+v", jh)
+	}
+	if !strings.Contains(strings.Join(e.argv(), " "), "-J user@other.example:2200") {
+		t.Fatalf("foreign jump not passed to ssh: %q", e.argv())
+	}
+
+	// the exact same foreign-jump request again resolves to the already
+	// saved target (through its own saved jump), no duplicate host and
+	// no (re-)report of a jump being saved.
+	before := len(hosts(t).Hosts)
+	s2, r := e.connect("key", "pwuser@10.1.0.6", "-J", "user@other.example:2200")
+	if s2.Host != h.Name || r.Saved || r.JumpSaved != "" || len(hosts(t).Hosts) != before {
+		t.Fatalf("reconnect not deduped: host=%s saved=%v result=%+v hosts=%+v", s2.Host, r.Saved, r, hosts(t).Hosts)
+	}
+	if argv := strings.Join(e.argv(), " "); strings.Contains(argv, "user@other.example") {
+		t.Fatalf("raw foreign jump passed instead of the saved alias: %s", argv)
+	}
+
+	// a different target with the same foreign jump reuses the saved
+	// jump host, no duplicate and no new "jump saved" report.
+	_, r = e.connect("key", "pwuser@10.1.0.7", "-J", "user@other.example:2200")
+	if len(hosts(t).Hosts) != before+1 || r.JumpSaved != "" {
+		t.Fatalf("jump host duplicated or re-saved: hosts=%+v result=%+v", hosts(t).Hosts, r)
+	}
+	if h := hosts(t).Find("10.1.0.7"); h == nil || h.Jump != jh.Name {
+		t.Fatalf("reused jump not linked: %+v", h)
+	}
+
+	// a multi-hop -J list cannot name a single host: the target is saved
+	// without a jump and the result carries a warning.
+	_, r = e.connect("key", "10.1.0.8", "-J", "a.example,b.example")
+	if h := hosts(t).Find("10.1.0.8"); h == nil || h.Jump != "" {
+		t.Fatalf("multi-hop jump: %+v", h)
+	}
+	if r.JumpSaved != "" || !IsWarning(r.Err) || !strings.Contains(r.Err.Error(), "not saved") {
+		t.Fatalf("multi-hop jump warning: %+v", r)
+	}
+	if !strings.Contains(strings.Join(e.argv(), " "), "-J a.example,b.example") {
+		t.Fatal("multi-hop jump not passed to ssh")
 	}
 
 	for _, bad := range [][]string{{"-o", "ProxyCommand=nc %h %p"}, {"-oLocalCommand=id"}} {

@@ -158,7 +158,8 @@ are separated by `│`. Every pane's virtual terminal and pty get the size of it
   access denied or an unreachable host. If the user set `-v/-q/-E/-y/LogLevel`, the criterion
   is an ssh exit code other than 255.
 - Name = `-n` or the address (`192.0.2.41`; `192.0.2.41-2` if taken); rename with ctrl+e.
-- Saved options: `-l`, `-p`, `-i`, `-J` (if the jump is a host of the same tenant).
+- Saved options: `-l`, `-p`, `-i`, `-J` (a host of the same tenant, or a single foreign
+  `[user@]host[:port]` address, auto-saved as its own host too).
 - If the address (user, host, port) is already saved and `-i`/`-J` do not contradict it, the
   saved host is used and no duplicate is created.
 - A password typed by hand at login is not saved right away; after ssh exits the TUI offers to
@@ -271,8 +272,9 @@ Implementation notes:
 - after a remote command (`-- cmd`) or a failure without the waiting screen sx waits for Enter
   so the ssh output stays visible (since v0.4 the tab stays open until Enter); then the error
   goes to the status line with `(not saved)`;
-- `-J` with a tenant host name is replaced with its alias; with a foreign address the host is
-  auto-saved without looking for a matching host and without `jump`; an ad-hoc address without
+- `-J` with a tenant host name is replaced with its alias; a foreign single address is saved
+  as its own host (reusing a compatible one) and linked as `jump`; a multi-hop list (`a,b`) is
+  passed through but not saved, with a warning in the status line; an ad-hoc address without
   a tenant jump runs without `-F` (the user's `~/.ssh/config` applies).
 
 ### v0.3.1 - shared vault, connecting screen (done)

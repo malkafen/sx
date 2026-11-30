@@ -37,7 +37,7 @@ type adhoc struct {
 	port       int
 	identity   string
 	jump       string // tenant host name
-	foreignJmp bool   // -J that is not a tenant host
+	foreignJmp string // raw -J value that is not a tenant host
 }
 
 // Result describes a finished connection.
@@ -52,6 +52,7 @@ type Result struct {
 	ManualPassword bool
 	Typed          string
 	LastLine       string // last ssh message line (for the status line)
+	JumpSaved      string // name of a foreign jump saved as its own host, if any
 	Err            error  // launch or save error
 }
 
@@ -428,12 +429,47 @@ func (s *Session) save() (string, error) {
 			base += "-" + strconv.Itoa(a.port)
 		}
 	}
+	jump := a.jump
+	var warn error
+	if jump == "" && a.foreignJmp != "" {
+		if name, jerr := saveForeignJump(f, a.foreignJmp); jerr == nil {
+			jump, s.Result.JumpSaved = name, name
+		} else {
+			warn = &Warning{fmt.Errorf("jump %s not saved: add it as a host and set it with ctrl+e", a.foreignJmp)}
+		}
+	}
 	h := config.Host{
 		Name: f.FreeName(base), Host: a.host, Port: a.port, User: a.user,
-		Identity: a.identity, Jump: a.jump,
+		Identity: a.identity, Jump: jump,
 	}
 	f.Hosts = append(f.Hosts, h)
-	return h.Name, saveHosts(s.req.Tenant, f)
+	if err := saveHosts(s.req.Tenant, f); !ok(err) {
+		return "", err
+	} else if err != nil {
+		return h.Name, err
+	}
+	return h.Name, warn
+}
+
+// saveForeignJump saves raw (a -J value that parseAdhoc could not resolve
+// to a saved host) as a new host and returns its name. It fails for
+// anything config.ParseAddress cannot parse as a single [user@]host[:port],
+// in particular a multi-hop "a,b" jump list.
+func saveForeignJump(f *config.HostsFile, raw string) (string, error) {
+	user, host, port, ok := parseJumpAddr(raw)
+	if !ok {
+		return "", fmt.Errorf("invalid jump address %q", raw)
+	}
+	base := host
+	if port != 0 && port != 22 {
+		base += "-" + strconv.Itoa(port)
+	}
+	h := config.Host{Name: f.FreeName(base), Host: host, Port: port, User: user}
+	if err := h.Validate(); err != nil {
+		return "", err
+	}
+	f.Hosts = append(f.Hosts, h)
+	return h.Name, nil
 }
 
 // byPassword reports whether ssh's "Authenticated to" line names a
@@ -443,7 +479,8 @@ func byPassword(line string) bool {
 }
 
 // parseAdhoc parses an address and the -l/-p/-i/-J options. A -J naming a
-// tenant host is rewritten to its alias in the returned options.
+// tenant host, or a saved host at the same address as a foreign one, is
+// rewritten to its alias in the returned options.
 func parseAdhoc(f *config.HostsFile, t, target string, opts []string) (*adhoc, []string, error) {
 	user, host, port, err := config.ParseAddress(target)
 	if err != nil {
@@ -477,8 +514,11 @@ func parseAdhoc(f *config.HostsFile, t, target string, opts []string) (*adhoc, [
 			if f.Find(val) != nil {
 				a.jump = val
 				val = config.Alias(t, val)
+			} else if jh := resolveJumpHost(f, val); jh != nil {
+				a.jump = jh.Name
+				val = config.Alias(t, jh.Name)
 			} else {
-				a.foreignJmp = true
+				a.foreignJmp = val
 			}
 		}
 		out = append(out, flag, val)
@@ -496,7 +536,7 @@ func parseAdhoc(f *config.HostsFile, t, target string, opts []string) (*adhoc, [
 // findCompatible returns a saved host with the same user, host and port whose
 // key and jump do not contradict the request.
 func findCompatible(f *config.HostsFile, a *adhoc) *config.Host {
-	if a.foreignJmp {
+	if a.foreignJmp != "" {
 		return nil
 	}
 	for i := range f.Hosts {
@@ -513,6 +553,33 @@ func findCompatible(f *config.HostsFile, a *adhoc) *config.Host {
 		return h
 	}
 	return nil
+}
+
+// resolveJumpHost returns a saved host at the same address as raw, a
+// single [user@]host[:port] -J value (not a tenant host name); key and jump
+// of that saved host are irrelevant. It returns nil for a multi-hop "a,b"
+// list or anything config.ParseAddress rejects.
+func resolveJumpHost(f *config.HostsFile, raw string) *config.Host {
+	user, host, port, ok := parseJumpAddr(raw)
+	if !ok {
+		return nil
+	}
+	for i := range f.Hosts {
+		if f.Hosts[i].HasAddress(user, host, port) {
+			return &f.Hosts[i]
+		}
+	}
+	return nil
+}
+
+// parseJumpAddr parses raw as a single [user@]host[:port] jump address,
+// rejecting a multi-hop "a,b" list and anything config.ParseAddress rejects.
+func parseJumpAddr(raw string) (user, host string, port int, ok bool) {
+	if strings.Contains(raw, ",") {
+		return "", "", 0, false
+	}
+	user, host, port, err := config.ParseAddress(raw)
+	return user, host, port, err == nil
 }
 
 // checkOptions applies the ssh_config whitelist to -o options.
