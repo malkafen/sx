@@ -157,7 +157,7 @@ func (u *menu) view(w, h int) []string {
 	out := []string{""}
 	for i, it := range u.items {
 		if i == u.cur {
-			out = append(out, stSel.Render("> "+it.label))
+			out = append(out, stSel.Render("▸ "+it.label))
 		} else {
 			out = append(out, "  "+it.label)
 		}

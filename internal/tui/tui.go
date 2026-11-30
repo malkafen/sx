@@ -27,6 +27,8 @@ var (
 	stSel   = lipgloss.NewStyle().Bold(true).Reverse(true)
 	stDim   = lipgloss.NewStyle().Faint(true)
 	stErr   = lipgloss.NewStyle().Foreground(lipgloss.Color("9"))
+	stHead  = lipgloss.NewStyle().Faint(true).Bold(true)
+	stMark  = lipgloss.NewStyle().Foreground(lipgloss.Color("12")).Bold(true)
 	stOK    = lipgloss.NewStyle().Foreground(lipgloss.Color("10"))
 )
 
@@ -43,8 +45,9 @@ type Options struct {
 func New(o Options) tea.Model {
 	m := &model{tenant: o.Tenant, start: o, w: 80, h: 24}
 	m.filter = textinput.New()
-	m.filter.Prompt = "> "
-	m.filter.Placeholder = "filter, or user@host[:port] [-p port] [-i key] [-J jump] + enter"
+	m.filter.Prompt = "search: "
+	m.filter.PromptStyle = stMark
+	m.filter.Placeholder = "type to filter, or user@host[:port] [-p ..] [-i ..] [-J ..] and enter"
 	m.filter.SetValue(o.Filter)
 	m.filter.Focus()
 	_ = m.filter.Cursor.SetMode(cursor.CursorStatic)
@@ -739,7 +742,8 @@ asked once and remembered until sx exits (ctrl+t: lock vault).`
 
 // --- view ---
 
-func (m *model) listHeight() int { return max(1, m.h-7) }
+// listHeight: rows for hosts; the rest is frame(2), search, rule, header, rule, detail, status.
+func (m *model) listHeight() int { return max(1, m.h-9) }
 
 func ago(t time.Time) string {
 	if t.IsZero() {
@@ -794,16 +798,17 @@ func (m *model) View() string {
 	n := m.listHeight()
 	var body []string
 	if m.ov != nil {
-		ov := m.ov.view(inner, n+3)
-		for len(ov) < n+3 {
+		ov := m.ov.view(inner, n+5)
+		for len(ov) < n+5 {
 			ov = append(ov, "")
 		}
-		body = append(body, ov[:n+3]...)
+		body = append(body, ov[:n+5]...)
 		body = append(body, m.statusLine())
 		return frame(w, title+" · "+m.ov.title(), "", body, m.ov.hints())
 	}
-	m.filter.Width = inner - 3
-	body = append(body, m.filter.View())
+	m.filter.Width = inner - lipgloss.Width(m.filter.Prompt) - 1
+	rule := stDim.Render(strings.Repeat("─", inner))
+	body = append(body, m.filter.View(), rule)
 	if m.cur < m.top {
 		m.top = m.cur
 	}
@@ -816,35 +821,35 @@ func (m *model) View() string {
 		addrW = max(addrW, lipgloss.Width(app.Addr(&h.Host)))
 	}
 	nameW, addrW = min(nameW, inner/3), min(addrW, inner/3)
+	rest := max(0, inner-2-nameW-addrW-4-9)
+	body = append(body, stHead.Render("  "+pad("NAME", nameW)+"  "+pad("ADDRESS", addrW)+"  "+pad("GROUPS", rest)+" "+fmt.Sprintf("%8s", "USED")))
+	list := len(body)
 	for i := m.top; i < m.top+n; i++ {
 		if i >= len(m.shown) {
 			body = append(body, "")
 			continue
 		}
 		h := m.shown[i]
-		agoS := ago(h.LastUsed)
-		rest := inner - 2 - nameW - addrW - 4 - 8
-		row := pad(h.Name, nameW) + "  " + pad(app.Addr(&h.Host), addrW) + "  " + pad(strings.Join(h.Groups, ","), max(0, rest)) + " " + fmt.Sprintf("%8s", agoS)
+		row := pad(h.Name, nameW) + "  " + pad(app.Addr(&h.Host), addrW) + "  " + pad(strings.Join(h.Groups, ","), rest) + " " + fmt.Sprintf("%8s", ago(h.LastUsed))
 		if i == m.cur {
-			body = append(body, stSel.Render(pad("> "+row, inner)))
+			body = append(body, stSel.Render(pad("▸ "+row, inner)))
 		} else {
 			body = append(body, "  "+row)
 		}
 	}
 	if len(m.all) == 0 {
-		body[1] = stDim.Render("  no hosts yet: type user@host and press enter, or ctrl+a")
+		body[list] = stDim.Render("  no hosts yet: type user@host and press enter, or ctrl+a")
 	} else if len(m.shown) == 0 {
-		body[1] = stDim.Render("  no match: enter connects to \"" + strings.TrimSpace(m.filter.Value()) + "\" as an address")
+		body[list] = stDim.Render("  no match: enter connects to \"" + strings.TrimSpace(m.filter.Value()) + "\" as an address")
 	}
-	body = append(body, stDim.Render(strings.Repeat("─", inner)))
-	body = append(body, m.detail())
+	body = append(body, rule, m.detail())
 	body = append(body, m.statusLine())
 	right := fmt.Sprintf("%d hosts", len(m.all))
 	if len(m.shown) != len(m.all) {
 		right = fmt.Sprintf("%d/%d hosts", len(m.shown), len(m.all))
 	}
 	return frame(w, title, right, body,
-		"enter connect · ^a add · ^e edit · ^d del · ^p pass · ^t tenants · ^x tools · ? help · esc quit")
+		"enter connect · ^a add · ^e edit · ^t tenants · ? help · esc quit")
 }
 
 func (m *model) detail() string {
@@ -852,28 +857,29 @@ func (m *model) detail() string {
 	if h == nil {
 		return ""
 	}
-	s := h.Name + "  " + h.Host.User
-	if h.Host.User != "" {
-		s += "@"
-	}
 	port := h.Port
 	if port == 0 {
 		port = 22
 	}
-	s += fmt.Sprintf("%s:%d", h.Host.Host, port)
-	if h.Jump != "" {
-		s += " via " + h.Jump
+	addr := h.Host.Host + fmt.Sprintf(":%d", port)
+	if h.Host.User != "" {
+		addr = h.Host.User + "@" + addr
 	}
 	auth := h.Auth
 	if auth == "" {
 		auth = "key"
 	}
-	s += "  " + auth
 	if h.Identity != "" {
-		s += " " + h.Identity
+		auth += " " + h.Identity
 	}
+	sep := stDim.Render(" · ")
+	s := stTitle.Render(h.Name) + sep + addr
+	if h.Jump != "" {
+		s += sep + stDim.Render("via ") + h.Jump
+	}
+	s += sep + stDim.Render("auth ") + auth
 	if h.Note != "" {
-		s += "  " + h.Note
+		s += sep + stDim.Render(h.Note)
 	}
 	return s
 }

@@ -63,12 +63,14 @@ sx -t lab web1 -- uptime             выполнить команду на со
 
 ```
 ┌ sx · tenant: lab ───────────────────────────── 3 hosts ┐
-│ > web█                                                  │
-│   web1        deploy@10.0.1.15      prod,web   2m ago   │
+│ search: web█                                            │
+│ ─────────────────────────────────────────────────────── │
+│   NAME        ADDRESS               GROUPS        USED  │
+│ ▸ web1        deploy@10.0.1.15      prod,web   2m ago   │
 │   web2        deploy@10.0.1.16      prod,web   1d ago   │
 │ ─────────────────────────────────────────────────────── │
-│ web1  deploy@10.0.1.15:22 via bastion  key  nginx фронт │
-└ enter connect · ^a add · ^e edit · ^d del · ^t tenants ┘
+│ web1 · deploy@10.0.1.15:22 · via bastion · auth key     │
+└ enter connect · ^a add · ^e edit · ^t tenants · ? help ┘
 ```
 
 | Клавиша | Действие |
