@@ -851,6 +851,7 @@ In a session all keys go to ssh, except the prefix ctrl+\ followed by:
   z           zoom the pane to the whole tab and back
   x           close the pane (ends its ssh session)
   &           close the tab with all its panes
+  s / a       multi-input: mark the pane / all panes; keys go to all marked
   ctrl+\      send ctrl+\ to the session
   ?           this help
 

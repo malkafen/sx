@@ -139,6 +139,10 @@ are separated by `│`. Every pane's virtual terminal and pty get the size of it
 - Prefix arrows move the focus to the neighbouring pane (with one pane ← → switch tabs), `o` the
   next pane, `z` zoom, `x` closes the pane, `&` the tab with all panes.
 - When a pane's ssh exits the same rules as for tabs apply; the last pane closes the tab.
+- Multi-input (v0.6): prefix `s` toggles the focused pane's sync flag, `a` all panes of the tab
+  (all on, or off when all are on). A key typed in a sync pane is sent to every live sync pane
+  of the same tab, each encoding it for its own terminal mode; a key in a pane without the flag
+  goes only there. Only within one tab. Sync panes show `⇉` in the title, the tab in the bar.
 
 ## Auto-save
 
@@ -282,8 +286,10 @@ Implementation notes:
 - [x] split a tab right / below, host chosen in the list; focus by arrows, `o`; zoom; close
 - [x] mark hosts with Space, open them together as a grid of panes
 
+### v0.6 - multi-input (done)
+- [x] keys into several marked panes of a tab at once (`s` pane, `a` all)
+
 ### Next
-- [ ] input into several panes of a tab at once (selected panes only)
 - [ ] keys in the vault + built-in ssh-agent; host key pinning
 - [ ] scp/sftp from the TUI, tunnels, run a command on a group
 - [ ] tenant sync (git), Homebrew

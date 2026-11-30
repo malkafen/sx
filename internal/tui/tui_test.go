@@ -482,6 +482,17 @@ func TestPanes(t *testing.T) {
 	tm.Type("y")
 	waitFor(t, tm, "closed c.shell")
 
+	prefix(tm, "a")
+	waitFor(t, tm, "multi-input: 2 panes")
+	tm.Type("both")
+	key(tm, tea.KeyEnter)
+	waitFor(t, tm, "got:both")
+	prefix(tm, "s")
+	waitFor(t, tm, "multi-input: 1 pane, not this one")
+	tm.Type("solo")
+	key(tm, tea.KeyEnter)
+	waitFor(t, tm, "got:solo")
+
 	prefix(tm, "0")
 	key(tm, tea.KeyEsc)
 	waitFor(t, tm, "2 ssh sessions are open")
@@ -497,5 +508,15 @@ func TestPanes(t *testing.T) {
 	a, b := strings.Join(ps[0].scr.lines(false), "\n"), strings.Join(ps[1].scr.lines(false), "\n")
 	if !strings.Contains(a, "got:two") || strings.Contains(a, "got:one") || !strings.Contains(b, "got:one") || strings.Contains(b, "got:two") {
 		t.Fatalf("input went to the wrong pane:\n%s\n---\n%s", a, b)
+	}
+	if !strings.Contains(a, "got:both") || !strings.Contains(b, "got:both") {
+		t.Fatalf("multi-input missed a pane:\n%s\n---\n%s", a, b)
+	}
+	solo := m.tabs[0].focus
+	for _, p := range ps {
+		got := strings.Contains(strings.Join(p.scr.lines(false), "\n"), "got:solo")
+		if got != (p == solo) || p.sync == (p == solo) {
+			t.Fatalf("%s: solo input %v, sync %v", p.label(), got, p.sync)
+		}
 	}
 }

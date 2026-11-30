@@ -78,12 +78,17 @@ all keys go to ssh except the prefix `ctrl+\` followed by:
 | `z` | zoom the pane to the whole tab and back |
 | `x` | close the pane and its ssh session (confirm with `y`) |
 | `&` | close the tab with all its panes |
+| `s` / `a` | multi-input: mark the pane / all panes of the tab (again: unmark) |
 | `w` | list of tabs |
 | `ctrl+\` | send `ctrl+\` itself to ssh |
 | `?` | all keys |
 
 With several panes each has a title line with its host; the focused one is highlighted. Marked
 hosts log in one after another, so ssh questions never overlap.
+
+Multi-input: keys typed in a marked (`⇉`) pane go to every marked pane of the tab, e.g. the same
+command on several servers. An unmarked pane still gets only its own input; the tab shows `⇉`
+while it has marked panes.
 
 When the remote shell exits its pane closes, and the last pane closes the tab. A remote command (`-- cmd`) or a failure keeps
 the pane with its output until Enter. Esc on the host list asks before closing open sessions.
