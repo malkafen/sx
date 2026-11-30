@@ -5,17 +5,7 @@ type an address, log in, and the host is saved. Hosts are grouped into tenants,
 passwords live in an encrypted vault, and the connection itself is made by the
 system OpenSSH.
 
-```
-┌ sx · tenant: lab ───────────────────────────── 3 hosts ┐
-│ search: web█                                            │
-│ ─────────────────────────────────────────────────────── │
-│   NAME        ADDRESS               GROUPS        USED  │
-│ ▸ web1        deploy@10.0.1.15      prod,web   2m ago   │
-│   web2        deploy@10.0.1.16      prod,web   1d ago   │
-│ ─────────────────────────────────────────────────────── │
-│ web1 · deploy@10.0.1.15:22 · via bastion · auth key     │
-└ enter connect · ^a add · ^e edit · ^t tenants · ? help ┘
-```
+![sx main screen](docs/screenshot.png)
 
 ## Install
 

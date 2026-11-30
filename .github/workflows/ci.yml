@@ -13,6 +13,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: no private data
+        run: scripts/check-private.sh
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
