@@ -15,6 +15,8 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+          # the PR head, not GitHub's synthetic merge commit (authored with the account e-mail)
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - name: no private data
         run: scripts/check-private.sh
       - uses: actions/setup-go@v5
