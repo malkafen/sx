@@ -91,6 +91,10 @@ The USED column is "open" for a host with a live session in any tab (any pane wh
 not exited yet), even before that session ends and is written to history; otherwise it is how
 long ago the last recorded session for that host ended.
 
+The form always starts focused on `name` (first field); `auth` is a key/password
+toggle, not free text (space, arrows, `k`/`p`); Esc on a touched form asks to
+discard changes; a failed save refocuses the offending field.
+
 Connecting has two stages:
 1. A "connecting to X… Ns" screen (spinner, last line of ssh output, Esc cancels). ssh already
    runs on sx's own pty; every ssh question (host key `yes/no/fingerprint`, password,
