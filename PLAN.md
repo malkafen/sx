@@ -50,9 +50,9 @@ Examples:
 sx                                   TUI, last tenant (first start: global)
 sx -t lab                            TUI in tenant lab
 sx -t lab -f web                     filter by "web" right away
-sx user@192.0.2.41               connect and save as 192.0.2.41
+sx user@192.0.2.41                   connect and save as 192.0.2.41
 sx -t lab -n lab1 user@192.0.2.41 -i ~/.ssh/id_ed25519
-sx -t lab user@10.0.0.7 -J lab1     through the saved jump host lab1
+sx -t lab user@10.0.0.7 -J lab1      through the saved jump host lab1
 sx -t lab web1 -- uptime             run a command on a saved host, then back to the TUI
 ```
 
