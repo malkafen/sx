@@ -230,6 +230,10 @@ func (s *Session) Start(rows, cols int) error {
 
 	dest := append(append([]string{}, s.opts...), "--", s.dest())
 	args := append([]string{}, s.base...)
+	// One ssh -G covers both: whether a ControlMaster would be reused (so
+	// login cannot be observed) and whether some ConnectTimeout already
+	// applies, so sx adds its default only when nothing else set one.
+	info, ok := runner.ProbeG(SSHProg, append(append([]string{}, s.base...), dest...))
 	var logPath string
 	if s.watch {
 		p, err := newLogFile()
@@ -238,9 +242,12 @@ func (s *Session) Start(rows, cols int) error {
 		}
 		logPath = p
 		args = append(args, runner.AuthLogArgs(logPath)...)
-		s.immediate = runner.MuxActive(SSHProg, append(append([]string{}, s.base...), dest...))
+		s.immediate = ok && info.MuxActive
 	} else {
 		s.immediate = true
+	}
+	if ok && !info.ConnectTimeout {
+		args = append(args, "-o", fmt.Sprintf("ConnectTimeout=%d", runner.DefaultConnectTimeout))
 	}
 	args = append(args, dest...)
 	args = append(args, s.command...)
