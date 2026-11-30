@@ -143,6 +143,11 @@ are separated by `│`. Every pane's virtual terminal and pty get the size of it
   (all on, or off when all are on). A key typed in a sync pane is sent to every live sync pane
   of the same tab, each encoding it for its own terminal mode; a key in a pane without the flag
   goes only there. Only within one tab. Sync panes show `⇉` in the title, the tab in the bar.
+- Scrollback (v0.7): after every write the lines the vt emulator moved to its main-screen
+  scrollback (the alternate screen has its own, ignored) go into a ring of 5000 lines per pane,
+  numbered by a running count. Prefix `[` / PgUp enters a per-pane scroll mode whose view
+  starts at a fixed line number, so new output does not move it; keys only scroll, `q`/Esc
+  leaves. History lines are not re-wrapped on resize, only clipped or padded.
 
 ## Auto-save
 
@@ -288,6 +293,9 @@ Implementation notes:
 
 ### v0.6 - multi-input (done)
 - [x] keys into several marked panes of a tab at once (`s` pane, `a` all)
+
+### v0.7 - scrollback
+- [x] 5000 lines of history per pane, scroll mode (prefix `[` / PgUp)
 
 ### Next
 - [ ] keys in the vault + built-in ssh-agent; host key pinning

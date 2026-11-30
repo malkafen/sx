@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -75,5 +76,66 @@ func TestScreenLines(t *testing.T) {
 	s.resize(20, 5)
 	if got := s.lines(false); len(got) != 5 || strings.Contains(got[1], "7m") {
 		t.Fatalf("after resize: %q", got)
+	}
+}
+
+func numbered(from, to int) string {
+	var b strings.Builder
+	for i := from; i <= to; i++ {
+		if i > from {
+			b.WriteString("\r\n")
+		}
+		b.WriteString(strconv.Itoa(i))
+	}
+	return b.String()
+}
+
+func TestScreenHistory(t *testing.T) {
+	s := newScreen(10, 10)
+	defer s.close()
+	s.connect(&syncBuf{})
+	_, _ = s.Write([]byte("\x1b[31mred\x1b[0m\r\n" + numbered(1, 200)))
+	row := func(y int) string { return strings.TrimSpace(ansi.Strip(s.lines(false)[y])) }
+
+	s.setScroll(true)
+	if on, off, n, page := s.scrollPos(); !on || off != 0 || n != 191 || page != 9 || row(9) != "200" {
+		t.Fatalf("enter: %v %d %d %d %q", on, off, n, page, row(9))
+	}
+	s.scrollBy(9)
+	if row(0) != "182" || row(9) != "191" {
+		t.Fatalf("page up: %q", s.lines(false))
+	}
+	_, _ = s.Write([]byte("\r\n" + numbered(201, 202))) // new output does not move the view
+	if _, off, _, _ := s.scrollPos(); row(0) != "182" || row(9) != "191" || off != 11 {
+		t.Fatalf("frozen: %d %q", off, s.lines(false))
+	}
+	s.scrollBy(1 << 30)
+	if got := s.lines(false)[0]; ansi.Strip(got) != "red" || !strings.Contains(got, "31m") || row(1) != "1" {
+		t.Fatalf("top: %q", got)
+	}
+	s.setScroll(false)
+	if row(9) != "202" || row(0) != "193" {
+		t.Fatalf("live: %q", s.lines(false))
+	}
+
+	_, _ = s.Write([]byte("\r\n" + numbered(203, 6000))) // bounded
+	s.setScroll(true)
+	s.scrollBy(1 << 30)
+	if _, off, n, _ := s.scrollPos(); n != histMax || off != histMax || row(0) != strconv.Itoa(6000-10-histMax+1) {
+		t.Fatalf("bounded: %d %d %q", off, n, row(0))
+	}
+	s.resize(2, 1) // narrower and lower than the history lines
+	if got := s.lines(false); len(got) != 1 || ansi.Strip(got[0]) != "99" {
+		t.Fatalf("small: %q", got)
+	}
+}
+
+func TestScreenAltScreenKeepsNoHistory(t *testing.T) {
+	s := newScreen(10, 5)
+	defer s.close()
+	s.connect(&syncBuf{})
+	_, _ = s.Write([]byte("\x1b[?1049h" + numbered(1, 50) + "\x1b[2J\x1b[?1049l"))
+	if _, _, n, _ := s.scrollPos(); n != 0 {
+		t.Fatalf("alternate screen added %d lines", n)
 	}
 }

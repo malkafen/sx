@@ -79,6 +79,7 @@ all keys go to ssh except the prefix `ctrl+\` followed by:
 | `x` | close the pane and its ssh session (confirm with `y`) |
 | `&` | close the tab with all its panes |
 | `s` / `a` | multi-input: mark the pane / all panes of the tab (again: unmark) |
+| `[` / PgUp | scroll mode: the history of the pane (PgUp also goes a page up) |
 | `w` | list of tabs |
 | `ctrl+\` | send `ctrl+\` itself to ssh |
 | `?` | all keys |
@@ -89,6 +90,13 @@ hosts log in one after another, so ssh questions never overlap.
 Multi-input: keys typed in a marked (`⇉`) pane go to every marked pane of the tab, e.g. the same
 command on several servers. An unmarked pane still gets only its own input; the tab shows `⇉`
 while it has marked panes.
+
+Scrollback: every pane keeps the last 5000 lines that scrolled off its screen (not those of
+full-screen programs such as vim or less). In scroll mode no key goes to ssh: ↑ ↓ / `k` `j` move
+a line, PgUp PgDn / `b` `f` / Space a page, `ctrl+u` `ctrl+d` half a page, `g` / Home the top,
+`G` / End the bottom; `q`, Esc, Enter or `ctrl+c` return to the live screen. New output does not
+move the view. The position (`scroll 120/843`) is shown in the pane title, or in the tab bar
+when the pane is alone. Prefix commands still work; the mode stays with its pane.
 
 When the remote shell exits its pane closes, and the last pane closes the tab. A remote command (`-- cmd`) or a failure keeps
 the pane with its output until Enter. Esc on the host list asks before closing open sessions.

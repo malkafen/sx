@@ -852,6 +852,8 @@ In a session all keys go to ssh, except the prefix ctrl+\ followed by:
   x           close the pane (ends its ssh session)
   &           close the tab with all its panes
   s / a       multi-input: mark the pane / all panes; keys go to all marked
+  [ pgup      scroll mode: history of the pane (↑↓ j k, pgup pgdn,
+              ctrl+u ctrl+d, g G); q esc enter leave it
   ctrl+\      send ctrl+\ to the session
   ?           this help
 

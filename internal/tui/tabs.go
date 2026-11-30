@@ -307,6 +307,10 @@ func (m *model) sessionKey(t *tab, k tea.KeyMsg) tea.Cmd {
 	if p == nil {
 		return nil
 	}
+	if on, _, _, _ := p.scr.scrollPos(); on {
+		p.scrollKey(k)
+		return nil
+	}
 	if !p.done {
 		for _, q := range t.targets() {
 			q.scr.key(k)
@@ -350,6 +354,13 @@ func (m *model) prefixCmd(k tea.KeyMsg) tea.Cmd {
 		if p != nil && !p.done {
 			for _, q := range t.targets() {
 				q.scr.send("\x1c")
+			}
+		}
+	case "[", "pgup":
+		if p != nil {
+			p.scr.setScroll(true)
+			if s == "pgup" {
+				p.scrollKey(k)
 			}
 		}
 	case "s", "a":
@@ -513,10 +524,15 @@ func (m *model) tabBar() string {
 		parts = append(parts, tabLabel(strconv.Itoa(i+1), name, m.active == i+1, t.done(), t.activity))
 	}
 	left := strings.Join(parts, sep)
-	var right string
+	var right, scroll string
+	if t := m.tab(); t != nil && t.focus != nil && !t.titled() {
+		scroll = t.focus.scrollLabel()
+	}
 	switch {
 	case m.prefix:
 		right = stTabOn.Render(" ^\\ ") + stBar.Render(" tab command… ")
+	case scroll != "":
+		right = stTabOn.Render(" " + scroll + " ")
 	case m.status != "" && m.active > 0:
 		st := stBar.Foreground(lipgloss.Color("150"))
 		if m.isErr {
