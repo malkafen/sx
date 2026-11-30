@@ -152,8 +152,9 @@ are separated by `│`. Every pane's virtual terminal and pty get the size of it
 ## Auto-save
 
 - Every address that was logged into successfully is saved to the current tenant. No setting.
-- "Logged in" = ssh reported `Authenticated to ...` (sx adds `-E <log> -o LogLevel=VERBOSE`;
-  the log is 0600 in the runtime directory, non-service lines are forwarded to the terminal).
+- "Logged in" = ssh reported `Authenticated to ...` (sx adds `-E <log> -o LogLevel=VERBOSE`; the
+  log is 0600 in the runtime directory). Lines that only appear because of LogLevel=VERBOSE are
+  hidden; everything else (host-key warnings, errors, banners) reaches the terminal unchanged.
   So a host is saved even if the session drops after login (`reboot`, exit 255), but not on
   access denied or an unreachable host. If the user set `-v/-q/-E/-y/LogLevel`, the criterion
   is an ssh exit code other than 255.
@@ -162,6 +163,10 @@ are separated by `│`. Every pane's virtual terminal and pty get the size of it
   `[user@]host[:port]` address, auto-saved as its own host too).
 - If the address (user, host, port) is already saved and `-i`/`-J` do not contradict it, the
   saved host is used and no duplicate is created.
+- Default `ConnectTimeout`: sx runs `ssh -G` once per connection (also used to detect a live
+  ControlMaster) and adds `-o ConnectTimeout=15` only if that shows none is in effect, so a
+  host's own option, the user's `-o`/`~/.ssh/config` always win; a failing `ssh -G` (old ssh)
+  adds nothing. Not applied to a ProxyJump's own hop (its sub-ssh doesn't inherit `-o`).
 - A password typed by hand at login is not saved right away; after ssh exits the TUI offers to
   store it in the vault (`y` stores the same password, no need to type it again).
 

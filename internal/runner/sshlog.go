@@ -42,8 +42,27 @@ func CanWatchAuth(opts []string) bool {
 	return true
 }
 
-// lines that only appear because of LogLevel=VERBOSE.
-var verboseOnly = []string{"Authenticated to ", "Transferred: ", "Bytes per second: "}
+// lines that only appear because of LogLevel=VERBOSE, i.e. ssh's logit()/
+// error() output (always printed, default LogLevel=INFO) is never hidden,
+// only its verbose()/do_log2(SYSLOG_LEVEL_VERBOSE) output is. Prefixes are
+// taken from the exact format strings in OpenSSH's own source:
+//   - sshconnect2.c, sshconnect.c: "Authenticated to ", "Authenticating to "
+//   - clientloop.c: "Transferred: ", "Bytes per second: "
+//   - clientloop.c update_known_hosts() (UpdateHostKeys): "Learned new
+//     hostkey: ", "Deprecating obsolete hostkey: "
+//   - hostfile.c hostfile_replace_entries(): "Adding new key for ",
+//     "Fixing match (hostname) for ", "Fixing match (address) for "
+var verboseOnly = []string{
+	"Authenticated to ",
+	"Authenticating to ",
+	"Transferred: ",
+	"Bytes per second: ",
+	"Learned new hostkey: ",
+	"Deprecating obsolete hostkey: ",
+	"Adding new key for ",
+	"Fixing match (hostname) for ",
+	"Fixing match (address) for ",
+}
 
 // LogWatcher follows an ssh -E log file.
 type LogWatcher struct {

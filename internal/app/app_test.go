@@ -17,7 +17,13 @@ import (
 // fakeSSH writes its argv to $FAKE_ARGS and, depending on $FAKE_MODE,
 // reports authentication in the -E log and exits.
 const fakeSSH = `#!/bin/sh
-for a in "$@"; do [ "$a" = "-G" ] && { echo "controlpath none"; exit 0; }; done
+for a in "$@"; do
+  [ "$a" = "-G" ] || continue
+  [ -n "$FAKE_G_FAIL" ] && exit 1
+  echo "controlpath ${FAKE_CONTROLPATH:-none}"
+  echo "connecttimeout ${FAKE_CONNECTTIMEOUT:-none}"
+  exit 0
+done
 printf '%s\n' "$@" > "$FAKE_ARGS"
 log=
 prev=
@@ -140,6 +146,47 @@ func (e *env) connectReq(mode string, r Request) (*Session, Result) {
 func (e *env) argv() []string {
 	b, _ := os.ReadFile(e.args)
 	return strings.Split(strings.TrimRight(string(b), "\n"), "\n")
+}
+
+func hasOpt(argv []string, k, v string) bool {
+	for i, a := range argv {
+		if a == "-o" && i+1 < len(argv) && argv[i+1] == k+"="+v {
+			return true
+		}
+	}
+	return false
+}
+
+// TestConnectTimeout checks the default ConnectTimeout=15 sx adds via -o:
+// present when ssh -G reports none in effect, absent when one already is
+// (host options, ssh_config, or the user's own -o), and never added if
+// ssh -G fails (e.g. a very old ssh).
+func TestConnectTimeout(t *testing.T) {
+	e := setup(t)
+
+	_, r := e.connect("refused", "root@10.0.0.1")
+	if r.Authed {
+		t.Fatalf("%+v", r)
+	}
+	if !hasOpt(e.argv(), "ConnectTimeout", "15") {
+		t.Fatalf("default ConnectTimeout not added: %q", e.argv())
+	}
+
+	t.Setenv("FAKE_CONNECTTIMEOUT", "30")
+	_, r = e.connect("refused", "root@10.0.0.1")
+	if hasOpt(e.argv(), "ConnectTimeout", "15") {
+		t.Fatalf("default ConnectTimeout added although already set: %q", e.argv())
+	}
+	t.Setenv("FAKE_CONNECTTIMEOUT", "")
+
+	t.Setenv("FAKE_G_FAIL", "1")
+	_, r = e.connect("refused", "root@10.0.0.1")
+	if r.Err != nil {
+		t.Fatalf("ssh -G failure must not fail the connection: %v", r.Err)
+	}
+	if hasOpt(e.argv(), "ConnectTimeout", "15") {
+		t.Fatalf("default ConnectTimeout added although ssh -G failed: %q", e.argv())
+	}
 }
 
 func hosts(t *testing.T) *config.HostsFile {

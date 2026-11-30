@@ -59,6 +59,13 @@ func TestWatchLog(t *testing.T) {
 	w := WatchLog(p, &out, func(string) { auths++ })
 	f, _ := os.OpenFile(p, os.O_APPEND|os.O_WRONLY, 0)
 	f.WriteString("Warning: Permanently added 'h' (ED25519) to the list of known hosts.\n")
+	// UpdateHostKeys noise (OpenSSH LogLevel=VERBOSE only), as seen after
+	// authentication on the first connection to a host.
+	f.WriteString("Learned new hostkey: ssh-rsa SHA256:aaaa\n")
+	f.WriteString("Deprecating obsolete hostkey: ssh-rsa SHA256:bbbb\n")
+	f.WriteString("Adding new key for h to /home/user/.ssh/known_hosts: ssh-rsa SHA256:aaaa\n")
+	f.WriteString("Fixing match (hostname) for h to /home/user/.ssh/known_hosts: ssh-rsa SHA256:aaaa\n")
+	f.WriteString("Fixing match (address) for h to /home/user/.ssh/known_hosts: ssh-rsa SHA256:aaaa\n")
 	f.WriteString("Authenticated to h ([10.0.0.1]:22) using \"publickey\".\n")
 	f.WriteString("Authenticated to h ([10.0.0.1]:22) using \"publickey\".\n")
 	f.WriteString("Transferred: sent 1, received 2 bytes, in 0.1 seconds\nBytes per second: sent 1, received 2\n")
@@ -69,8 +76,16 @@ func TestWatchLog(t *testing.T) {
 		t.Fatalf("onAuth called %d times", auths)
 	}
 	s := out.String()
-	if !strings.Contains(s, "Permanently added") || !strings.Contains(s, "closed by remote host") ||
-		strings.Contains(s, "Authenticated") || strings.Contains(s, "Transferred") || strings.Contains(s, "Bytes per") {
-		t.Fatalf("forwarded:\n%s", s)
+	if !strings.Contains(s, "Permanently added") || !strings.Contains(s, "closed by remote host") {
+		t.Fatalf("expected lines missing:\n%s", s)
+	}
+	for _, hidden := range []string{
+		"Authenticated", "Authenticating", "Transferred", "Bytes per",
+		"Learned new hostkey", "Deprecating obsolete hostkey",
+		"Adding new key for", "Fixing match (hostname)", "Fixing match (address)",
+	} {
+		if strings.Contains(s, hidden) {
+			t.Errorf("verbose-only line %q was forwarded:\n%s", hidden, s)
+		}
 	}
 }

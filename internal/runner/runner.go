@@ -98,6 +98,44 @@ func Creds(base []string, tenant string, chain []*config.Host, passwords map[str
 	return out, nil
 }
 
+// DefaultConnectTimeout is added to a connection's ssh command line when
+// ssh -G reports no ConnectTimeout is otherwise in effect, so an unreachable
+// host fails quickly instead of waiting for the OS TCP timeout.
+const DefaultConnectTimeout = 15
+
+// GInfo is the parts of `ssh -G`'s effective configuration sx needs before
+// starting a connection.
+type GInfo struct {
+	MuxActive      bool // a live ControlMaster socket would be reused (no auth is logged)
+	ConnectTimeout bool // a ConnectTimeout is already in effect
+}
+
+// ProbeG runs ssh -G once for args (options, "--", destination) and reports
+// what sx needs to know before starting it. ok is false if ssh -G failed
+// (e.g. a very old ssh); callers must then add nothing and assume no live
+// ControlMaster.
+func ProbeG(prog string, args []string) (info GInfo, ok bool) {
+	out, err := exec.Command(prog, append([]string{"-G"}, args...)...).Output()
+	if err != nil {
+		return GInfo{}, false
+	}
+	sc := bufio.NewScanner(bytes.NewReader(out))
+	for sc.Scan() {
+		k, v, _ := strings.Cut(sc.Text(), " ")
+		switch k {
+		case "controlpath":
+			if v != "" && v != "none" {
+				if st, err := os.Stat(paths.Expand(v)); err == nil {
+					info.MuxActive = st.Mode()&os.ModeSocket != 0
+				}
+			}
+		case "connecttimeout":
+			info.ConnectTimeout = v != "none"
+		}
+	}
+	return info, true
+}
+
 func exitCode(err error) (int, error) {
 	if err == nil {
 		return 0, nil
@@ -110,24 +148,6 @@ func exitCode(err error) (int, error) {
 		return ee.ExitCode(), nil
 	}
 	return 1, err
-}
-
-// MuxActive reports whether ssh with args (options, "--", destination) would
-// reuse a running ControlMaster connection, which logs no authentication.
-func MuxActive(prog string, args []string) bool {
-	out, err := exec.Command(prog, append([]string{"-G"}, args...)...).Output()
-	if err != nil {
-		return false
-	}
-	sc := bufio.NewScanner(bytes.NewReader(out))
-	for sc.Scan() {
-		k, v, _ := strings.Cut(sc.Text(), " ")
-		if k == "controlpath" && v != "" && v != "none" {
-			st, err := os.Stat(paths.Expand(v))
-			return err == nil && st.Mode()&os.ModeSocket != 0
-		}
-	}
-	return false
 }
 
 // SSHVersion returns `ssh -V` output.

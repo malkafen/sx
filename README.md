@@ -60,7 +60,9 @@ In the TUI:
 
 How connecting works:
 
-- A "connecting to …" screen is shown while ssh logs in; Esc cancels.
+- A "connecting to …" screen is shown while ssh logs in; Esc cancels. Unreachable hosts fail
+  after 15s by default; a `ConnectTimeout` in the host's options, in `~/.ssh/config` or
+  `-o ConnectTimeout=…` wins.
 - ssh questions (unknown host key `yes / no / fingerprint`, password, one-time codes) appear
   as TUI windows. After a successful login the session opens in a new tab, and a new address
   is saved right away, together with a `-J` foreign jump address (a single `[user@]host[:port]`,
