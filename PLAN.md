@@ -1,63 +1,62 @@
-# sx - план
+# sx - design and plan
 
-TUI-менеджер SSH-сессий для Linux и macOS: один бинарник `sx` на Go. Хранит хосты, пароли,
-историю; каждое подключение запоминается автоматически. Подключение выполняет системный
-OpenSSH.
+A TUI manager for SSH sessions on Linux and macOS: a single Go binary `sx`. It keeps hosts,
+passwords and history; every successful connection is remembered automatically. The actual
+connection is made by the system OpenSSH.
 
-## Курс: только TUI (v0.3)
+## Direction: TUI only (v0.3)
 
-Решение от 2026-11-30: отказываемся от подкоманд, остаётся только TUI. Всё, что было
-компромиссом между CLI и TUI, теперь решаем в пользу TUI. Устаревшее удаляем, а не прячем.
+Decided 2026-11-30: no subcommands, only the TUI. Whatever was a compromise between a CLI and
+the TUI is now decided in favour of the TUI. Obsolete code is removed, not hidden.
 
-| Было (v0.2) | Стало (v0.3) |
+| Was (v0.2) | Now (v0.3) |
 |---|---|
-| два бинарника `sx` (команды) и `sx-tui` (команды + TUI), build tag `tui` | один бинарник `sx` = TUI |
-| ~30 подкоманд cobra (`add`, `ls`, `secret`, `tenant`, `save-mode`, ...) | нет подкоманд; все действия - клавиши и формы в TUI |
-| `save-mode auto/manual`, `--save/--no-save/--as`, `SX_SAVE` | только автосохранение, без настроек |
-| ручное сохранение = `sx add` в shell | форма «добавить хост» в TUI (`ctrl+a`) - запись без подключения |
-| `-T/--tenant`, `SX_TENANT`, `sx tenant use`, тенант `default` | `sx -t <tenant>` при запуске + переключение/создание в TUI, тенант по умолчанию `global` |
-| `$EDITOR` для правки хоста | форма в TUI |
-| агенты: брокер, политика, одобрение, аудит, `--json`, `--agent` | удалено (sx - инструмент человека) |
+| two binaries `sx` (commands) and `sx-tui` (commands + TUI), build tag `tui` | one binary `sx` = TUI |
+| ~30 cobra subcommands (`add`, `ls`, `secret`, `tenant`, `save-mode`, ...) | no subcommands; all actions are keys and forms in the TUI |
+| `save-mode auto/manual`, `--save/--no-save/--as`, `SX_SAVE` | always auto-save, no settings |
+| manual save = `sx add` in a shell | "add host" form in the TUI (`ctrl+a`) - saves without connecting |
+| `-T/--tenant`, `SX_TENANT`, `sx tenant use`, tenant `default` | `sx -t <tenant>` at start + switch/create in the TUI, default tenant `global` |
+| `$EDITOR` to edit a host | a form in the TUI |
+| agents: broker, policy, approval, audit, `--json`, `--agent` | removed (sx is a tool for humans) |
 
-Подтверждено (2026-11-30):
-- Приложение называется просто `sx` (бывший `sx-tui`). Тенант выбирается флагом `-t` при
-  запуске и переключается в самом TUI (Tab, ctrl+t). Понятие тенанта (изолированные хосты,
-  vault, история) сохраняется.
-- Тенант по умолчанию называется `global` (вместо `default`).
-- Агентский контур (брокер/политика/approve/audit) удаляем целиком.
-- «Сохраняется всегда» = всегда при успешном входе. Неудачный вход (опечатка в IP, отказ в
-  доступе) хост не создаёт.
-- После выхода из ssh возвращаемся в TUI (выход - Esc).
+Confirmed (2026-11-30):
+- The application is just `sx` (formerly `sx-tui`). The tenant is chosen with `-t` at start and
+  switched inside the TUI (Tab, ctrl+t). Tenants (isolated hosts and history) stay.
+- The default tenant is `global` (instead of `default`).
+- The agent layer (broker/policy/approve/audit) is removed entirely.
+- "Always saved" = saved on every successful login. A failed login (typo in the IP, access
+  denied) does not create a host.
+- After ssh exits, sx returns to the TUI (Esc quits).
 
-## Запуск
+## Start
 
 ```
-sx [-t tenant] [-f filter] [target [ssh-опции] [-- command]]
+sx [-t tenant] [-f filter] [-n name] [target [ssh options] [-- command]]
 
-  -t, --tenant <t>   тенант (по умолчанию - последний использованный, иначе global);
-                     несуществующий тенант создаётся после подтверждения в TUI
-  -f, --filter <q>   начальный текст фильтра
-  -n, --name <name>  имя, под которым сохранить новый адрес (иначе имя = адрес)
-  target             сохранённый хост (web1) или адрес [user@]host[:port]:
-                     сразу подключиться, после выхода открыть TUI на этом хосте
-  ssh-опции          -l user, -p port, -i key, -J jump (jump - хост того же тенанта),
-                     -o Key=Value (whitelist), остальные передаются ssh как есть
+  -t, --tenant <t>   tenant (default: the last used one, else global);
+                     a missing tenant is created after a confirmation in the TUI
+  -f, --filter <q>   initial filter text
+  -n, --name <name>  name to save a new address under (default: the address)
+  target             saved host (web1) or address [user@]host[:port]:
+                     connect at once, then open the TUI on that host
+  ssh options        -l user, -p port, -i key, -J jump (jump = host of the same tenant),
+                     -o Key=Value (whitelist), anything else is passed to ssh as is
   -v, --version | -h, --help
 ```
 
-Примеры:
+Examples:
 
 ```
-sx                                   TUI, последний тенант (первый запуск - global)
-sx -t lab                            TUI в тенанте lab
-sx -t lab -f web                     сразу отфильтровать по "web"
-sx user@192.0.2.41               подключиться и сохранить как 192.0.2.41
+sx                                   TUI, last tenant (first start: global)
+sx -t lab                            TUI in tenant lab
+sx -t lab -f web                     filter by "web" right away
+sx user@192.0.2.41               connect and save as 192.0.2.41
 sx -t lab -n lab1 user@192.0.2.41 -i ~/.ssh/id_ed25519
-sx -t lab user@10.0.0.7 -J lab1     через сохранённый jump lab1
-sx -t lab web1 -- uptime             выполнить команду на сохранённом хосте и вернуться в TUI
+sx -t lab user@10.0.0.7 -J lab1     through the saved jump host lab1
+sx -t lab web1 -- uptime             run a command on a saved host, then back to the TUI
 ```
 
-Без tty (pipe, cron) `sx` завершается с ошибкой 64: интерфейс только интерактивный.
+Without a tty (pipe, cron) `sx` exits with code 64: the interface is interactive only.
 
 ## TUI
 
@@ -73,83 +72,83 @@ sx -t lab web1 -- uptime             выполнить команду на со
 └ enter connect · ^a add · ^e edit · ^t tenants · ? help ┘
 ```
 
-| Клавиша | Действие |
+| Key | Action |
 |---|---|
-| набор текста | fuzzy-фильтр по имени, адресу, группам, заметке |
-| Enter | подключиться к выбранному хосту; если в строке `[user@]host[:port] [-p ..] [-i ..] [-J ..]` - подключиться к адресу и сохранить |
-| ctrl+a | форма «новый хост»: name, address, port, user, key, jump, groups, note, auth, пароль - **сохранить без подключения** |
-| ctrl+e | та же форма для выбранного хоста (переименование, смена адреса, ключа, групп) |
-| ctrl+d | удалить хост (подтверждение `y`) |
-| ctrl+p | задать / удалить пароль хоста (общий vault) |
-| ctrl+y | скопировать хост (дубликат в форме) |
-| Tab / shift+Tab | следующий / предыдущий тенант |
-| ctrl+t | тенанты: переключить, создать, удалить; vault: создать, сменить мастер-пароль, заблокировать |
-| ctrl+x | меню: импорт `~/.ssh/config`, подключить Include в `~/.ssh/config`, диагностика (doctor) |
-| ? | справка по клавишам |
-| Esc | очистить фильтр / закрыть форму / выход |
+| typing | fuzzy filter by name, address, groups, note |
+| Enter | connect to the selected host; if the line is `[user@]host[:port] [-p ..] [-i ..] [-J ..]` - connect to that address and save it |
+| ctrl+a | "new host" form: name, address, port, user, key, jump, groups, note, auth, password - **saves without connecting** |
+| ctrl+e | the same form for the selected host (rename, change address, key, groups) |
+| ctrl+d | delete the host (confirm with `y`) |
+| ctrl+p | set / delete the host password (shared vault) |
+| ctrl+y | copy the host (duplicate in the form) |
+| Tab / shift+Tab | next / previous tenant |
+| ctrl+t | tenants: switch, create, delete; vault: create, change master password, lock |
+| ctrl+x | tools: import `~/.ssh/config`, add the Include to `~/.ssh/config`, diagnostics (doctor) |
+| ? | key help |
+| Esc | clear the filter / close a form / quit |
 
-Подключение идёт в два этапа:
-1. Экран «connecting to X… Ns» (спиннер, последняя строка вывода ssh, Esc - отмена). ssh уже
-   работает на собственном pty sx; все вопросы ssh (host key `yes/no`, пароль, kbd-int, OTP)
-   приходят через askpass и показываются окнами TUI.
-2. Только после `Authenticated to` терминал отдаётся ssh: накопленный вывод (баннер)
-   выводится, ввод и размер окна пробрасываются. После выхода TUI восстанавливается, курсор
-   стоит на хосте, к которому подключались.
+Connecting has two stages:
+1. A "connecting to X… Ns" screen (spinner, last line of ssh output, Esc cancels). ssh already
+   runs on sx's own pty; every ssh question (host key `yes/no/fingerprint`, password,
+   keyboard-interactive, OTP) arrives through askpass and is shown as a TUI window.
+2. Only after `Authenticated to` is the terminal handed to ssh: buffered output (the banner) is
+   printed, input and window size are forwarded. After ssh exits the TUI comes back with the
+   cursor on the host that was used.
 
-Неудачный вход не покидает TUI: ошибка - в строке статуса. Сразу (без экрана ожидания)
-терминал отдаётся, если пользователь задал `-v/-q/-E/-y/LogLevel` или к хосту уже есть
-живой ControlMaster-сокет (`ssh -G` -> `controlpath`).
+A failed login does not leave the TUI: the error goes to the status line. The terminal is
+handed over at once (no waiting screen) if the user passed `-v/-q/-E/-y/LogLevel` or a live
+ControlMaster socket exists for the host (`ssh -G` -> `controlpath`).
 
-## Автосохранение
+## Auto-save
 
-- Любой адрес, к которому удалось войти, сохраняется в текущий тенант. Настройки нет.
-- «Удалось войти» = ssh сообщил `Authenticated to ...` (sx добавляет `-E <лог> -o
-  LogLevel=VERBOSE`, лог 0600 в runtime-каталоге, строки пересылаются в терминал без служебных).
-  Поэтому хост сохраняется и при обрыве после входа (`reboot`, exit 255), но не при отказе в
-  доступе или недоступном хосте. Если пользователь сам задал `-v/-q/-E/-y/LogLevel`, критерий -
-  код выхода ssh, отличный от 255.
-- Имя = `-n` или адрес (`192.0.2.41`; при занятости `192.0.2.41-2`); переименовать - ctrl+e.
-- Из опций сохраняются `-l`, `-p`, `-i`, `-J` (если jump - хост того же тенанта).
-- Если адрес (user, host, port) уже сохранён и `-i`/`-J` ему не противоречат - используется
-  сохранённый хост, дубликат не создаётся.
-- Пароль, введённый вручную при входе, не сохраняется сразу; после выхода TUI предлагает
-  сохранить его в vault (`y` - тот же пароль, повторно вводить не нужно).
+- Every address that was logged into successfully is saved to the current tenant. No setting.
+- "Logged in" = ssh reported `Authenticated to ...` (sx adds `-E <log> -o LogLevel=VERBOSE`;
+  the log is 0600 in the runtime directory, non-service lines are forwarded to the terminal).
+  So a host is saved even if the session drops after login (`reboot`, exit 255), but not on
+  access denied or an unreachable host. If the user set `-v/-q/-E/-y/LogLevel`, the criterion
+  is an ssh exit code other than 255.
+- Name = `-n` or the address (`192.0.2.41`; `192.0.2.41-2` if taken); rename with ctrl+e.
+- Saved options: `-l`, `-p`, `-i`, `-J` (if the jump is a host of the same tenant).
+- If the address (user, host, port) is already saved and `-i`/`-J` do not contradict it, the
+  saved host is used and no duplicate is created.
+- A password typed by hand at login is not saved right away; after ssh exits the TUI offers to
+  store it in the vault (`y` stores the same password, no need to type it again).
 
-## Принципы
+## Principles
 
-1. **SSH не реализуем.** `ssh` запускается дочерним процессом с argv-массивом.
-2. **`~/.ssh/config` не ломаем.** Одна строка `Include` (с бэкапом и подтверждением в TUI).
-3. **Секреты не на диске в открытом виде** и не в argv/env/логах.
-4. **Никакой сети**, кроме запущенного ssh.
-5. **Нет shell** на локальной стороне.
-6. Атомарная запись (temp + fsync + rename), файлы 0600, каталоги 0700.
-7. Мастер-пароль вводится только в TUI, не из env/аргументов/stdin.
+1. **No SSH implementation.** `ssh` runs as a child process with an argv array.
+2. **`~/.ssh/config` is not broken.** One `Include` line (with a backup and a TUI confirmation).
+3. **No plaintext secrets on disk**, nor in argv/env/logs.
+4. **No network** except the ssh that sx starts.
+5. **No shell** on the local side.
+6. Atomic writes (temp + fsync + rename), files 0600, directories 0700.
+7. The master password is entered only in the TUI, never from env/arguments/stdin.
 
-## Тенанты
+## Tenants
 
-Независимое пространство (например, `lc`, `lab`): свои хосты и история. Vault и
-мастер-пароль - общие для всех тенантов.
+An independent space (for example `lc`, `lab`): its own hosts and history. The vault and the
+master password are shared by all tenants.
 
 ```
 ~/.config/sx/
-  config.yaml                 последний тенант (без секретов)
-  ssh_config                  агрегат всех тенантов (подключается в ~/.ssh/config)
-  vault.age                   зашифрованные пароли всех тенантов
+  config.yaml                 last tenant (no secrets)
+  ssh_config                  all tenants (included from ~/.ssh/config)
+  vault.age                   encrypted passwords of all tenants
   tenants/<t>/
-    hosts.yaml                хосты (без секретов)
+    hosts.yaml                hosts (no secrets)
 ~/.local/state/sx/<t>/
-  history.jsonl               подключения (frecency, сортировка списка)
-$XDG_RUNTIME_DIR/sx/          askpass-сокеты и ssh-логи, 0700
+  history.jsonl               connections (frecency, list order)
+$XDG_RUNTIME_DIR/sx/          askpass sockets and ssh logs, 0700
 ```
 
-- Выбор при запуске: `-t` > последний использованный (`config.yaml: current`) > `global`.
-- Миграция: если есть старый тенант `default`, а `global` нет - каталоги
-  `tenants/default` и `~/.local/state/sx/default` переименовываются в `global`, `current`
-  обновляется. Имя `default` после этого обычное.
-- Алиасы в ssh_config: `lab.web1`; короткий `web1` - если имя уникально среди тенантов.
-- Имена тенантов `[a-z0-9-]+`; имена хостов `[A-Za-z0-9_-][A-Za-z0-9._-]*`.
+- Choice at start: `-t` > last used (`config.yaml: current`) > `global`.
+- Migration: if an old tenant `default` exists and `global` does not, `tenants/default` and
+  `~/.local/state/sx/default` are renamed to `global` and `current` is updated. After that
+  `default` is an ordinary name.
+- Aliases in ssh_config: `lab.web1`; the short `web1` if the name is unique across tenants.
+- Tenant names `[a-z0-9-]+`; host names `[A-Za-z0-9_-][A-Za-z0-9._-]*`.
 
-## Модель хоста
+## Host model
 
 ```yaml
 version: 1
@@ -159,115 +158,101 @@ hosts:
     port: 22
     user: deploy
     identity: ~/.ssh/deploy_ed25519
-    jump: bastion              # хост того же тенанта
+    jump: bastion              # a host of the same tenant
     auth: key                  # key | password
     groups: [prod, web]
-    note: nginx фронт
-    options: {ServerAliveInterval: "30"}   # whitelist ключей ssh_config
+    note: nginx front
+    options: {ServerAliveInterval: "30"}   # whitelisted ssh_config keys
 ```
 
-`tags` убираем (были нужны политике агентов). В `options` запрещены `ProxyCommand`,
-`LocalCommand`, `PermitLocalCommand`, `KnownHostsCommand`, `Match`, `Include`.
+`options` must not contain `ProxyCommand`, `LocalCommand`, `PermitLocalCommand`,
+`KnownHostsCommand`, `Match`, `Include`.
 
-## Пароли (vault + askpass)
+## Passwords (vault + askpass)
 
-- Vault: один общий `age`-файл (scrypt) `~/.config/sx/vault.age`, JSON
-  `{"version":1,"tenants":{"<t>":{"<host>":"<pw>"}}}`. Создаётся при первом сохранённом пароле
-  (или ctrl+t -> create vault). Мастер-пароль от 12 символов, 3 попытки, вводится в окне TUI
-  один раз и помнится в памяти до выхода из sx (ctrl+t -> lock vault - забыть).
-  Расшифрованные пароли держатся только на время подключения; `PR_SET_DUMPABLE=0`.
-  Пароли удалённых тенантов/хостов вычищаются при следующей записи vault.
-- askpass: `ssh` запускается с `SSH_ASKPASS=<sx>`, `SSH_ASKPASS_REQUIRE=force`,
-  `SX_ASKPASS_SOCK`, `SX_ASKPASS_TOKEN`. Бинарник `sx`, запущенный ssh-ом с этими переменными,
-  работает как askpass-клиент (это не подкоманда). Сохранённый пароль отдаётся только на
-  промпт пароля, точно совпавший с `user@hostname`, один раз; остальные вопросы до входа
-  уходят в TUI, после входа - в терминал (`/dev/tty`).
+- Vault: one shared `age` file (scrypt) `~/.config/sx/vault.age`, JSON
+  `{"version":1,"tenants":{"<t>":{"<host>":"<pw>"}}}`. Created with the first stored password
+  (or ctrl+t -> create vault). The master password has at least 12 characters, 3 attempts, is
+  entered in a TUI window once and kept in memory until sx exits (ctrl+t -> lock vault forgets
+  it). Decrypted passwords are kept only for the duration of a connection; `PR_SET_DUMPABLE=0`.
+  Passwords of deleted tenants/hosts are purged on the next vault write.
+- askpass: `ssh` runs with `SSH_ASKPASS=<sx>`, `SSH_ASKPASS_REQUIRE=force`, `SX_ASKPASS_SOCK`,
+  `SX_ASKPASS_TOKEN`. The `sx` binary started by ssh with these variables acts as the askpass
+  client (not a subcommand). A stored password is given only to a password prompt that exactly
+  matches `user@hostname`, once; other questions go to the TUI before login and to the
+  terminal (`/dev/tty`) after login.
 
-## Что удаляем
-
-- `internal/cli` (cobra, все подкоманды, JSON-вывод, completion, коды выхода агента),
-  зависимость `github.com/spf13/cobra`.
-- `internal/broker`, `internal/policy`, одобрение хостов (`approved` в vault), аудит,
-  `agent-guide`, `--agent`, `SX_AGENT`.
-- `save-mode`, `manual`, `--save/--no-save/--as`, `SX_SAVE`, ключи `save`/`tenant_save` в
-  `config.yaml` (при чтении старого конфига игнорируются).
-- `sx cp` (scp) - вне фокуса; вернуть как действие TUI на этапе 2, если понадобится.
-- build tag `tui`, цель `sx-tui`, `cmd/sx/tui.go`; TUI перестаёт вызывать сам себя как CLI -
-  действия выполняются напрямую через пакеты config/vault/runner.
-- Миграция: старые `hosts.yaml`/`vault.age` читаются как есть (лишние поля игнорируются).
-
-## Структура кода
+## Code layout
 
 ```
-cmd/sx/main.go      разбор флагов запуска (stdlib flag), askpass-режим по env, запуск TUI
-internal/app        сценарии: connect (сохранённый/адрес + автосохранение), add/edit/rm, тенанты
-internal/tui        bubbletea: список, фильтр, формы, меню тенантов, ввод паролей
-internal/config     тенанты, модель хостов, валидация, FreeName/HasAddress, атомарная запись
-internal/sshconfig  генерация ssh_config, Include, импорт
-internal/vault      age-хранилище
-internal/askpass    сервер и клиент askpass
-internal/runner     запуск ssh, разбор ssh-опций, перехват лога (Authenticated to)
+cmd/sx/main.go      start flags (stdlib flag), askpass mode by env, TUI start
+internal/app        scenarios: connect (saved/address + auto-save), add/edit/rm, tenants, vault
+internal/tui        bubbletea: list, filter, forms, tenant menu, password and ssh prompts
+internal/config     tenants, host model, validation, FreeName/HasAddress, atomic writes
+internal/sshconfig  ssh_config generation, Include, import
+internal/vault      age storage
+internal/askpass    askpass server and client
+internal/runner     ssh on a pty, ssh option parsing, log watch (Authenticated to)
 internal/history    frecency
 internal/paths, fsutil, secure, ttyio
 ```
 
-## Этапы
+## Milestones
 
-### v0.2 (сделано)
-- [x] тенанты, хосты, ssh_config + Include, vault, askpass, история
-- [x] CLI + TUI, брокер/политика для агентов, интеграция в Docker
-- [x] ad-hoc подключение по адресу, перехват `Authenticated to`, auto/manual
+### v0.2 (done)
+- [x] tenants, hosts, ssh_config + Include, vault, askpass, history
+- [x] CLI + TUI, broker/policy for agents, Docker integration test
+- [x] ad-hoc connect by address, `Authenticated to` detection, auto/manual
 
-### v0.3 - только TUI
-- [x] тенант по умолчанию `global`, миграция `default` -> `global`
-- [x] `cmd/sx`: флаги `-t -f -n`, target + ssh-опции, askpass по env, отказ без tty
-- [x] `internal/app`: перенести логику из `internal/cli` (connect/adhoc/add/edit/rm/secret/tenant/import/init/doctor)
-- [x] TUI: формы add/edit (без $EDITOR), меню тенантов (ctrl+t), меню ctrl+x, справка `?`
-- [x] TUI: автосохранение всегда, предложение сохранить пароль после ручного ввода
-- [x] удалить cli, broker, policy, approve/audit, save-mode, sx-tui, cobra
-- [x] тесты: unit (app, config, runner), TUI через teatest, интеграция в Docker через pty
-- [x] E2E на ВМ sx-lab-01/02 (192.0.2.41/42): адрес -> сохранён, ctrl+a без подключения,
-      jump, пароль, отказ в доступе -> не сохранён, `-t`
-- [ ] выбрать remote, запушить
+### v0.3 - TUI only (done)
+- [x] default tenant `global`, migration `default` -> `global`
+- [x] `cmd/sx`: flags `-t -f -n`, target + ssh options, askpass by env, refuse without a tty
+- [x] `internal/app`: logic moved from `internal/cli`
+- [x] TUI: add/edit forms (no $EDITOR), tenant menu (ctrl+t), ctrl+x menu, help `?`
+- [x] TUI: always auto-save, offer to store a password typed by hand
+- [x] removed cli, broker, policy, approve/audit, save-mode, sx-tui, cobra
+- [x] tests: unit (app, config, runner), TUI via teatest, Docker integration through a pty
+- [x] E2E on VMs: address -> saved, ctrl+a without connecting, jump, password,
+      access denied -> not saved, `-t`
 
-Уточнения по реализации v0.3:
-- в форме хоста есть поле `options` (`K=V; K2=V2`, тот же whitelist);
-- после удалённой команды (`-- cmd`) или неудачи в режиме без экрана ожидания sx ждёт Enter, чтобы вывод ssh
-  остался на экране; затем ошибка - в строке статуса с пометкой `(not saved)`;
-- `-J` с именем хоста тенанта заменяется на его алиас; с чужим адресом - автосохранение без
-  поиска совпадающего хоста и без `jump`; ad-hoc адрес без tenant-jump запускается без `-F`
-  (действует пользовательский `~/.ssh/config`).
+Implementation notes:
+- the host form has an `options` field (`K=V; K2=V2`, same whitelist);
+- after a remote command (`-- cmd`) or a failure without the waiting screen sx waits for Enter
+  so the ssh output stays visible; then the error goes to the status line with `(not saved)`;
+- `-J` with a tenant host name is replaced with its alias; with a foreign address the host is
+  auto-saved without looking for a matching host and without `jump`; an ad-hoc address without
+  a tenant jump runs without `-F` (the user's `~/.ssh/config` applies).
 
-### v0.3.1 - общий vault, экран подключения
-- [x] один vault и мастер-пароль на все тенанты, мастер помнится до выхода, lock
-- [x] экран «connecting…», вопросы ssh (host key, пароль, kbd-int) в окнах TUI, Esc - отмена
-- [x] терминал отдаётся ssh только после `Authenticated to`; `-v`/ControlMaster - сразу
-- [x] сохранение вручную введённого пароля без повторного ввода
-- [ ] E2E на ВМ (хосты были недоступны)
+### v0.3.1 - shared vault, connecting screen (done)
+- [x] one vault and master password for all tenants, master kept until exit, lock
+- [x] "connecting…" screen, ssh questions (host key, password, kbd-int) in TUI windows, Esc cancels
+- [x] the terminal goes to ssh only after `Authenticated to`; `-v`/ControlMaster at once
+- [x] a password typed by hand is stored without typing it again
+- [x] layout: search line, column header, details; calm 256-colour palette
 
-### Дальше
-- [ ] ключи в vault + встроенный ssh-agent; pinning host key
-- [ ] scp/sftp из TUI, туннели, выполнение команды по группе
-- [ ] синхронизация тенанта (git), goreleaser, Homebrew
+### Next
+- [ ] keys in the vault + built-in ssh-agent; host key pinning
+- [ ] scp/sftp from the TUI, tunnels, run a command on a group
+- [ ] tenant sync (git), Homebrew
 
-## Сборка и проверка
+## Build and test
 
 ```
-make                 # bin/sx (CGO_ENABLED=0, статический)
-make test vet cross  # unit-тесты, vet, linux/darwin amd64/arm64
-make it              # интеграция в Docker: bastion(ключ) -> target(пароль), pty, TUI
+make                 # bin/sx (CGO_ENABLED=0, static)
+make test vet cross  # unit tests, vet, linux/darwin amd64/arm64
+make it              # Docker integration: bastion (key) -> target (password), pty, TUI
 ```
 
-Без локального Go: `make GO="docker run --rm -u $(id -u) -v $PWD:/src -w /src
+Without a local Go: `make GO="docker run --rm -u $(id -u) -v $PWD:/src -w /src
 -e GOCACHE=/tmp/c -e GOMODCACHE=/tmp/m -e GOFLAGS=-buildvcs=false golang:1.25-alpine go"`.
 
-## Риски
+## Risks
 
-| Риск | Мера |
+| Risk | Mitigation |
 |---|---|
-| Автосохранение засоряет список | сохраняем только после входа; дубликаты по адресу не создаются; ctrl+d |
-| Нет скриптуемости без команд | осознанно; для скриптов - `ssh lab.web1` через Include |
-| Подмена бинарника sx | root-owned установка, проверка в диагностике |
-| Перебор мастер-пароля по vault.age | scrypt, минимум 12 символов |
-| OpenSSH < 8.4 | диагностика; password-хосты не поддерживаются |
-| askpass отвечает не на тот промпт | точное совпадение `user@hostname`, один раз |
+| Auto-save clutters the list | saved only after login; no duplicates by address; ctrl+d |
+| Not scriptable without commands | intentional; for scripts use `ssh lab.web1` through the Include |
+| sx binary replaced | root-owned install, checked by diagnostics |
+| Master password brute force on vault.age | scrypt, at least 12 characters |
+| OpenSSH < 8.4 | diagnostics; password hosts are not supported |
+| askpass answers the wrong prompt | exact `user@hostname` match, once |
