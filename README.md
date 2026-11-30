@@ -44,6 +44,7 @@ In the TUI:
 |---|---|
 | typing | filter by name, address, groups, note |
 | Enter | connect to the selected host, or to the typed `[user@]host[:port] [-p ..] [-i ..] [-J ..]` |
+| Space | mark hosts; Enter then opens all marked hosts as panes of one tab |
 | ctrl+a / ctrl+e / ctrl+d | add (without connecting) / edit / delete a host |
 | ctrl+p | set or delete the host password |
 | Tab, shift+Tab | next / previous tenant |
@@ -72,13 +73,20 @@ all keys go to ssh except the prefix `ctrl+\` followed by:
 | `n` / `p` (→ / ←) | next / previous tab |
 | `l` | last used tab |
 | `,` | rename the tab |
-| `x` | close the tab and its ssh session (confirm with `y`) |
+| `%` / `"` | split: a new pane to the right / below; the host is chosen in the list (Space marks several) |
+| ← → ↑ ↓ / `o` | focus the pane in that direction / the next pane |
+| `z` | zoom the pane to the whole tab and back |
+| `x` | close the pane and its ssh session (confirm with `y`) |
+| `&` | close the tab with all its panes |
 | `w` | list of tabs |
 | `ctrl+\` | send `ctrl+\` itself to ssh |
 | `?` | all keys |
 
-When the remote shell exits the tab closes. A remote command (`-- cmd`) or a failure keeps
-the tab with its output until Enter. Esc on the host list asks before closing open sessions.
+With several panes each has a title line with its host; the focused one is highlighted. Marked
+hosts log in one after another, so ssh questions never overlap.
+
+When the remote shell exits its pane closes, and the last pane closes the tab. A remote command (`-- cmd`) or a failure keeps
+the pane with its output until Enter. Esc on the host list asks before closing open sessions.
 
 ## Files
 

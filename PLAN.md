@@ -99,7 +99,7 @@ A failed login does not leave the TUI: the error goes to the status line. The ta
 once (no waiting screen) if the user passed `-v/-q/-E/-y/LogLevel` or a live ControlMaster
 socket exists for the host (`ssh -G` -> `controlpath`).
 
-### Tabs (v0.4)
+### Tabs (v0.4) and panes (v0.5)
 
 One sx process holds many ssh sessions, like tmux windows. Tab 0 is always the host list;
 Enter there opens a new tab. The top line is the tab bar (`0 hosts │ 1 web1 │ 2 db•`,
@@ -111,15 +111,34 @@ exist, so the host list looks as before.
 - Keys: bubbletea key -> bytes through the emulator's encoder, so cursor-key and
   bracketed-paste modes follow the remote program. No mouse forwarding.
 - Prefix `ctrl+\`, then: `c`/`0` list, `1`..`9` tab, `n`/`p` next/previous, `l` last,
-  `,` rename (empty = host name), `x` close with a confirmation, `w` tab menu, `?` help,
+  `,` rename (empty = host name), `x` close the pane, `&` the tab (with a confirmation), `w` tab menu, `?` help,
   `ctrl+\` sends 0x1c.
 - After ssh exits: an interactive session that logged in closes its tab and the status says
   `back from X`; a remote command or a failure keeps the tab with `exit N · press Enter to
   close the tab`.
 - ssh prompts in a running session (e.g. a second password through ProxyJump) still open TUI
   windows.
+- Keys typed while a login completes go to the new session (not the prefix and its command).
 - Quit (Esc/ctrl+c on the list) with live sessions asks `N ssh sessions are open. Close and
   quit? [y/N]`; the sessions are killed and still recorded in history.
+
+Panes, like tmux: a tab is a binary tree; a split node holds two subtrees side by side or one
+above the other with a share (`ratio`) for the first. With more than one pane every pane has a
+title line (host, `✗` when exited; the focused one in the accent colour) and side-by-side panes
+are separated by `│`. Every pane's virtual terminal and pty get the size of its area.
+
+- Space in the list marks hosts (when the filter is empty or a plain name filter: with `@` or a
+  space the filter is an address and Space is typed). Enter opens the marked hosts in one new
+  tab as an even grid (`ceil(sqrt(n))` columns). Esc: filter, then marks, then quit.
+- Prefix `%` / `"` shows the list in pick mode (`new pane in TAB`); Enter splits the focused
+  pane right / below with the chosen host, several marked hosts are tiled into the tab.
+  Esc returns to the tab.
+- Logins of a batch run one after another through the usual connecting window
+  (`connecting to web2 (2/5)`), so ssh questions never overlap; a failure is reported and the
+  next host goes on, Esc cancels the rest.
+- Prefix arrows move the focus to the neighbouring pane (with one pane ← → switch tabs), `o` the
+  next pane, `z` zoom, `x` closes the pane, `&` the tab with all panes.
+- When a pane's ssh exits the same rules as for tabs apply; the last pane closes the tab.
 
 ## Auto-save
 
@@ -210,7 +229,7 @@ hosts:
 cmd/sx/main.go      start flags (stdlib flag), askpass mode by env, TUI start
 internal/app        scenarios: connect (saved/address + auto-save), add/edit/rm, tenants, vault
 internal/tui        bubbletea: list, filter, forms, tenant menu, password and ssh prompts,
-                    tabs (tabs.go) with a virtual terminal per session (term.go)
+                    tabs (tabs.go), panes (panes.go), a virtual terminal per session (term.go)
 internal/config     tenants, host model, validation, FreeName/HasAddress, atomic writes
 internal/sshconfig  ssh_config generation, Include, import
 internal/vault      age storage
@@ -259,8 +278,11 @@ Implementation notes:
 - [x] rename, close, switch by number / next / previous / last, tab menu
 - [x] address saved at login; quit asks while sessions are open
 
+### v0.5 - panes (done)
+- [x] split a tab right / below, host chosen in the list; focus by arrows, `o`; zoom; close
+- [x] mark hosts with Space, open them together as a grid of panes
+
 ### Next
-- [ ] split panes inside a tab (focus, close)
 - [ ] input into several panes of a tab at once (selected panes only)
 - [ ] keys in the vault + built-in ssh-agent; host key pinning
 - [ ] scp/sftp from the TUI, tunnels, run a command on a group

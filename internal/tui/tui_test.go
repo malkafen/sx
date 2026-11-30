@@ -4,11 +4,13 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/charmbracelet/x/exp/teatest"
 
 	"github.com/malkafen/sx/internal/app"
@@ -439,4 +441,61 @@ func TestTabs(t *testing.T) {
 	waitFor(t, tm, "1 ssh session is open")
 	tm.Type("y")
 	tm.WaitFinished(t, teatest.WithFinalTimeout(5*time.Second))
+}
+
+func TestPanes(t *testing.T) {
+	setup(t, "lab")
+	for _, n := range []string{"a.shell", "b.shell", "c.shell"} {
+		if err := app.AddHost("lab", config.Host{Name: n, Host: n}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tm := start(t, Options{Tenant: "lab"})
+	waitFor(t, tm, "3 hosts")
+	for _, n := range []string{"a.shell", "b.shell"} {
+		tm.Type(n)
+		tm.Type(" ") // marks the found host
+		key(tm, tea.KeyEsc)
+	}
+	waitFor(t, tm, "2 marked")
+	key(tm, tea.KeyEnter)
+	waitAll(t, tm, " a.shell ", " b.shell ", "PROMPT$", " 1 a.shell ")
+
+	tm.Type("one") // the last opened pane has the focus
+	key(tm, tea.KeyEnter)
+	waitFor(t, tm, "got:one")
+	key(tm, tea.KeyCtrlBackslash)
+	key(tm, tea.KeyLeft)
+	tm.Type("two")
+	key(tm, tea.KeyEnter)
+	waitFor(t, tm, "got:two")
+
+	prefix(tm, "%")
+	waitFor(t, tm, "new pane in a.shell")
+	tm.Type("c.shell")
+	key(tm, tea.KeyEnter)
+	re := regexp.MustCompile(`a\.shell\s*│ c\.shell\s*│ b\.shell`) // titles of 3 panes in a row
+	teatest.WaitFor(t, tm.Output(), func(b []byte) bool { return re.MatchString(ansi.Strip(string(b))) },
+		teatest.WithDuration(5*time.Second), teatest.WithCheckInterval(20*time.Millisecond))
+	prefix(tm, "x")
+	waitFor(t, tm, "Close pane c.shell")
+	tm.Type("y")
+	waitFor(t, tm, "closed c.shell")
+
+	prefix(tm, "0")
+	key(tm, tea.KeyEsc)
+	waitFor(t, tm, "2 ssh sessions are open")
+	tm.Type("y")
+	m, _ := tm.FinalModel(t, teatest.WithFinalTimeout(5*time.Second)).(*model)
+	if len(m.tabs) != 1 {
+		t.Fatalf("%d tabs", len(m.tabs))
+	}
+	ps := m.tabs[0].root.panes()
+	if len(ps) != 2 || ps[0].label() != "a.shell" || ps[1].label() != "b.shell" {
+		t.Fatalf("panes %v", ps)
+	}
+	a, b := strings.Join(ps[0].scr.lines(false), "\n"), strings.Join(ps[1].scr.lines(false), "\n")
+	if !strings.Contains(a, "got:two") || strings.Contains(a, "got:one") || !strings.Contains(b, "got:one") || strings.Contains(b, "got:two") {
+		t.Fatalf("input went to the wrong pane:\n%s\n---\n%s", a, b)
+	}
 }
