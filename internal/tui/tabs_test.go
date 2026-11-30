@@ -1,0 +1,127 @@
+package tui
+
+import (
+	"strings"
+	"testing"
+
+	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/x/ansi"
+
+	"github.com/malkafen/sx/internal/app"
+)
+
+func digitKey(s string) tea.KeyMsg { return tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(s)} }
+
+// TestTabNumbersStable covers closing a tab, selecting by number, a new
+// tab taking the freed number, the bar order, and active/last upkeep.
+func TestTabNumbersStable(t *testing.T) {
+	m := &model{}
+	newTab := func() *tab {
+		tb := &tab{name: "t", root: &node{p: &pane{}}, num: m.nextTabNum()}
+		m.insertTab(tb)
+		return tb
+	}
+	t1, t2, t3 := newTab(), newTab(), newTab()
+	if t1.num != 1 || t2.num != 2 || t3.num != 3 {
+		t.Fatalf("nums: %d %d %d", t1.num, t2.num, t3.num)
+	}
+	m.switchTab(2) // active: t2
+	m.switchTab(3) // last: t2, active: t3
+
+	// close tab 1 of three: the others keep their numbers
+	m.dropTab(t1)
+	if len(m.tabs) != 2 || m.tabs[0] != t2 || m.tabs[1] != t3 {
+		t.Fatalf("tabs after drop: %v", m.tabs)
+	}
+	if t2.num != 2 || t3.num != 3 {
+		t.Fatalf("nums changed after drop: %d %d", t2.num, t3.num)
+	}
+	if m.active != 2 || m.last != 1 { // positions shifted left, t3 is active, t2 is last
+		t.Fatalf("active=%d last=%d after drop", m.active, m.last)
+	}
+
+	// digits select by number, not position
+	if m.prefixCmd(digitKey("2")); m.active != 1 { // t2 is at position 1
+		t.Fatalf("digit 2 selected position %d", m.active)
+	}
+	m.prefixCmd(digitKey("1"))
+	if !m.isErr || m.status != "no tab 1" {
+		t.Fatalf("status=%q isErr=%v, want \"no tab 1\" error", m.status, m.isErr)
+	}
+
+	// a new tab takes the freed number, the bar keeps number order
+	t4 := newTab()
+	if t4.num != 1 {
+		t.Fatalf("new tab num %d, want 1", t4.num)
+	}
+	if m.tabs[0] != t4 || m.tabs[1] != t2 || m.tabs[2] != t3 {
+		t.Fatalf("bar order: %v", m.tabs)
+	}
+}
+
+func mkPane(host string, authed bool, code int) *pane {
+	s := &app.Session{Host: host}
+	s.Result = app.Result{Authed: authed, Code: code}
+	return &pane{s: s, scr: newScreen(20, 5)}
+}
+
+// TestTabBarMarks covers the pane-count, zoom and ✓/✗ marks of a tab label.
+func TestTabBarMarks(t *testing.T) {
+	m := &model{w: 120}
+	p1, p2 := mkPane("db1", false, 0), mkPane("db2", false, 0)
+	defer p1.scr.close()
+	defer p2.scr.close()
+	tb := &tab{name: "db1", num: 1, root: &node{p: p1}}
+	m.tabs = []*tab{tb}
+
+	if bar := ansi.Strip(m.tabBar()); !strings.Contains(bar, " 1 db1 ") || strings.Contains(bar, "⊞") {
+		t.Fatalf("single pane: %q", bar)
+	}
+
+	tb.root = &node{wide: true, a: &node{p: p1}, b: &node{p: p2}}
+	if bar := ansi.Strip(m.tabBar()); !strings.Contains(bar, " 1 db1 ⊞2 ") {
+		t.Fatalf("pane count: %q", bar)
+	}
+
+	tb.zoom = true
+	if bar := ansi.Strip(m.tabBar()); !strings.Contains(bar, " 1 db1 ⊞2 Z ") {
+		t.Fatalf("zoom mark: %q", bar)
+	}
+
+	p1.done, p2.done = true, true
+	p1.s.Result.Authed, p2.s.Result.Authed = true, true
+	if bar := ansi.Strip(m.tabBar()); !strings.Contains(bar, " ✓ ") {
+		t.Fatalf("clean exit: %q", bar)
+	}
+	p2.s.Result.Code = 1
+	if bar := ansi.Strip(m.tabBar()); !strings.Contains(bar, " ✗ ") || strings.Contains(bar, "✓") {
+		t.Fatalf("failed exit: %q", bar)
+	}
+	if title := ansi.Strip(paneTitle(p2, false, 20)); !strings.Contains(title, "✗") {
+		t.Fatalf("pane title mark: %q", title)
+	}
+	if title := ansi.Strip(paneTitle(p1, false, 20)); !strings.Contains(title, "✓") {
+		t.Fatalf("pane title mark: %q", title)
+	}
+}
+
+// TestClearStaleSync covers dropping a leftover multi-input mark once a
+// tab is down to a single pane.
+func TestClearStaleSync(t *testing.T) {
+	p1, p2 := &pane{sync: true}, &pane{sync: true}
+	tb := &tab{root: &node{p: p1}}
+	tb.split(p1, p2, true)
+	tb.remove(p2)
+	tb.clearStaleSync()
+	if p1.sync {
+		t.Fatal("stale multi-input mark not cleared with a single pane left")
+	}
+
+	p3, p4 := &pane{sync: true}, &pane{sync: true}
+	tb2 := &tab{root: &node{p: p3}}
+	tb2.split(p3, p4, true)
+	tb2.clearStaleSync()
+	if !p3.sync || !p4.sync {
+		t.Fatal("marks wrongly cleared with two panes")
+	}
+}

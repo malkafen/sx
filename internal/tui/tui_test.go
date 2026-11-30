@@ -710,8 +710,12 @@ func TestTabs(t *testing.T) {
 	tm.Type("y")
 	waitFor(t, tm, "closed api")
 
-	// exit in the shell closes the tab
+	// tab numbers are stable: two.shell keeps 2, not renumbered to 1
 	prefix(tm, "1")
+	waitFor(t, tm, "no tab 1")
+
+	// exit in the shell closes the tab
+	prefix(tm, "2")
 	tm.Type("exit")
 	key(tm, tea.KeyEnter)
 	waitFor(t, tm, "saved u@two.shell as two.shell")

@@ -77,13 +77,15 @@ How connecting works:
 - A password typed by hand can be stored in the vault after the session with one key (`y`).
 
 Tabs: one sx runs many ssh sessions. Tab 0 is the host list; Enter on it opens every new
-session in its own tab. A tab bar appears at the top while sessions are open. In a session
-all keys go to ssh except the prefix `ctrl+\` followed by:
+session in its own tab. A tab bar appears at the top while sessions are open. Each session
+tab shows its pane count (`⊞3`, only with more than one pane), `Z` while zoomed, and `✓` / `✗`
+once every session of the tab has exited (success / failure). In a session all keys go to ssh
+except the prefix `ctrl+\` followed by:
 
 | Key | Action |
 |---|---|
 | `c` / `0` | the host list (sessions stay open) |
-| `1`..`9` | tab N |
+| `1`..`9` | tab N; numbers stay when other tabs close |
 | `n` / `p` (→ / ←) | next / previous tab |
 | `l` | last used tab |
 | `,` | rename the tab |

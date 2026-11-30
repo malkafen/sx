@@ -109,18 +109,21 @@ socket exists for the host (`ssh -G` -> `controlpath`).
 
 ### Tabs (v0.4) and panes (v0.5)
 
-One sx process holds many ssh sessions, like tmux windows. Tab 0 is always the host list;
-Enter there opens a new tab. The top line is the tab bar (`0 hosts │ 1 web1 │ 2 db•`,
-`•` = new output, `✗` = exited, status messages on the right); it is shown only while tabs
-exist, so the host list looks as before.
+One sx process holds many ssh sessions, like tmux windows. Tab 0 is always the host list
+(label `list`); Enter there opens a new tab. The top line is the tab bar (`0 list │ 1 web1 │
+2 db1 ⊞3 Z •`, `⊞N` = N panes, `Z` = zoomed, `•` = new output, `✓`/`✗` = every session of the
+tab exited, success/failure, status messages on the right); it is shown only while tabs exist,
+so the host list looks as before. Every tab keeps the number it was given (lowest free ≥ 1)
+until it closes, so `ctrl+\ N` always means the same tab even after others close; the bar and
+the tab menu are ordered by that number.
 
 - Every tab owns a virtual terminal (`charmbracelet/x/vt`) of the window size minus the tab
   bar. ssh writes into it and the TUI draws its cells (with a fake reversed cursor).
 - Keys: bubbletea key -> bytes through the emulator's encoder, so cursor-key and
   bracketed-paste modes follow the remote program. No mouse forwarding.
-- Prefix `ctrl+\`, then: `c`/`0` list, `1`..`9` tab, `n`/`p` next/previous, `l` last,
-  `,` rename (empty = host name), `x` close the pane, `&` the tab (with a confirmation), `w` tab menu, `?` help,
-  `ctrl+\` sends 0x1c.
+- Prefix `ctrl+\`, then: `c`/`0` list, `1`..`9` tab by its stable number (`no tab N` if none
+  has it), `n`/`p` next/previous, `l` last, `,` rename (empty = host name), `x` close the
+  pane, `&` the tab (with a confirmation), `w` tab menu, `?` help, `ctrl+\` sends 0x1c.
 - After ssh exits: an interactive session that logged in closes its tab and the status says
   `back from X`; a remote command or a failure keeps the tab with `exit N · press Enter to
   close the tab`.
@@ -135,7 +138,7 @@ exist, so the host list looks as before.
 
 Panes, like tmux: a tab is a binary tree; a split node holds two subtrees side by side or one
 above the other with a share (`ratio`) for the first. With more than one pane every pane has a
-title line (host, `✗` when exited; the focused one in the accent colour) and side-by-side panes
+title line (host, `✓`/`✗` when exited, success/failure; the focused one in the accent colour) and side-by-side panes
 are separated by `│`. Every pane's virtual terminal and pty get the size of its area.
 
 - Space in the list marks hosts (when the filter is empty or a plain name filter: with `@` or a
