@@ -321,6 +321,73 @@ func (p *pane) scrollKey(k tea.KeyMsg) {
 	}
 }
 
+// wheelStep is the number of lines one notch of the mouse wheel scrolls.
+const wheelStep = 3
+
+// wheel handles the mouse wheel: it scrolls a text window, moves the host
+// list cursor, or scrolls the pane under the pointer. The wheel enters the
+// scroll mode of a pane and leaves it at the bottom; a full-screen program
+// gets arrow keys instead.
+func (m *model) wheel(e tea.MouseMsg) {
+	up := e.Button == tea.MouseButtonWheelUp
+	if e.Action != tea.MouseActionPress || !up && e.Button != tea.MouseButtonWheelDown {
+		return
+	}
+	key := tea.KeyMsg{Type: tea.KeyDown}
+	if up {
+		key.Type = tea.KeyUp
+	}
+	if m.ov != nil {
+		if t, ok := m.ov.(*text); ok {
+			for range wheelStep {
+				t.update(m, key)
+			}
+		}
+		return
+	}
+	t := m.tab()
+	if t == nil {
+		if up {
+			m.cur = max(0, m.cur-1)
+		} else {
+			m.cur = min(max(0, len(m.shown)-1), m.cur+1)
+		}
+		return
+	}
+	p := m.paneAt(t, e.X, e.Y-1) // below the tab bar
+	if p == nil {
+		return
+	}
+	on, off, n, _ := p.scr.scrollPos()
+	switch {
+	case on && up:
+		p.scr.scrollBy(wheelStep)
+	case on && off <= wheelStep:
+		p.scr.setScroll(false)
+	case on:
+		p.scr.scrollBy(-wheelStep)
+	case p.scr.alt():
+		if !p.done {
+			for range wheelStep {
+				p.scr.key(key)
+			}
+		}
+	case up && n > 0:
+		p.scr.setScroll(true)
+		p.scr.scrollBy(wheelStep)
+	}
+}
+
+// paneAt finds the pane of t whose area holds the cell x, y.
+func (m *model) paneAt(t *tab, x, y int) *pane {
+	for p, r := range m.areas(t) {
+		if x >= r.x && x < r.x+r.w && y >= r.y && y < r.y+r.h {
+			return p
+		}
+	}
+	return nil
+}
+
 // neighbour finds the pane next to the focused one in a direction.
 func (m *model) neighbour(t *tab, dir string) *pane {
 	ar := m.areas(t)

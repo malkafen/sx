@@ -91,3 +91,41 @@ func TestScrollMode(t *testing.T) {
 		t.Fatalf("prefix pgup: %d", off)
 	}
 }
+
+func TestWheel(t *testing.T) {
+	s := newScreen(20, 5)
+	defer s.close()
+	var in syncBuf
+	s.connect(&in)
+	p := &pane{scr: s}
+	tb := &tab{root: &node{p: p}, focus: p}
+	p.t = tb
+	m := &model{w: 60, h: 6, tabs: []*tab{tb}, active: 1}
+	_, _ = s.Write([]byte(numbered(1, 30)))
+	wheel := func(b tea.MouseButton, y int) {
+		m.Update(tea.MouseMsg{X: 1, Y: y, Button: b, Action: tea.MouseActionPress})
+	}
+	pos := func(want int, on bool) {
+		t.Helper()
+		if o, off, _, _ := s.scrollPos(); o != on || on && off != want {
+			t.Fatalf("scroll %v %d, want %v %d", o, off, on, want)
+		}
+	}
+
+	wheel(tea.MouseButtonWheelDown, 2)
+	pos(0, false)
+	wheel(tea.MouseButtonWheelUp, 0) // the tab bar
+	pos(0, false)
+	wheel(tea.MouseButtonWheelUp, 2)
+	wheel(tea.MouseButtonWheelUp, 2)
+	pos(6, true)
+	wheel(tea.MouseButtonWheelDown, 2)
+	pos(3, true)
+	wheel(tea.MouseButtonWheelDown, 2) // the bottom leaves the mode
+	pos(0, false)
+
+	_, _ = s.Write([]byte("\x1b[?1049h"))
+	wheel(tea.MouseButtonWheelUp, 2)
+	pos(0, false)
+	in.take(t, strings.Repeat("\x1b[A", wheelStep))
+}

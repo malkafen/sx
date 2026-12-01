@@ -117,6 +117,11 @@ a line, PgUp PgDn / `b` `f` / Space a page, `ctrl+u` `ctrl+d` half a page, `g` /
 move the view. The position (`scroll 120/843`) is shown in the pane title, or in the tab bar
 when the pane is alone. Prefix commands still work; the mode stays with its pane.
 
+Inside tmux the mouse wheel scrolls too: the pane under the pointer enters scroll mode and leaves
+it at the bottom, a full-screen program (vim, less) gets ↑ ↓ instead, and the host list and help
+windows scroll. sx then takes the mouse, so select text with Shift held. Outside tmux sx leaves
+the mouse to the terminal.
+
 When the remote shell exits its pane closes, and the last pane closes the tab. A remote command (`-- cmd`) or a failure keeps
 the pane with its output until Enter. Esc on the host list asks before closing open sessions.
 

@@ -134,6 +134,14 @@ func (s *screen) scrollPos() (on bool, off, n, page int) {
 	return s.scroll, s.added - s.top, len(s.hist), max(1, s.vt.Height()-1)
 }
 
+// alt tells whether a full-screen program has switched to the alternate
+// screen.
+func (s *screen) alt() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.vt.IsAltScreen()
+}
+
 func (s *screen) resize(w, h int) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
