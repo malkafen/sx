@@ -112,30 +112,33 @@ func Run(o Options) error {
 }
 
 type model struct {
-	tenant  string
-	tenants []string
-	all     []app.HostView
-	shown   []app.HostView
-	cur     int
-	top     int
-	filter  textinput.Model
-	status  string
-	isErr   bool
-	w, h    int
-	ov      overlay
-	start   Options
-	master  string      // remembered master password of the vault
-	conn    *connecting // login in progress
-	tabs    []*tab      // session tabs 1..n; tab 0 is the host list
-	active  int         // shown tab
-	last    int         // previously shown tab
-	prefix  bool        // the prefix key was pressed: next key is a tab command
-	batch   *batch      // hosts still to open into panes
-	picking *batch      // choosing the host of a new pane in the list
-	marked  []string    // hosts marked with space, opened together
-	retype  string      // address typed in the search line, put back if its login fails
-	mouse   bool        // sx takes mouse reports (inside tmux)
-	lent    bool        // mouse reports are off while tmux selects text
+	tenant   string
+	tenants  []string
+	all      []app.HostView
+	shown    []app.HostView
+	cur      int
+	top      int
+	filter   textinput.Model
+	status   string
+	isErr    bool
+	w, h     int
+	ov       overlay
+	start    Options
+	master   string      // remembered master password of the vault
+	conn     *connecting // login in progress
+	tabs     []*tab      // session tabs 1..n; tab 0 is the host list
+	active   int         // shown tab
+	last     int         // previously shown tab
+	prefix   bool        // the prefix key was pressed: next key is a tab command
+	batch    *batch      // hosts still to open into panes
+	picking  *batch      // choosing the host of a new pane in the list
+	marked   []string    // hosts marked with space, opened together
+	retype   string      // address typed in the search line, put back if its login fails
+	mouse    bool        // sx takes mouse reports (inside tmux)
+	lent     bool        // mouse reports are off while tmux selects text
+	down     *point      // where the left button went down, until a drag or release
+	clickAt  time.Time   // last click on a host, for a double click
+	clickRow int         // the host of that click
 }
 
 type startMsg struct{}
@@ -945,7 +948,10 @@ ctrl+x        tools: import ~/.ssh/config, Include in ~/.ssh/config, doctor
 f1, ?         this help (? only when the search is empty)
 esc           clear the filter / close / quit
 
-space         mark hosts; enter opens the marked ones as panes of one tab`
+space         mark hosts; enter opens the marked ones as panes of one tab
+
+mouse (inside tmux): click a tab, a pane, a host (twice: connect) or a
+menu item; the wheel scrolls; a drag selects text with tmux's copy mode`
 
 const helpSession = `Tabs: every session opens in its own tab; the host list is tab 0.
 In a session all keys go to ssh, except the prefix ctrl+\ followed by:

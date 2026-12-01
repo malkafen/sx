@@ -324,7 +324,7 @@ func (p *pane) scrollKey(k tea.KeyMsg) {
 }
 
 // lendPoll is how often sx asks tmux whether its copy mode is still shown.
-const lendPoll = 300 * time.Millisecond
+const lendPoll = 150 * time.Millisecond
 
 // lendMsg reports whether tmux still shows its copy mode over sx.
 type lendMsg struct{ busy bool }
@@ -343,18 +343,128 @@ func waitLent() tea.Cmd {
 	return tea.Tick(lendPoll, func(time.Time) tea.Msg { return lendMsg{paneInMode()} })
 }
 
-// pointer handles a mouse report. The left button lends the mouse to tmux:
-// with the reports off a drag starts tmux's own selection (copy mode), and
-// the reports come back once tmux has left it, so the wheel works again.
+// doubleClick is the longest time between the two clicks of a double click.
+const doubleClick = 400 * time.Millisecond
+
+// point is a cell of the screen.
+type point struct{ x, y int }
+
+// pointer handles a mouse report. A press on a pane focuses it and lends
+// the mouse to tmux at once, so a drag there selects from the pressed cell
+// with tmux's own copy mode. Elsewhere a press moves the host cursor, and a
+// release without a drag clicks a tab, a menu item or (twice) a host; a
+// drag lends the mouse then. The reports come back once tmux has left copy
+// mode, so clicks and the wheel work again.
 func (m *model) pointer(e tea.MouseMsg) tea.Cmd {
-	if e.Button == tea.MouseButtonLeft && e.Action != tea.MouseActionRelease {
-		if !m.mouse || m.lent {
-			return nil
-		}
-		m.lent = true
-		return tea.Batch(tea.DisableMouse, waitLent())
+	if e.Button != tea.MouseButtonLeft {
+		m.wheel(e)
+		return nil
 	}
-	m.wheel(e)
+	switch e.Action {
+	case tea.MouseActionPress:
+		m.down = &point{e.X, e.Y}
+		if m.press(e.X, e.Y) {
+			m.down = nil
+			return m.lend()
+		}
+	case tea.MouseActionMotion:
+		if d := m.down; d == nil || e.Y != d.y || e.X < d.x-1 || e.X > d.x+1 {
+			m.down = nil
+			return m.lend()
+		}
+	case tea.MouseActionRelease:
+		if d := m.down; d != nil {
+			m.down = nil
+			return m.release(d.x, d.y)
+		}
+	}
+	return nil
+}
+
+// lend turns the mouse reports off until tmux has left its copy mode.
+func (m *model) lend() tea.Cmd {
+	if !m.mouse || m.lent {
+		return nil
+	}
+	m.lent = true
+	return tea.Batch(tea.DisableMouse, waitLent())
+}
+
+// target is what a click at x, y hits: a tab (0 = host list), a menu item,
+// a host of the list or a pane; -1 and nil are none.
+type target struct {
+	tab, item, host int
+	pane            *pane
+}
+
+func (m *model) hit(x, y int) target {
+	h := target{tab: -1, item: -1, host: -1}
+	if len(m.tabs) > 0 {
+		if y == 0 {
+			if m.ov == nil {
+				h.tab = m.tabAt(x)
+			}
+			return h
+		}
+		y-- // below the tab bar
+	}
+	if u, ok := m.ov.(*menu); ok {
+		// the frame and an empty line; listView shows listHeight()+5 lines
+		if i := y - 2; i >= 0 && i < len(u.items) && i < m.listHeight()+4 {
+			h.item = i
+		}
+		return h
+	}
+	if m.ov != nil {
+		return h
+	}
+	if t := m.tab(); t != nil {
+		h.pane = m.paneAt(t, x, y)
+		return h
+	}
+	row := y - 4 // the frame, search line, rule and header
+	if i := m.top + row; row >= 0 && row < m.listHeight() && i < len(m.shown) {
+		h.host = i
+	}
+	return h
+}
+
+// press focuses the pane or selects the host under x, y; it tells whether
+// a pane was pressed.
+func (m *model) press(x, y int) bool {
+	h := m.hit(x, y)
+	switch {
+	case h.pane != nil:
+		m.tab().focus = h.pane
+		return true
+	case h.host >= 0:
+		m.cur = h.host
+	}
+	return false
+}
+
+// release finishes a click at x, y: it switches the tab, runs the menu item
+// or, on the second click on a host, connects.
+func (m *model) release(x, y int) tea.Cmd {
+	h := m.hit(x, y)
+	switch {
+	case h.tab >= 0:
+		if m.picking != nil && h.tab != 0 {
+			m.cancelPick()
+		}
+		m.switchTab(h.tab)
+	case h.item >= 0:
+		u := m.ov.(*menu)
+		u.cur = h.item
+		m.close(u)
+		return u.items[h.item].run(m)
+	case h.host >= 0 && h.host == m.cur:
+		if h.host == m.clickRow && time.Since(m.clickAt) < doubleClick {
+			m.clickAt = time.Time{}
+			return m.enter()
+		}
+		m.clickRow, m.clickAt = h.host, time.Now()
+	}
 	return nil
 }
 
