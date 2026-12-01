@@ -371,6 +371,12 @@ func (m *model) key(k tea.KeyMsg) tea.Cmd {
 	case "pgdown", "right", "l":
 		m.cur = max(0, min(len(m.shown)-1, m.cur+m.listHeight()))
 		return nil
+	case "home", "g":
+		m.cur = 0
+		return nil
+	case "end", "G":
+		m.cur = max(0, len(m.shown)-1)
+		return nil
 	case "tab", "shift+tab":
 		d := 1
 		if k.String() == "shift+tab" {
@@ -984,6 +990,7 @@ func helpLines(session bool) []string {
 
 const helpHosts = `↑↓ j k        move in the list
 ← → h l       a page up / down (also pgup pgdn)
+g G           first / last host (also home end)
 /             search: fuzzy filter by name, address, groups, note, shown
               while typing; enter back to the list with the filter, esc clears it.
               An address ([user@]host[:port] [-p port] [-i key] [-J jump])
@@ -999,6 +1006,9 @@ ctrl+t        tenants: switch, create, delete; vault master password
 ctrl+x        tools: import ~/.ssh/config, Include in ~/.ssh/config, doctor
 f1, ?         this help (? not in the search line)
 esc           clear the filter / unmark / close / quit
+
+menus (tenants, tools, tabs): ↑↓ j k move, g G first / last, enter choose,
+esc q close; windows like this one: j k, pgup pgdn, ctrl+u ctrl+d, g G
 
 space         mark hosts; enter opens the marked ones as panes of one tab
 

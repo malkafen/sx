@@ -16,6 +16,22 @@ type overlay interface {
 	title() string
 }
 
+// eachRune feeds a key of several runes (fast typing arrives as one key) to
+// o rune by rune while o stays open; it reports false for any other key.
+func eachRune(m *model, o overlay, k tea.KeyMsg) (tea.Cmd, bool) {
+	if k.Type != tea.KeyRunes || len(k.Runes) < 2 || k.Paste {
+		return nil, false
+	}
+	var cmds []tea.Cmd
+	for _, r := range k.Runes {
+		if m.ov != o {
+			break
+		}
+		cmds = append(cmds, o.update(m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}, Alt: k.Alt}))
+	}
+	return tea.Batch(cmds...), true
+}
+
 // applyMsg carries the result of background work back into Update.
 type applyMsg func(m *model) tea.Cmd
 
@@ -146,22 +162,29 @@ type menu struct {
 }
 
 func (u *menu) title() string { return u.ttl }
-func (u *menu) hints() string { return "↑↓ choose · enter select · esc close" }
+func (u *menu) hints() string { return "↑↓ j k choose · enter select · esc q close" }
 
 func (u *menu) update(m *model, msg tea.Msg) tea.Cmd {
 	k, ok := msg.(tea.KeyMsg)
 	if !ok {
 		return nil
 	}
+	if cmd, ok := eachRune(m, u, k); ok {
+		return cmd
+	}
 	switch k.String() {
-	case "up", "ctrl+k", "shift+tab":
+	case "up", "k", "ctrl+k", "shift+tab":
 		u.cur = (u.cur + len(u.items) - 1) % len(u.items)
-	case "down", "ctrl+j", "tab":
+	case "down", "j", "ctrl+j", "tab":
 		u.cur = (u.cur + 1) % len(u.items)
+	case "home", "g":
+		u.cur = 0
+	case "end", "G":
+		u.cur = len(u.items) - 1
 	case "enter":
 		m.close(u)
 		return u.items[u.cur].run(m)
-	case "esc", "ctrl+c", "ctrl+t", "ctrl+x":
+	case "esc", "q", "ctrl+c", "ctrl+t", "ctrl+x":
 		m.close(u)
 	}
 	return nil
@@ -189,7 +212,7 @@ type text struct {
 }
 
 func (t *text) title() string { return t.ttl }
-func (t *text) hints() string { return "↑↓ pgup pgdn scroll · esc close" }
+func (t *text) hints() string { return "↑↓ j k · pgup pgdn ^u ^d · g G scroll · esc q close" }
 
 // maxTop is the first line at which the last line is at the bottom.
 func (t *text) maxTop() int { return max(0, len(t.lines)-t.h) }
@@ -199,19 +222,26 @@ func (t *text) update(m *model, msg tea.Msg) tea.Cmd {
 	if !ok {
 		return nil
 	}
+	if cmd, ok := eachRune(m, t, k); ok {
+		return cmd
+	}
 	page := max(1, t.h)
 	switch k.String() {
-	case "up", "ctrl+k":
+	case "up", "k", "ctrl+k":
 		t.top = max(0, t.top-1)
-	case "down", "ctrl+j":
+	case "down", "j", "ctrl+j":
 		t.top = min(t.maxTop(), t.top+1)
-	case "pgup":
+	case "pgup", "b", "ctrl+b":
 		t.top = max(0, t.top-page)
-	case "pgdown", " ":
+	case "pgdown", " ", "f", "ctrl+f":
 		t.top = min(t.maxTop(), t.top+page)
-	case "home":
+	case "ctrl+u":
+		t.top = max(0, t.top-max(1, page/2))
+	case "ctrl+d":
+		t.top = min(t.maxTop(), t.top+max(1, page/2))
+	case "home", "g":
 		t.top = 0
-	case "end":
+	case "end", "G":
 		t.top = t.maxTop()
 	case "esc", "enter", "q", "?", "ctrl+c":
 		m.close(t)

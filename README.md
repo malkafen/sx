@@ -52,6 +52,7 @@ In the TUI:
 |---|---|
 | ↑ ↓ / `j` `k` | move in the list |
 | ← → / `h` `l`, PgUp PgDn | a page up / down |
+| `g` / `G`, Home / End | first / last host |
 | `/` | search: filter by name, address, groups, note while you type; Enter goes back to the list with the filter, Esc clears it. A typed `[user@]host[:port] [-p ..] [-i ..] [-J ..]` (or a line with no match) connects on Enter; the search line is cleared when the connection starts and comes back if the login fails |
 | Enter | connect to the selected host |
 | Space | mark hosts; Enter then opens all marked hosts as panes of one tab |
@@ -65,6 +66,11 @@ In the TUI:
 
 The list has the focus: letters do not filter, they are commands; press `/` first to type or
 paste into the search line.
+
+Menus (ctrl+t tenants and vault, ctrl+x tools, the tab menu, the password menu) move with
+↑ ↓ / `j` `k`, `g` / `G` jump to the first / last item, Enter chooses, Esc or `q` closes.
+Text windows (help, import, doctor) scroll with `j` `k`, PgUp PgDn (`b` `f`), ctrl+u ctrl+d
+and `g` `G`.
 
 The USED column shows "open" for a host with a live session in any tab, otherwise how long
 ago its last session ended.
