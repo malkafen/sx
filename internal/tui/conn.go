@@ -100,6 +100,7 @@ func (m *model) connect(r app.Request) tea.Cmd {
 	s, err := app.Prepare(r)
 	if err != nil {
 		m.setErr(err)
+		m.restoreFilter()
 		return m.connEnded(&connecting{})
 	}
 	c := &connecting{label: s.Label(), since: time.Now(), of: m.batchLabel()}
@@ -126,6 +127,7 @@ func (m *model) connect(r app.Request) tea.Cmd {
 		}
 		m.endConn(c)
 		m.setStatus("not connected: "+err.Error(), true)
+		m.restoreFilter()
 		return m.connEnded(c)
 	}))
 }
@@ -136,6 +138,7 @@ func (m *model) startConn(c *connecting, s *app.Session) tea.Cmd {
 	if err := s.Start(h, w); err != nil {
 		m.endConn(c)
 		m.setStatus("ssh: "+err.Error(), true)
+		m.restoreFilter()
 		return m.connEnded(c)
 	}
 	c.s = s
@@ -168,6 +171,7 @@ func (m *model) connEvent(msg connEventMsg) tea.Cmd {
 	switch ev := msg.ev; {
 	case ev.Authed:
 		m.endConn(c)
+		m.retype = ""
 		m.setStatus("", false)
 		name, err := c.s.SaveAddress()
 		switch {
@@ -277,10 +281,10 @@ func (m *model) connDone(s *app.Session) tea.Cmd {
 	if t != m.tenant {
 		m.enterTenant(t)
 	}
-	if r.Host != "" {
-		m.filter.SetValue("")
-	}
 	m.reload(r.Host)
+	if !r.Authed {
+		m.restoreFilter()
+	}
 	label := s.Label()
 	switch {
 	case r.Err != nil && !app.IsWarning(r.Err):

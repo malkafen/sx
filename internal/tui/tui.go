@@ -122,6 +122,7 @@ type model struct {
 	batch   *batch      // hosts still to open into panes
 	picking *batch      // choosing the host of a new pane in the list
 	marked  []string    // hosts marked with space, opened together
+	retype  string      // address typed in the search line, put back if its login fails
 }
 
 type startMsg struct{}
@@ -415,11 +416,44 @@ func (m *model) formSeed() config.Host {
 	return config.Host{Host: h, User: u, Port: p}
 }
 
+// clearFilter empties the search line when a connection starts, so that the
+// list and the picker open clean afterwards; the cursor stays on host.
+func (m *model) clearFilter(host string) {
+	m.filter.SetValue("")
+	m.apply()
+	for i, h := range m.shown {
+		if h.Name == host {
+			m.cur = i
+		}
+	}
+}
+
+func (m *model) hasHost(name string) bool {
+	for _, h := range m.all {
+		if h.Name == name {
+			return true
+		}
+	}
+	return false
+}
+
+// restoreFilter puts the address of a failed login back into the empty
+// search line, so that a typo can be fixed.
+func (m *model) restoreFilter() {
+	q := m.retype
+	m.retype = ""
+	if q != "" && m.filter.Value() == "" && m.picking == nil {
+		m.filter.SetValue(q)
+		m.apply()
+	}
+}
+
 // enter connects to the marked hosts, the selected host or the address
 // in the filter; in the pick mode into a new pane of the tab.
 func (m *model) enter() tea.Cmd {
 	r := m.target()
 	var reqs []app.Request
+	m.retype = ""
 	if len(m.marked) > 0 {
 		for _, name := range m.marked {
 			reqs = append(reqs, app.Request{Tenant: m.tenant, Target: name})
@@ -427,10 +461,14 @@ func (m *model) enter() tea.Cmd {
 		m.marked = nil
 	} else if r != nil {
 		reqs = []app.Request{*r}
+		if !m.hasHost(r.Target) {
+			m.retype = m.filter.Value()
+		}
 	}
 	if len(reqs) == 0 {
 		return nil
 	}
+	m.clearFilter(reqs[0].Target)
 	var t *tab
 	wide := false
 	if pk := m.picking; pk != nil {

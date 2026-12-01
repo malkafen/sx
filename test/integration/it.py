@@ -213,7 +213,6 @@ for want in (r"master password: ", r"attempts left: 2", r"attempts left: 1"):
     t.expect(want)
     t.send("wrong-master-xyz" + ENTER)
 ok(t.expect(r"not connected: wrong master password"), "3 wrong masters -> not connected")
-t.esc()
 
 # --- plain ssh through the Include ---
 r = subprocess.run(["ssh", "-o", "BatchMode=yes", "global.bastion", "echo", "INC-OK"], capture_output=True, text=True,
