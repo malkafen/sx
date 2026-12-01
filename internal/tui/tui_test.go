@@ -252,7 +252,8 @@ func TestFormAuthChoice(t *testing.T) {
 	})
 
 	// an unset auth is not changed by an unrelated edit.
-	tm.Type("plain") // filter down to the "plain" host
+	tm.Type("/plain") // filter down to the "plain" host
+	key(tm, tea.KeyEnter)
 	key(tm, tea.KeyCtrlE)
 	waitFor(t, tm, "edit plain")
 	for i := 0; i < 7; i++ { // name -> note
@@ -353,14 +354,14 @@ func TestConnectAddressSaves(t *testing.T) {
 	setup(t, "lab")
 	tm := start(t, Options{Tenant: "lab"})
 	waitFor(t, tm, "no hosts yet")
-	tm.Type("bad.example")
+	tm.Type("/bad.example")
 	key(tm, tea.KeyEnter)
 	waitFor(t, tm, "(not saved)")
 	if len(hostsOf(t, "lab").Hosts) != 0 {
 		t.Fatal("failed login saved")
 	}
-	key(tm, tea.KeyEsc) // clear filter
-	tm.Type("root@10.0.0.7 -p 2200")
+	key(tm, tea.KeyEsc) // clear the restored address
+	tm.Type("/root@10.0.0.7 -p 2200")
 	key(tm, tea.KeyEnter)
 	waitFor(t, tm, "as 10.0.0.7-2200")
 	h := hostsOf(t, "lab").Find("10.0.0.7-2200")
@@ -373,7 +374,7 @@ func TestConnectingAsksInTUI(t *testing.T) {
 	setup(t, "lab")
 	tm := start(t, Options{Tenant: "lab"})
 	waitFor(t, tm, "no hosts yet")
-	tm.Type("u@ask.example")
+	tm.Type("/u@ask.example")
 	key(tm, tea.KeyEnter)
 	waitFor(t, tm, "yes / no / fingerprint")
 	tm.Type("maybe") // visible, rejected, the question stays
@@ -402,7 +403,7 @@ func TestConnectingAsksInTUI(t *testing.T) {
 	}
 
 	// esc cancels a login in progress
-	tm.Type("slow.example")
+	tm.Type("/slow.example")
 	key(tm, tea.KeyEnter)
 	waitFor(t, tm, "connecting to slow.example")
 	key(tm, tea.KeyEsc)
@@ -605,19 +606,102 @@ func TestHelpKeys(t *testing.T) {
 		t.Fatalf("f1 changed the filter to %q", m.filter.Value())
 	}
 	m.ov = nil
-	m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("?")})
-	if m.ov != nil || m.filter.Value() != "postg?" {
-		t.Fatalf("? with a filter: overlay %v, filter %q", m.ov, m.filter.Value())
-	}
-	m.filter.SetValue("")
-	m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("?")})
+	m.Update(digitKey("?"))
 	if _, ok := m.ov.(*text); !ok {
-		t.Fatal("? with an empty filter does not open the help")
+		t.Fatal("? in the list does not open the help")
+	}
+	m.ov = nil
+	m.Update(digitKey("/"))
+	m.Update(digitKey("?"))
+	if m.ov != nil || m.filter.Value() != "postg?" {
+		t.Fatalf("? in the search line: overlay %v, filter %q", m.ov, m.filter.Value())
+	}
+}
+
+// TestListKeys covers moving in the list with arrows and hjkl, and the
+// search line opened with /: enter goes back to the list with the filter,
+// esc clears it, and letters in the list never filter.
+func TestListKeys(t *testing.T) {
+	setup(t, "lab")
+	for i := range 30 {
+		if err := app.AddHost("lab", config.Host{Name: fmt.Sprintf("web%02d", i), Host: "10.0.1.15"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := app.AddHost("lab", config.Host{Name: "db1", Host: "10.0.2.1"}); err != nil {
+		t.Fatal(err)
+	}
+	m := New(Options{Tenant: "lab"}).(*model)
+	press := func(keys ...string) {
+		for _, k := range keys {
+			switch k {
+			case "down":
+				m.Update(tea.KeyMsg{Type: tea.KeyDown})
+			case "up":
+				m.Update(tea.KeyMsg{Type: tea.KeyUp})
+			case "right":
+				m.Update(tea.KeyMsg{Type: tea.KeyRight})
+			case "left":
+				m.Update(tea.KeyMsg{Type: tea.KeyLeft})
+			case "enter":
+				m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+			case "esc":
+				m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+			default:
+				m.Update(digitKey(k))
+			}
+		}
+	}
+	page := m.listHeight()
+	for _, c := range []struct {
+		keys []string
+		cur  int
+	}{
+		{[]string{"j", "j", "down"}, 3},
+		{[]string{"k", "up"}, 1},
+		{[]string{"l"}, 1 + page},
+		{[]string{"h", "right", "left"}, 1},
+		{[]string{"k", "k"}, 0},
+	} {
+		press(c.keys...)
+		if m.cur != c.cur {
+			t.Fatalf("%v: cur %d, want %d", c.keys, m.cur, c.cur)
+		}
+	}
+	press("d", "b")
+	if m.filter.Value() != "" || len(m.shown) != 31 || m.typing {
+		t.Fatalf("letters in the list: filter %q, %d shown", m.filter.Value(), len(m.shown))
+	}
+
+	press("/", "w", "e", "b", "2")
+	if !m.typing || m.filter.Value() != "web2" || len(m.shown) == 31 {
+		t.Fatalf("search: typing %v, filter %q, %d shown", m.typing, m.filter.Value(), len(m.shown))
+	}
+	n := len(m.shown)
+	press("enter")
+	if m.typing || m.filter.Value() != "web2" || len(m.shown) != n || m.conn != nil {
+		t.Fatalf("enter: typing %v, filter %q, %d shown, conn %v", m.typing, m.filter.Value(), len(m.shown), m.conn)
+	}
+	press("j", "k", "j")
+	if m.cur != 1 || m.filter.Value() != "web2" {
+		t.Fatalf("j k after the search: cur %d, filter %q", m.cur, m.filter.Value())
+	}
+	press("/", "x", "esc")
+	if m.typing || m.filter.Value() != "" || len(m.shown) != 31 {
+		t.Fatalf("esc: typing %v, filter %q, %d shown", m.typing, m.filter.Value(), len(m.shown))
+	}
+	press("jj") // typed fast: one key with several runes
+	if m.cur != 2 {
+		t.Fatalf("fast jj: cur %d", m.cur)
+	}
+	press("/db")
+	if !m.typing || m.filter.Value() != "db" || len(m.shown) != 1 {
+		t.Fatalf("fast /db: typing %v, filter %q, %d shown", m.typing, m.filter.Value(), len(m.shown))
 	}
 }
 
 func TestHelpOrder(t *testing.T) {
-	if l := helpLines(false); !strings.HasPrefix(l[0], "type ") {
+	if l := helpLines(false); !strings.HasPrefix(l[0], "↑↓ j k ") {
 		t.Fatalf("host list help starts with %q", l[0])
 	}
 	l := helpLines(true)
@@ -676,7 +760,7 @@ func TestTabs(t *testing.T) {
 	setup(t, "lab")
 	tm := start(t, Options{Tenant: "lab"})
 	waitFor(t, tm, "no hosts yet")
-	tm.Type("u@one.shell")
+	tm.Type("/u@one.shell")
 	key(tm, tea.KeyEnter)
 	waitAll(t, tm, "saved u@one.shell as one.shell", "PROMPT$") // saved at login, not at the end
 	if hostsOf(t, "lab").Find("one.shell") == nil {
@@ -695,9 +779,9 @@ func TestTabs(t *testing.T) {
 	waitFor(t, tm, "tab renamed to api")
 
 	// a second tab from the host list
-	prefix(tm, "c")
+	prefix(tm, "m")
 	waitFor(t, tm, "search:")
-	tm.Type("u@two.shell") // the search line starts empty
+	tm.Type("/u@two.shell") // the search line starts empty
 	key(tm, tea.KeyEnter)
 	waitAll(t, tm, "PROMPT$", " 2 two.shell ")
 	prefix(tm, "1")
@@ -720,14 +804,15 @@ func TestTabs(t *testing.T) {
 	waitFor(t, tm, "saved u@two.shell as two.shell")
 
 	// a remote command keeps its output until enter
-	tm.Type("u@cmd.example -- true")
+	tm.Type("/u@cmd.example -- true")
 	key(tm, tea.KeyEnter)
 	waitAll(t, tm, "CMD-OUT", "exit 3 · press Enter to close the tab")
 	key(tm, tea.KeyEnter)
 	waitFor(t, tm, "saved u@cmd.example as cmd.example")
 
 	// quitting with an open session asks first
-	tm.Type("one.shell")
+	tm.Type("/one.shell")
+	key(tm, tea.KeyEnter) // a saved host: back to the list
 	key(tm, tea.KeyEnter)
 	waitAll(t, tm, "PROMPT$", " 1 one.shell ")
 	prefix(tm, "0")
@@ -747,7 +832,8 @@ func TestPanes(t *testing.T) {
 	tm := start(t, Options{Tenant: "lab"})
 	waitFor(t, tm, "3 hosts")
 	for _, n := range []string{"a.shell", "b.shell"} {
-		tm.Type(n)
+		tm.Type("/" + n)
+		key(tm, tea.KeyEnter)
 		tm.Type(" ") // marks the found host
 		key(tm, tea.KeyEsc)
 	}
@@ -766,7 +852,8 @@ func TestPanes(t *testing.T) {
 
 	prefix(tm, "%")
 	waitFor(t, tm, "new pane in a.shell")
-	tm.Type("c.shell")
+	tm.Type("/c.shell")
+	key(tm, tea.KeyEnter)
 	key(tm, tea.KeyEnter)
 	re := regexp.MustCompile(`a\.shell\s*│ c\.shell\s*│ b\.shell`) // titles of 3 panes in a row
 	teatest.WaitFor(t, tm.Output(), func(b []byte) bool { return re.MatchString(ansi.Strip(string(b))) },
@@ -858,14 +945,14 @@ func TestFilterClearedWhenConnecting(t *testing.T) {
 	setup(t, "lab")
 	tm := start(t, Options{Tenant: "lab"})
 	waitFor(t, tm, "no hosts yet")
-	tm.Type("u@one.shell")
+	tm.Type("/u@one.shell")
 	key(tm, tea.KeyEnter)
 	waitAll(t, tm, "PROMPT$", " 1 one.shell ")
 
 	// back in the list the search line is empty: a new address is not appended
-	prefix(tm, "c")
+	prefix(tm, "m")
 	waitFor(t, tm, "search:")
-	tm.Type("u@two.shell")
+	tm.Type("/u@two.shell")
 	key(tm, tea.KeyEnter)
 	waitAll(t, tm, "PROMPT$", " 2 two.shell ")
 
@@ -888,7 +975,8 @@ func TestFilterClearedWhenPickingAgain(t *testing.T) {
 	}
 	tm := start(t, Options{Tenant: "lab"})
 	waitFor(t, tm, "3 hosts")
-	tm.Type("a.shell")
+	tm.Type("/a.shell")
+	key(tm, tea.KeyEnter)
 	key(tm, tea.KeyEnter)
 	waitAll(t, tm, "PROMPT$", " 1 a.shell ")
 
@@ -898,7 +986,8 @@ func TestFilterClearedWhenPickingAgain(t *testing.T) {
 	} {
 		prefix(tm, "%")
 		waitFor(t, tm, "new pane in a.shell")
-		tm.Type(c.host) // the picker starts with an empty search line
+		tm.Type("/" + c.host) // the picker starts with an empty search line
+		key(tm, tea.KeyEnter)
 		key(tm, tea.KeyEnter)
 		re := regexp.MustCompile(c.titles)
 		teatest.WaitFor(t, tm.Output(), func(b []byte) bool { return re.MatchString(ansi.Strip(string(b))) },
@@ -931,14 +1020,14 @@ func TestFailedLoginRestoresTypedAddress(t *testing.T) {
 	setup(t, "lab")
 	tm := start(t, Options{Tenant: "lab"})
 	waitFor(t, tm, "no hosts yet")
-	tm.Type("u@bad.example")
+	tm.Type("/u@bad.example")
 	key(tm, tea.KeyEnter)
 	waitFor(t, tm, "(not saved)")
 	tm.Type("x") // continues the restored address
 	tm.Quit()
 	tm.WaitFinished(t, teatest.WithFinalTimeout(3*time.Second))
 	m, _ := tm.FinalModel(t).(*model)
-	if m.filter.Value() != "u@bad.examplex" {
+	if m.filter.Value() != "u@bad.examplex" || !m.typing {
 		t.Fatalf("filter %q", m.filter.Value())
 	}
 }

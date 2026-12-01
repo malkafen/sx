@@ -69,13 +69,15 @@ Without a tty (pipe, cron) `sx` exits with code 64: the interface is interactive
 │   web2        deploy@10.0.1.16      prod,web   1d ago   │
 │ ─────────────────────────────────────────────────────── │
 │ web1 · deploy@10.0.1.15:22 · via bastion · auth key     │
-└ enter connect · ^a add · ^e edit · ^t tenants · f1 help ┘
+└ enter connect · / search · ^a add · ^e edit · f1 help ──┘
 ```
 
 | Key | Action |
 |---|---|
-| typing | fuzzy filter by name, address, groups, note |
-| Enter | connect to the selected host; if the line is `[user@]host[:port] [-p ..] [-i ..] [-J ..]` - connect to that address and save it. The search line is cleared when the connection starts (the list and the pick mode open empty afterwards) and comes back if the login fails |
+| ↑ ↓ / `j` `k` | move in the list (the list has the focus; letters are commands, not filter text) |
+| ← → / `h` `l`, PgUp PgDn | a page up / down |
+| `/` | search line: fuzzy filter by name, address, groups, note, applied while typing; Enter returns to the list with the filter, Esc clears it and returns. A line `[user@]host[:port] [-p ..] [-i ..] [-J ..]` (with `@` or a space, or with no match) connects on Enter and is saved. The search line is cleared when the connection starts (the list and the pick mode open empty afterwards) and comes back, open, if the login fails |
+| Enter | connect to the selected host |
 | ctrl+a | "new host" form: name, address, port, user, key, jump, groups, note, auth, password - **saves without connecting** |
 | ctrl+e | the same form for the selected host (rename, change address, key, groups) |
 | ctrl+d | delete the host (confirm with `y`) |
@@ -84,8 +86,8 @@ Without a tty (pipe, cron) `sx` exits with code 64: the interface is interactive
 | Tab / shift+Tab | next / previous tenant |
 | ctrl+t | tenants: switch, create, delete; vault: create, change master password, lock |
 | ctrl+x | tools: import `~/.ssh/config`, add the Include to `~/.ssh/config`, diagnostics (doctor) |
-| F1, ? | key help (`?` while the search is empty) |
-| Esc | clear the filter / close a form / quit |
+| F1, ? | key help (`?` not in the search line) |
+| Esc | clear the filter / unmark / close a form / quit |
 
 The USED column is "open" for a host with a live session in any tab (any pane whose ssh has
 not exited yet), even before that session ends and is written to history; otherwise it is how
@@ -109,8 +111,9 @@ socket exists for the host (`ssh -G` -> `controlpath`).
 
 ### Tabs (v0.4) and panes (v0.5)
 
-One sx process holds many ssh sessions, like tmux windows. Tab 0 is always the host list
-(label `list`); Enter there opens a new tab. The top line is the tab bar (`0 list │ 1 web1 │
+One sx process holds many ssh sessions, like tmux windows. The first tab is always the host
+list (a short `sx` label on its own steel-blue background); Enter there opens a new tab. The
+top line is the tab bar (`sx │ 1 web1 │
 2 db1 ⊞3 Z •`, `⊞N` = N panes, `Z` = zoomed, `•` = new output, `✓`/`✗` = every session of the
 tab exited, success/failure, status messages on the right); it is shown only while tabs exist,
 so the host list looks as before. Every tab keeps the number it was given (lowest free ≥ 1)
@@ -121,7 +124,7 @@ the tab menu are ordered by that number.
   bar. ssh writes into it and the TUI draws its cells (with a fake reversed cursor).
 - Keys: bubbletea key -> bytes through the emulator's encoder, so cursor-key and
   bracketed-paste modes follow the remote program. No mouse forwarding.
-- Prefix `ctrl+\`, then: `c`/`0` list, `1`..`9` tab by its stable number (`no tab N` if none
+- Prefix `ctrl+\`, then: `m`/`0` the `sx` list tab, `1`..`9` tab by its stable number (`no tab N` if none
   has it), `n`/`p` next/previous, `l` last, `,` rename (empty = host name), `x` close the
   pane, `&` the tab (with a confirmation), `w` tab menu, `?` help, `ctrl+\` sends 0x1c.
 - After ssh exits: an interactive session that logged in closes its tab and the status says
@@ -141,8 +144,7 @@ above the other with a share (`ratio`) for the first. With more than one pane ev
 title line (host, `✓`/`✗` when exited, success/failure; the focused one in the accent colour) and side-by-side panes
 are separated by `│`. Every pane's virtual terminal and pty get the size of its area.
 
-- Space in the list marks hosts (when the filter is empty or a plain name filter: with `@` or a
-  space the filter is an address and Space is typed). Enter opens the marked hosts in one new
+- Space in the list marks hosts (in the search line it is typed). Enter opens the marked hosts in one new
   tab as an even grid (`ceil(sqrt(n))` columns). Esc: filter, then marks, then quit.
 - Prefix `%` / `"` shows the list in pick mode (`new pane in TAB`); Enter splits the focused
   pane right / below with the chosen host, several marked hosts are tiled into the tab.

@@ -105,6 +105,25 @@ func TestTabBarMarks(t *testing.T) {
 	}
 }
 
+// TestSxTab covers the host list tab: always first, labelled sx, reached
+// with the prefix and m or 0.
+func TestSxTab(t *testing.T) {
+	m := &model{w: 120}
+	p := mkPane("db1", false, 0)
+	defer p.scr.close()
+	m.tabs = []*tab{{name: "db1", num: 1, root: &node{p: p}, focus: p}}
+	for _, k := range []string{"m", "0"} {
+		m.switchTab(1)
+		if bar := ansi.Strip(m.tabBar()); !strings.HasPrefix(bar, " sx │ 1 db1 ") {
+			t.Fatalf("bar %q", bar)
+		}
+		m.prefixCmd(digitKey(k))
+		if m.active != 0 {
+			t.Fatalf("prefix %s: active %d", k, m.active)
+		}
+	}
+}
+
 // TestClearStaleSync covers dropping a leftover multi-input mark once a
 // tab is down to a single pane.
 func TestClearStaleSync(t *testing.T) {

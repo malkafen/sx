@@ -134,19 +134,19 @@ ok(t.expect(r"Include added"), "Include added")
 ok("Include ~/.config/sx/ssh_config" in open(HOME + "/.ssh/config").read(), "~/.ssh/config has Include")
 
 # --- address -> login -> saved ---
-t.send("keyuser@bastion -i ~/.ssh/k" + ENTER)
+t.send("/keyuser@bastion -i ~/.ssh/k" + ENTER)
 ok(t.expect(r"saved keyuser@bastion as bastion", 20), "address saved at login")
 ok(t.expect(r"keyuser@bastion:~\$|\$ $"), "ssh shell on bastion in a tab")
 t.send("echo REMOTE-$((40+2))" + ENTER)
 ok(t.expect(r"REMOTE-42"), "remote command ran in the tab")
-t.send("\x1c" + "c")  # ctrl+\ c: the host list, the session stays open
-ok(t.expect(r"enter opens the host in a new tab"), "prefix c shows the list")
+t.send("\x1c" + "m")  # ctrl+\ m: the host list, the session stays open
+ok(t.expect(r"enter opens the host in a new tab"), "prefix m shows the list")
 t.send("\x1c" + "1")
 t.send("echo TAB-$((1+2))" + ENTER)
 ok(t.expect(r"TAB-3"), "prefix 1 returns to the live session")
 t.send("\x1c" + "%")  # split: the host is chosen in the list
 ok(t.expect(r"new pane in bastion"), "prefix % opens the list to pick a host")
-t.send("bastion" + ENTER)
+t.send("/bastion" + ENTER + ENTER)  # the filter, then the host
 ok(t.expect(r"bastion\s*│ bastion"), "second pane beside the first")
 t.send("echo PANE-$((2+2))" + ENTER)
 ok(t.expect(r"PANE-4"), "input goes to the new pane")
@@ -160,10 +160,10 @@ h = hosts("global")
 ok("name: bastion" in h and "user: keyuser" in h and "identity: ~/.ssh/k" in h, "hosts.yaml has bastion", h)
 
 # --- failed logins are not saved ---
-t.send("nouser@bastion -o PasswordAuthentication=no -o KbdInteractiveAuthentication=no" + ENTER)
+t.send("/nouser@bastion -o PasswordAuthentication=no -o KbdInteractiveAuthentication=no" + ENTER)
 ok(t.expect(r"Permission denied.*\(not saved\)", 20), "refused login: error in the TUI, not saved")
 t.esc()
-t.send("keyuser@bastion:2" + ENTER)
+t.send("/keyuser@bastion:2" + ENTER)
 ok(t.expect(r"\(not saved\)", 20), "closed port: not saved")
 t.esc()
 h = hosts("global")
@@ -188,7 +188,7 @@ ok(os.path.exists(f"{CFG}/vault.age"), "vault.age created")
 
 # --- connect via jump with the stored password (askpass) ---
 t.drain()
-t.send("target" + ENTER)
+t.send("/target" + ENTER + ENTER)
 ok(t.expect(r"connecting to target"), "connecting screen, master remembered")
 seen = t.expect(r"\(yes/no", 30)
 if seen:  # unknown host key of target: asked in the TUI
@@ -208,7 +208,7 @@ ok(t.expect(r"lock vault"), "lock vault in ctrl+t")
 t.send(DOWN * 3 + ENTER)        # global, new tenant, change master, lock
 ok(t.expect(r"vault locked"), "vault locked")
 t.drain()
-t.send("target" + ENTER)
+t.send("/target" + ENTER + ENTER)
 for want in (r"master password: ", r"attempts left: 2", r"attempts left: 1"):
     t.expect(want)
     t.send("wrong-master-xyz" + ENTER)
@@ -226,7 +226,7 @@ t.send(DOWN + ENTER)
 ok(t.expect(r"name \[a-z0-9-\]"), "new tenant prompt")
 t.send("lab" + ENTER)
 ok(t.expect(r"created tenant lab"), "tenant lab created")
-t.send("pwuser@bastion" + ENTER)
+t.send("/pwuser@bastion" + ENTER)
 ok(t.expect(r"pwuser@bastion(\)|'s) [Pp]assword", 20), "ssh password asked in the TUI")
 t.send(PW + ENTER)
 ok(t.expect(r"pwuser@bastion:~\$|\$ $", 20), "manual password login")
@@ -239,7 +239,7 @@ ok(t.expect(r"stored in the vault", 30), "typed password stored without retyping
 ok("auth: password" in hosts("lab"), "lab/bastion switched to password auth", hosts("lab"))
 ok(not glob.glob(f"{CFG}/tenants/*/vault.age"), "no per-tenant vaults")
 t.drain()
-t.send("bastion" + ENTER)  # lab/bastion: stored password, master remembered
+t.send("/bastion" + ENTER + ENTER)  # lab/bastion: stored password, master remembered
 ok(t.expect(r"pwuser@bastion:~\$|\$ $", 20), "lab/bastion with the stored password, no prompts")
 t.send("exit" + ENTER)
 ok(t.expect(r"back from bastion"), "back from lab/bastion")
