@@ -76,6 +76,7 @@ Without a tty (pipe, cron) `sx` exits with code 64: the interface is interactive
 |---|---|
 | ↑ ↓ / `j` `k` | move in the list (the list has the focus; letters are commands, not filter text) |
 | ← → / `h` `l`, PgUp PgDn | a page up / down |
+| `g` / `G`, Home / End | first / last host |
 | `/` | search line: fuzzy filter by name, address, groups, note, applied while typing; Enter returns to the list with the filter, Esc clears it and returns. A line `[user@]host[:port] [-p ..] [-i ..] [-J ..]` (with `@` or a space, or with no match) connects on Enter and is saved. The search line is cleared when the connection starts (the list and the pick mode open empty afterwards) and comes back, open, if the login fails |
 | Enter | connect to the selected host |
 | ctrl+a | "new host" form: name, address, port, user, key, jump, groups, note, auth, password - **saves without connecting** |
@@ -88,6 +89,12 @@ Without a tty (pipe, cron) `sx` exits with code 64: the interface is interactive
 | ctrl+x | tools: import `~/.ssh/config`, add the Include to `~/.ssh/config`, diagnostics (doctor) |
 | F1, ? | key help (`?` not in the search line) |
 | Esc | clear the filter / unmark / close a form / quit |
+
+Every menu overlay (tenants, tools, tabs, password) uses the same keys: ↑ ↓ / `j` `k` /
+ctrl+k ctrl+j / shift+Tab Tab move (wrapping), `g` `G` / Home End first / last, Enter
+chooses, Esc / `q` closes. Text overlays (help, import, doctor) scroll like the pane scroll
+mode: `j` `k`, PgUp PgDn / `b` `f` / ctrl+b ctrl+f, ctrl+u ctrl+d half a page, `g` `G`;
+Esc, `q`, Enter close. Forms keep letters as text.
 
 The USED column is "open" for a host with a live session in any tab (any pane whose ssh has
 not exited yet), even before that session ends and is written to history; otherwise it is how

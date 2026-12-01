@@ -662,6 +662,8 @@ func TestListKeys(t *testing.T) {
 		{[]string{"l"}, 1 + page},
 		{[]string{"h", "right", "left"}, 1},
 		{[]string{"k", "k"}, 0},
+		{[]string{"G"}, 30},
+		{[]string{"k", "g"}, 0},
 	} {
 		press(c.keys...)
 		if m.cur != c.cur {
@@ -748,6 +750,88 @@ func TestTextScroll(t *testing.T) {
 	short.update(nil, tea.KeyMsg{Type: tea.KeyPgDown})
 	if v := short.view(80, 10); len(v) != 5 || short.top != 0 {
 		t.Fatalf("short text scrolled to %d", short.top)
+	}
+}
+
+// TestTextVimKeys covers j k, ctrl+d ctrl+u, b f, g G, fast "jj" and q in a
+// text window.
+func TestTextVimKeys(t *testing.T) {
+	var lines []string
+	for i := range 25 {
+		lines = append(lines, fmt.Sprint("line ", i))
+	}
+	m := &model{}
+	tx := &text{ttl: "keys", lines: lines}
+	m.ov = tx
+	tx.view(80, 10)
+	for _, c := range []struct {
+		key tea.KeyMsg
+		top int
+	}{
+		{digitKey("j"), 1},
+		{digitKey("jj"), 3},
+		{digitKey("k"), 2},
+		{tea.KeyMsg{Type: tea.KeyCtrlD}, 7},
+		{tea.KeyMsg{Type: tea.KeyCtrlU}, 2},
+		{digitKey("f"), 12},
+		{digitKey("b"), 2},
+		{digitKey("G"), 15},
+		{digitKey("g"), 0},
+	} {
+		tx.update(m, c.key)
+		if tx.top != c.top {
+			t.Fatalf("%v: top %d, want %d", c.key, tx.top, c.top)
+		}
+	}
+	tx.update(m, digitKey("q"))
+	if m.ov != nil {
+		t.Fatal("q did not close the text")
+	}
+}
+
+// TestMenuVimKeys covers j k (wrapping), g G, fast "jj", q, and choosing a
+// tenant in the ctrl+t menu with them.
+func TestMenuVimKeys(t *testing.T) {
+	setup(t, "lab", "dev")
+	m := New(Options{Tenant: "lab"}).(*model)
+	m.Update(tea.KeyMsg{Type: tea.KeyCtrlT})
+	u, ok := m.ov.(*menu)
+	if !ok {
+		t.Fatalf("ctrl+t opened %T", m.ov)
+	}
+	n := len(u.items)
+	for _, c := range []struct {
+		keys string
+		cur  int
+	}{
+		{"g", 0},
+		{"k", n - 1},
+		{"j", 0},
+		{"jj", 2},
+		{"G", n - 1},
+		{"j", 0},
+	} {
+		m.Update(digitKey(c.keys))
+		if u.cur != c.cur {
+			t.Fatalf("%q: cur %d, want %d", c.keys, u.cur, c.cur)
+		}
+	}
+	for i, tn := range m.tenants {
+		if tn == "dev" {
+			for range i {
+				m.Update(digitKey("j"))
+			}
+			break
+		}
+	}
+	m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	if m.ov != nil || m.tenant != "dev" {
+		t.Fatalf("enter: overlay %T, tenant %q", m.ov, m.tenant)
+	}
+	m.Update(tea.KeyMsg{Type: tea.KeyCtrlT})
+	m.Update(digitKey("q"))
+	if m.ov != nil || m.tenant != "dev" {
+		t.Fatalf("q: overlay %T, tenant %q", m.ov, m.tenant)
 	}
 }
 
