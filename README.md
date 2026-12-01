@@ -117,11 +117,15 @@ a line, PgUp PgDn / `b` `f` / Space a page, `ctrl+u` `ctrl+d` half a page, `g` /
 move the view. The position (`scroll 120/843`) is shown in the pane title, or in the tab bar
 when the pane is alone. Prefix commands still work; the mode stays with its pane.
 
-Inside tmux the mouse wheel scrolls too: the pane under the pointer enters scroll mode and leaves
-it at the bottom, a full-screen program (vim, less) gets ↑ ↓ instead, and the host list and help
-windows scroll. Dragging with the left button still selects text with tmux's own copy mode: sx
-hands the mouse to tmux on the press and takes it back once copy mode is over. Outside tmux sx
-leaves the mouse to the terminal.
+Inside tmux sx also takes the mouse. A click on a tab in the tab bar shows it, a click on a pane
+focuses it, a click on a host selects it and a double click connects (or opens it in the new
+pane), and a click on a menu item (tenants, tools, tabs) chooses it. The wheel scrolls: the pane
+under the pointer enters scroll mode and leaves it at the bottom, a full-screen program (vim,
+less) gets ↑ ↓ instead, and the host list and help windows scroll. Dragging with the left button
+still selects text with tmux's own copy mode, in a pane from the pressed cell (a double click
+there selects a word, as in tmux): sx hands the mouse to tmux and takes it back once copy mode is
+over. A drag that starts on a tab or a menu item only selects. Outside tmux sx leaves the mouse
+to the terminal.
 
 When the remote shell exits its pane closes, and the last pane closes the tab. A remote command (`-- cmd`) or a failure keeps
 the pane with its output until Enter. Esc on the host list asks before closing open sessions.

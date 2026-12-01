@@ -557,6 +557,35 @@ func (m *model) tabMenu() overlay {
 // tabBar is the top line when sessions are open.
 func (m *model) tabBar() string {
 	sep := stBar.Foreground(lipgloss.Color("240")).Render("│")
+	left := strings.Join(m.tabParts(), sep)
+	right := m.barRight()
+	right = ansi.Truncate(right, max(0, m.w/2), "…")
+	left = ansi.Truncate(left, max(0, m.w-lipgloss.Width(right)), "…")
+	gap := stBar.Render(strings.Repeat(" ", max(0, m.w-lipgloss.Width(left)-lipgloss.Width(right))))
+	return left + gap + right
+}
+
+// tabAt is the position of the tab whose label in the tab bar holds column
+// x (0 = host list), or -1.
+func (m *model) tabAt(x int) int {
+	parts := m.tabParts()
+	end := lipgloss.Width(strings.Join(parts, "│"))
+	if avail := m.w - lipgloss.Width(ansi.Truncate(m.barRight(), max(0, m.w/2), "…")); end > avail {
+		end = avail - 1 // the cut ends with "…"
+	}
+	from := 0
+	for i, s := range parts {
+		to := from + lipgloss.Width(s)
+		if x >= from && x < min(to, end) {
+			return i
+		}
+		from = to + 1 // the separator
+	}
+	return -1
+}
+
+// tabParts are the labels of the tab bar, the host list first.
+func (m *model) tabParts() []string {
 	parts := []string{tabLabel("0", "list", m.active == 0, "", false)}
 	for i, t := range m.tabs {
 		name := t.name
@@ -578,7 +607,12 @@ func (m *model) tabBar() string {
 		}
 		parts = append(parts, tabLabel(strconv.Itoa(t.num), name, m.active == i+1, mark, t.activity))
 	}
-	left := strings.Join(parts, sep)
+	return parts
+}
+
+// barRight is the right end of the tab bar: prefix, scroll position,
+// status or the help hint.
+func (m *model) barRight() string {
 	var right, scroll string
 	if t := m.tab(); t != nil && t.focus != nil && !t.titled() {
 		scroll = t.focus.scrollLabel()
@@ -597,10 +631,7 @@ func (m *model) tabBar() string {
 	default:
 		right = stBar.Foreground(lipgloss.Color("245")).Render("^\\ ? keys ")
 	}
-	right = ansi.Truncate(right, max(0, m.w/2), "…")
-	left = ansi.Truncate(left, max(0, m.w-lipgloss.Width(right)), "…")
-	gap := stBar.Render(strings.Repeat(" ", max(0, m.w-lipgloss.Width(left)-lipgloss.Width(right))))
-	return left + gap + right
+	return right
 }
 
 // tabLabel renders one entry of the tab bar; mark is "" (live), "✓" or "✗".
