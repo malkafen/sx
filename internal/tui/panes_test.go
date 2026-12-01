@@ -129,3 +129,36 @@ func TestWheel(t *testing.T) {
 	pos(0, false)
 	in.take(t, strings.Repeat("\x1b[A", wheelStep))
 }
+
+// TestLendMouse covers the left button inside tmux: sx turns the mouse
+// reports off for tmux's selection and back on once copy mode is over.
+func TestLendMouse(t *testing.T) {
+	m := &model{w: 60, h: 6}
+	press := tea.MouseMsg{X: 1, Y: 2, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress}
+	if m.Update(press); m.lent {
+		t.Fatal("lent the mouse outside tmux")
+	}
+	m.mouse = true
+	release := press
+	release.Action = tea.MouseActionRelease
+	if m.Update(release); m.lent {
+		t.Fatal("lent the mouse on a release")
+	}
+	if _, cmd := m.Update(press); !m.lent || cmd == nil {
+		t.Fatalf("press: lent %v", m.lent)
+	}
+	if _, cmd := m.Update(press); cmd != nil {
+		t.Fatal("lent the mouse twice")
+	}
+	if _, cmd := m.Update(lendMsg{busy: true}); !m.lent || cmd == nil {
+		t.Fatal("took the mouse back during copy mode")
+	}
+	if _, cmd := m.Update(lendMsg{}); m.lent || cmd == nil {
+		t.Fatal("kept the mouse off after copy mode")
+	}
+	drag := press
+	drag.Action = tea.MouseActionMotion
+	if m.Update(drag); !m.lent {
+		t.Fatal("a drag did not lend the mouse")
+	}
+}

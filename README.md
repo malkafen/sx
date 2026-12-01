@@ -119,8 +119,9 @@ when the pane is alone. Prefix commands still work; the mode stays with its pane
 
 Inside tmux the mouse wheel scrolls too: the pane under the pointer enters scroll mode and leaves
 it at the bottom, a full-screen program (vim, less) gets ↑ ↓ instead, and the host list and help
-windows scroll. sx then takes the mouse, so select text with Shift held. Outside tmux sx leaves
-the mouse to the terminal.
+windows scroll. Dragging with the left button still selects text with tmux's own copy mode: sx
+hands the mouse to tmux on the press and takes it back once copy mode is over. Outside tmux sx
+leaves the mouse to the terminal.
 
 When the remote shell exits its pane closes, and the last pane closes the tab. A remote command (`-- cmd`) or a failure keeps
 the pane with its output until Enter. Esc on the host list asks before closing open sessions.
