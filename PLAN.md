@@ -166,7 +166,9 @@ are separated by `│`. Every pane's virtual terminal and pty get the size of it
   the wheel into its own copy mode over sx's alternate screen. A wheel notch scrolls 3 lines of
   the pane under the pointer (entering scroll mode, leaving it at the bottom); on a remote
   alternate screen it sends 3 arrow keys to that pane only. The host list moves its cursor, text
-  windows scroll. Other mouse events are ignored, still no mouse forwarding.
+  windows scroll. A left press or drag turns the mouse reports off, so tmux's `MouseDrag1Pane`
+  starts its copy mode; sx polls `#{pane_in_mode}` every 300 ms and turns the reports back on
+  once tmux has left it. Other mouse events are ignored, still no mouse forwarding.
 
 ## Auto-save
 

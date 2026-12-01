@@ -3,6 +3,8 @@ package tui
 import (
 	"fmt"
 	"math"
+	"os"
+	"os/exec"
 	"strings"
 	"time"
 
@@ -319,6 +321,41 @@ func (p *pane) scrollKey(k tea.KeyMsg) {
 	case "q", "esc", "enter", "ctrl+c":
 		p.scr.setScroll(false)
 	}
+}
+
+// lendPoll is how often sx asks tmux whether its copy mode is still shown.
+const lendPoll = 300 * time.Millisecond
+
+// lendMsg reports whether tmux still shows its copy mode over sx.
+type lendMsg struct{ busy bool }
+
+// paneInMode tells whether tmux shows a mode (copy mode) over sx's pane.
+var paneInMode = func() bool {
+	args := []string{"display-message", "-p"}
+	if p := os.Getenv("TMUX_PANE"); p != "" {
+		args = append(args, "-t", p)
+	}
+	out, err := exec.Command("tmux", append(args, "#{pane_in_mode}")...).Output()
+	return err == nil && strings.TrimSpace(string(out)) == "1"
+}
+
+func waitLent() tea.Cmd {
+	return tea.Tick(lendPoll, func(time.Time) tea.Msg { return lendMsg{paneInMode()} })
+}
+
+// pointer handles a mouse report. The left button lends the mouse to tmux:
+// with the reports off a drag starts tmux's own selection (copy mode), and
+// the reports come back once tmux has left it, so the wheel works again.
+func (m *model) pointer(e tea.MouseMsg) tea.Cmd {
+	if e.Button == tea.MouseButtonLeft && e.Action != tea.MouseActionRelease {
+		if !m.mouse || m.lent {
+			return nil
+		}
+		m.lent = true
+		return tea.Batch(tea.DisableMouse, waitLent())
+	}
+	m.wheel(e)
+	return nil
 }
 
 // wheelStep is the number of lines one notch of the mouse wheel scrolls.

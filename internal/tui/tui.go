@@ -94,13 +94,17 @@ func New(o Options) tea.Model {
 
 // Run starts the TUI.
 func Run(o Options) error {
+	m := New(o)
 	opts := []tea.ProgramOption{tea.WithAltScreen()}
 	// Without mouse reports tmux turns the wheel into its own copy mode over
 	// sx's screen; elsewhere the terminal keeps its plain text selection.
 	if os.Getenv("TMUX") != "" {
 		opts = append(opts, tea.WithMouseCellMotion())
+		if mm, ok := m.(*model); ok {
+			mm.mouse = true
+		}
 	}
-	final, err := tea.NewProgram(New(o), opts...).Run()
+	final, err := tea.NewProgram(m, opts...).Run()
 	if m, ok := final.(*model); ok {
 		m.shutdown()
 	}
@@ -130,6 +134,8 @@ type model struct {
 	picking *batch      // choosing the host of a new pane in the list
 	marked  []string    // hosts marked with space, opened together
 	retype  string      // address typed in the search line, put back if its login fails
+	mouse   bool        // sx takes mouse reports (inside tmux)
+	lent    bool        // mouse reports are off while tmux selects text
 }
 
 type startMsg struct{}
@@ -279,8 +285,13 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case startMsg:
 		return m, m.startTarget()
 	case tea.MouseMsg:
-		m.wheel(msg)
-		return m, nil
+		return m, m.pointer(msg)
+	case lendMsg:
+		if msg.busy {
+			return m, waitLent()
+		}
+		m.lent = false
+		return m, tea.EnableMouseCellMotion
 	}
 	if m.ov != nil {
 		return m, m.ov.update(m, msg)
