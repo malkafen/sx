@@ -6,6 +6,7 @@ package tui
 import (
 	"errors"
 	"fmt"
+	"os"
 	"sort"
 	"strings"
 	"time"
@@ -93,7 +94,13 @@ func New(o Options) tea.Model {
 
 // Run starts the TUI.
 func Run(o Options) error {
-	final, err := tea.NewProgram(New(o), tea.WithAltScreen()).Run()
+	opts := []tea.ProgramOption{tea.WithAltScreen()}
+	// Without mouse reports tmux turns the wheel into its own copy mode over
+	// sx's screen; elsewhere the terminal keeps its plain text selection.
+	if os.Getenv("TMUX") != "" {
+		opts = append(opts, tea.WithMouseCellMotion())
+	}
+	final, err := tea.NewProgram(New(o), opts...).Run()
 	if m, ok := final.(*model); ok {
 		m.shutdown()
 	}
@@ -271,6 +278,9 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, msg(m)
 	case startMsg:
 		return m, m.startTarget()
+	case tea.MouseMsg:
+		m.wheel(msg)
+		return m, nil
 	}
 	if m.ov != nil {
 		return m, m.ov.update(m, msg)
