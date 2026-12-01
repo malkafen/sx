@@ -1,6 +1,6 @@
 // Package tui is the sx user interface: host list with fuzzy filter, forms,
 // tenant and vault management. Every ssh session runs in its own tab with a
-// virtual terminal; the host list is tab 0.
+// virtual terminal; the host list is the first tab, sx.
 package tui
 
 import (
@@ -36,6 +36,7 @@ var (
 	stKey    = lipgloss.NewStyle().Foreground(lipgloss.Color("110"))
 	stBar    = lipgloss.NewStyle().Foreground(lipgloss.Color("252")).Background(lipgloss.Color("236"))
 	stTabOn  = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("234")).Background(lipgloss.Color("110"))
+	stTabSx  = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("255")).Background(lipgloss.Color("67"))
 )
 
 // keyHints colours the key of each "key action · key action" hint.
@@ -66,10 +67,8 @@ func New(o Options) tea.Model {
 	m := &model{tenant: o.Tenant, start: o, w: 80, h: 24}
 	m.filter = textinput.New()
 	m.filter.Prompt = "search: "
-	m.filter.PromptStyle = stMark
-	m.filter.Placeholder = "type to filter, or user@host[:port] [-p ..] [-i ..] [-J ..] and enter"
 	m.filter.SetValue(o.Filter)
-	m.filter.Focus()
+	m.search(false)
 	_ = m.filter.Cursor.SetMode(cursor.CursorStatic)
 	if app.TenantExists(o.Tenant) {
 		m.enterTenant(o.Tenant)
@@ -119,6 +118,7 @@ type model struct {
 	cur      int
 	top      int
 	filter   textinput.Model
+	typing   bool // keys go to the search line (after /), else they move in the list
 	status   string
 	isErr    bool
 	w, h     int
@@ -320,10 +320,26 @@ func (m *model) key(k tea.KeyMsg) tea.Cmd {
 	if t := m.tab(); t != nil {
 		return m.sessionKey(t, k)
 	}
+	if !m.typing && k.Type == tea.KeyRunes && len(k.Runes) > 1 && !k.Paste {
+		// fast typing arrives as one key: "/web" opens the search with "web"
+		var cmds []tea.Cmd
+		for _, r := range k.Runes {
+			cmds = append(cmds, m.key(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}, Alt: k.Alt}))
+		}
+		return tea.Batch(cmds...)
+	}
+	if m.typing {
+		if cmd, done := m.searchKey(k); done {
+			return cmd
+		}
+	}
 	h := m.selected()
 	switch k.String() {
 	case "ctrl+c":
 		return m.quit()
+	case "/":
+		m.search(true)
+		return nil
 	case "esc":
 		switch {
 		case m.filter.Value() != "":
@@ -338,22 +354,21 @@ func (m *model) key(k tea.KeyMsg) tea.Cmd {
 		}
 		return nil
 	case " ":
-		q := strings.TrimSpace(m.filter.Value())
-		if h != nil && !strings.ContainsAny(q, "@ ") {
+		if h != nil {
 			m.toggleMark(h.Name)
 			m.cur = min(max(0, len(m.shown)-1), m.cur+1)
-			return nil
 		}
-	case "up", "ctrl+k":
+		return nil
+	case "up", "k", "ctrl+k":
 		m.cur = max(0, m.cur-1)
 		return nil
-	case "down", "ctrl+j":
+	case "down", "j", "ctrl+j":
 		m.cur = min(max(0, len(m.shown)-1), m.cur+1)
 		return nil
-	case "pgup":
+	case "pgup", "left", "h":
 		m.cur = max(0, m.cur-m.listHeight())
 		return nil
-	case "pgdown":
+	case "pgdown", "right", "l":
 		m.cur = max(0, min(len(m.shown)-1, m.cur+m.listHeight()))
 		return nil
 	case "tab", "shift+tab":
@@ -412,19 +427,51 @@ func (m *model) key(k tea.KeyMsg) tea.Cmd {
 	case "ctrl+x":
 		m.ov = m.toolsMenu()
 		return nil
-	case "?":
-		if m.filter.Value() == "" {
-			m.ov = &text{ttl: "keys", lines: helpLines(false)}
-			return nil
-		}
-	case "f1":
+	case "?", "f1":
 		m.ov = &text{ttl: "keys", lines: helpLines(false)}
 		return nil
 	}
-	var cmd tea.Cmd
+	return nil
+}
+
+// search moves the keys to the search line (on) or back to the list.
+func (m *model) search(on bool) {
+	m.typing = on
+	if on {
+		m.filter.PromptStyle = stMark
+		m.filter.Placeholder = "type to filter, or user@host[:port] [-p ..] [-i ..] [-J ..] and enter"
+		m.filter.Focus()
+		return
+	}
+	m.filter.PromptStyle = stDim
+	m.filter.Placeholder = "/ to filter or to type user@host"
+	m.filter.Blur()
+}
+
+// searchKey handles a key typed in the search line; done is false for the
+// keys that work as in the list. Enter goes back to the list with the
+// filter, or connects when the line is an address.
+func (m *model) searchKey(k tea.KeyMsg) (cmd tea.Cmd, done bool) {
+	switch k.String() {
+	case "enter":
+		q := strings.TrimSpace(m.filter.Value())
+		if len(m.marked) == 0 && q != "" && (len(m.shown) == 0 || strings.ContainsAny(q, "@ ")) {
+			return m.enter(), true
+		}
+		m.search(false)
+		return nil, true
+	case "esc":
+		m.filter.SetValue("")
+		m.apply()
+		m.search(false)
+		return nil, true
+	case "up", "down", "ctrl+k", "ctrl+j", "pgup", "pgdown", "tab", "shift+tab", "f1", "ctrl+c",
+		"ctrl+a", "ctrl+e", "ctrl+y", "ctrl+d", "ctrl+p", "ctrl+t", "ctrl+x":
+		return nil, false
+	}
 	m.filter, cmd = m.filter.Update(k)
 	m.apply()
-	return cmd
+	return cmd, true
 }
 
 // formSeed prefills the add form from an address typed into the filter.
@@ -445,6 +492,7 @@ func (m *model) formSeed() config.Host {
 func (m *model) clearFilter(host string) {
 	m.filter.SetValue("")
 	m.apply()
+	m.search(false)
 	for i, h := range m.shown {
 		if h.Name == host {
 			m.cur = i
@@ -462,13 +510,14 @@ func (m *model) hasHost(name string) bool {
 }
 
 // restoreFilter puts the address of a failed login back into the empty
-// search line, so that a typo can be fixed.
+// search line and opens it, so that a typo can be fixed.
 func (m *model) restoreFilter() {
 	q := m.retype
 	m.retype = ""
 	if q != "" && m.filter.Value() == "" && m.picking == nil {
 		m.filter.SetValue(q)
 		m.apply()
+		m.search(true)
 	}
 }
 
@@ -933,10 +982,13 @@ func helpLines(session bool) []string {
 	return textLines(strings.Join(append(parts, helpEnd), "\n\n"))
 }
 
-const helpHosts = `type          fuzzy filter by name, address, groups, note
-enter         connect to the selected host; with an address in the filter
-              ([user@]host[:port] [-p port] [-i key] [-J jump]) connect and save it
-↑↓ pgup pgdn  move
+const helpHosts = `↑↓ j k        move in the list
+← → h l       a page up / down (also pgup pgdn)
+/             search: fuzzy filter by name, address, groups, note, shown
+              while typing; enter back to the list with the filter, esc clears it.
+              An address ([user@]host[:port] [-p port] [-i key] [-J jump])
+              and enter connects to it and saves it
+enter         connect to the selected host
 ctrl+a        add a host (saved without connecting)
 ctrl+e        edit the selected host
 ctrl+y        copy the selected host
@@ -945,17 +997,17 @@ ctrl+p        set / delete the stored password of the host
 tab shift+tab next / previous tenant
 ctrl+t        tenants: switch, create, delete; vault master password
 ctrl+x        tools: import ~/.ssh/config, Include in ~/.ssh/config, doctor
-f1, ?         this help (? only when the search is empty)
-esc           clear the filter / close / quit
+f1, ?         this help (? not in the search line)
+esc           clear the filter / unmark / close / quit
 
 space         mark hosts; enter opens the marked ones as panes of one tab
 
 mouse (inside tmux): click a tab, a pane, a host (twice: connect) or a
 menu item; the wheel scrolls; a drag selects text with tmux's copy mode`
 
-const helpSession = `Tabs: every session opens in its own tab; the host list is tab 0.
+const helpSession = `Tabs: every session opens in its own tab; the host list is the first tab, sx.
 In a session all keys go to ssh, except the prefix ctrl+\ followed by:
-  c 0         host list (enter there opens another tab)
+  m 0         the sx tab: host list (enter there opens another tab)
   1 … 9       tab 1 … 9
   n p         next / previous tab
   l           the previously shown tab
@@ -1124,7 +1176,7 @@ func (m *model) listView() string {
 		}
 	}
 	if len(m.all) == 0 {
-		body[list] = stDim.Render("  no hosts yet: type user@host and press enter, or ctrl+a")
+		body[list] = stDim.Render("  no hosts yet: press /, type user@host and enter, or ctrl+a")
 	} else if len(m.shown) == 0 {
 		body[list] = stDim.Render("  no match: enter connects to \"" + strings.TrimSpace(m.filter.Value()) + "\" as an address")
 	}
@@ -1137,7 +1189,7 @@ func (m *model) listView() string {
 	if len(m.shown) != len(m.all) {
 		right = fmt.Sprintf("%d/%d hosts", len(m.shown), len(m.all))
 	}
-	hints := "enter connect · space mark · ^a add · ^e edit · ^t tenants · f1 help · esc quit"
+	hints := "enter connect · / search · space mark · ^a add · ^e edit · ^t tenants · f1 help · esc quit"
 	if n := len(m.marked); n > 0 {
 		right = fmt.Sprintf("%d marked · ", n) + right
 		hints = fmt.Sprintf("enter open %d in panes · space mark · esc unmark", n)
@@ -1147,6 +1199,9 @@ func (m *model) listView() string {
 		if len(m.marked) == 0 {
 			hints = "enter open in the pane · space mark several · esc back"
 		}
+	}
+	if m.typing {
+		hints = "enter back to the list · ↑↓ move · esc clear"
 	}
 	return frame(w, title, right, body, hints)
 }

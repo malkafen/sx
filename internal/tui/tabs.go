@@ -426,7 +426,7 @@ func (m *model) prefixCmd(k tea.KeyMsg) tea.Cmd {
 		default:
 			m.setStatus("multi-input: "+what+", not this one", false)
 		}
-	case "c", "0":
+	case "m", "0":
 		m.switchTab(0)
 		if len(m.tabs) > 0 {
 			m.setStatus("enter opens the host in a new tab", false)
@@ -543,7 +543,7 @@ func (m *model) renameTab(t *tab) tea.Cmd {
 
 func (m *model) tabMenu() overlay {
 	u := &menu{ttl: "tabs", cur: m.active}
-	u.items = append(u.items, menuItem{"0 list", func(m *model) tea.Cmd { m.switchTab(0); return nil }})
+	u.items = append(u.items, menuItem{"sx host list", func(m *model) tea.Cmd { m.switchTab(0); return nil }})
 	for i, t := range m.tabs {
 		pos, label := i+1, fmt.Sprintf("%d %s", t.num, t.name)
 		if n := len(t.root.panes()); n > 1 {
@@ -584,9 +584,13 @@ func (m *model) tabAt(x int) int {
 	return -1
 }
 
-// tabParts are the labels of the tab bar, the host list first.
+// tabParts are the labels of the tab bar, the host list (sx) first.
 func (m *model) tabParts() []string {
-	parts := []string{tabLabel("0", "list", m.active == 0, "", false)}
+	sx := stTabSx.Render(" sx ")
+	if m.active == 0 {
+		sx = stTabOn.Render(" sx ")
+	}
+	parts := []string{sx}
 	for i, t := range m.tabs {
 		name := t.name
 		if n := len(t.root.panes()); n > 1 {

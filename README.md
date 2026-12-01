@@ -50,16 +50,21 @@ In the TUI:
 
 | Key | Action |
 |---|---|
-| typing | filter by name, address, groups, note |
-| Enter | connect to the selected host, or to the typed `[user@]host[:port] [-p ..] [-i ..] [-J ..]`; the search line is cleared when the connection starts and comes back if the login fails |
+| ↑ ↓ / `j` `k` | move in the list |
+| ← → / `h` `l`, PgUp PgDn | a page up / down |
+| `/` | search: filter by name, address, groups, note while you type; Enter goes back to the list with the filter, Esc clears it. A typed `[user@]host[:port] [-p ..] [-i ..] [-J ..]` (or a line with no match) connects on Enter; the search line is cleared when the connection starts and comes back if the login fails |
+| Enter | connect to the selected host |
 | Space | mark hosts; Enter then opens all marked hosts as panes of one tab |
 | ctrl+a / ctrl+e / ctrl+d | add (without connecting) / edit / delete a host |
 | ctrl+p | set or delete the host password |
 | Tab, shift+Tab | next / previous tenant |
 | ctrl+t | tenants and vault: switch, create, delete, change or lock the master password |
 | ctrl+x | import `~/.ssh/config`, add the Include to `~/.ssh/config`, diagnostics |
-| F1 (or `?` while the filter is empty) | all keys |
-| Esc | clear the filter, close a window, quit |
+| F1, `?` | all keys |
+| Esc | clear the filter, unmark, close a window, quit |
+
+The list has the focus: letters do not filter, they are commands; press `/` first to type or
+paste into the search line.
 
 The USED column shows "open" for a host with a live session in any tab, otherwise how long
 ago its last session ended.
@@ -79,15 +84,16 @@ How connecting works:
 - A failed login keeps you in the TUI with the error in the status line, and nothing is saved.
 - A password typed by hand can be stored in the vault after the session with one key (`y`).
 
-Tabs: one sx runs many ssh sessions. Tab 0 is the host list; Enter on it opens every new
-session in its own tab. A tab bar appears at the top while sessions are open. Each session
+Tabs: one sx runs many ssh sessions. The host list is the first tab, a small `sx` tab with its
+own colour; Enter on it opens every new session in its own tab. A tab bar appears at the top
+while sessions are open. Each session
 tab shows its pane count (`⊞3`, only with more than one pane), `Z` while zoomed, and `✓` / `✗`
 once every session of the tab has exited (success / failure). In a session all keys go to ssh
 except the prefix `ctrl+\` followed by:
 
 | Key | Action |
 |---|---|
-| `c` / `0` | the host list (sessions stay open) |
+| `m` / `0` | the `sx` tab: host list (sessions stay open) |
 | `1`..`9` | tab N; numbers stay when other tabs close |
 | `n` / `p` (→ / ←) | next / previous tab |
 | `l` | last used tab |
