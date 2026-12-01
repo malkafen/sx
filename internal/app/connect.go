@@ -35,6 +35,7 @@ type Request struct {
 type adhoc struct {
 	user, host string
 	port       int
+	dest       string // ssh destination: [user@]host, no port or brackets
 	identity   string
 	jump       string // tenant host name
 	foreignJmp string // raw -J value that is not a tenant host
@@ -416,7 +417,7 @@ func (s *Session) dest() string {
 	if s.Host != "" {
 		return config.Alias(s.req.Tenant, s.Host)
 	}
-	return s.req.Target
+	return s.addr.dest
 }
 
 // save adds the address to the tenant and returns the host name.
@@ -493,8 +494,12 @@ func parseAdhoc(f *config.HostsFile, t, target string, opts []string) (*adhoc, [
 	if err != nil {
 		return nil, nil, err
 	}
-	a := &adhoc{user: user, host: host, port: port}
-	out := make([]string, 0, len(opts))
+	a := &adhoc{user: user, host: host, port: port, dest: host}
+	if user != "" {
+		a.dest = user + "@" + host
+	}
+	explicitPort := false
+	out := make([]string, 0, len(opts)+2)
 	for i := 0; i < len(opts); i++ {
 		o := opts[i]
 		if len(o) < 2 || o[0] != '-' || !strings.ContainsAny(o[1:2], "lpiJ") {
@@ -514,7 +519,7 @@ func parseAdhoc(f *config.HostsFile, t, target string, opts []string) (*adhoc, [
 			if err != nil || p < 1 || p > 65535 {
 				return nil, nil, fmt.Errorf("invalid port %q", val)
 			}
-			a.port = p
+			a.port, explicitPort = p, true
 		case "-i":
 			a.identity = val
 		case "-J":
@@ -529,6 +534,11 @@ func parseAdhoc(f *config.HostsFile, t, target string, opts []string) (*adhoc, [
 			}
 		}
 		out = append(out, flag, val)
+	}
+	// ssh does not split host:port, so the address port goes to -p; an
+	// explicit -p wins, as -l wins over user@.
+	if port != 0 && !explicitPort {
+		out = append([]string{"-p", strconv.Itoa(port)}, out...)
 	}
 	if a.port == 22 {
 		a.port = 0

@@ -157,6 +157,65 @@ func hasOpt(argv []string, k, v string) bool {
 	return false
 }
 
+// ports lists the -p values before the "--" that ends ssh options.
+func ports(argv []string) []string {
+	var out []string
+	for i, a := range argv {
+		if a == "--" {
+			break
+		}
+		if a == "-p" && i+1 < len(argv) {
+			out = append(out, argv[i+1])
+		}
+	}
+	return out
+}
+
+// TestAdhocPort checks that a port in the address reaches ssh as -p with a
+// plain [user@]host destination, that an explicit -p wins, and that the
+// saved host keeps host, user and port.
+func TestAdhocPort(t *testing.T) {
+	for _, c := range []struct {
+		target string
+		args   []string
+		dest   string
+		ports  []string
+		host   string
+		user   string
+		port   int
+	}{
+		{"deploy@192.0.2.5:2222", nil, "deploy@192.0.2.5", []string{"2222"}, "192.0.2.5", "deploy", 2222},
+		{"192.0.2.5:2222", nil, "192.0.2.5", []string{"2222"}, "192.0.2.5", "", 2222},
+		{"192.0.2.5", nil, "192.0.2.5", nil, "192.0.2.5", "", 0},
+		{"[2001:db8::1]:2222", nil, "2001:db8::1", []string{"2222"}, "2001:db8::1", "", 2222},
+		{"[2001:db8::1]", nil, "2001:db8::1", nil, "2001:db8::1", "", 0},
+		{"user@[2001:db8::1]:22", nil, "user@2001:db8::1", []string{"22"}, "2001:db8::1", "user", 0},
+		{"deploy@192.0.2.5:2222", []string{"-p", "2200"}, "deploy@192.0.2.5", []string{"2200"}, "192.0.2.5", "deploy", 2200},
+		{"192.0.2.5:2222", []string{"-p2200"}, "192.0.2.5", []string{"2200"}, "192.0.2.5", "", 2200},
+	} {
+		t.Run(c.target+" "+strings.Join(c.args, " "), func(t *testing.T) {
+			e := setup(t)
+			_, r := e.connect("key", c.target, c.args...)
+			argv := e.argv()
+			if argv[len(argv)-2] != "--" || argv[len(argv)-1] != c.dest {
+				t.Fatalf("destination: %q", argv)
+			}
+			if got := ports(argv); strings.Join(got, ",") != strings.Join(c.ports, ",") {
+				t.Fatalf("ports %q, want %q: %q", got, c.ports, argv)
+			}
+			h := hosts(t).Find(r.Host)
+			if !r.Saved || h == nil || h.Host != c.host || h.User != c.user || h.Port != c.port {
+				t.Fatalf("saved %+v %+v", r, h)
+			}
+			// the same address again uses the saved host
+			s, r := e.connect("key", c.target, c.args...)
+			if s.Host != h.Name || r.Saved || len(hosts(t).Hosts) != 1 {
+				t.Fatalf("duplicate: %+v %+v", r, hosts(t).Hosts)
+			}
+		})
+	}
+}
+
 // TestConnectTimeout checks the default ConnectTimeout=15 sx adds via -o:
 // present when ssh -G reports none in effect, absent when one already is
 // (host options, ssh_config, or the user's own -o), and never added if
@@ -221,7 +280,7 @@ func TestAutosave(t *testing.T) {
 		t.Fatalf("history %+v", recs)
 	}
 	argv := e.argv()
-	if argv[len(argv)-2] != "--" || argv[len(argv)-1] != "root@10.0.0.1:2222" {
+	if argv[len(argv)-2] != "--" || argv[len(argv)-1] != "root@10.0.0.1" || strings.Join(ports(argv), ",") != "2222" {
 		t.Fatalf("argv %q", argv)
 	}
 

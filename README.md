@@ -43,6 +43,9 @@ A target that is not a saved host name connects to that saved host only if exact
 contains it (case-insensitive). With several matches sx opens the list filtered by it and
 connects to none; use `user@web` for a new address.
 
+A new address is `[user@]host[:port]`, IPv6 as `[addr]:port`; sx passes the port to ssh as
+`-p`, and an explicit `-p` wins over the port in the address.
+
 In the TUI:
 
 | Key | Action |
