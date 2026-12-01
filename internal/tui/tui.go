@@ -26,17 +26,17 @@ import (
 // Calm 256-colour palette: grey frame, muted steel blue accent, dark grey selection.
 var (
 	stBorder = lipgloss.NewStyle().Foreground(lipgloss.Color("240"))
-	stTitle  = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("110"))
+	stTitle  = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("187"))
 	stSel    = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("255")).Background(lipgloss.Color("238"))
 	stDim    = lipgloss.NewStyle().Foreground(lipgloss.Color("245"))
 	stErr    = lipgloss.NewStyle().Foreground(lipgloss.Color("174"))
 	stHead   = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("243"))
-	stMark   = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("67"))
+	stMark   = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("144"))
 	stOK     = lipgloss.NewStyle().Foreground(lipgloss.Color("108"))
-	stKey    = lipgloss.NewStyle().Foreground(lipgloss.Color("110"))
+	stKey    = lipgloss.NewStyle().Foreground(lipgloss.Color("187"))
 	stBar    = lipgloss.NewStyle().Foreground(lipgloss.Color("252")).Background(lipgloss.Color("236"))
-	stTabOn  = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("234")).Background(lipgloss.Color("110"))
-	stTabSx  = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("255")).Background(lipgloss.Color("67"))
+	stTabOn  = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("234")).Background(lipgloss.Color("187"))
+	stTabSx  = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("230")).Background(lipgloss.Color("59"))
 )
 
 // keyHints colours the key of each "key action · key action" hint.
