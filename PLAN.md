@@ -112,7 +112,7 @@ socket exists for the host (`ssh -G` -> `controlpath`).
 ### Tabs (v0.4) and panes (v0.5)
 
 One sx process holds many ssh sessions, like tmux windows. The first tab is always the host
-list (a short `sx` label on its own steel-blue background); Enter there opens a new tab. The
+list (a short `sx` label on its own grey background); Enter there opens a new tab. The
 top line is the tab bar (`sx │ 1 web1 │
 2 db1 ⊞3 Z •`, `⊞N` = N panes, `Z` = zoomed, `•` = new output, `✓`/`✗` = every session of the
 tab exited, success/failure, status messages on the right); it is shown only while tabs exist,
