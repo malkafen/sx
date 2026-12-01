@@ -75,7 +75,7 @@ Without a tty (pipe, cron) `sx` exits with code 64: the interface is interactive
 | Key | Action |
 |---|---|
 | typing | fuzzy filter by name, address, groups, note |
-| Enter | connect to the selected host; if the line is `[user@]host[:port] [-p ..] [-i ..] [-J ..]` - connect to that address and save it |
+| Enter | connect to the selected host; if the line is `[user@]host[:port] [-p ..] [-i ..] [-J ..]` - connect to that address and save it. The search line is cleared when the connection starts (the list and the pick mode open empty afterwards) and comes back if the login fails |
 | ctrl+a | "new host" form: name, address, port, user, key, jump, groups, note, auth, password - **saves without connecting** |
 | ctrl+e | the same form for the selected host (rename, change address, key, groups) |
 | ctrl+d | delete the host (confirm with `y`) |

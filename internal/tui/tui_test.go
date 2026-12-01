@@ -697,8 +697,7 @@ func TestTabs(t *testing.T) {
 	// a second tab from the host list
 	prefix(tm, "c")
 	waitFor(t, tm, "search:")
-	key(tm, tea.KeyEsc) // clear the filter
-	tm.Type("u@two.shell")
+	tm.Type("u@two.shell") // the search line starts empty
 	key(tm, tea.KeyEnter)
 	waitAll(t, tm, "PROMPT$", " 2 two.shell ")
 	prefix(tm, "1")
@@ -732,7 +731,6 @@ func TestTabs(t *testing.T) {
 	key(tm, tea.KeyEnter)
 	waitAll(t, tm, "PROMPT$", " 1 one.shell ")
 	prefix(tm, "0")
-	key(tm, tea.KeyEsc) // clears the filter
 	key(tm, tea.KeyEsc)
 	waitFor(t, tm, "1 ssh session is open")
 	tm.Type("y")
@@ -853,5 +851,94 @@ func TestOpenHostNames(t *testing.T) {
 	open := m.openHostNames()
 	if !open["db1"] || len(open) != 1 {
 		t.Fatalf("open hosts: %v", open)
+	}
+}
+
+func TestFilterClearedWhenConnecting(t *testing.T) {
+	setup(t, "lab")
+	tm := start(t, Options{Tenant: "lab"})
+	waitFor(t, tm, "no hosts yet")
+	tm.Type("u@one.shell")
+	key(tm, tea.KeyEnter)
+	waitAll(t, tm, "PROMPT$", " 1 one.shell ")
+
+	// back in the list the search line is empty: a new address is not appended
+	prefix(tm, "c")
+	waitFor(t, tm, "search:")
+	tm.Type("u@two.shell")
+	key(tm, tea.KeyEnter)
+	waitAll(t, tm, "PROMPT$", " 2 two.shell ")
+
+	prefix(tm, "0")
+	key(tm, tea.KeyEsc)
+	waitFor(t, tm, "2 ssh sessions are open")
+	tm.Type("y")
+	m, _ := tm.FinalModel(t, teatest.WithFinalTimeout(5*time.Second)).(*model)
+	if m.filter.Value() != "" || len(m.tabs) != 2 {
+		t.Fatalf("filter %q, %d tabs", m.filter.Value(), len(m.tabs))
+	}
+}
+
+func TestFilterClearedWhenPickingAgain(t *testing.T) {
+	setup(t, "lab")
+	for _, n := range []string{"a.shell", "b.shell", "c.shell"} {
+		if err := app.AddHost("lab", config.Host{Name: n, Host: n}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tm := start(t, Options{Tenant: "lab"})
+	waitFor(t, tm, "3 hosts")
+	tm.Type("a.shell")
+	key(tm, tea.KeyEnter)
+	waitAll(t, tm, "PROMPT$", " 1 a.shell ")
+
+	for _, c := range []struct{ host, titles string }{
+		{"b.shell", `a\.shell\s*│ b\.shell`},
+		{"c.shell", `a\.shell\s*│ b\.shell\s*│ c\.shell`},
+	} {
+		prefix(tm, "%")
+		waitFor(t, tm, "new pane in a.shell")
+		tm.Type(c.host) // the picker starts with an empty search line
+		key(tm, tea.KeyEnter)
+		re := regexp.MustCompile(c.titles)
+		teatest.WaitFor(t, tm.Output(), func(b []byte) bool { return re.MatchString(ansi.Strip(string(b))) },
+			teatest.WithDuration(5*time.Second), teatest.WithCheckInterval(20*time.Millisecond))
+	}
+	prefix(tm, "0")
+	key(tm, tea.KeyEsc)
+	waitFor(t, tm, "3 ssh sessions are open")
+	tm.Type("y")
+	m, _ := tm.FinalModel(t, teatest.WithFinalTimeout(5*time.Second)).(*model)
+	if m.filter.Value() != "" || len(m.tabs) != 1 || len(m.tabs[0].root.panes()) != 3 {
+		t.Fatalf("filter %q, %d tabs", m.filter.Value(), len(m.tabs))
+	}
+}
+
+func TestInitialFilterKept(t *testing.T) {
+	setup(t, "lab")
+	for _, h := range []config.Host{{Name: "web1", Host: "10.0.1.15"}, {Name: "db1", Host: "10.0.2.1"}} {
+		if err := app.AddHost("lab", h); err != nil {
+			t.Fatal(err)
+		}
+	}
+	m := New(Options{Tenant: "lab", Filter: "web"}).(*model)
+	if m.filter.Value() != "web" || len(m.shown) != 1 || m.shown[0].Name != "web1" {
+		t.Fatalf("filter %q, %d shown", m.filter.Value(), len(m.shown))
+	}
+}
+
+func TestFailedLoginRestoresTypedAddress(t *testing.T) {
+	setup(t, "lab")
+	tm := start(t, Options{Tenant: "lab"})
+	waitFor(t, tm, "no hosts yet")
+	tm.Type("u@bad.example")
+	key(tm, tea.KeyEnter)
+	waitFor(t, tm, "(not saved)")
+	tm.Type("x") // continues the restored address
+	tm.Quit()
+	tm.WaitFinished(t, teatest.WithFinalTimeout(3*time.Second))
+	m, _ := tm.FinalModel(t).(*model)
+	if m.filter.Value() != "u@bad.examplex" {
+		t.Fatalf("filter %q", m.filter.Value())
 	}
 }

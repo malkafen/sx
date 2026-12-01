@@ -51,7 +51,7 @@ In the TUI:
 | Key | Action |
 |---|---|
 | typing | filter by name, address, groups, note |
-| Enter | connect to the selected host, or to the typed `[user@]host[:port] [-p ..] [-i ..] [-J ..]` |
+| Enter | connect to the selected host, or to the typed `[user@]host[:port] [-p ..] [-i ..] [-J ..]`; the search line is cleared when the connection starts and comes back if the login fails |
 | Space | mark hosts; Enter then opens all marked hosts as panes of one tab |
 | ctrl+a / ctrl+e / ctrl+d | add (without connecting) / edit / delete a host |
 | ctrl+p | set or delete the host password |
