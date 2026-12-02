@@ -703,6 +703,30 @@ func TestListKeys(t *testing.T) {
 	}
 }
 
+// TestFilterFromDeepInList: typing a filter with the cursor far down a long
+// list selects the best match and shows a full page of matches.
+func TestFilterFromDeepInList(t *testing.T) {
+	setup(t, "lab")
+	f := &config.HostsFile{Version: 1}
+	for i := range 200 {
+		f.Hosts = append(f.Hosts, config.Host{Name: fmt.Sprintf("host%03d", i), Host: "app.example.com"})
+	}
+	if err := config.SaveHosts("lab", f); err != nil {
+		t.Fatal(err)
+	}
+	m := New(Options{Tenant: "lab"}).(*model)
+	m.Update(tea.WindowSizeMsg{Width: 110, Height: 30})
+	m.Update(digitKey("G"))
+	_ = m.View()
+	for _, k := range []string{"/", "1", "5"} {
+		m.Update(digitKey(k))
+	}
+	v := m.View()
+	if m.cur != 0 || m.top != 0 || !strings.Contains(v, "host015") || !strings.Contains(v, "host150") {
+		t.Fatalf("cur %d top %d, %d shown:\n%s", m.cur, m.top, len(m.shown), v)
+	}
+}
+
 func TestHelpOrder(t *testing.T) {
 	if l := helpLines(false); !strings.HasPrefix(l[0], "↑↓ j k ") {
 		t.Fatalf("host list help starts with %q", l[0])

@@ -515,7 +515,11 @@ func (m *model) searchKey(k tea.KeyMsg) (cmd tea.Cmd, done bool) {
 		"ctrl+a", "ctrl+e", "ctrl+y", "ctrl+d", "ctrl+p", "ctrl+t", "ctrl+x":
 		return nil, false
 	}
+	old := m.filter.Value()
 	m.filter, cmd = m.filter.Update(k)
+	if m.filter.Value() != old {
+		m.cur, m.top = 0, 0
+	}
 	m.apply()
 	return cmd, true
 }
@@ -1198,6 +1202,7 @@ func (m *model) listView() string {
 	if m.cur >= m.top+n {
 		m.top = m.cur - n + 1
 	}
+	m.top = max(0, min(m.top, len(m.shown)-n))
 	nameW, addrW := 8, 12
 	for _, h := range m.shown {
 		nameW = max(nameW, lipgloss.Width(h.Name))

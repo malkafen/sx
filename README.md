@@ -53,7 +53,7 @@ In the TUI:
 | ↑ ↓ / `j` `k` | move in the list |
 | ← → / `h` `l`, PgUp PgDn | a page up / down |
 | `g` / `G`, Home / End | first / last host |
-| `/` | search: filter by name, address, groups, note while you type; Enter goes back to the list with the filter, Esc clears it. A typed `[user@]host[:port] [-p ..] [-i ..] [-J ..]` (or a line with no match) connects on Enter; the search line is cleared when the connection starts and comes back if the login fails |
+| `/` | search: filter by name, address, groups, note while you type, the best match first and selected; Enter goes back to the list with the filter, Esc clears it. A typed `[user@]host[:port] [-p ..] [-i ..] [-J ..]` (or a line with no match) connects on Enter; the search line is cleared when the connection starts and comes back if the login fails |
 | Enter | connect to the selected host |
 | Space | mark hosts; Enter then opens all marked hosts as panes of one tab |
 | ctrl+a / ctrl+e / ctrl+d | add (without connecting) / edit / delete a host |
