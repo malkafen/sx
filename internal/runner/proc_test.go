@@ -1,6 +1,8 @@
 package runner
 
 import (
+	"bytes"
+	"strings"
 	"testing"
 	"time"
 )
@@ -12,6 +14,22 @@ func startShell(t *testing.T, script string) *Proc {
 		t.Fatal(err)
 	}
 	return p
+}
+
+// TestSessionTerm checks that a session gets sx's TERM whatever the outer
+// terminal is.
+func TestSessionTerm(t *testing.T) {
+	t.Setenv("TERM", "xterm-ghostty")
+	var out bytes.Buffer
+	p, err := Start(Spec{Prog: "sh", Args: []string{"-c", "echo term=$TERM"}, Out: NewSink(&out)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer p.Close()
+	<-p.done
+	if !strings.Contains(out.String(), "term=xterm-256color") {
+		t.Fatalf("session output %q", out.String())
+	}
 }
 
 // TestKillGracefulHUP checks that a process which exits on SIGHUP is not

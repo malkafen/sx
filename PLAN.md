@@ -133,6 +133,7 @@ hint stays while picking); an error stays until the next message.
 
 - Every tab owns a virtual terminal (`charmbracelet/x/vt`) of the window size minus the tab
   bar. ssh writes into it and the TUI draws its cells (with a fake reversed cursor).
+- ssh runs with `TERM=xterm-256color` (what the emulator understands), not the outer TERM.
 - Keys: bubbletea key -> bytes through the emulator's encoder, so cursor-key and
   bracketed-paste modes follow the remote program. No mouse forwarding.
 - Prefix `ctrl+\`, then: `m`/`0` the `sx` list tab, `1`..`9` tab by its stable number (`no tab N` if none

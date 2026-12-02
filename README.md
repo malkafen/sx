@@ -150,6 +150,9 @@ When the remote shell exits its pane closes, and the last pane closes the tab. A
 the pane with its output until Enter. Esc on the host list asks before closing open sessions;
 closing the terminal (SIGHUP) closes them without asking and restores the terminal.
 
+Sessions get `TERM=xterm-256color` whatever the outer terminal is (sx draws them itself), so
+remote hosts without terminfo for e.g. `xterm-ghostty` still get colours and a terminal that `tput`, `less` and `vim` know.
+
 ## Files
 
 ```

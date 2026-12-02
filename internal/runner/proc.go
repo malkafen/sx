@@ -5,6 +5,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -41,6 +42,21 @@ type Proc struct {
 	killOnce sync.Once
 }
 
+// sessionTerm is the TERM of every session: its output is interpreted by sx's
+// own emulator, not by the outer terminal (whose TERM, e.g. xterm-ghostty,
+// remote hosts often lack in terminfo).
+const sessionTerm = "xterm-256color"
+
+func sessionEnv(env []string) []string {
+	out := make([]string, 0, len(env)+1)
+	for _, e := range env {
+		if !strings.HasPrefix(e, "TERM=") {
+			out = append(out, e)
+		}
+	}
+	return append(out, "TERM="+sessionTerm)
+}
+
 // Start launches ssh on a new pty with sx as its askpass program.
 func Start(s Spec) (*Proc, error) {
 	self, err := os.Executable()
@@ -52,7 +68,7 @@ func Start(s Spec) (*Proc, error) {
 		return nil, err
 	}
 	cmd := exec.Command(s.Prog, s.Args...)
-	cmd.Env = append(os.Environ(), srv.Env(self)...)
+	cmd.Env = append(sessionEnv(os.Environ()), srv.Env(self)...)
 	ptmx, err := pty.StartWithSize(cmd, size(s.Rows, s.Cols))
 	if err != nil {
 		srv.Close()
