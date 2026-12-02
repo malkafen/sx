@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -58,6 +59,20 @@ func Alias(t, name string) string { return t + "." + name }
 
 // IsPassword reports password authentication.
 func (h *Host) IsPassword() bool { return h.Auth == "password" }
+
+// ParseGroups splits a list like "prod, web" into groups, without repeats.
+func ParseGroups(s string) ([]string, error) {
+	var out []string
+	for _, g := range strings.FieldsFunc(s, func(r rune) bool { return r == ',' || r == ' ' }) {
+		if !groupRe.MatchString(g) {
+			return nil, fmt.Errorf("invalid group %q: use [A-Za-z0-9_.-], up to 32 chars", g)
+		}
+		if !slices.Contains(out, g) {
+			out = append(out, g)
+		}
+	}
+	return out, nil
+}
 
 // InGroup reports group membership.
 func (h *Host) InGroup(g string) bool {

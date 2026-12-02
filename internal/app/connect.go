@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -29,6 +30,48 @@ type Request struct {
 	Target string   // saved host name or [user@]host[:port]
 	Args   []string // ssh options, then the remote command (optionally after --)
 	Name   string   // name for a new address (default: the address)
+	// Groups go to the new host, or are added to the saved one, after a
+	// successful login.
+	Groups []string
+}
+
+// SplitGroups takes the +group words (+prod, +prod,web) out of the ssh
+// options in args; the remote command is left as is.
+func SplitGroups(args []string) (groups, rest []string, err error) {
+	i := 0
+	for i < len(args) {
+		a := args[i]
+		if len(a) > 1 && a[0] == '+' {
+			gs, err := config.ParseGroups(a[1:])
+			if err != nil {
+				return nil, nil, err
+			}
+			groups, _ = addGroups(groups, gs)
+			i++
+			continue
+		}
+		if a == "--" || len(a) < 2 || a[0] != '-' {
+			break
+		}
+		rest = append(rest, a)
+		i++
+		if runner.TakesArg(a) && i < len(args) {
+			rest = append(rest, args[i])
+			i++
+		}
+	}
+	return groups, append(rest, args[i:]...), nil
+}
+
+// addGroups appends the groups of add missing in have; added lists them.
+func addGroups(have, add []string) (out, added []string) {
+	for _, g := range add {
+		if !slices.Contains(have, g) {
+			have = append(have, g)
+			added = append(added, g)
+		}
+	}
+	return have, added
 }
 
 // adhoc is a parsed address with the options sx saves.
@@ -52,9 +95,10 @@ type Result struct {
 	// Typed is that password when it was typed into sx.
 	ManualPassword bool
 	Typed          string
-	LastLine       string // last ssh message line (for the status line)
-	JumpSaved      string // name of a foreign jump saved as its own host, if any
-	Err            error  // launch or save error
+	LastLine       string   // last ssh message line (for the status line)
+	JumpSaved      string   // name of a foreign jump saved as its own host, if any
+	GroupsAdded    []string // requested groups added to an already saved Host
+	Err            error    // launch or save error
 }
 
 // Prompt is a question ssh asks during login, shown by the TUI.
@@ -120,6 +164,7 @@ type Session struct {
 	cancelled atomic.Bool
 	immediate bool // authentication cannot be observed: attach at once
 	saved     bool // SaveAddress created Host
+	grouped   bool // the requested groups were applied
 	started   time.Time
 	mu        sync.Mutex
 	authLine  string
@@ -388,8 +433,11 @@ func (s *Session) Attach(w io.Writer) io.Writer { return s.proc.Attach(w) }
 // "" when nothing was saved (a saved host, or a login that could only be
 // judged by the exit code; Finish handles those).
 func (s *Session) SaveAddress() (string, error) {
-	if s.Host != "" || s.addr == nil || s.immediate {
+	if s.immediate {
 		return "", nil
+	}
+	if s.Host != "" || s.addr == nil {
+		return "", s.applyGroups()
 	}
 	name, err := s.save()
 	if !ok(err) {
@@ -437,6 +485,11 @@ func (s *Session) Finish() Result {
 				host, res.Saved = name, true
 			}
 		}
+		if res.Authed {
+			if err := s.applyGroups(); err != nil && res.Err == nil {
+				res.Err = err
+			}
+		}
 		res.Host = host
 		res.Saved = res.Saved || s.saved
 		if host != "" && !res.Cancelled {
@@ -464,7 +517,8 @@ func (s *Session) save() (string, error) {
 	}
 	a := s.addr
 	if c := findCompatible(f, a); c != nil {
-		return c.Name, nil
+		s.Host = c.Name
+		return c.Name, s.applyGroups()
 	}
 	base := s.req.Name
 	if base == "" {
@@ -484,8 +538,9 @@ func (s *Session) save() (string, error) {
 	}
 	h := config.Host{
 		Name: f.FreeName(base), Host: a.host, Port: a.port, User: a.user,
-		Identity: a.identity, Jump: jump,
+		Identity: a.identity, Jump: jump, Groups: slices.Clone(s.req.Groups),
 	}
+	s.grouped = true
 	f.Hosts = append(f.Hosts, h)
 	if err := saveHosts(s.req.Tenant, f); !ok(err) {
 		return "", err
@@ -493,6 +548,32 @@ func (s *Session) save() (string, error) {
 		return h.Name, err
 	}
 	return h.Name, warn
+}
+
+// applyGroups adds the requested groups to the saved host s.Host, once.
+func (s *Session) applyGroups() error {
+	if len(s.req.Groups) == 0 || s.grouped || s.Host == "" {
+		return nil
+	}
+	s.grouped = true
+	f, err := config.LoadHosts(s.req.Tenant)
+	if err != nil {
+		return fmt.Errorf("groups not added: %w", err)
+	}
+	h := f.Find(s.Host)
+	if h == nil {
+		return nil
+	}
+	var added []string
+	if h.Groups, added = addGroups(h.Groups, s.req.Groups); len(added) == 0 {
+		return nil
+	}
+	err = saveHosts(s.req.Tenant, f)
+	if !ok(err) {
+		return fmt.Errorf("groups not added: %w", err)
+	}
+	s.Result.GroupsAdded = added
+	return err
 }
 
 // saveForeignJump saves raw (a -J value that parseAdhoc could not resolve

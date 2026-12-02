@@ -353,6 +353,36 @@ func TestFormSaveErrorFocusesField(t *testing.T) {
 	})
 }
 
+// TestConnectGroups covers +group words in the search line and -g groups
+// for a saved host.
+func TestConnectGroups(t *testing.T) {
+	setup(t, "lab")
+	tm := start(t, Options{Tenant: "lab"})
+	waitFor(t, tm, "no hosts yet")
+	tm.Type("/root@10.0.0.8 +bad!")
+	key(tm, tea.KeyEnter)
+	waitFor(t, tm, `invalid group "bad!"`)
+	for range len(" +bad!") {
+		key(tm, tea.KeyBackspace)
+	}
+	tm.Type(" -p 2200 +prod,web +db")
+	key(tm, tea.KeyEnter)
+	waitFor(t, tm, "as 10.0.0.8-2200")
+	h := hostsOf(t, "lab").Find("10.0.0.8-2200")
+	if h == nil || h.Port != 2200 || !slices.Equal(h.Groups, []string{"prod", "web", "db"}) {
+		t.Fatalf("%+v", hostsOf(t, "lab").Hosts)
+	}
+
+	if err := app.AddHost("lab", config.Host{Name: "web1", Host: "10.0.1.15", Groups: []string{"web"}}); err != nil {
+		t.Fatal(err)
+	}
+	tm2 := start(t, Options{Tenant: "lab", Target: "web1", Groups: []string{"web", "prod"}})
+	waitFor(t, tm2, "to groups prod")
+	if h := hostsOf(t, "lab").Find("web1"); !slices.Equal(h.Groups, []string{"web", "prod"}) {
+		t.Fatalf("%+v", h)
+	}
+}
+
 func TestConnectAddressSaves(t *testing.T) {
 	setup(t, "lab")
 	tm := start(t, Options{Tenant: "lab"})

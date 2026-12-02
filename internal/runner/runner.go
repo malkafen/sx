@@ -34,17 +34,23 @@ func SplitSSHArgs(args []string) (opts, command []string) {
 		}
 		opts = append(opts, a)
 		i++
-		for j := 1; j < len(a); j++ {
-			if strings.IndexByte(sshArgOpts, a[j]) >= 0 {
-				if j == len(a)-1 && i < len(args) {
-					opts = append(opts, args[i])
-					i++
-				}
-				break
-			}
+		if TakesArg(a) && i < len(args) {
+			opts = append(opts, args[i])
+			i++
 		}
 	}
 	return opts, args[i:]
+}
+
+// TakesArg reports whether the ssh option word a (such as -p or -vJ) needs
+// the next word as its value.
+func TakesArg(a string) bool {
+	for j := 1; j < len(a); j++ {
+		if strings.IndexByte(sshArgOpts, a[j]) >= 0 {
+			return j == len(a)-1
+		}
+	}
+	return false
 }
 
 // BaseArgs selects the config: ~/.ssh/config if it includes sx's file,

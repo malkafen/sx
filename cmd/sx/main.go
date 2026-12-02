@@ -18,7 +18,7 @@ import (
 
 var version = "dev"
 
-const usage = `usage: sx [-t tenant] [-f filter] [-n name] [target [ssh-options] [-- command]]
+const usage = `usage: sx [-t tenant] [-f filter] [-n name] [-g groups] [target [ssh-options] [-- command]]
 
 sx is a terminal UI for SSH hosts. Without a target it opens the host list.
 With a target (saved host, the only saved host whose name contains it, or
@@ -34,6 +34,8 @@ A new address is not saved. Exit 2: sx failed before ssh ran.
                      is created after confirmation
   -f, --filter <q>   initial filter text
   -n, --name <name>  name to save a new address under (default: the address)
+  -g, --groups <g>   groups of the target, comma-separated: set on a new
+                     address, added to a saved host after the login
   -v, --version      print the version
   -h, --help         this help
 
@@ -55,7 +57,7 @@ func main() {
 func run(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("sx", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
-	var tenant, filter, name string
+	var tenant, filter, name, groups string
 	var showVersion bool
 	for _, n := range []string{"t", "tenant"} {
 		fs.StringVar(&tenant, n, "", "")
@@ -65,6 +67,9 @@ func run(args []string, stdout, stderr io.Writer) int {
 	}
 	for _, n := range []string{"n", "name"} {
 		fs.StringVar(&name, n, "", "")
+	}
+	for _, n := range []string{"g", "groups"} {
+		fs.StringVar(&groups, n, "", "")
 	}
 	for _, n := range []string{"v", "version"} {
 		fs.BoolVar(&showVersion, n, false, "")
@@ -83,8 +88,17 @@ func run(args []string, stdout, stderr io.Writer) int {
 	}
 	rest := fs.Args()
 	command := len(rest) > 0 && hasCommand(rest[1:])
-	if command && (name != "" || filter != "") {
-		fmt.Fprintln(stderr, "sx: -n and -f are for the host list, not with a command")
+	if command && (name != "" || filter != "" || groups != "") {
+		fmt.Fprintln(stderr, "sx: -n, -f and -g are for the host list, not with a command")
+		return exitUsage
+	}
+	gs, err := config.ParseGroups(groups)
+	if err != nil {
+		fmt.Fprintln(stderr, "sx:", err)
+		return exitUsage
+	}
+	if len(gs) > 0 && len(rest) == 0 {
+		fmt.Fprintln(stderr, "sx: -g needs a target")
 		return exitUsage
 	}
 	if !command && !ttyio.Interactive() {
@@ -116,7 +130,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	if command {
 		return runCommand(t, rest[0], rest[1:], stdout, stderr)
 	}
-	o := tui.Options{Tenant: t, Filter: filter, Name: name}
+	o := tui.Options{Tenant: t, Filter: filter, Name: name, Groups: gs}
 	if len(rest) > 0 {
 		o.Target, o.Args = rest[0], rest[1:]
 	}
