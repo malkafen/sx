@@ -6,8 +6,10 @@ package tui
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"os/signal"
+	"slices"
 	"sort"
 	"strings"
 	"syscall"
@@ -133,26 +135,28 @@ type model struct {
 	w, h     int
 	ov       overlay
 	start    Options
-	master   string      // remembered master password of the vault
-	conn     *connecting // login in progress
-	tabs     []*tab      // session tabs 1..n; tab 0 is the host list
-	active   int         // shown tab
-	last     int         // previously shown tab
-	prefix   bool        // the prefix key was pressed: next key is a tab command
-	batch    *batch      // hosts still to open into panes
-	picking  *batch      // choosing the host of a new pane in the list
-	marked   []string    // hosts marked with space, opened together
-	retype   string      // address typed in the search line, put back if its login fails
-	down     *point      // where the left button went down, until a drag or release
-	clickAt  time.Time   // last click on a host, for a double click
-	clickRow int         // the host of that click
-	drag     *pane       // the pane whose text the held left button selects
-	dragAt   point       // where the pointer of the drag is
-	ticking  bool        // the drag scrolls its pane on ticks
-	tickGen  int         // the ticks of the current scrolling, older ones stop
-	clicks   int         // quick presses on the same pane cell: 2 word, 3 line
-	pressPt  point       // the cell of the last of them
-	pressAt  time.Time   // and its time
+	master   string       // remembered master password of the vault
+	conn     *connecting  // login in progress
+	tabs     []*tab       // session tabs 1..n; tab 0 is the host list
+	active   int          // shown tab
+	last     int          // previously shown tab
+	prefix   bool         // the prefix key was pressed: next key is a tab command
+	batch    *batch       // hosts still to open into panes
+	picking  *batch       // choosing the host of a new pane in the list
+	marked   []string     // hosts marked with space, opened together
+	pending  string       // first key of dd or yy in the list
+	yanked   *config.Host // host copied by yy or dd, pasted by p
+	retype   string       // address typed in the search line, put back if its login fails
+	down     *point       // where the left button went down, until a drag or release
+	clickAt  time.Time    // last click on a host, for a double click
+	clickRow int          // the host of that click
+	drag     *pane        // the pane whose text the held left button selects
+	dragAt   point        // where the pointer of the drag is
+	ticking  bool         // the drag scrolls its pane on ticks
+	tickGen  int          // the ticks of the current scrolling, older ones stop
+	clicks   int          // quick presses on the same pane cell: 2 word, 3 line
+	pressPt  point        // the cell of the last of them
+	pressAt  time.Time    // and its time
 	// statusGen counts setStatus calls; statusTimed is the one whose expiry
 	// is scheduled
 	statusGen, statusTimed int
@@ -369,7 +373,26 @@ func (m *model) key(k tea.KeyMsg) tea.Cmd {
 		}
 	}
 	h := m.selected()
+	op := m.pending
+	m.pending = ""
 	switch k.String() {
+	case "d", "y":
+		if op != k.String() {
+			m.pending = k.String()
+			return nil
+		}
+		if h == nil {
+			return nil
+		}
+		if op == "y" {
+			m.yank(h.Host)
+			m.setStatus("yanked "+h.Name+": p pastes a copy", false)
+			return nil
+		}
+		m.ov = m.deleteConfirm(h, true)
+		return nil
+	case "p":
+		return m.paste()
 	case "ctrl+c":
 		return m.quit()
 	case "/":
@@ -445,17 +468,7 @@ func (m *model) key(k tea.KeyMsg) tea.Cmd {
 		if h == nil {
 			return nil
 		}
-		name := h.Name
-		m.ov = &confirm{ttl: "delete", text: []string{fmt.Sprintf("Delete host %s (%s)? [y/N]", name, app.Addr(&h.Host))},
-			yes: func(m *model) tea.Cmd {
-				if err := app.RemoveHost(m.tenant, name); err != nil {
-					m.setErr(err)
-				} else {
-					m.setStatus("deleted "+name, false)
-				}
-				m.reload("")
-				return m.prune()
-			}}
+		m.ov = m.deleteConfirm(h, false)
 		return nil
 	case "ctrl+p":
 		if h == nil {
@@ -630,6 +643,57 @@ func (m *model) toggleMark(name string) {
 		}
 	}
 	m.marked = append(m.marked, name)
+}
+
+// yank puts a copy of h into the register that p pastes from.
+func (m *model) yank(h config.Host) {
+	h.Groups = slices.Clone(h.Groups)
+	h.Options = maps.Clone(h.Options)
+	m.yanked = &h
+}
+
+// paste adds the yanked host to the current tenant under a free name; the
+// stored password is not copied.
+func (m *model) paste() tea.Cmd {
+	if m.yanked == nil {
+		m.setStatus("nothing to paste: yy copies the selected host", true)
+		return nil
+	}
+	h := *m.yanked
+	h.Name = app.CopyName(m.tenant, h.Name)
+	err := app.AddHost(m.tenant, h)
+	if err != nil && !app.IsWarning(err) {
+		m.setErr(err)
+		return nil
+	}
+	m.reload(h.Name)
+	m.setStatus("pasted "+h.Name, false)
+	if err != nil {
+		m.setErr(err)
+	}
+	return nil
+}
+
+// deleteConfirm asks to delete host h; with yank the deleted host goes to
+// the register, so p puts it back.
+func (m *model) deleteConfirm(h *app.HostView, yank bool) overlay {
+	name, host := h.Name, h.Host
+	return &confirm{ttl: "delete", text: []string{fmt.Sprintf("Delete host %s (%s)? [y/N]", name, app.Addr(&host))},
+		yes: func(m *model) tea.Cmd {
+			if err := app.RemoveHost(m.tenant, name); err != nil && !app.IsWarning(err) {
+				m.setErr(err)
+			} else {
+				if yank {
+					m.yank(host)
+				}
+				m.setStatus("deleted "+name, false)
+				if err != nil {
+					m.setErr(err)
+				}
+			}
+			m.reload("")
+			return m.prune()
+		}}
 }
 
 func (m *model) isMarked(name string) bool {
@@ -1043,6 +1107,9 @@ ctrl+a        add a host (saved without connecting)
 ctrl+e        edit the selected host
 ctrl+y        copy the selected host
 ctrl+d        delete the selected host
+yy            yank (copy) the selected host
+dd            delete the selected host (confirm with y) and yank it
+p             paste the yanked host into the current tenant under a free name
 ctrl+p        set / delete the stored password of the host
 tab shift+tab next / previous tenant
 ctrl+t        tenants: switch, create, delete; vault master password

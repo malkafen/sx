@@ -80,6 +80,7 @@ In the TUI:
 | Enter | connect to the selected host |
 | Space | mark hosts; Enter then opens all marked hosts as panes of one tab |
 | ctrl+a / ctrl+e / ctrl+d | add (without connecting) / edit / delete a host |
+| `yy` / `dd` / `p` | vim-style: yank the host / delete it (confirm with `y`) and yank it / paste a copy of the yanked host into the current tenant |
 | ctrl+p | set or delete the host password |
 | Tab, shift+Tab | next / previous tenant |
 | ctrl+t | tenants and vault: switch, create, delete, change or lock the master password |
@@ -89,6 +90,11 @@ In the TUI:
 
 The list has the focus: letters do not filter, they are commands; press `/` first to type or
 paste into the search line.
+
+`p` saves the yanked host at once, under its name or, if that is taken, a free one (`web1-2`);
+switch the tenant with Tab first to copy a host into another tenant. The stored password is not
+copied, and a jump host must exist in the target tenant. `dd` then `p` puts a deleted host back
+(without its history). The register lives until sx exits.
 
 Menus (ctrl+t tenants and vault, ctrl+x tools, the tab menu, the password menu) move with
 ↑ ↓ / `j` `k`, `g` / `G` jump to the first / last item, Enter chooses, Esc or `q` closes.

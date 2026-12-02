@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -701,6 +702,77 @@ func TestListKeys(t *testing.T) {
 	press("/db")
 	if !m.typing || m.filter.Value() != "db" || len(m.shown) != 1 {
 		t.Fatalf("fast /db: typing %v, filter %q, %d shown", m.typing, m.filter.Value(), len(m.shown))
+	}
+}
+
+// TestYankDeletePaste covers yy, dd (with its confirmation) and p in the
+// list, also into another tenant and with a jump host missing there.
+func TestYankDeletePaste(t *testing.T) {
+	setup(t, "lab", "prod")
+	for _, h := range []config.Host{
+		{Name: "bastion", Host: "10.0.0.1"},
+		{Name: "web1", Host: "10.0.1.15", User: "deploy", Groups: []string{"web"}, Jump: "bastion"},
+	} {
+		if err := app.AddHost("lab", h); err != nil {
+			t.Fatal(err)
+		}
+	}
+	m := New(Options{Tenant: "lab"}).(*model)
+	press := func(keys ...string) {
+		for _, k := range keys {
+			m.Update(digitKey(k))
+		}
+	}
+	names := func(tn string) []string {
+		var out []string
+		for _, h := range hostsOf(t, tn).Hosts {
+			out = append(out, h.Name)
+		}
+		return out
+	}
+	m.reload("web1")
+
+	press("p")
+	if !m.isErr || len(names("lab")) != 2 {
+		t.Fatalf("p with an empty register: %q %v", m.status, names("lab"))
+	}
+	press("y", "j", "y", "p")
+	if m.yanked != nil {
+		t.Fatal("y j y yanked")
+	}
+	press("yy", "p")
+	if got := names("lab"); !slices.Equal(got, []string{"bastion", "web1", "web1-2"}) || m.selected().Name != "web1-2" {
+		t.Fatalf("yy p: %v, selected %s", got, m.selected().Name)
+	}
+	if h := hostsOf(t, "lab").Find("web1-2"); h.User != "deploy" || h.Jump != "bastion" || len(h.Groups) != 1 {
+		t.Fatalf("pasted %+v", h)
+	}
+
+	press("d", "d")
+	if m.ov == nil || len(names("lab")) != 3 {
+		t.Fatal("dd without a confirmation")
+	}
+	press("y")
+	if got := names("lab"); !slices.Equal(got, []string{"bastion", "web1"}) || m.yanked.Name != "web1-2" {
+		t.Fatalf("dd y: %v, yanked %+v", got, m.yanked)
+	}
+	press("p")
+	if got := names("lab"); !slices.Equal(got, []string{"bastion", "web1", "web1-2"}) {
+		t.Fatalf("dd p: %v", got)
+	}
+
+	m.enterTenant("prod")
+	press("p")
+	if !m.isErr || len(names("prod")) != 0 {
+		t.Fatalf("paste without the jump host: %q %v", m.status, names("prod"))
+	}
+	m.enterTenant("lab")
+	m.reload("bastion")
+	press("yy")
+	m.enterTenant("prod")
+	press("p")
+	if got := names("prod"); !slices.Equal(got, []string{"bastion"}) {
+		t.Fatalf("paste into prod: %v", got)
 	}
 }
 
