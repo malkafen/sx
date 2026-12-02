@@ -312,7 +312,11 @@ func (m *model) connDone(s *app.Session) tea.Cmd {
 	case r.Lost():
 		m.setStatus(lostMsg(label, r), true)
 	case r.Saved:
-		m.setStatus(savedMsg(s.Target(), r.Host, r.JumpSaved), false)
+		msg := savedMsg(s.Target(), r.Host, r.JumpSaved)
+		if r.Code != 0 {
+			msg += fmt.Sprintf("; exit %d", r.Code)
+		}
+		m.setStatus(msg, r.Code == 255)
 	case r.Code != 0:
 		m.setStatus(fmt.Sprintf("%s: exit %d", label, r.Code), r.Code == 255)
 	case s.Existing != "":

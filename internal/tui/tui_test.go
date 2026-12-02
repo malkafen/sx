@@ -1069,7 +1069,7 @@ func TestTabs(t *testing.T) {
 	key(tm, tea.KeyEnter)
 	waitAll(t, tm, "CMD-OUT", "exit 3 · press Enter to close the tab")
 	key(tm, tea.KeyEnter)
-	waitFor(t, tm, "saved u@cmd.example as cmd.example")
+	waitFor(t, tm, "saved u@cmd.example as cmd.example (ctrl+e to edit); exit 3")
 
 	// quitting with an open session asks first
 	tm.Type("/one.shell")
