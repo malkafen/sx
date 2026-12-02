@@ -184,7 +184,10 @@ GNOME Terminal, Konsole and most Linux terminals, Option-drag in iTerm2, Fn-drag
 (or turn View › Allow Mouse Reporting off and on with Cmd-R).
 
 When the remote shell exits its pane closes, and the last pane closes the tab. A remote command (`-- cmd`) or a failure keeps
-the pane with its output until Enter. Esc on the host list asks before closing open sessions;
+the pane with its output until Enter. So does a dropped connection (ssh exits with 255 after
+the login: the host went down, the network broke, sshd closed it): the screen stays as it was
+and the pane, its tab and the status say `connection lost:` with ssh's reason, e.g.
+`Timeout, server web1 not responding.` or `Connection to web1 closed by remote host.` Esc on the host list asks before closing open sessions;
 closing the terminal (SIGHUP) closes them without asking and restores the terminal.
 
 Sessions get `TERM=xterm-256color` whatever the outer terminal is (sx draws them itself), so

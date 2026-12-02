@@ -253,7 +253,10 @@ func (m *model) renderPane(t *tab, p *pane, w, h int) []string {
 			what = "tab"
 		}
 		msg := fmt.Sprintf(" %s: exit %d · press Enter to close the %s ", p.label(), r.Code, what)
-		if !r.Authed && r.LastLine != "" {
+		switch {
+		case r.Lost():
+			msg = fmt.Sprintf(" %s · press Enter to close the %s ", lostMsg(p.label(), r), what)
+		case !r.Authed && r.LastLine != "":
 			msg = fmt.Sprintf(" %s: %s · press Enter to close the %s ", p.label(), r.LastLine, what)
 		}
 		out[len(out)-1] = stSel.Render(pad(msg, w))
