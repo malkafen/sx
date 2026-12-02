@@ -622,7 +622,7 @@ func (m *model) barRight() string {
 		scroll = t.focus.scrollLabel()
 	}
 	status := ""
-	if m.status != "" && m.active > 0 {
+	if m.status != "" && m.active > 0 && !m.noteShown() {
 		st := stBar.Foreground(lipgloss.Color("150"))
 		if m.isErr {
 			st = st.Foreground(lipgloss.Color("210"))
@@ -644,6 +644,26 @@ func (m *model) barRight() string {
 		right = stBar.Foreground(lipgloss.Color("245")).Render("^\\ ? keys ")
 	}
 	return right
+}
+
+// noteShown reports whether the status is drawn under the tab bar: a fresh
+// one over a session; an error stays in the tab bar after it times out.
+func (m *model) noteShown() bool {
+	return m.status != "" && m.active > 0 && m.ov == nil && m.noteDone < m.statusGen
+}
+
+// withNote draws the status over the right end of line, the first line
+// under the tab bar.
+func (m *model) withNote(line string) string {
+	w := lipgloss.Width(line)
+	st := lipgloss.NewStyle().Foreground(lipgloss.Color("194")).Background(lipgloss.Color("23"))
+	if m.isErr {
+		st = st.Foreground(lipgloss.Color("224")).Background(lipgloss.Color("52"))
+	}
+	note := st.Render(ansi.Truncate(" "+m.status+" ", w, "…"))
+	left := ansi.Truncate(line, max(0, w-lipgloss.Width(note)), "")
+	gap := strings.Repeat(" ", max(0, w-lipgloss.Width(note)-lipgloss.Width(left)))
+	return left + ansi.ResetStyle + gap + note
 }
 
 // tabLabel renders one entry of the tab bar; mark is "" (live), "✓" or "✗".

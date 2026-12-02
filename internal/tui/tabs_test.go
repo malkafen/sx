@@ -169,13 +169,18 @@ func TestStatusExpires(t *testing.T) {
 	if m.status != "" {
 		t.Fatalf("status %q did not expire", m.status)
 	}
-	if set("no tab 1", true) != nil {
-		t.Fatal("an error expires")
+	m.tabs, m.active = []*tab{{}}, 1
+	if set("no tab 1", true) == nil {
+		t.Fatal("no expiry of the line under the tab bar scheduled")
+	}
+	if !m.noteShown() {
+		t.Fatal("error not under the tab bar")
 	}
 	m.Update(statusExpireMsg{m.statusGen})
-	if m.status != "no tab 1" {
-		t.Fatalf("error cleared: %q", m.status)
+	if m.status != "no tab 1" || m.noteShown() || !strings.Contains(m.barRight(), "no tab 1") {
+		t.Fatalf("error cleared or not moved to the tab bar: %q", m.status)
 	}
+	m.tabs, m.active = nil, 0
 	m.picking = &batch{}
 	set("choose the host for the new pane", false)
 	m.Update(statusExpireMsg{m.statusGen})
