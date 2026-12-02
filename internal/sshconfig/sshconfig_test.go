@@ -71,6 +71,37 @@ Host evil*
 	}
 }
 
+func TestSync(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
+	if err := config.CreateTenant("lab"); err != nil {
+		t.Fatal(err)
+	}
+	if err := config.SaveHosts("lab", &config.HostsFile{Version: 1, Hosts: []config.Host{{Name: "web1", Host: "10.0.0.1"}}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := Sync(); err != nil {
+		t.Fatal(err)
+	}
+	hosts := filepath.Join(home, ".config", "sx", "tenants", "lab", "hosts.yaml")
+	_ = os.WriteFile(hosts, []byte("version: 1\nhosts:\n  - name: web1\n    host: 10.0.0.1\n  - name: web2\n    host: 10.0.0.2\n"), 0o600)
+	if err := Sync(); err != nil {
+		t.Fatal(err)
+	}
+	gen := filepath.Join(home, ".config", "sx", "ssh_config")
+	if out, _ := os.ReadFile(gen); !strings.Contains(string(out), "Host lab.web2") {
+		t.Fatalf("hand-added host missing:\n%s", out)
+	}
+	_ = os.WriteFile(hosts, []byte("hosts: [broken\n"), 0o600)
+	if err := Sync(); err == nil {
+		t.Error("broken tenant must be reported")
+	}
+	if out, _ := os.ReadFile(gen); !strings.Contains(string(out), "Host lab.web2") {
+		t.Fatalf("broken tenant must keep the old file:\n%s", out)
+	}
+}
+
 func TestInclude(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)

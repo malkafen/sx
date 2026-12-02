@@ -117,6 +117,28 @@ func Regenerate() error {
 	return nil
 }
 
+// Sync rewrites ssh_config when it no longer matches hosts.yaml, e.g. after a
+// hand edit. While a tenant is broken an existing file is kept, so its hosts
+// stay reachable.
+func Sync() error {
+	all, errs := LoadAll()
+	old, err := os.ReadFile(paths.GeneratedSSHConfig())
+	if err == nil && len(errs) > 0 {
+		return fmt.Errorf("ssh_config not updated, broken tenants: %v", errs)
+	}
+	data := Generate(all)
+	if err == nil && bytes.Equal(old, data) {
+		return nil
+	}
+	if err := fsutil.WriteAtomic(paths.GeneratedSSHConfig(), data, 0o600); err != nil {
+		return err
+	}
+	if len(errs) > 0 {
+		return fmt.Errorf("ssh_config generated without broken tenants: %v", errs)
+	}
+	return nil
+}
+
 // IncludeLine is the line added to ~/.ssh/config.
 func IncludeLine() string { return "Include " + paths.Tilde(paths.GeneratedSSHConfig()) }
 
