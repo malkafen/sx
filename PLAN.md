@@ -132,12 +132,13 @@ so the host list looks as before. Every tab keeps the number it was given (lowes
 until it closes, so `ctrl+\ N` always means the same tab even after others close; the bar and
 the tab menu are ordered by that number.
 
-Status messages (status line of the list): an informational one is cleared 5 s after it was set
-unless a newer one replaced it (a generation counter; the pane-pick hint stays while picking); an
-error stays until the next message. Over a session tab a message is drawn for those 5 s on its
-own background at the right end of the line under the tab bar, over the terminal (only drawn:
-the pane layout, its size and the mouse are unchanged), so its length does not depend on the
-number of tabs; an error then moves to the right end of the tab bar.
+Status messages (status line of the list): an informational one is cleared 3.5 s after it was
+set unless a newer one replaced it (a generation counter; the pane-pick hint stays while
+picking); an error stays until the next message. In a session tab a message takes the tab bar
+for those 3.5 s: `sx` and the active tab stay (clicks on them still work), the other tabs give
+way to the message on its own background, so its length does not depend on the number of tabs
+and nothing covers the terminal or changes its size; an error then moves to the right end of
+the tab bar. The prefix key shows the full bar at once.
 
 - Every tab owns a virtual terminal (`charmbracelet/x/vt`) of the window size minus the tab
   bar. ssh writes into it and the TUI draws its cells (with a fake reversed cursor).
@@ -203,8 +204,8 @@ are separated by `│`. Every pane's virtual terminal and pty get the size of it
   generation counter stops stale ticks. A pane that ends at the bottom of the terminal scrolls
   down already on its last row (terminals clamp the pointer there, tmux reports nothing over its
   status line). A release tmux never reported (over its status line) is made up for by the next
-  press, wheel notch or key, which copies the selection first. `copied N characters` shows
-  under the tab bar like any status, so the scroll position keeps its key hints. The release copies the text (cell contents, the right
+  press, wheel notch or key, which copies the selection first. `copied N characters` takes
+  the tab bar like any status; the scroll position with its key hints comes back after it. The release copies the text (cell contents, the right
   half of wide characters skipped, empty cells as spaces, trailing spaces trimmed, lines joined
   with newlines) and reports `copied N characters`; a click without a drag selects nothing. Two
   and three presses on the same cell within 400 ms select and copy a word (run of non-space

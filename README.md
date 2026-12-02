@@ -125,9 +125,9 @@ How connecting works:
   not a multi-hop list) as its own host.
 - A failed login keeps you in the TUI with the error in the status line, and nothing is saved.
   Errors stay in the status line until the next message; other messages (such as `saved …`)
-  disappear after 5 seconds. In a session tab messages show for 5 seconds on their own
-  background on the line under the tab bar, at full width over the right end of the terminal;
-  an error then stays at the right end of the tab bar.
+  disappear after 3.5 seconds. In a session tab a message takes the tab bar for 3.5 seconds:
+  `sx` and the current tab stay, the other tabs make room for the message on its own
+  background; an error then stays at the right end of the tab bar.
 - A password typed by hand can be stored in the vault after the session with one key (`y`).
 
 Tabs: one sx runs many ssh sessions. The host list is the first tab, a small `sx` tab with its

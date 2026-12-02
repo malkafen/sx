@@ -556,6 +556,9 @@ func (m *model) tabMenu() overlay {
 
 // tabBar is the top line when sessions are open.
 func (m *model) tabBar() string {
+	if m.noteShown() {
+		return m.noteBar()
+	}
 	sep := stBar.Foreground(lipgloss.Color("240")).Render("│")
 	left := strings.Join(m.tabParts(), sep)
 	right := m.barRight()
@@ -569,6 +572,15 @@ func (m *model) tabBar() string {
 // x (0 = host list), or -1.
 func (m *model) tabAt(x int) int {
 	parts := m.tabParts()
+	if m.noteShown() {
+		switch sx := lipgloss.Width(parts[0]); {
+		case x < sx:
+			return 0
+		case x > sx && x <= sx+lipgloss.Width(parts[m.active]):
+			return m.active
+		}
+		return -1
+	}
 	end := lipgloss.Width(strings.Join(parts, "│"))
 	if avail := m.w - lipgloss.Width(ansi.Truncate(m.barRight(), max(0, m.w/2), "…")); end > avail {
 		end = avail - 1 // the cut ends with "…"
@@ -646,24 +658,25 @@ func (m *model) barRight() string {
 	return right
 }
 
-// noteShown reports whether the status is drawn under the tab bar: a fresh
-// one over a session; an error stays in the tab bar after it times out.
+// noteShown reports whether a fresh status takes the tab bar of a session
+// tab in place of the other tabs; an error then stays at its right end.
 func (m *model) noteShown() bool {
-	return m.status != "" && m.active > 0 && m.ov == nil && m.noteDone < m.statusGen
+	return m.status != "" && m.active > 0 && m.ov == nil && !m.prefix && m.noteDone < m.statusGen
 }
 
-// withNote draws the status over the right end of line, the first line
-// under the tab bar.
-func (m *model) withNote(line string) string {
-	w := lipgloss.Width(line)
+// noteBar is the tab bar while noteShown: the sx and the active tab, then
+// the status.
+func (m *model) noteBar() string {
+	parts := m.tabParts()
+	sep := stBar.Foreground(lipgloss.Color("240")).Render("│")
+	left := ansi.Truncate(parts[0]+sep+parts[m.active]+sep, m.w, "…")
 	st := lipgloss.NewStyle().Foreground(lipgloss.Color("194")).Background(lipgloss.Color("23"))
 	if m.isErr {
 		st = st.Foreground(lipgloss.Color("224")).Background(lipgloss.Color("52"))
 	}
-	note := st.Render(ansi.Truncate(" "+m.status+" ", w, "…"))
-	left := ansi.Truncate(line, max(0, w-lipgloss.Width(note)), "")
-	gap := strings.Repeat(" ", max(0, w-lipgloss.Width(note)-lipgloss.Width(left)))
-	return left + ansi.ResetStyle + gap + note
+	room := max(0, m.w-lipgloss.Width(left))
+	note := st.Render(ansi.Truncate(" "+m.status+" ", room, "…"))
+	return left + note + stBar.Render(strings.Repeat(" ", max(0, room-lipgloss.Width(note))))
 }
 
 // tabLabel renders one entry of the tab bar; mark is "" (live), "✓" or "✗".

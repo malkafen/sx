@@ -161,7 +161,7 @@ type model struct {
 	// statusGen counts setStatus calls; statusTimed is the one whose expiry
 	// is scheduled
 	statusGen, statusTimed int
-	// noteDone is the status whose line under the tab bar has timed out
+	// noteDone is the newest status whose time in the tab bar is over
 	noteDone int
 	// ovGen is statusGen when the overlay was opened: older statuses belong
 	// to the host list and are not shown in the overlay
@@ -264,9 +264,9 @@ func (m *model) selected() *app.HostView {
 	return nil
 }
 
-// statusTTL is how long an informational status stays; an error stays until
-// the next status, but leaves the line under the tab bar after it too.
-const statusTTL = 5 * time.Second
+// statusTTL is how long an informational status stays, and any status takes
+// the tab bar of a session tab; an error stays until the next status.
+const statusTTL = 3500 * time.Millisecond
 
 // statusExpireMsg clears the status if it is still the gen-th one.
 type statusExpireMsg struct{ gen int }
@@ -1251,11 +1251,7 @@ func (m *model) View() string {
 		return m.listView()
 	}
 	if t := m.tab(); t != nil && m.ov == nil {
-		lines := m.render(t)
-		if m.noteShown() && len(lines) > 0 {
-			lines[0] = m.withNote(lines[0])
-		}
-		return m.tabBar() + "\n" + strings.Join(lines, "\n")
+		return m.tabBar() + "\n" + strings.Join(m.render(t), "\n")
 	}
 	return m.tabBar() + "\n" + m.listView()
 }

@@ -145,6 +145,27 @@ func TestClearStaleSync(t *testing.T) {
 	}
 }
 
+// TestNoteBar covers a fresh status in place of the other tabs of the tab
+// bar, clicks on what is left of them, and the full bar after it.
+func TestNoteBar(t *testing.T) {
+	p := &pane{}
+	m := &model{w: 60, tabs: []*tab{{num: 1, name: "web1"}, {num: 2, name: "db1", root: &node{p: p}}}, active: 2}
+	m.setStatus("multi-input: 2 panes", false)
+	bar := ansi.Strip(m.tabBar())
+	if bar != " sx │ 2 db1 │ multi-input: 2 panes "+strings.Repeat(" ", 60-35) || strings.Contains(bar, "web1") {
+		t.Fatalf("note bar %q", bar)
+	}
+	for x, want := range map[int]int{1: 0, 6: 2, 12: -1, 20: -1} {
+		if got := m.tabAt(x); got != want {
+			t.Fatalf("tabAt(%d) = %d, want %d", x, got, want)
+		}
+	}
+	m.Update(statusExpireMsg{m.statusGen})
+	if bar := ansi.Strip(m.tabBar()); !strings.Contains(bar, "1 web1") || strings.Contains(bar, "multi-input") {
+		t.Fatalf("bar after the note %q", bar)
+	}
+}
+
 // TestStatusExpires covers an informational status going away after a
 // while, unlike a newer one, an error and the pick hint.
 func TestStatusExpires(t *testing.T) {
@@ -182,6 +203,7 @@ func TestStatusExpires(t *testing.T) {
 	}
 	m.tabs, m.active = nil, 0
 	m.picking = &batch{}
+	defer func() { m.picking = nil }()
 	set("choose the host for the new pane", false)
 	m.Update(statusExpireMsg{m.statusGen})
 	if m.status == "" {
