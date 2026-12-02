@@ -58,3 +58,21 @@ func TestHasCommand(t *testing.T) {
 		}
 	}
 }
+
+func TestSSHFlagOrderHint(t *testing.T) {
+	for _, c := range []struct {
+		args []string
+		hint bool
+	}{
+		{[]string{"-J", "bastion", "user@inner"}, true},
+		{[]string{"-p", "22", "example.com"}, true},
+		{[]string{"-c", "cipher", "example.com"}, true},
+		{[]string{"-Z"}, false},
+		{[]string{"-t"}, false},
+	} {
+		var out, errOut bytes.Buffer
+		if code := run(c.args, &out, &errOut); code != exitUsage || strings.Contains(errOut.String(), "ssh options go after the target") != c.hint {
+			t.Errorf("sx %v: exit %d, stderr %q", c.args, code, errOut.String())
+		}
+	}
+}
