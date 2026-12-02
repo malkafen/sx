@@ -161,6 +161,8 @@ type model struct {
 	// statusGen counts setStatus calls; statusTimed is the one whose expiry
 	// is scheduled
 	statusGen, statusTimed int
+	// noteDone is the status whose line under the tab bar has timed out
+	noteDone int
 	// ovGen is statusGen when the overlay was opened: older statuses belong
 	// to the host list and are not shown in the overlay
 	ovGen int
@@ -263,7 +265,7 @@ func (m *model) selected() *app.HostView {
 }
 
 // statusTTL is how long an informational status stays; an error stays until
-// the next status.
+// the next status, but leaves the line under the tab bar after it too.
 const statusTTL = 5 * time.Second
 
 // statusExpireMsg clears the status if it is still the gen-th one.
@@ -271,6 +273,7 @@ type statusExpireMsg struct{ gen int }
 
 func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if e, ok := msg.(statusExpireMsg); ok {
+		m.noteDone = max(m.noteDone, e.gen)
 		if e.gen == m.statusGen && !m.isErr && m.picking == nil {
 			m.status = ""
 		}
@@ -281,7 +284,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if !hadOv && m.ov != nil {
 		m.ovGen = gen
 	}
-	if m.status != "" && !m.isErr && m.statusGen != m.statusTimed {
+	if m.status != "" && m.statusGen != m.statusTimed {
 		gen := m.statusGen
 		m.statusTimed = gen
 		cmd = tea.Batch(cmd, tea.Tick(statusTTL, func(time.Time) tea.Msg { return statusExpireMsg{gen} }))
@@ -1248,7 +1251,11 @@ func (m *model) View() string {
 		return m.listView()
 	}
 	if t := m.tab(); t != nil && m.ov == nil {
-		return m.tabBar() + "\n" + strings.Join(m.render(t), "\n")
+		lines := m.render(t)
+		if m.noteShown() && len(lines) > 0 {
+			lines[0] = m.withNote(lines[0])
+		}
+		return m.tabBar() + "\n" + strings.Join(lines, "\n")
 	}
 	return m.tabBar() + "\n" + m.listView()
 }
