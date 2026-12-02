@@ -315,6 +315,12 @@ func SaveHosts(t string, f *HostsFile) error {
 func ParseAddress(s string) (user, host string, port int, err error) {
 	if i := strings.LastIndex(s, "@"); i >= 0 {
 		user, s = s[:i], s[i+1:]
+		if user == "" {
+			return "", "", 0, fmt.Errorf("empty user in address")
+		}
+		if strings.Contains(user, "@") {
+			return "", "", 0, fmt.Errorf("invalid user %q: unexpected @", user)
+		}
 	}
 	host = s
 	if strings.HasPrefix(s, "[") {

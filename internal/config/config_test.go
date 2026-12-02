@@ -2,6 +2,7 @@ package config
 
 import (
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/malkafen/sx/internal/paths"
@@ -58,6 +59,11 @@ func TestParseAddress(t *testing.T) {
 	for _, in := range []string{"", "u@h:99999", "u@h:x", "[2001:db8::1]suffix", "user@[2001:db8::1]suffix", "[2001:db8::1]:"} {
 		if _, _, _, err := ParseAddress(in); err == nil {
 			t.Errorf("%q: expected error", in)
+		}
+	}
+	for in, want := range map[string]string{"@host": "empty user", "user@@host": "invalid user"} {
+		if _, _, _, err := ParseAddress(in); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%q: error = %v, want %q", in, err, want)
 		}
 	}
 }

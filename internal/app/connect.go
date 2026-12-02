@@ -704,7 +704,7 @@ func parseAdhoc(f *config.HostsFile, t, target string, opts []string) (*adhoc, [
 	}
 	probe := config.Host{Name: "probe", Host: a.host, User: a.user, Port: a.port, Identity: a.identity}
 	if err := probe.Validate(); err != nil {
-		return nil, nil, fmt.Errorf("%s: %w", target, err)
+		return nil, nil, fmt.Errorf("%s: %s", target, strings.TrimPrefix(err.Error(), "host probe: "))
 	}
 	return a, out, nil
 }
