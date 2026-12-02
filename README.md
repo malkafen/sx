@@ -35,7 +35,7 @@ sx -t lab                            open tenant lab (created after a confirmati
 sx deploy@10.0.1.15 -p 2222          connect at once; saved after a successful login
 sx -t lab -n web1 deploy@10.0.1.15   save under the name web1
 sx -t lab db1 -J bastion             through the saved jump host bastion
-sx -t lab web1 -- uptime             run a command, then back to the TUI
+sx -t lab web1 -- uptime             run a command once, no TUI, exit with its code
 sx web                               a saved host whose name contains "web", if it is the only one
 ```
 
@@ -46,6 +46,28 @@ connects to none; use `user@web` for a new address.
 A new address is `[user@]host[:port]`, IPv6 as `[addr]:port`; sx passes the port to ssh as
 `-p`, and an explicit `-p` wins over the port in the address.
 The `-l`, `-p`, `-i`, and `-J` SSH options each require a value.
+
+### Running a command
+
+`sx [-t tenant] target [ssh options] -- command` runs the command once and exits: no TUI,
+ssh's output goes straight to stdout and stderr, stdin is passed on, and the exit code is
+the remote command's (255 for an ssh error). It works without a terminal, so scripts and
+agents can use it:
+
+```sh
+sx -t lab web1 -- df -h /
+sx web -- systemctl is-active nginx || echo down
+sx web1 -- 'cat > /tmp/motd' < motd.txt
+```
+
+- The target resolves as above; several matches fail instead of opening the list.
+- With a terminal ssh questions (host key, password) and the master password are asked in
+  it; without one they are refused at once, so a host with a password from the vault or an
+  unknown host key fails instead of waiting. Hosts with keys and known host keys work.
+- A new address is not saved; `-n` and `-f` are rejected. The tenant must exist.
+- Exit code 2 (with a message on stderr): sx failed before ssh ran (several matches,
+  unknown tenant, master password needed without a terminal).
+- Use `-t` for a full-screen program: `sx web1 -t -- htop`. The outer TERM is passed on.
 
 In the TUI:
 

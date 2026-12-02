@@ -255,24 +255,40 @@ t.esc()
 ok(t.wait() == 0, "esc quits with 0")
 ok("current: lab" in open(f"{CFG}/config.yaml").read(), "last tenant remembered")
 
-# --- start with -t (new tenant) and a target with a command ---
-t = TUI("-t", "ops", "-n", "jump", "keyuser@bastion", "-i", "~/.ssh/k", "--", "hostname")
+# --- start with -t (new tenant) and -n: connects, saved under the name ---
+t = TUI("-t", "ops", "-n", "jump", "keyuser@bastion", "-i", "~/.ssh/k")
 ok(t.expect(r'Tenant "ops" does not exist'), "-t new tenant asks")
 t.send("y")
-ok(t.expect(r"bastion") and t.expect(r"press Enter"), "command output, pause")
-t.send(ENTER)
+ok(t.expect(r"keyuser@bastion:~\$|\$ $", 20), "-t/-n target: logged in")
+t.send("exit" + ENTER)
 ok(t.expect(r"saved keyuser@bastion as jump"), "saved under -n name")
 ok("name: jump" in hosts("ops"), "ops/jump in hosts.yaml", hosts("ops"))
 t.esc()
 ok(t.wait() == 0, "quit")
 
-# --- start with a saved host: runs at once, then the list ---
-t = TUI("-t", "global", "bastion", "--", "echo", "SAVED-OK")
-ok(t.expect(r"SAVED-OK") and t.expect(r"press Enter"), "saved host as target")
-t.send(ENTER)
-ok(t.expect(r"back from bastion|bastion: exit"), "list after command")
-t.esc()
-t.wait()
+
+# --- a command runs once, without the TUI ---
+def sx(*args):
+    return subprocess.run([SX, *args], stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=40)
+
+
+r = sx("-t", "global", "bastion", "--", "echo", "SAVED-OK")
+ok(r.returncode == 0 and r.stdout == "SAVED-OK\n" and "\x1b" not in r.stdout, "command without a tty: plain output", r)
+r = sx("-t", "global", "bast", "--", "exit 7")
+ok(r.returncode == 7, "unique part of a name, remote exit code", r)
+r = sx("-t", "global", "a", "--", "true")
+ok(r.returncode == 2 and "bastion" in r.stderr and "target" in r.stderr, "several matches -> 2", r)
+r = sx("-t", "global", "target", "--", "true")
+ok(r.returncode == 2 and "master password" in r.stderr, "vault host without a tty -> 2", r)
+r = sx("-t", "lab", "keyuser@bastion", "-i", "~/.ssh/k", "--", "hostname")
+ok(r.returncode == 0 and "bastion" in r.stdout and "keyuser" not in hosts("lab"), "new address runs, not saved", r)
+r = sx("-t", "nosuch", "bastion", "--", "true")
+ok(r.returncode == 2 and "not found" in r.stderr, "unknown tenant -> 2", r)
+t = TUI("-t", "global", "target", "--", "echo", "PW-$((1+1))")
+ok(t.expect(r"master password: "), "command with a tty: master asked")
+t.send(M + ENTER)
+ok(t.expect(r"PW-2", 30), "command on target with the stored password")
+ok(t.wait() == 0, "command with a tty exits with its code")
 
 ok(not leaks(PW) and not leaks(M), "no secrets left on disk", leaks(PW) + leaks(M))
 print("FAILED: %d" % fails if fails else "ALL PASSED", flush=True)

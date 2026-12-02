@@ -25,6 +25,11 @@ With a target (saved host, the only saved host whose name contains it, or
 [user@]host[:port]) it connects right away and opens the list after ssh exits.
 Any address you log in to is saved.
 
+With a target and a command (after -- or the ssh options) sx runs the
+command once without the TUI and exits with its code; it works without a
+terminal too (then ssh questions and vault passwords are not available).
+A new address is not saved. Exit 2: sx failed before ssh ran.
+
   -t, --tenant <t>   tenant (default: last used, else global); a new tenant
                      is created after confirmation
   -f, --filter <q>   initial filter text
@@ -76,8 +81,14 @@ func run(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stdout, "sx", version)
 		return 0
 	}
-	if !ttyio.Interactive() {
-		fmt.Fprintln(stderr, "sx: needs a terminal (sx is interactive only; for scripts use ssh <tenant>.<host> via the Include)")
+	rest := fs.Args()
+	command := len(rest) > 0 && hasCommand(rest[1:])
+	if command && (name != "" || filter != "") {
+		fmt.Fprintln(stderr, "sx: -n and -f are for the host list, not with a command")
+		return exitUsage
+	}
+	if !command && !ttyio.Interactive() {
+		fmt.Fprintln(stderr, "sx: needs a terminal (without one only `sx [-t tenant] host -- command` runs)")
 		return exitUsage
 	}
 	if err := secure.NoDump(); err != nil {
@@ -96,14 +107,17 @@ func run(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "sx:", err)
 		return exitUsage
 	}
-	if t == config.DefaultTenant {
+	if t == config.DefaultTenant || command {
 		if err := config.EnsureTenant(t); err != nil {
 			fmt.Fprintln(stderr, "sx:", err)
-			return 1
+			return exitNotRun
 		}
 	}
+	if command {
+		return runCommand(t, rest[0], rest[1:], stdout, stderr)
+	}
 	o := tui.Options{Tenant: t, Filter: filter, Name: name}
-	if rest := fs.Args(); len(rest) > 0 {
+	if len(rest) > 0 {
 		o.Target, o.Args = rest[0], rest[1:]
 	}
 	if err := tui.Run(o); err != nil {

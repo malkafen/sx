@@ -1,6 +1,7 @@
 package app
 
 import (
+	"bytes"
 	"io"
 	"os"
 	"path/filepath"
@@ -48,6 +49,7 @@ Are you sure you want to continue connecting (yes/no/[fingerprint])? ")
             [ "$ans" = yes ] || { echo 'Host key verification failed.' >> "$log"; exit 255; }
             echo 'Authenticated to h ([10.0.0.1]:22) using "publickey".' >> "$log"; exit 0 ;;
   hang)     sleep 30; exit 0 ;;
+  run)      echo "OUT:$(cat)"; echo ERR >&2; exit 7 ;;
 esac
 exit 1
 `
@@ -653,5 +655,48 @@ func TestLastLineKeepsRefusal(t *testing.T) {
 	l.Write([]byte("Connection refused\nDisconnected from h port 22\n"))
 	if got := l.get(); !strings.HasPrefix(got, "Disconnected") {
 		t.Fatal(got)
+	}
+}
+
+// TestRun covers a command run without the TUI: stdin, stdout and stderr of
+// ssh are the caller's, the exit code is ssh's, a new address is not saved,
+// and without a terminal ssh questions are refused at once.
+func TestRun(t *testing.T) {
+	e := setup(t)
+	t.Setenv("FAKE_MODE", "run")
+	s, err := Prepare(Request{Tenant: "lab", Target: "u@203.0.113.5", Args: []string{"--", "uptime"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out, errOut bytes.Buffer
+	code, err := s.Run(strings.NewReader("IN"), &out, &errOut, false)
+	if err != nil || code != 7 || out.String() != "OUT:IN\n" || errOut.String() != "ERR\n" {
+		t.Fatalf("code %d, err %v, stdout %q, stderr %q", code, err, out.String(), errOut.String())
+	}
+	args, _ := os.ReadFile(e.args)
+	if a := string(args); !strings.Contains(a, "ConnectTimeout=15") || !strings.HasSuffix(a, "u@203.0.113.5\nuptime\n") || strings.Contains(a, "-E\n") {
+		t.Fatalf("ssh args:\n%s", a)
+	}
+	if f, _ := config.LoadHosts("lab"); f == nil || len(f.Hosts) != 0 {
+		t.Fatalf("a command saved %v", f.Hosts)
+	}
+
+	t.Setenv("FAKE_MODE", "ask")
+	s, err = Prepare(Request{Tenant: "lab", Target: "u@203.0.113.5", Args: []string{"--", "uptime"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan int, 1)
+	go func() {
+		code, _ := s.Run(strings.NewReader(""), io.Discard, io.Discard, false)
+		done <- code
+	}()
+	select {
+	case code := <-done:
+		if code != 255 {
+			t.Fatalf("refused password: exit %d", code)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("a question without a terminal waits for an answer")
 	}
 }

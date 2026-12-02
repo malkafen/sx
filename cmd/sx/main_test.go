@@ -1,0 +1,57 @@
+package main
+
+import (
+	"bytes"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/malkafen/sx/internal/app"
+	"github.com/malkafen/sx/internal/config"
+)
+
+func TestCommandErrors(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("HOME", dir)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(dir, "cfg"))
+	t.Setenv("XDG_STATE_HOME", filepath.Join(dir, "state"))
+	if err := config.CreateTenant("lab"); err != nil {
+		t.Fatal(err)
+	}
+	for _, n := range []string{"web1", "web2"} {
+		if err := app.AddHost("lab", config.Host{Name: n, Host: "10.0.1.15"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, c := range []struct {
+		args []string
+		code int
+		err  string
+	}{
+		{[]string{"-t", "lab", "web", "--", "uptime"}, exitNotRun, `2 hosts match "web": web1, web2`},
+		{[]string{"-t", "nosuch", "web1", "--", "uptime"}, exitNotRun, "not found"},
+		{[]string{"-t", "lab", "-n", "x", "web1", "--", "uptime"}, exitUsage, "not with a command"},
+		{[]string{"-t", "lab", "web1"}, exitUsage, "needs a terminal"},
+	} {
+		var out, errOut bytes.Buffer
+		if code := run(c.args, &out, &errOut); code != c.code || !strings.Contains(errOut.String(), c.err) {
+			t.Errorf("sx %v: exit %d, stderr %q; want %d, %q", c.args, code, errOut.String(), c.code, c.err)
+		}
+	}
+}
+
+func TestHasCommand(t *testing.T) {
+	for _, c := range []struct {
+		args []string
+		want bool
+	}{
+		{nil, false},
+		{[]string{"-p", "2222"}, false},
+		{[]string{"--", "uptime"}, true},
+		{[]string{"-J", "bastion", "uptime"}, true},
+	} {
+		if got := hasCommand(c.args); got != c.want {
+			t.Errorf("hasCommand(%q) = %v", c.args, got)
+		}
+	}
+}

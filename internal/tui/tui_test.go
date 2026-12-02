@@ -448,9 +448,9 @@ func TestResolveTarget(t *testing.T) {
 		{q: "10.0.1.15:2222", target: "10.0.1.15:2222"},
 		{q: "ops", target: "ops"}, // no match: new address
 	} {
-		target, matches := resolveTarget(c.q, c.name, hs)
+		target, matches := app.ResolveTarget(c.q, c.name, hs)
 		if target != c.target || strings.Join(matches, ",") != strings.Join(c.matches, ",") {
-			t.Errorf("resolveTarget(%q, %q) = %q, %v; want %q, %v", c.q, c.name, target, matches, c.target, c.matches)
+			t.Errorf("ResolveTarget(%q, %q) = %q, %v; want %q, %v", c.q, c.name, target, matches, c.target, c.matches)
 		}
 	}
 }

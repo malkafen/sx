@@ -161,3 +161,31 @@ func SetAuth(t, name, auth string) error {
 	h.Auth = auth
 	return saveHosts(t, f)
 }
+
+// ResolveTarget returns what a target from the command line connects to: the
+// saved host named q, else the address q. A q that is part of saved host
+// names connects to the name if it is the only one; several names are
+// returned with no target.
+func ResolveTarget(q, name string, hosts []HostView) (string, []string) {
+	for _, h := range hosts {
+		if h.Name == q {
+			return q, nil
+		}
+	}
+	if name != "" || strings.ContainsAny(q, "@:") {
+		return q, nil
+	}
+	var names []string
+	for _, h := range hosts {
+		if strings.Contains(strings.ToLower(h.Name), strings.ToLower(q)) {
+			names = append(names, h.Name)
+		}
+	}
+	switch len(names) {
+	case 0:
+		return q, nil
+	case 1:
+		return names[0], nil
+	}
+	return "", names
+}

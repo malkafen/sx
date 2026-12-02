@@ -39,6 +39,8 @@ sx [-t tenant] [-f filter] [-n name] [target [ssh options] [-- command]]
   -n, --name <name>  name to save a new address under (default: the address)
   target             saved host (web1), a unique part of its name (web), or address [user@]host[:port]:
                      connect at once, then open the TUI on that host
+  -- command         with a target: run once without the TUI (no tty needed), exit with
+                     ssh's code; new addresses are not saved; exit 2 if sx fails first
   ssh options        -l user, -p port, -i key, -J jump (jump = host of the same tenant),
                      -o Key=Value (whitelist), anything else is passed to ssh as is
   -v, --version | -h, --help
@@ -387,7 +389,7 @@ Without a local Go: `make GO="docker run --rm -u $(id -u) -v $PWD:/src -w /src
 | Risk | Mitigation |
 |---|---|
 | Auto-save clutters the list | saved only after login; no duplicates by address; ctrl+d |
-| Not scriptable without commands | intentional; for scripts use `ssh lab.web1` through the Include |
+| Scripts and agents | `sx host -- cmd` runs once without a tty (keys only: no vault without a terminal); `ssh lab.web1` through the Include |
 | sx binary replaced | root-owned install, checked by diagnostics |
 | Master password brute force on vault.age | scrypt, at least 12 characters |
 | OpenSSH < 8.4 | diagnostics; password hosts are not supported |
