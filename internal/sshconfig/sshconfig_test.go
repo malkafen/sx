@@ -130,3 +130,18 @@ func TestInclude(t *testing.T) {
 		t.Fatalf("after remove:\n%s", b)
 	}
 }
+
+// TestParseLongLines: a line longer than bufio's default 64 KiB does not
+// silently end the import; one past maxLine is reported.
+func TestParseLongLines(t *testing.T) {
+	long := "# " + strings.Repeat("x", 100<<10)
+	got, warn := Parse(strings.NewReader("Host a\n" + long + "\nHost b\n  User u\n"))
+	if len(got) != 2 || got[1].Host.Name != "b" || got[1].Host.User != "u" || len(warn) != 0 {
+		t.Fatalf("100 KiB line: hosts %+v, warnings %v", got, warn)
+	}
+	huge := "# " + strings.Repeat("x", maxLine)
+	got, warn = Parse(strings.NewReader("Host a\n" + huge + "\nHost b\n"))
+	if len(got) != 1 || len(warn) != 1 || !strings.Contains(warn[0], "line 2:") || !strings.Contains(warn[0], "not read") {
+		t.Fatalf("huge line: hosts %+v, warnings %v", got, warn)
+	}
+}

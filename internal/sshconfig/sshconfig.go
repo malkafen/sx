@@ -157,9 +157,8 @@ func HasInclude() bool {
 	if err != nil {
 		return false
 	}
-	sc := bufio.NewScanner(bytes.NewReader(b))
-	for sc.Scan() {
-		if isOurInclude(strings.TrimSpace(sc.Text())) {
+	for _, l := range strings.Split(string(b), "\n") {
+		if isOurInclude(strings.TrimSpace(l)) {
 			return true
 		}
 	}
@@ -234,6 +233,7 @@ func Parse(r io.Reader) ([]Imported, []string) {
 	var cur []int
 	inMatch := false
 	sc := bufio.NewScanner(r)
+	sc.Buffer(nil, maxLine)
 	ln := 0
 	for sc.Scan() {
 		ln++
@@ -304,8 +304,14 @@ func Parse(r io.Reader) ([]Imported, []string) {
 			}
 		}
 	}
+	if err := sc.Err(); err != nil {
+		global = append(global, fmt.Sprintf("line %d: %v; the rest of the file was not read", ln+1, err))
+	}
 	return out, global
 }
+
+// maxLine is the longest ssh_config line Parse reads.
+const maxLine = 1 << 20
 
 func splitKV(line string) (string, string) {
 	i := strings.IndexAny(line, " \t=")
