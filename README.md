@@ -5,7 +5,7 @@ type an address, log in, and the host is saved. Hosts are grouped into tenants,
 passwords live in an encrypted vault, and the connection itself is made by the
 system OpenSSH.
 
-![sx main screen](docs/screenshot.png)
+![sx: six hosts in panes with multi-input, a new address saved, a split](docs/demo.gif)
 
 ## Install
 
