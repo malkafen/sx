@@ -169,7 +169,7 @@ ok("name: bastion" in h and "user: keyuser" in h and "identity: ~/.ssh/k" in h, 
 
 # --- failed logins are not saved ---
 t.send("/nouser@bastion -o PasswordAuthentication=no -o KbdInteractiveAuthentication=no" + ENTER)
-ok(t.expect(r"Permission denied.*\(not saved\)", 20), "refused login: error in the TUI, not saved")
+ok(t.expect(r"\(not saved\): .*Permission denied", 20), "refused login: error in the TUI, not saved")
 t.esc()
 t.send("/keyuser@bastion:2" + ENTER)
 ok(t.expect(r"\(not saved\)", 20), "closed port: not saved")

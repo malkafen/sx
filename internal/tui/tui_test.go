@@ -398,7 +398,7 @@ func TestConnectAddressSaves(t *testing.T) {
 	waitFor(t, tm, "no hosts yet")
 	tm.Type("/bad.example")
 	key(tm, tea.KeyEnter)
-	waitFor(t, tm, "(not saved)")
+	waitFor(t, tm, "bad.example (not saved): ")
 	if len(hostsOf(t, "lab").Hosts) != 0 {
 		t.Fatal("failed login saved")
 	}
@@ -1283,7 +1283,7 @@ func TestFailedLoginRestoresTypedAddress(t *testing.T) {
 	waitFor(t, tm, "no hosts yet")
 	tm.Type("/u@bad.example")
 	key(tm, tea.KeyEnter)
-	waitFor(t, tm, "(not saved)")
+	waitFor(t, tm, "bad.example (not saved): ")
 	tm.Type("x") // continues the restored address
 	tm.Quit()
 	tm.WaitFinished(t, teatest.WithFinalTimeout(3*time.Second))
