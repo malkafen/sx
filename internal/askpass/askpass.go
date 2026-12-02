@@ -109,6 +109,16 @@ func Start(creds []Cred, ask AskFunc) (*Server, error) {
 	if err != nil {
 		return nil, err
 	}
+	// macOS has a 104-byte sun_path, including the terminating NUL.
+	if len(filepath.Join(dir, "s")) > 103 {
+		if err := os.RemoveAll(dir); err != nil {
+			return nil, err
+		}
+		dir, err = os.MkdirTemp(os.TempDir(), "askpass-")
+		if err != nil {
+			return nil, err
+		}
+	}
 	if err := os.Chmod(dir, 0o700); err != nil {
 		os.RemoveAll(dir)
 		return nil, err
