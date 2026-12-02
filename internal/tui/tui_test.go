@@ -33,6 +33,14 @@ for a in "$@"; do
 done
 auth() { echo 'Authenticated to h ([10.0.0.1]:22) using "publickey".' >> "$log"; }
 case "$*" in
+  *lost.example*) # the connection drops after a line of input
+    auth
+    printf 'PROMPT$ '
+    read -r l
+    echo "got:$l"
+    printf 'PROMPT$ Connection to lost.example closed by remote host.\r\n' >&2
+    printf 'Connection to lost.example closed.\r\n' >&2
+    exit 255 ;;
   *.shell*) # an interactive shell
     auth
     printf 'PROMPT$ '
@@ -966,6 +974,26 @@ func TestMenuVimKeys(t *testing.T) {
 func prefix(tm *teatest.TestModel, k string) {
 	key(tm, tea.KeyCtrlBackslash)
 	tm.Type(k)
+}
+
+// TestConnectionLost: a dropped connection keeps the pane with its screen
+// and says why, in ssh's words, until enter.
+func TestConnectionLost(t *testing.T) {
+	setup(t, "lab")
+	tm := start(t, Options{Tenant: "lab"})
+	waitFor(t, tm, "no hosts yet")
+	tm.Type("/u@lost.example")
+	key(tm, tea.KeyEnter)
+	waitFor(t, tm, "PROMPT$")
+	tm.Type("before")
+	key(tm, tea.KeyEnter)
+	waitAll(t, tm, "got:before", "lost.example: connection lost: Connection to lost.example closed by remote host.",
+		"closed by remote host. · press Enter to close the")
+	key(tm, tea.KeyEnter)
+	waitAll(t, tm, "search:", "lost.example: connection lost: Connection to lost.example closed by remote host.")
+	if hostsOf(t, "lab").Find("lost.example") == nil {
+		t.Fatal("a lost session that logged in is not saved")
+	}
 }
 
 func TestTabs(t *testing.T) {

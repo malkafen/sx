@@ -96,9 +96,22 @@ type Result struct {
 	ManualPassword bool
 	Typed          string
 	LastLine       string   // last ssh message line (for the status line)
+	Reason         string   // ssh's last message about the end of the connection
 	JumpSaved      string   // name of a foreign jump saved as its own host, if any
 	GroupsAdded    []string // requested groups added to an already saved Host
 	Err            error    // launch or save error
+}
+
+// Lost reports a session that logged in and then ended with ssh's own error
+// (exit 255): the connection dropped or was closed by the remote side.
+func (r Result) Lost() bool { return r.Authed && !r.Cancelled && r.Code == 255 }
+
+// LostReason is why a lost connection ended, in ssh's words when it said so.
+func (r Result) LostReason() string {
+	if r.Reason != "" {
+		return r.Reason
+	}
+	return "ssh exited with code 255"
 }
 
 // Prompt is a question ssh asks during login, shown by the TUI.
@@ -160,6 +173,7 @@ type Session struct {
 	stop      chan struct{} // closed when ssh has exited
 	exited    chan struct{} // closed when the log is drained
 	output    *lastLine
+	tail      *tail // output after Attach
 	sink      *runner.Sink
 	cancelled atomic.Bool
 	immediate bool // authentication cannot be observed: attach at once
@@ -426,7 +440,12 @@ func (s *Session) ask(p askpass.Prompt) (string, bool, bool) {
 
 // Attach sends the buffered and all further output of ssh to w and returns
 // a writer for the user's input.
-func (s *Session) Attach(w io.Writer) io.Writer { return s.proc.Attach(w) }
+func (s *Session) Attach(w io.Writer) io.Writer {
+	s.mu.Lock()
+	s.tail = &tail{w: w}
+	s.mu.Unlock()
+	return s.proc.Attach(s.tail)
+}
 
 // SaveAddress saves a new address right after the Authed event, so that a
 // long session does not wait for its end. It returns the new host name, or
@@ -463,8 +482,11 @@ func (s *Session) Finish() Result {
 			return
 		}
 		s.mu.Lock()
-		authLine := s.authLine
+		authLine, tl := s.authLine, s.tail
 		s.mu.Unlock()
+		if tl != nil {
+			res.Reason = tl.reason()
+		}
 		switch {
 		case authLine != "":
 			res.Authed = true
@@ -803,4 +825,79 @@ func (l *lastLine) get() string {
 		return l.denied
 	}
 	return s
+}
+
+// tail forwards a session's output and keeps its end, where ssh says why
+// the connection ended.
+type tail struct {
+	w  io.Writer
+	mu sync.Mutex
+	b  []byte
+}
+
+const (
+	tailMax   = 4096
+	tailLines = 4 // ssh's closing messages are the last lines of the output
+)
+
+func (t *tail) Write(p []byte) (int, error) {
+	t.mu.Lock()
+	t.b = append(t.b, p...)
+	if len(t.b) > tailMax {
+		t.b = t.b[len(t.b)-tailMax:]
+	}
+	t.mu.Unlock()
+	return t.w.Write(p)
+}
+
+// sshEnd are the starts of the messages ssh prints when a connection ends
+// on its own (clientloop.c, packet.c, ssh.c).
+var sshEnd = []string{
+	"Connection to ",
+	"Connection closed by ",
+	"Connection reset by ",
+	"Timeout, server ",
+	"client_loop: ",
+	"Read from remote host ",
+	"Write failed: ",
+	"packet_write_wait: ",
+	"Received disconnect from ",
+	"Disconnected from ",
+	"ssh_dispatch_run_fatal: ",
+	"Bad packet length ",
+	"Corrupted MAC on input",
+}
+
+// reason is the last ssh message about the end of the connection in the
+// last lines of the output, "" if there is none. The bare "Connection to X closed." that
+// follows a more telling message gives way to it.
+func (t *tail) reason() string {
+	t.mu.Lock()
+	var lines []string
+	for _, l := range strings.Split(string(t.b), "\n") {
+		if l = strings.TrimSpace(l); l != "" {
+			lines = append(lines, l)
+		}
+	}
+	t.mu.Unlock()
+	found, bare := "", ""
+	for _, l := range lines[max(0, len(lines)-tailLines):] {
+		for _, p := range sshEnd {
+			i := strings.Index(l, p) // after a prompt without a newline
+			if i < 0 {
+				continue
+			}
+			l = l[i:]
+			if strings.HasPrefix(l, "Connection to ") && strings.HasSuffix(l, " closed.") {
+				bare = l
+			} else {
+				found = l
+			}
+			break
+		}
+	}
+	if found == "" {
+		return bare
+	}
+	return found
 }

@@ -205,15 +205,23 @@ func (m *model) paneOutput(p *pane) tea.Cmd {
 }
 
 // paneExited handles the end of a session shown in a pane: a normal end
-// of an interactive session closes the pane, otherwise the output stays
-// until enter.
+// of an interactive session closes the pane, otherwise (a remote command,
+// a failure, a dropped connection) the output stays until enter.
 func (m *model) paneExited(p *pane) tea.Cmd {
 	p.done = true
 	r := p.s.Finish()
-	if p.closing || (r.Authed && !p.s.HasCommand()) {
+	if p.closing || (r.Authed && !p.s.HasCommand() && !r.Lost()) {
 		return m.closePane(p)
 	}
+	if r.Lost() {
+		m.setStatus(lostMsg(p.label(), r), true)
+	}
 	return nil
+}
+
+// lostMsg says that the connection of a logged-in session dropped and why.
+func lostMsg(label string, r app.Result) string {
+	return label + ": connection lost: " + r.LostReason()
 }
 
 // closePane removes a pane whose ssh has exited and reports the result;

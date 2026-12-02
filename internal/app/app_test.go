@@ -746,3 +746,22 @@ func TestRun(t *testing.T) {
 		t.Fatal("a question without a terminal waits for an answer")
 	}
 }
+
+func TestTailReason(t *testing.T) {
+	for _, c := range []struct{ out, want string }{
+		{"$ ls\r\nfile\r\n$ Connection to web1 closed by remote host.\r\nConnection to web1 closed.\r\n",
+			"Connection to web1 closed by remote host."},
+		{"\x1b[32muser@web1\x1b[0m:~$ Timeout, server web1 not responding.\r\n", "Timeout, server web1 not responding."},
+		{"$ \r\nclient_loop: send disconnect: Broken pipe\r\nConnection to web1 closed.\r\n",
+			"client_loop: send disconnect: Broken pipe"},
+		{"$ exit 255\r\nlogout\r\nConnection to web1 closed.\r\n", "Connection to web1 closed."},
+		{"$ exit 255\r\nlogout\r\n", ""},
+		{"Connection to old closed.\r\n1\r\n2\r\n3\r\n4\r\n", ""},
+	} {
+		tl := &tail{w: io.Discard}
+		_, _ = tl.Write([]byte(c.out))
+		if got := tl.reason(); got != c.want {
+			t.Errorf("reason(%q) = %q, want %q", c.out, got, c.want)
+		}
+	}
+}

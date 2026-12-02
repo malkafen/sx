@@ -309,6 +309,8 @@ func (m *model) connDone(s *app.Session) tea.Cmd {
 			line += " (not saved)"
 		}
 		m.setStatus(label+": "+line, true)
+	case r.Lost():
+		m.setStatus(lostMsg(label, r), true)
 	case r.Saved:
 		m.setStatus(savedMsg(s.Target(), r.Host, r.JumpSaved), false)
 	case r.Code != 0:
