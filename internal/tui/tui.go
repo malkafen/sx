@@ -137,6 +137,9 @@ type model struct {
 	clicks   int         // quick presses on the same pane cell: 2 word, 3 line
 	pressPt  point       // the cell of the last of them
 	pressAt  time.Time   // and its time
+	// statusGen counts setStatus calls; statusTimed is the one whose expiry
+	// is scheduled
+	statusGen, statusTimed int
 }
 
 type startMsg struct{}
@@ -195,7 +198,10 @@ func resolveTarget(q, name string, hosts []app.HostView) (string, []string) {
 	return "", names
 }
 
-func (m *model) setStatus(s string, isErr bool) { m.status, m.isErr = s, isErr }
+func (m *model) setStatus(s string, isErr bool) {
+	m.status, m.isErr = s, isErr
+	m.statusGen++
+}
 
 func (m *model) setErr(err error) { m.setStatus(err.Error(), !app.IsWarning(err)) }
 
@@ -260,7 +266,30 @@ func (m *model) selected() *app.HostView {
 	return nil
 }
 
+// statusTTL is how long an informational status stays; an error stays until
+// the next status.
+const statusTTL = 5 * time.Second
+
+// statusExpireMsg clears the status if it is still the gen-th one.
+type statusExpireMsg struct{ gen int }
+
 func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	if e, ok := msg.(statusExpireMsg); ok {
+		if e.gen == m.statusGen && !m.isErr && m.picking == nil {
+			m.status = ""
+		}
+		return m, nil
+	}
+	_, cmd := m.update(msg)
+	if m.status != "" && !m.isErr && m.statusGen != m.statusTimed {
+		gen := m.statusGen
+		m.statusTimed = gen
+		cmd = tea.Batch(cmd, tea.Tick(statusTTL, func(time.Time) tea.Msg { return statusExpireMsg{gen} }))
+	}
+	return m, cmd
+}
+
+func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		m.w, m.h = msg.Width, msg.Height
@@ -303,7 +332,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.drag != nil {
 			// the release was lost, e.g. over tmux's status line
 			done := m.endDrag()
-			_, cmd := m.Update(msg)
+			_, cmd := m.update(msg)
 			return m, tea.Batch(done, cmd)
 		}
 	}

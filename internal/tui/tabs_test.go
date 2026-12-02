@@ -144,3 +144,42 @@ func TestClearStaleSync(t *testing.T) {
 		t.Fatal("marks wrongly cleared with two panes")
 	}
 }
+
+// TestStatusExpires covers an informational status going away after a
+// while, unlike a newer one, an error and the pick hint.
+func TestStatusExpires(t *testing.T) {
+	m := &model{}
+	set := func(s string, isErr bool) tea.Cmd {
+		_, cmd := m.Update(applyMsg(func(m *model) tea.Cmd { m.setStatus(s, isErr); return nil }))
+		return cmd
+	}
+	if set("saved web1 as web1 (ctrl+e to edit)", false) == nil {
+		t.Fatal("no expiry scheduled")
+	}
+	if _, cmd := m.Update(tea.KeyMsg{Type: tea.KeyDown}); cmd != nil {
+		t.Fatal("expiry scheduled twice")
+	}
+	old := m.statusGen
+	set("closed web1", false)
+	m.Update(statusExpireMsg{old})
+	if m.status != "closed web1" {
+		t.Fatalf("an older expiry cleared a newer status: %q", m.status)
+	}
+	m.Update(statusExpireMsg{m.statusGen})
+	if m.status != "" {
+		t.Fatalf("status %q did not expire", m.status)
+	}
+	if set("no tab 1", true) != nil {
+		t.Fatal("an error expires")
+	}
+	m.Update(statusExpireMsg{m.statusGen})
+	if m.status != "no tab 1" {
+		t.Fatalf("error cleared: %q", m.status)
+	}
+	m.picking = &batch{}
+	set("choose the host for the new pane", false)
+	m.Update(statusExpireMsg{m.statusGen})
+	if m.status == "" {
+		t.Fatal("the pick hint expired")
+	}
+}
