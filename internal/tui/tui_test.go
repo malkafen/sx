@@ -20,6 +20,7 @@ import (
 	"github.com/malkafen/sx/internal/app"
 	"github.com/malkafen/sx/internal/askpass"
 	"github.com/malkafen/sx/internal/config"
+	"github.com/malkafen/sx/internal/paths"
 	"github.com/malkafen/sx/internal/vault"
 )
 
@@ -993,6 +994,26 @@ func TestConnectionLost(t *testing.T) {
 	waitAll(t, tm, "search:", "lost.example: connection lost: Connection to lost.example closed by remote host.")
 	if hostsOf(t, "lab").Find("lost.example") == nil {
 		t.Fatal("a lost session that logged in is not saved")
+	}
+}
+
+// TestShutdownCancelsLogin: quitting (e.g. on SIGHUP) while a login is in
+// progress stops its ssh and removes its askpass socket and log.
+func TestShutdownCancelsLogin(t *testing.T) {
+	setup(t, "lab")
+	tm := start(t, Options{Tenant: "lab"})
+	waitFor(t, tm, "no hosts yet")
+	tm.Type("/u@slow.example")
+	key(tm, tea.KeyEnter)
+	waitFor(t, tm, "connecting to u@slow.example")
+	if ents, _ := os.ReadDir(paths.RuntimeDir()); len(ents) == 0 {
+		t.Fatal("no askpass socket or log while connecting")
+	}
+	_ = tm.Quit()
+	m := tm.FinalModel(t, teatest.WithFinalTimeout(5*time.Second)).(*model)
+	m.shutdown()
+	if ents, _ := os.ReadDir(paths.RuntimeDir()); len(ents) != 0 {
+		t.Fatalf("left in the runtime directory: %v", ents)
 	}
 }
 

@@ -326,16 +326,23 @@ func (m *model) quit() tea.Cmd {
 }
 
 // shutdown ends all sessions after the program has stopped, so that new
-// addresses are still saved and history is written.
+// addresses are still saved and history is written. A login in progress is
+// cancelled, so its ssh does not outlive sx and its askpass socket and log
+// are removed.
 func (m *model) shutdown() {
-	ps := m.allPanes()
-	for _, p := range ps {
+	var ss []*app.Session
+	for _, p := range m.allPanes() {
 		p.s.Close()
+		ss = append(ss, p.s)
+	}
+	if c := m.conn; c != nil && c.s != nil && m.paneOf(c) == nil {
+		c.s.Cancel()
+		ss = append(ss, c.s)
 	}
 	deadline := time.After(3 * time.Second)
-	for _, p := range ps {
+	for _, s := range ss {
 		res := make(chan struct{})
-		go func() { p.s.Finish(); close(res) }()
+		go func() { s.Finish(); close(res) }()
 		select {
 		case <-res:
 		case <-deadline:
