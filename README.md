@@ -73,9 +73,10 @@ sx web1 -- 'cat > /tmp/motd' < motd.txt
 - With a terminal ssh questions (host key, password) and the master password are asked in
   it; without one they are refused at once, so a host with a password from the vault or an
   unknown host key fails instead of waiting. Hosts with keys and known host keys work.
-- A new address is not saved; `-n` and `-f` are rejected. The tenant must exist.
-- Exit code 2 (with a message on stderr): sx failed before ssh ran (several matches,
-  unknown tenant, master password needed without a terminal).
+- A new address is not saved; `-n`, `-f`, and `-g` are rejected. The tenant must exist.
+- Exit code 2 (with a message on stderr): sx could not run the command, for example because
+  of those flags, several matches, an unknown tenant, or a master password needed without a
+  terminal. Other command-line usage errors exit 64.
 - Use `-t` for a full-screen program: `sx web1 -t -- htop`. The outer TERM is passed on.
 
 In the TUI:
