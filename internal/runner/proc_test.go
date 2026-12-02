@@ -2,7 +2,10 @@ package runner
 
 import (
 	"bytes"
+	"os"
+	"os/signal"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -33,19 +36,23 @@ func TestSessionTerm(t *testing.T) {
 }
 
 // TestKillGracefulHUP checks that a process which exits on SIGHUP is not
-// SIGKILLed: it should finish well within the grace period.
+// SIGKILLed. The signal it died of is checked, not the time it took, which
+// a loaded machine can stretch past the grace period.
 func TestKillGracefulHUP(t *testing.T) {
+	// under nohup SIGHUP is ignored and children inherit that; sx itself
+	// catches SIGHUP before it starts ssh, which gives ssh the default
+	signal.Notify(make(chan os.Signal, 1), syscall.SIGHUP)
+	defer signal.Reset(syscall.SIGHUP)
 	p := startShell(t, "sleep 30")
 	defer p.Close()
-	start := time.Now()
 	p.Kill()
 	select {
 	case <-p.done:
-	case <-time.After(killGrace):
-		t.Fatal("process ignoring SIGHUP was not reaped before the grace period")
+	case <-time.After(killGrace + 5*time.Second):
+		t.Fatal("process was not reaped")
 	}
-	if d := time.Since(start); d >= killGrace {
-		t.Fatalf("took %v, expected a quick HUP exit", d)
+	if p.code != 128+int(syscall.SIGHUP) {
+		t.Fatalf("exit code %d, want %d (SIGHUP, not SIGKILL)", p.code, 128+int(syscall.SIGHUP))
 	}
 }
 
