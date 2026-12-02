@@ -621,17 +621,25 @@ func (m *model) barRight() string {
 	if t := m.tab(); t != nil && t.focus != nil && !t.titled() {
 		scroll = t.focus.scrollLabel()
 	}
-	switch {
-	case m.prefix:
-		right = stTabOn.Render(" ^\\ ") + stBar.Render(" tab command… ")
-	case scroll != "":
-		right = stTabOn.Render(" " + scroll + " ")
-	case m.status != "" && m.active > 0:
+	status := ""
+	if m.status != "" && m.active > 0 {
 		st := stBar.Foreground(lipgloss.Color("150"))
 		if m.isErr {
 			st = st.Foreground(lipgloss.Color("210"))
 		}
-		right = st.Render(m.status + " ")
+		status = st.Render(m.status + " ")
+	}
+	switch {
+	case m.prefix:
+		right = stTabOn.Render(" ^\\ ") + stBar.Render(" tab command… ")
+	case scroll != "":
+		if status != "" {
+			scroll, _, _ = strings.Cut(scroll, " · ") // without the key hints
+			status = stBar.Render(" ") + status
+		}
+		right = stTabOn.Render(" "+scroll+" ") + status
+	case status != "":
+		right = status
 	default:
 		right = stBar.Foreground(lipgloss.Color("245")).Render("^\\ ? keys ")
 	}

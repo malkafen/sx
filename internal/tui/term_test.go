@@ -139,3 +139,84 @@ func TestScreenAltScreenKeepsNoHistory(t *testing.T) {
 		t.Fatalf("alternate screen added %d lines", n)
 	}
 }
+
+func TestScreenSelection(t *testing.T) {
+	s := newScreen(10, 3)
+	defer s.close()
+	s.connect(&syncBuf{})
+	_, _ = s.Write([]byte("one\r\ntwo  x  \r\n三四z\r\nfour\r\nfive"))
+	s.setScroll(true)
+	s.scrollBy(2) // lines 0-2: two of history, one of the screen
+	s.selStart(0, 1)
+	if s.hasSel() || s.selText() != "" {
+		t.Fatal("a press alone selected")
+	}
+	want := "ne\ntwo  x\n三四"
+	for _, col := range []int{2, 3} { // 四 and its right half
+		s.selTo(2, col)
+		if got := s.selText(); got != want {
+			t.Fatalf("to column %d: %q", col, got)
+		}
+	}
+	s.selStart(2, 2)
+	s.selTo(0, 1) // backwards
+	if got := s.selText(); got != want {
+		t.Fatalf("reversed: %q", got)
+	}
+	if !strings.Contains(s.lines(false)[1], "7m") {
+		t.Fatalf("not highlighted: %q", s.lines(false))
+	}
+
+	s.setScroll(false)
+	_, _ = s.Write([]byte("\r\nsix")) // three in history, the selection stays on its text
+	if got := s.selText(); got != want {
+		t.Fatalf("after output: %q", got)
+	}
+	if l := s.lines(false); strings.Contains(strings.Join(l, ""), "7m") {
+		t.Fatalf("highlight moved with the output: %q", l)
+	}
+
+	if !s.selWord(0, 1) || s.selText() != "four" {
+		t.Fatalf("word: %q", s.selText())
+	}
+	if !strings.Contains(s.lines(false)[0], "7m") {
+		t.Fatalf("word not highlighted: %q", s.lines(false))
+	}
+	if s.selWord(0, 6) || s.hasSel() {
+		t.Fatal("a click on a space selected a word")
+	}
+	s.selLine(2)
+	if s.selText() != "six" {
+		t.Fatalf("line: %q", s.selText())
+	}
+	_, _ = s.Write([]byte("\x1b[?1049h"))
+	if s.hasSel() {
+		t.Fatal("the alternate screen kept the selection")
+	}
+	s.selLine(0)
+	s.resize(12, 3)
+	if s.hasSel() {
+		t.Fatal("a resize kept the selection")
+	}
+}
+
+// TestSelectionShortAndWide covers the highlight past the end of a short
+// history line and a selection starting on the right half of a wide
+// character.
+func TestSelectionShortAndWide(t *testing.T) {
+	s := newScreen(20, 3)
+	defer s.close()
+	_, _ = s.Write([]byte("12\r\n日本語 end\r\n3\r\n4\r\n5"))
+	s.setScroll(true)
+	s.scrollBy(2)
+	s.selStart(0, 10)
+	s.selTo(0, 12)
+	if l := s.lines(false)[0]; !strings.HasPrefix(l, "12        \x1b[7m") {
+		t.Fatalf("highlight of a short history line not at column 10: %q", l)
+	}
+	s.selStart(1, 1)
+	s.selTo(1, 5)
+	if got := s.selText(); got != "日本語" {
+		t.Fatalf("wide start: %q", got)
+	}
+}

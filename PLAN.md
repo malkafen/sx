@@ -171,19 +171,39 @@ are separated by `│`. Every pane's virtual terminal and pty get the size of it
   numbered by a running count. Prefix `[` / PgUp enters a per-pane scroll mode whose view
   starts at a fixed line number, so new output does not move it; keys only scroll, `q`/Esc
   leaves. History lines are not re-wrapped on resize, only clipped or padded.
-- Mouse wheel: with `$TMUX` set sx enables mouse reports (cell motion), otherwise tmux turns
-  the wheel into its own copy mode over sx's alternate screen. A wheel notch scrolls 3 lines of
-  the pane under the pointer (entering scroll mode, leaving it at the bottom); on a remote
-  alternate screen it sends 3 arrow keys to that pane only. The host list moves its cursor, text
-  windows scroll. Left button: a press on a pane focuses it and turns the mouse reports off at
-  once, so tmux's `MouseDrag1Pane` starts copy mode at the pressed cell (tmux anchors at the last
-  event it saw) and a quick second click is tmux's `DoubleClick1Pane`. A press on a host row moves
-  the cursor. A release without a drag (motion of at most one cell along the row) switches the
-  tab of a tab bar label (leaving a pane pick), runs a shown menu item, or connects on a second
-  click on the same host within 400 ms; other overlays ignore clicks. A drag elsewhere turns the
-  reports off too. Then sx polls `#{pane_in_mode}` every 150 ms and turns the reports back on once
-  tmux has left copy mode. Other mouse events are ignored, still no mouse forwarding to the
-  remote side.
+- Mouse wheel and selection: with `$TMUX` set sx enables mouse reports (cell motion), otherwise
+  tmux turns the wheel into its own copy mode over sx's alternate screen; the reports stay on.
+  A wheel notch scrolls 3 lines of the pane under the pointer (entering scroll mode, leaving it
+  at the bottom); on a remote alternate screen it sends 3 arrow keys to that pane only. The host
+  list moves its cursor, text windows scroll. Text selection in panes is sx's own: tmux's copy
+  mode only knows sx's alternate screen and the tmux history from before sx started, not a
+  pane's history. The selection lives in the pane's screen as anchor and head (line number,
+  column) in the same numbering as the scrollback (history line i < added, screen row y is
+  added+y), so it stays on its text when output arrives or the view scrolls; selected cells are
+  drawn reversed. A left press on a pane focuses it and anchors a selection at the cell (other
+  selections of the tab are dropped); motion with the button held moves the head, the column
+  clamped into the pane. Above the pane each motion scrolls one line into the history (entering
+  scroll mode; not on a remote alternate screen) with the head on the top row, below it scrolls
+  down (leaving scroll mode at the bottom) with the head on the last row; while the pointer stays
+  outside a 50 ms tick keeps scrolling (terminals send no motion while the mouse stands still), a
+  generation counter stops stale ticks. A pane that ends at the bottom of the terminal scrolls
+  down already on its last row (terminals clamp the pointer there, tmux reports nothing over its
+  status line). A release tmux never reported (over its status line) is made up for by the next
+  press, wheel notch or key, which copies the selection first. In scroll mode a status replaces
+  the key hints after the scroll position, so `copied N characters` is visible. The release copies the text (cell contents, the right
+  half of wide characters skipped, empty cells as spaces, trailing spaces trimmed, lines joined
+  with newlines) and reports `copied N characters`; a click without a drag selects nothing. Two
+  and three presses on the same cell within 400 ms select and copy a word (run of non-space
+  cells) and the line. The selection is dropped by the next press, a key sent to that pane's
+  ssh (scroll-mode keys keep it), a switch between main and alternate screen, a resize, or the
+  pane closing. Clipboard: inside tmux `tmux load-buffer -w -` (tmux 3.2+ also sets the outer
+  terminal's clipboard), falling back to `tmux load-buffer -`; outside tmux OSC 52 in one write;
+  in addition `pbcopy` on macOS, `wl-copy` (Wayland) or `xclip` / `xsel` (X11) on Linux, each
+  with a 2 s timeout. Elsewhere a press on a host row moves the cursor. A release without a drag
+  (motion of at most one cell along the row) switches the tab of a tab bar label (leaving a pane
+  pick), runs a shown menu item, or connects on a second click on the same host within 400 ms;
+  other overlays ignore clicks, and a drag that starts outside a pane does nothing. Other mouse
+  events are ignored, still no mouse forwarding to the remote side.
 
 ## Auto-save
 

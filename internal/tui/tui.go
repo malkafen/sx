@@ -99,9 +99,6 @@ func Run(o Options) error {
 	// sx's screen; elsewhere the terminal keeps its plain text selection.
 	if os.Getenv("TMUX") != "" {
 		opts = append(opts, tea.WithMouseCellMotion())
-		if mm, ok := m.(*model); ok {
-			mm.mouse = true
-		}
 	}
 	final, err := tea.NewProgram(m, opts...).Run()
 	if m, ok := final.(*model); ok {
@@ -134,11 +131,16 @@ type model struct {
 	picking  *batch      // choosing the host of a new pane in the list
 	marked   []string    // hosts marked with space, opened together
 	retype   string      // address typed in the search line, put back if its login fails
-	mouse    bool        // sx takes mouse reports (inside tmux)
-	lent     bool        // mouse reports are off while tmux selects text
 	down     *point      // where the left button went down, until a drag or release
 	clickAt  time.Time   // last click on a host, for a double click
 	clickRow int         // the host of that click
+	drag     *pane       // the pane whose text the held left button selects
+	dragAt   point       // where the pointer of the drag is
+	ticking  bool        // the drag scrolls its pane on ticks
+	tickGen  int         // the ticks of the current scrolling, older ones stop
+	clicks   int         // quick presses on the same pane cell: 2 word, 3 line
+	pressPt  point       // the cell of the last of them
+	pressAt  time.Time   // and its time
 }
 
 type startMsg struct{}
@@ -289,12 +291,25 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.startTarget()
 	case tea.MouseMsg:
 		return m, m.pointer(msg)
-	case lendMsg:
-		if msg.busy {
-			return m, waitLent()
+	case dragTickMsg:
+		if m.drag != nil && msg.gen == m.tickGen {
+			return m, m.dragStep(true)
 		}
-		m.lent = false
-		return m, tea.EnableMouseCellMotion
+		return m, nil
+	case copiedMsg:
+		if msg.err != nil {
+			m.setStatus("copy failed: "+msg.err.Error(), true)
+		} else {
+			m.setStatus(fmt.Sprintf("copied %d characters", msg.n), false)
+		}
+		return m, nil
+	case tea.KeyMsg:
+		if m.drag != nil {
+			// the release was lost, e.g. over tmux's status line
+			done := m.endDrag()
+			_, cmd := m.Update(msg)
+			return m, tea.Batch(done, cmd)
+		}
 	}
 	if m.ov != nil {
 		return m, m.ov.update(m, msg)
@@ -1013,7 +1028,10 @@ esc q close; windows like this one: j k, pgup pgdn, ctrl+u ctrl+d, g G
 space         mark hosts; enter opens the marked ones as panes of one tab
 
 mouse (inside tmux): click a tab, a pane, a host (twice: connect) or a
-menu item; the wheel scrolls; a drag selects text with tmux's copy mode`
+menu item; the wheel scrolls; a drag in a pane selects text and copies it
+on release (past the top or bottom edge it scrolls the pane's history),
+a double click a word, a triple click a line; shift+drag (option+drag in
+iTerm2) is the terminal's own selection`
 
 const helpSession = `Tabs: every session opens in its own tab; the host list is the first tab, sx.
 In a session all keys go to ssh, except the prefix ctrl+\ followed by:

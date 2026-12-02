@@ -133,11 +133,14 @@ Inside tmux sx also takes the mouse. A click on a tab in the tab bar shows it, a
 focuses it, a click on a host selects it and a double click connects (or opens it in the new
 pane), and a click on a menu item (tenants, tools, tabs) chooses it. The wheel scrolls: the pane
 under the pointer enters scroll mode and leaves it at the bottom, a full-screen program (vim,
-less) gets ↑ ↓ instead, and the host list and help windows scroll. Dragging with the left button
-still selects text with tmux's own copy mode, in a pane from the pressed cell (a double click
-there selects a word, as in tmux): sx hands the mouse to tmux and takes it back once copy mode is
-over. A drag that starts on a tab or a menu item only selects. Outside tmux sx leaves the mouse
-to the terminal.
+less) gets ↑ ↓ instead, and the host list and help windows scroll. sx selects text in a pane
+itself: drag with the left button; dragging past the top or bottom edge of the pane scrolls its
+history, so lines that scrolled off can be selected too. The release copies the selection to the
+clipboard (through tmux's buffer, which tmux 3.2+ passes on to the terminal, or OSC 52 outside
+tmux, and `pbcopy` / `wl-copy` / `xclip` / `xsel` when present); the highlight stays until the
+next click or a key typed in that pane. A double click selects and copies a word, a triple click
+a line. The terminal's own selection is still there with its modifier: Shift-drag in tmux and
+most terminals, Option-drag in iTerm2. Outside tmux sx leaves the mouse to the terminal.
 
 When the remote shell exits its pane closes, and the last pane closes the tab. A remote command (`-- cmd`) or a failure keeps
 the pane with its output until Enter. Esc on the host list asks before closing open sessions.
