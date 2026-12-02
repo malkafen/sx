@@ -32,9 +32,10 @@ type connecting struct {
 	frame   int
 	notice  string
 	aborted bool
-	of      string       // "(2/5)" in a batch
-	prefix  bool         // the prefix key was typed: drop the next key
-	typed   []tea.KeyMsg // typed ahead of the login event, replayed into the tab
+	of      string          // "(2/5)" in a batch
+	prefix  bool            // the prefix key was typed: drop the next key
+	typed   []tea.KeyMsg    // typed ahead of the login event, replayed into the tab
+	asked   map[string]bool // secret prompts asked so far: ssh asks again after a refusal
 }
 
 func (c *connecting) title() string { return "connecting" }
@@ -103,7 +104,7 @@ func (m *model) connect(r app.Request) tea.Cmd {
 		m.restoreFilter()
 		return m.connEnded(&connecting{})
 	}
-	c := &connecting{label: s.Label(), since: time.Now(), of: m.batchLabel()}
+	c := &connecting{label: s.Label(), since: time.Now(), of: m.batchLabel(), asked: map[string]bool{}}
 	m.conn = c
 	if !s.NeedsVault() {
 		return m.startConn(c, s)
@@ -251,6 +252,10 @@ func (m *model) askSSH(c *connecting, p *app.Prompt) tea.Cmd {
 	if len(lines) > 1 {
 		pr.text = lines[:len(lines)-1]
 	}
+	if c.asked[p.Text] {
+		pr.err = "the previous answer was refused, try again"
+	}
+	c.asked[p.Text] = true
 	pr.submit = func(m *model, v string) tea.Cmd {
 		p.Answer(v)
 		back(m, pr)

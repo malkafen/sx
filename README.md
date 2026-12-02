@@ -122,7 +122,8 @@ How connecting works:
 - ssh questions (unknown host key `yes / no / fingerprint`, password, one-time codes) appear
   as TUI windows. After a successful login the session opens in a new tab, and a new address
   is saved right away, together with a `-J` foreign jump address (a single `[user@]host[:port]`,
-  not a multi-hop list) as its own host.
+  not a multi-hop list) as its own host. When ssh asks the same question again (a wrong
+  password or code), the window says `the previous answer was refused, try again`.
 - A failed login keeps you in the TUI with the error in the status line, and nothing is saved.
   Errors stay in the status line until the next message; other messages (such as `saved …`)
   disappear after 3.5 seconds. In a session tab a message takes the tab bar for 3.5 seconds:
