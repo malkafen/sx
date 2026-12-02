@@ -247,8 +247,25 @@ func Prepare(r Request) (*Session, error) {
 // Tenant returns the tenant of the session.
 func (s *Session) Tenant() string { return s.req.Tenant }
 
-// Target is the host or address the session was asked for.
-func (s *Session) Target() string { return s.req.Target }
+// Target is the host or address the session was asked for; for a new
+// address it is the one that is saved (-p and -l win over the target).
+func (s *Session) Target() string {
+	a := s.addr
+	if a == nil {
+		return s.req.Target
+	}
+	t := a.host
+	if a.port != 0 && strings.Contains(t, ":") {
+		t = "[" + t + "]"
+	}
+	if a.user != "" {
+		t = a.user + "@" + t
+	}
+	if a.port != 0 {
+		t += ":" + strconv.Itoa(a.port)
+	}
+	return t
+}
 
 // Label names the destination for messages.
 func (s *Session) Label() string {
