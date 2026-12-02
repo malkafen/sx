@@ -5,6 +5,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"os/signal"
 	"strings"
 	"sync"
 	"syscall"
@@ -55,6 +56,44 @@ func sessionEnv(env []string) []string {
 		}
 	}
 	return append(out, "TERM="+sessionTerm)
+}
+
+// Exec runs s.Prog in the foreground on stdin, stdout and stderr with sx as
+// its askpass program and returns its exit code. The outer TERM is kept: the
+// outer terminal shows the output. SIGINT, SIGTERM and SIGHUP go to the child,
+// so sx outlives it and removes the askpass socket.
+func Exec(s Spec, stdin io.Reader, stdout, stderr io.Writer) (int, error) {
+	self, err := os.Executable()
+	if err != nil {
+		return 1, err
+	}
+	srv, err := askpass.Start(s.Creds, s.Ask)
+	if err != nil {
+		return 1, err
+	}
+	defer srv.Close()
+	cmd := exec.Command(s.Prog, s.Args...)
+	cmd.Env = append(os.Environ(), srv.Env(self)...)
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = stdin, stdout, stderr
+	sig := make(chan os.Signal, 1)
+	signal.Notify(sig, syscall.SIGINT, syscall.SIGTERM, syscall.SIGHUP)
+	defer signal.Stop(sig)
+	if err := cmd.Start(); err != nil {
+		return 1, err
+	}
+	done := make(chan struct{})
+	defer close(done)
+	go func() {
+		for {
+			select {
+			case v := <-sig:
+				_ = cmd.Process.Signal(v)
+			case <-done:
+				return
+			}
+		}
+	}()
+	return exitCode(cmd.Wait())
 }
 
 // Start launches ssh on a new pty with sx as its askpass program.

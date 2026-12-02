@@ -303,6 +303,35 @@ func (s *Session) Start(rows, cols int) error {
 	return nil
 }
 
+// Run runs the remote command without the TUI on the caller's stdin, stdout
+// and stderr and returns ssh's exit code. ssh questions go to the terminal;
+// without one (interactive false) they are refused, so nothing waits for an
+// answer. A new address is not saved.
+func (s *Session) Run(stdin io.Reader, stdout, stderr io.Writer, interactive bool) (int, error) {
+	dest := append(append([]string{}, s.opts...), "--", s.dest())
+	args := append([]string{}, s.base...)
+	if info, ok := runner.ProbeG(SSHProg, append(append([]string{}, s.base...), dest...)); ok && !info.ConnectTimeout {
+		args = append(args, "-o", fmt.Sprintf("ConnectTimeout=%d", runner.DefaultConnectTimeout))
+	}
+	args = append(append(args, dest...), s.command...)
+	var ask askpass.AskFunc
+	if !interactive {
+		ask = func(askpass.Prompt) (string, bool, bool) { return "", false, true }
+	}
+	started := time.Now()
+	code, err := runner.Exec(runner.Spec{Prog: SSHProg, Args: args, Creds: s.creds, Ask: ask}, stdin, stdout, stderr)
+	for i := range s.creds {
+		s.creds[i].Password = ""
+	}
+	s.creds = nil
+	if err == nil && s.Host != "" {
+		_ = history.Append(s.req.Tenant, history.Record{
+			Host: s.Host, Op: "ssh", DurationMs: time.Since(started).Milliseconds(), Exit: code,
+		})
+	}
+	return code, err
+}
+
 // Events delivers prompts, authentication and exit of a started session.
 func (s *Session) Events() <-chan Event { return s.events }
 
