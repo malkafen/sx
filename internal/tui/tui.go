@@ -64,6 +64,7 @@ type Options struct {
 	Target string   // connect right away (saved host or address)
 	Args   []string // ssh options and command for Target
 	Name   string   // name for a new address
+	Groups []string // groups for Target, see app.Request
 }
 
 // New returns the TUI model (exported for tests).
@@ -190,7 +191,7 @@ func (m *model) startTarget() tea.Cmd {
 	if t != o.Target {
 		m.setStatus(o.Target+" → "+t, false)
 	}
-	return m.connect(app.Request{Tenant: m.tenant, Target: t, Args: o.Args, Name: o.Name})
+	return m.connect(app.Request{Tenant: m.tenant, Target: t, Args: o.Args, Name: o.Name, Groups: o.Groups})
 }
 
 func (m *model) setStatus(s string, isErr bool) {
@@ -493,7 +494,7 @@ func (m *model) search(on bool) {
 	m.typing = on
 	if on {
 		m.filter.PromptStyle = stMark
-		m.filter.Placeholder = "type to filter, or user@host[:port] [-p ..] [-i ..] [-J ..] and enter"
+		m.filter.Placeholder = "type to filter, or user@host[:port] [-p ..] [-i ..] [-J ..] [+group] and enter"
 		m.filter.Focus()
 		return
 	}
@@ -583,6 +584,14 @@ func (m *model) restoreFilter() {
 // in the filter; in the pick mode into a new pane of the tab.
 func (m *model) enter() tea.Cmd {
 	r := m.target()
+	if r != nil {
+		gs, rest, err := app.SplitGroups(r.Args)
+		if err != nil {
+			m.setErr(err)
+			return nil
+		}
+		r.Groups, r.Args = gs, rest
+	}
 	var reqs []app.Request
 	m.retype = ""
 	if len(m.marked) > 0 {
@@ -1101,7 +1110,8 @@ g G           first / last host (also home end)
 /             search: fuzzy filter by name, address, groups, note, shown
               while typing; enter back to the list with the filter, esc clears it.
               An address ([user@]host[:port] [-p port] [-i key] [-J jump])
-              and enter connects to it and saves it
+              and enter connects to it and saves it; +prod +web after it
+              set its groups (added to a saved host)
 enter         connect to the selected host
 ctrl+a        add a host (saved without connecting)
 ctrl+e        edit the selected host

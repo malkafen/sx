@@ -31,6 +31,9 @@ func TestCommandErrors(t *testing.T) {
 		{[]string{"-t", "lab", "web", "--", "uptime"}, exitNotRun, `2 hosts match "web": web1, web2`},
 		{[]string{"-t", "nosuch", "web1", "--", "uptime"}, exitNotRun, "not found"},
 		{[]string{"-t", "lab", "-n", "x", "web1", "--", "uptime"}, exitUsage, "not with a command"},
+		{[]string{"-t", "lab", "-g", "prod", "web1", "--", "uptime"}, exitUsage, "not with a command"},
+		{[]string{"-t", "lab", "-g", "bad!", "web1"}, exitUsage, `invalid group "bad!"`},
+		{[]string{"-t", "lab", "-g", "prod"}, exitUsage, "-g needs a target"},
 		{[]string{"-t", "lab", "web1"}, exitUsage, "needs a terminal"},
 	} {
 		var out, errOut bytes.Buffer

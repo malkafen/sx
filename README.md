@@ -26,7 +26,7 @@ Requirements: OpenSSH 8.4 or newer (`SSH_ASKPASS_REQUIRE`), a terminal.
 ## Usage
 
 ```
-sx [-t tenant] [-f filter] [-n name] [target [ssh options] [-- command]]
+sx [-t tenant] [-f filter] [-n name] [-g groups] [target [ssh options] [-- command]]
 ```
 
 ```
@@ -34,6 +34,7 @@ sx                                   open the TUI (last tenant, first start: glo
 sx -t lab                            open tenant lab (created after a confirmation)
 sx deploy@10.0.1.15 -p 2222          connect at once; saved after a successful login
 sx -t lab -n web1 deploy@10.0.1.15   save under the name web1
+sx -g prod,web deploy@10.0.1.16      save in the groups prod and web
 sx -t lab db1 -J bastion             through the saved jump host bastion
 sx -t lab web1 -- uptime             run a command once, no TUI, exit with its code
 sx web                               a saved host whose name contains "web", if it is the only one
@@ -46,6 +47,12 @@ connects to none; use `user@web` for a new address.
 A new address is `[user@]host[:port]`, IPv6 as `[addr]:port`; sx passes the port to ssh as
 `-p`, and an explicit `-p` wins over the port in the address.
 The `-l`, `-p`, `-i`, and `-J` SSH options each require a value.
+
+Groups are set when the host is saved: `-g prod,web` on the command line, or `+prod +web`
+(also `+prod,web`) after the address in the search line, e.g.
+`deploy@10.0.1.16 -p 2222 +prod +web`; the `+` words are not passed to ssh. They apply only
+after a successful login. If the target is a saved host (by name, or the same address) the
+missing groups are added to it. `-g` cannot be used with a command (`--`).
 
 ### Running a command
 
@@ -76,7 +83,7 @@ In the TUI:
 | ↑ ↓ / `j` `k` | move in the list |
 | ← → / `h` `l`, PgUp PgDn | a page up / down |
 | `g` / `G`, Home / End | first / last host |
-| `/` | search: filter by name, address, groups, note while you type, the best match first and selected; Enter goes back to the list with the filter, Esc clears it. A typed `[user@]host[:port] [-p ..] [-i ..] [-J ..]` (or a line with no match) connects on Enter; the search line is cleared when the connection starts and comes back if the login fails |
+| `/` | search: filter by name, address, groups, note while you type, the best match first and selected; Enter goes back to the list with the filter, Esc clears it. A typed `[user@]host[:port] [-p ..] [-i ..] [-J ..] [+group ..]` (or a line with no match) connects on Enter; the search line is cleared when the connection starts and comes back if the login fails |
 | Enter | connect to the selected host |
 | Space | mark hosts; Enter then opens all marked hosts as panes of one tab |
 | ctrl+a / ctrl+e / ctrl+d | add (without connecting) / edit / delete a host |

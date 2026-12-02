@@ -5,6 +5,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -271,6 +272,51 @@ func hosts(t *testing.T) *config.HostsFile {
 		t.Fatal(err)
 	}
 	return f
+}
+
+func TestSplitGroups(t *testing.T) {
+	for _, c := range []struct {
+		args, groups, rest []string
+	}{
+		{nil, nil, nil},
+		{[]string{"+prod", "-p", "2222", "+web,db", "+prod"}, []string{"prod", "web", "db"}, []string{"-p", "2222"}},
+		{[]string{"-J", "+x", "+y"}, []string{"y"}, []string{"-J", "+x"}},
+		{[]string{"+a", "--", "echo", "+b"}, []string{"a"}, []string{"--", "echo", "+b"}},
+		{[]string{"ls", "+b"}, nil, []string{"ls", "+b"}},
+	} {
+		g, rest, err := SplitGroups(c.args)
+		if err != nil || !slices.Equal(g, c.groups) || !slices.Equal(rest, c.rest) {
+			t.Errorf("SplitGroups(%q) = %q, %q, %v", c.args, g, rest, err)
+		}
+	}
+	if _, _, err := SplitGroups([]string{"+ok", "+no/pe"}); err == nil {
+		t.Error("invalid group accepted")
+	}
+}
+
+func TestConnectGroups(t *testing.T) {
+	e := setup(t)
+	_, r := e.connectReq("refused", Request{Tenant: "lab", Target: "root@10.0.0.1", Groups: []string{"prod"}})
+	if r.Saved || len(hosts(t).Hosts) != 0 {
+		t.Fatalf("refused login saved: %+v", r)
+	}
+	_, r = e.connectReq("key", Request{Tenant: "lab", Target: "root@10.0.0.1", Groups: []string{"prod", "web"}})
+	if h := hosts(t).Find("10.0.0.1"); !r.Saved || h == nil || !slices.Equal(h.Groups, []string{"prod", "web"}) || r.GroupsAdded != nil {
+		t.Fatalf("new address: %+v %+v", r, hosts(t).Hosts)
+	}
+	// the same address and the saved name get the missing groups only
+	_, r = e.connectReq("key", Request{Tenant: "lab", Target: "root@10.0.0.1", Groups: []string{"web", "db"}})
+	if h := hosts(t).Find("10.0.0.1"); r.Saved || !slices.Equal(h.Groups, []string{"prod", "web", "db"}) || !slices.Equal(r.GroupsAdded, []string{"db"}) {
+		t.Fatalf("same address: %+v %+v", r, h)
+	}
+	_, r = e.connectReq("refused", Request{Tenant: "lab", Target: "10.0.0.1", Groups: []string{"ops"}})
+	if h := hosts(t).Find("10.0.0.1"); h.InGroup("ops") {
+		t.Fatalf("failed login added groups: %+v", h)
+	}
+	_, r = e.connectReq("key", Request{Tenant: "lab", Target: "10.0.0.1", Groups: []string{"ops"}})
+	if h := hosts(t).Find("10.0.0.1"); !h.InGroup("ops") || !slices.Equal(r.GroupsAdded, []string{"ops"}) {
+		t.Fatalf("saved name: %+v %+v", r, h)
+	}
 }
 
 func TestAutosave(t *testing.T) {

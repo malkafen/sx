@@ -183,6 +183,9 @@ func (m *model) connEvent(msg connEventMsg) tea.Cmd {
 			if err != nil {
 				m.setStatus(m.status+"; "+err.Error(), true)
 			}
+		case len(c.s.Result.GroupsAdded) > 0:
+			m.reload(c.s.Host)
+			m.setStatus("added "+c.s.Host+" to groups "+strings.Join(c.s.Result.GroupsAdded, ", "), false)
 		case c.s.Existing != "":
 			m.setStatus(existingMsg(c.s.Existing), false)
 		}
@@ -312,6 +315,8 @@ func (m *model) connDone(s *app.Session) tea.Cmd {
 		m.setStatus(fmt.Sprintf("%s: exit %d", label, r.Code), r.Code == 255)
 	case s.Existing != "":
 		m.setStatus(existingMsg(s.Existing), false)
+	case len(r.GroupsAdded) > 0:
+		m.setStatus("back from "+label+"; added to groups "+strings.Join(r.GroupsAdded, ", "), false)
 	default:
 		m.setStatus("back from "+label, false)
 	}

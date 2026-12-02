@@ -31,12 +31,14 @@ Confirmed (2026-11-30):
 ## Start
 
 ```
-sx [-t tenant] [-f filter] [-n name] [target [ssh options] [-- command]]
+sx [-t tenant] [-f filter] [-n name] [-g groups] [target [ssh options] [-- command]]
 
   -t, --tenant <t>   tenant (default: the last used one, else global);
                      a missing tenant is created after a confirmation in the TUI
   -f, --filter <q>   initial filter text
   -n, --name <name>  name to save a new address under (default: the address)
+  -g, --groups <g>   comma-separated groups: a new address is saved with them, a
+                     saved host gets the missing ones; only after a successful login
   target             saved host (web1), a unique part of its name (web), or address [user@]host[:port]:
                      connect at once, then open the TUI on that host
   -- command         with a target: run once without the TUI (no tty needed), exit with
@@ -79,7 +81,7 @@ Without a tty (pipe, cron) `sx` exits with code 64: the interface is interactive
 | ↑ ↓ / `j` `k` | move in the list (the list has the focus; letters are commands, not filter text) |
 | ← → / `h` `l`, PgUp PgDn | a page up / down |
 | `g` / `G`, Home / End | first / last host |
-| `/` | search line: fuzzy filter by name, address, groups, note, applied while typing; Enter returns to the list with the filter, Esc clears it and returns. A line `[user@]host[:port] [-p ..] [-i ..] [-J ..]` (with `@` or a space, or with no match) connects on Enter and is saved. The search line is cleared when the connection starts (the list and the pick mode open empty afterwards) and comes back, open, if the login fails |
+| `/` | search line: fuzzy filter by name, address, groups, note, applied while typing; Enter returns to the list with the filter, Esc clears it and returns. A line `[user@]host[:port] [-p ..] [-i ..] [-J ..] [+group ..]` (with `@` or a space, or with no match) connects on Enter and is saved; `+prod +web` (or `+prod,web`) among the ssh options are groups, not ssh arguments, as `-g` on the command line. The search line is cleared when the connection starts (the list and the pick mode open empty afterwards) and comes back, open, if the login fails |
 | Enter | connect to the selected host |
 | ctrl+a | "new host" form: name, address, port, user, key, jump, groups, note, auth, password - **saves without connecting** |
 | ctrl+e | the same form for the selected host (rename, change address, key, groups) |
