@@ -1,6 +1,7 @@
 package app
 
 import (
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -588,5 +589,56 @@ func TestTenants(t *testing.T) {
 	}
 	if TenantExists("ops") {
 		t.Fatal("not removed")
+	}
+}
+
+func TestPrepareExistingAddress(t *testing.T) {
+	setup(t)
+	if err := AddHost("lab", config.Host{Name: "web1", Host: "w.lan", User: "deploy"}); err != nil {
+		t.Fatal(err)
+	}
+	s, err := Prepare(Request{Tenant: "lab", Target: "deploy@w.lan", Name: "other"})
+	if err != nil || s.Host != "web1" || s.Existing != "web1" {
+		t.Fatalf("%+v %v", s, err)
+	}
+	s, err = Prepare(Request{Tenant: "lab", Target: "deploy@w.lan"})
+	if err != nil || s.Existing != "" {
+		t.Fatalf("%+v %v", s, err)
+	}
+}
+
+func TestImportSkipReasons(t *testing.T) {
+	setup(t)
+	if err := AddHost("lab", config.Host{Name: "web1", Host: "w.lan"}); err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(t.TempDir(), "config")
+	cfg := "Host web1\n  HostName a.lan\nHost via\n  HostName v.lan\n  ProxyJump nowhere.lan\nHost ok\n  HostName o.lan\n"
+	if err := os.WriteFile(file, []byte(cfg), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	res, err := ImportSSHConfig("lab", file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]string{}
+	for _, s := range res.Skipped {
+		got[s.Name] = s.Reason
+	}
+	if got["web1"] != "name exists" || got["via"] == "" || got["via"] == "name exists" || len(res.Added) != 1 {
+		t.Fatalf("%+v", res)
+	}
+}
+
+func TestLastLineKeepsRefusal(t *testing.T) {
+	l := &lastLine{w: io.Discard}
+	l.Write([]byte("pwuser@h: Permission denied (publickey,password).\nDisconnected from h port 22\n"))
+	if got := l.get(); !strings.Contains(got, "Permission denied") {
+		t.Fatal(got)
+	}
+	l = &lastLine{w: io.Discard}
+	l.Write([]byte("Connection refused\nDisconnected from h port 22\n"))
+	if got := l.get(); !strings.HasPrefix(got, "Disconnected") {
+		t.Fatal(got)
 	}
 }

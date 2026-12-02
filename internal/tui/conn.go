@@ -183,6 +183,8 @@ func (m *model) connEvent(msg connEventMsg) tea.Cmd {
 			if err != nil {
 				m.setStatus(m.status+"; "+err.Error(), true)
 			}
+		case c.s.Existing != "":
+			m.setStatus(existingMsg(c.s.Existing), false)
 		}
 		return tea.Batch(m.openPane(c), c.wait(), m.connEnded(c))
 	case ev.Exited:
@@ -263,6 +265,10 @@ func (m *model) askSSH(c *connecting, p *app.Prompt) tea.Cmd {
 	return textinput.Blink
 }
 
+// existingMsg is the status line when -n asked for a name but the address
+// is already saved under another one.
+func existingMsg(name string) string { return "already saved as " + name }
+
 // savedMsg is the status line for a newly saved address, mentioning the
 // jump host when one was saved along with it.
 func savedMsg(target, name, jump string) string {
@@ -304,6 +310,8 @@ func (m *model) connDone(s *app.Session) tea.Cmd {
 		m.setStatus(savedMsg(s.Target(), r.Host, r.JumpSaved), false)
 	case r.Code != 0:
 		m.setStatus(fmt.Sprintf("%s: exit %d", label, r.Code), r.Code == 255)
+	case s.Existing != "":
+		m.setStatus(existingMsg(s.Existing), false)
 	default:
 		m.setStatus("back from "+label, false)
 	}
