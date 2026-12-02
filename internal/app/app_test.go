@@ -220,6 +220,30 @@ func TestAdhocPort(t *testing.T) {
 	}
 }
 
+// TestSessionTargetIsSavedAddress checks that Target reports the address
+// that is saved, not the one typed when -p or -l override it.
+func TestSessionTargetIsSavedAddress(t *testing.T) {
+	for _, c := range []struct {
+		target string
+		args   []string
+		want   string
+	}{
+		{"deploy@192.0.2.5:2222", nil, "deploy@192.0.2.5:2222"},
+		{"deploy@192.0.2.5:2222", []string{"-p", "22"}, "deploy@192.0.2.5"},
+		{"deploy@192.0.2.5:22", []string{"-p", "2200"}, "deploy@192.0.2.5:2200"},
+		{"192.0.2.5", []string{"-l", "user"}, "user@192.0.2.5"},
+		{"[2001:db8::1]:2222", nil, "[2001:db8::1]:2222"},
+	} {
+		t.Run(c.want, func(t *testing.T) {
+			e := setup(t)
+			s, _ := e.connect("key", c.target, c.args...)
+			if got := s.Target(); got != c.want {
+				t.Fatalf("Target() = %q, want %q", got, c.want)
+			}
+		})
+	}
+}
+
 func TestAdhocOptionNeedsValue(t *testing.T) {
 	for _, flag := range []string{"-J", "-l", "-i", "-p"} {
 		for _, args := range [][]string{{flag}, {flag, ""}} {
