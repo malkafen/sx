@@ -257,6 +257,17 @@ func TestAdhocOptionNeedsValue(t *testing.T) {
 	}
 }
 
+func TestAdhocInvalidUser(t *testing.T) {
+	for target, want := range map[string]string{
+		"@host": "empty user", "user@@host": "invalid user", "a b@c": "invalid user",
+	} {
+		_, _, err := parseAdhoc(&config.HostsFile{}, "global", target, nil)
+		if err == nil || !strings.Contains(err.Error(), want) || strings.Contains(err.Error(), "probe") {
+			t.Errorf("%q: error = %v, want %q without probe", target, err, want)
+		}
+	}
+}
+
 // TestConnectTimeout checks the default ConnectTimeout=15 sx adds via -o:
 // present when ssh -G reports none in effect, absent when one already is
 // (host options, ssh_config, or the user's own -o), and never added if

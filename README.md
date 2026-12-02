@@ -46,6 +46,7 @@ connects to none; use `user@web` for a new address.
 
 A new address is `[user@]host[:port]`, IPv6 as `[addr]:port`; sx passes the port to ssh as
 `-p`, and an explicit `-p` wins over the port in the address.
+If `@` is present, the user must be nonempty and cannot contain another `@`.
 The `-l`, `-p`, `-i`, and `-J` SSH options each require a value.
 
 Groups are set when the host is saved: `-g prod,web` on the command line, or `+prod +web`
