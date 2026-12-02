@@ -54,6 +54,13 @@ case "$*" in
   *cmd.example*) auth; echo CMD-OUT; exit 3 ;;
   *bad.example*) echo 'ssh: Could not resolve hostname bad.example' >> "$log"; exit 255 ;;
   *slow.example*) sleep 30 ;;
+  *retry.example*)
+    "$SSH_ASKPASS" "u@retry.example's password: " >/dev/null
+    echo 'Permission denied, please try again.' >> "$log"
+    ans=$("$SSH_ASKPASS" "u@retry.example's password: ")
+    [ "$ans" = typed-pw ] || { echo 'u@retry.example: Permission denied (password).' >> "$log"; exit 255; }
+    echo 'Authenticated to retry.example ([10.0.0.1]:22) using "password".' >> "$log"
+    exit 0 ;;
   *ask.example*)
     ans=$("$SSH_ASKPASS" "The authenticity of host 'ask.example' can't be established.
 Are you sure you want to continue connecting (yes/no/[fingerprint])? ")
@@ -453,6 +460,19 @@ func TestConnectingAsksInTUI(t *testing.T) {
 	if hostsOf(t, "lab").Find("slow.example") != nil {
 		t.Fatal("cancelled login saved")
 	}
+}
+
+func TestPasswordRetryShowsRefusal(t *testing.T) {
+	setup(t, "lab")
+	tm := start(t, Options{Tenant: "lab"})
+	waitFor(t, tm, "no hosts yet")
+	tm.Type("/u@retry.example")
+	key(tm, tea.KeyEnter)
+	waitFor(t, tm, "u@retry.example's password")
+	tm.Type("wrong")
+	key(tm, tea.KeyEnter)
+	waitFor(t, tm, "the previous answer was refused, try again")
+	_ = tm.Quit()
 }
 
 func TestStartTargetAndNewTenant(t *testing.T) {
