@@ -158,6 +158,9 @@ the pane with its output until Enter. Esc on the host list asks before closing o
 ~/.local/state/sx/<t>/history.jsonl  connection history
 ```
 
+hosts.yaml can be edited by hand: sx rewrites ssh_config from it at start and before every
+connection. While a hosts.yaml does not parse, the previous ssh_config is kept.
+
 The vault has one master password for all tenants (at least 12 characters). It is asked once
 and kept in memory until sx exits; ctrl+t → "lock vault" forgets it. Secrets never go to
 argv, environment or plain files: ssh gets the stored password through askpass.

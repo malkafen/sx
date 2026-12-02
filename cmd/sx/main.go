@@ -88,6 +88,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return 1
 	} else if moved {
 		_ = sshconfig.Regenerate()
+	} else {
+		_ = sshconfig.Sync()
 	}
 	t := config.CurrentTenant(tenant)
 	if err := config.ValidateTenant(t); err != nil {

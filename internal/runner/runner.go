@@ -50,8 +50,8 @@ func SplitSSHArgs(args []string) (opts, command []string) {
 // BaseArgs selects the config: ~/.ssh/config if it includes sx's file,
 // otherwise the generated file directly via -F.
 func BaseArgs() ([]string, error) {
-	if _, err := os.Stat(paths.GeneratedSSHConfig()); err != nil {
-		if err := sshconfig.Regenerate(); err != nil {
+	if err := sshconfig.Sync(); err != nil {
+		if _, serr := os.Stat(paths.GeneratedSSHConfig()); serr != nil {
 			return nil, err
 		}
 	}
