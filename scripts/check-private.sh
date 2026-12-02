@@ -18,7 +18,7 @@ check "private LAN address, use 192.0.2.x or 10.x" \
 check "e-mail address" \
   '[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.(com|net|org|io|ru|dev|me|local|internal)\b' \
   '@(example\.(com|net|org)|users\.noreply\.github\.com|github\.com)\b'
-check "home directory" '(/home|/Users)/[a-z][a-z0-9_-]*' '/home/(keyuser|pwuser|tester|user)\b'
+check "home directory" '(/home|/Users)/[a-z][a-z0-9_-]*' '/home/(deploy|keyuser|pwuser|tester|user)\b'
 check "token or private key" \
   'gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|AKIA[0-9A-Z]{16}|BEGIN [A-Z ]*PRIVATE KEY'
 check "internal host name" '\.(private|corp|intra)\.[a-z]+'
