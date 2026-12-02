@@ -1,0 +1,7 @@
+FROM debian:13
+RUN apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq openssh-server procps >/dev/null && rm -rf /var/lib/apt/lists/* \
+ && mkdir -p /run/sshd && rm -f /etc/motd /etc/update-motd.d/* \
+ && useradd -m -s /bin/bash deploy && mkdir -p /home/deploy/.ssh && chown deploy /home/deploy/.ssh && chmod 700 /home/deploy/.ssh \
+ && printf 'PasswordAuthentication no\nPrintMotd no\nPrintLastLog no\n' > /etc/ssh/sshd_config.d/demo.conf \
+ && printf '%s\n' "PS1='\\[\\e[1;32m\\]\\u@\\h\\[\\e[0m\\]:\\[\\e[1;34m\\]\\w\\[\\e[0m\\]\\$ '" >> /home/deploy/.bashrc
+CMD ["/usr/sbin/sshd","-D","-e"]
