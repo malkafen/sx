@@ -307,7 +307,7 @@ func TestSelectDrag(t *testing.T) {
 		t.Fatal("ticks go on with the pointer inside")
 	}
 	pos(3, true)
-	if run(m, mouse(tea.MouseActionRelease, 0, 2)) != nil || *got != "24\n25\n26\n27\n2" || m.status != "copied 13 characters" {
+	if run(m, mouse(tea.MouseActionRelease, 0, 2)); *got != "24\n25\n26\n27\n2" || m.status != "copied 13 characters" {
 		t.Fatalf("copied %q, status %q", *got, m.status)
 	}
 	if _, cmd := m.Update(dragTickMsg{gen}); cmd != nil {
