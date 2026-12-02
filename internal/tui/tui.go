@@ -140,6 +140,9 @@ type model struct {
 	// statusGen counts setStatus calls; statusTimed is the one whose expiry
 	// is scheduled
 	statusGen, statusTimed int
+	// ovGen is statusGen when the overlay was opened: older statuses belong
+	// to the host list and are not shown in the overlay
+	ovGen int
 }
 
 type startMsg struct{}
@@ -280,7 +283,11 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 	}
+	gen, hadOv := m.statusGen, m.ov != nil
 	_, cmd := m.update(msg)
+	if !hadOv && m.ov != nil {
+		m.ovGen = gen
+	}
 	if m.status != "" && !m.isErr && m.statusGen != m.statusTimed {
 		gen := m.statusGen
 		m.statusTimed = gen
@@ -772,6 +779,10 @@ func (m *model) askMaster(title string, op func(master string) error, done func(
 		p.err = errText
 		p.cancel = func(m *model) tea.Cmd { return done(m, errors.New("cancelled")) }
 		p.submit = func(m *model, v string) tea.Cmd {
+			if v == "" {
+				p.err = "empty password"
+				return nil
+			}
 			p.busy = true
 			return func() tea.Msg {
 				err := op(v)
@@ -1297,7 +1308,7 @@ func (m *model) detail() string {
 }
 
 func (m *model) statusLine() string {
-	if m.status == "" {
+	if m.status == "" || (m.ov != nil && m.statusGen <= m.ovGen) {
 		return ""
 	}
 	if m.isErr {

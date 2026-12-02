@@ -2,6 +2,7 @@ package tui
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -1168,5 +1169,32 @@ func TestMouseConnectAndCopy(t *testing.T) {
 	waitFor(t, tm, "copied 5 characters")
 	if s, _ := got.Load().(string); s != "PROMP" {
 		t.Fatalf("copied %q", s)
+	}
+}
+
+// TestOverlayStartsWithEmptyStatus: the list's status does not leak into an
+// overlay, and an empty master password keeps the prompt open.
+func TestOverlayStartsWithEmptyStatus(t *testing.T) {
+	setup(t, "lab")
+	m := New(Options{Tenant: "lab"}).(*model)
+	m.setStatus("saved web1", false)
+	m.Update(tea.KeyMsg{Type: tea.KeyCtrlA})
+	if m.ov == nil || m.statusLine() != "" {
+		t.Fatalf("ov %v status %q", m.ov, m.statusLine())
+	}
+	m.setStatus("address is required", true)
+	if m.statusLine() == "" {
+		t.Fatal("status produced inside the overlay is hidden")
+	}
+
+	m.ov = nil
+	m.askMaster("test", func(string) error { return errors.New("boom") }, func(*model, error) tea.Cmd { return nil })
+	p, ok := m.ov.(*prompt)
+	if !ok {
+		t.Fatalf("overlay %T", m.ov)
+	}
+	m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	if m.ov != p || p.err == "" || p.busy {
+		t.Fatalf("empty master closed the prompt: err %q busy %v", p.err, p.busy)
 	}
 }
