@@ -306,7 +306,7 @@ func (m *model) connDone(s *app.Session) tea.Cmd {
 			line = fmt.Sprintf("exit %d", r.Code)
 		}
 		if r.Host == "" {
-			line += " (not saved)"
+			label += " (not saved)" // before the reason: a long line gets cut
 		}
 		m.setStatus(label+": "+line, true)
 	case r.Lost():
