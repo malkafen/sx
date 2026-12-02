@@ -29,7 +29,8 @@ Any address you log in to is saved.
 With a target and a command (after -- or the ssh options) sx runs the
 command once without the TUI and exits with its code; it works without a
 terminal too (then ssh questions and vault passwords are not available).
-A new address is not saved. Exit 2: sx failed before ssh ran.
+A new address is not saved. Exit 2: sx could not run the command;
+other command-line usage errors exit 64.
 
   -t, --tenant <t>   tenant (default: last used, else global); a new tenant
                      is created after confirmation
@@ -93,9 +94,16 @@ func run(args []string, stdout, stderr io.Writer) int {
 	}
 	rest := fs.Args()
 	command := len(rest) > 0 && hasCommand(rest[1:])
-	if command && (name != "" || filter != "" || groups != "") {
+	listFlag := false
+	fs.Visit(func(f *flag.Flag) {
+		switch f.Name {
+		case "n", "name", "f", "filter", "g", "groups":
+			listFlag = true
+		}
+	})
+	if command && listFlag {
 		fmt.Fprintln(stderr, "sx: -n, -f and -g are for the host list, not with a command")
-		return exitUsage
+		return exitNotRun
 	}
 	gs, err := config.ParseGroups(groups)
 	if err != nil {
