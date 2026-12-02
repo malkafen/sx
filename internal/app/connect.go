@@ -125,6 +125,10 @@ type Session struct {
 	authLine  string
 	finish    sync.Once
 
+	// Existing is the saved host that already has the requested address when
+	// a different name was asked for in Request.Name.
+	Existing string
+
 	Result Result
 }
 
@@ -153,6 +157,9 @@ func Prepare(r Request) (*Session, error) {
 		opts = rest
 		if c := findCompatible(f, a); c != nil {
 			s.Host = c.Name
+			if r.Name != "" && r.Name != c.Name {
+				s.Existing = c.Name
+			}
 		} else {
 			s.addr = a
 		}
@@ -638,12 +645,14 @@ func newLogFile() (string, error) {
 	return name, f.Close()
 }
 
-// lastLine forwards writes and remembers the last non-empty line.
+// lastLine forwards writes and remembers the last non-empty line, and the
+// last line that says why the login was refused.
 type lastLine struct {
-	w    io.Writer
-	mu   sync.Mutex
-	buf  []byte
-	last string
+	w      io.Writer
+	mu     sync.Mutex
+	buf    []byte
+	last   string
+	denied string
 }
 
 func (l *lastLine) Write(p []byte) (int, error) {
@@ -656,6 +665,9 @@ func (l *lastLine) Write(p []byte) (int, error) {
 		}
 		if s := strings.TrimSpace(string(l.buf[:i])); s != "" {
 			l.last = s
+			if strings.Contains(s, "Permission denied") || strings.Contains(s, "Too many authentication failures") {
+				l.denied = s
+			}
 		}
 		l.buf = l.buf[i+1:]
 	}
@@ -669,8 +681,13 @@ func (l *lastLine) Write(p []byte) (int, error) {
 func (l *lastLine) get() string {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	if s := strings.TrimSpace(string(l.buf)); s != "" {
-		return s
+	s := l.last
+	if t := strings.TrimSpace(string(l.buf)); t != "" {
+		s = t
 	}
-	return l.last
+	// after the refusal ssh adds only a bare "Disconnected from ..."
+	if l.denied != "" && (strings.HasPrefix(s, "Disconnected from ") || strings.HasPrefix(s, "Connection closed by ")) {
+		return l.denied
+	}
+	return s
 }

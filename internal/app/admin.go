@@ -17,9 +17,13 @@ import (
 
 // ImportResult summarizes an ssh_config import.
 type ImportResult struct {
-	Added, Skipped []string
-	Warnings       []string
+	Added    []string
+	Skipped  []Skip
+	Warnings []string
 }
+
+// Skip is a host that was not imported and why.
+type Skip struct{ Name, Reason string }
 
 // ImportSSHConfig imports concrete Host blocks of an ssh_config file into
 // tenant t. Hosts whose name already exists are skipped.
@@ -41,14 +45,13 @@ func ImportSSHConfig(t, file string) (*ImportResult, error) {
 	for _, im := range imported {
 		res.Warnings = append(res.Warnings, im.Warnings...)
 		if f.Find(im.Host.Name) != nil {
-			res.Skipped = append(res.Skipped, im.Host.Name)
+			res.Skipped = append(res.Skipped, Skip{im.Host.Name, "name exists"})
 			continue
 		}
 		f.Hosts = append(f.Hosts, im.Host)
 		if err := f.Validate(); err != nil {
 			f.Hosts = f.Hosts[:len(f.Hosts)-1]
-			res.Skipped = append(res.Skipped, im.Host.Name)
-			res.Warnings = append(res.Warnings, err.Error())
+			res.Skipped = append(res.Skipped, Skip{im.Host.Name, err.Error()})
 			continue
 		}
 		res.Added = append(res.Added, im.Host.Name)

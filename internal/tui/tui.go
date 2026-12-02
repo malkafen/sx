@@ -970,12 +970,12 @@ func (m *model) toolsMenu() overlay {
 			return nil
 		}
 		m.reload("")
-		lines := []string{fmt.Sprintf("added %d, skipped %d (name exists)", len(res.Added), len(res.Skipped))}
+		lines := []string{fmt.Sprintf("added %d, skipped %d", len(res.Added), len(res.Skipped))}
 		if len(res.Added) > 0 {
 			lines = append(lines, "added: "+strings.Join(res.Added, ", "))
 		}
-		if len(res.Skipped) > 0 {
-			lines = append(lines, "skipped: "+strings.Join(res.Skipped, ", "))
+		for _, sk := range res.Skipped {
+			lines = append(lines, "skipped: "+sk.Name+" ("+sk.Reason+")")
 		}
 		for _, w := range res.Warnings {
 			lines = append(lines, "warning: "+w)
