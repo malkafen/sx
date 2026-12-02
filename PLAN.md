@@ -127,6 +127,10 @@ so the host list looks as before. Every tab keeps the number it was given (lowes
 until it closes, so `ctrl+\ N` always means the same tab even after others close; the bar and
 the tab menu are ordered by that number.
 
+Status messages (status line of the list, right end of the tab bar): an informational one is
+cleared 5 s after it was set unless a newer one replaced it (a generation counter; the pane-pick
+hint stays while picking); an error stays until the next message.
+
 - Every tab owns a virtual terminal (`charmbracelet/x/vt`) of the window size minus the tab
   bar. ssh writes into it and the TUI draws its cells (with a fake reversed cursor).
 - Keys: bubbletea key -> bytes through the emulator's encoder, so cursor-key and
