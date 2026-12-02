@@ -146,7 +146,8 @@ GNOME Terminal, Konsole and most Linux terminals, Option-drag in iTerm2, Fn-drag
 (or turn View › Allow Mouse Reporting off and on with Cmd-R).
 
 When the remote shell exits its pane closes, and the last pane closes the tab. A remote command (`-- cmd`) or a failure keeps
-the pane with its output until Enter. Esc on the host list asks before closing open sessions.
+the pane with its output until Enter. Esc on the host list asks before closing open sessions;
+closing the terminal (SIGHUP) closes them without asking and restores the terminal.
 
 ## Files
 

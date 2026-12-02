@@ -6,8 +6,11 @@ package tui
 import (
 	"errors"
 	"fmt"
+	"os"
+	"os/signal"
 	"sort"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/charmbracelet/bubbles/cursor"
@@ -96,7 +99,20 @@ func Run(o Options) error {
 	// Without mouse reports the terminal turns the wheel into arrow keys on
 	// the alternate screen (tmux into its copy mode), which would reach ssh.
 	opts := []tea.ProgramOption{tea.WithAltScreen(), tea.WithMouseCellMotion()}
-	final, err := tea.NewProgram(m, opts...).Run()
+	p := tea.NewProgram(m, opts...)
+	hup := make(chan os.Signal, 1)
+	signal.Notify(hup, syscall.SIGHUP)
+	defer signal.Stop(hup)
+	done := make(chan struct{})
+	go func() {
+		select {
+		case <-hup:
+			p.Quit()
+		case <-done:
+		}
+	}()
+	final, err := p.Run()
+	close(done)
 	if m, ok := final.(*model); ok {
 		m.shutdown()
 	}
