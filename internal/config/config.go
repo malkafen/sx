@@ -309,7 +309,10 @@ func ParseAddress(s string) (user, host string, port int, err error) {
 		}
 		host = s[1:end]
 		rest := s[end+1:]
-		if strings.HasPrefix(rest, ":") {
+		if rest != "" && !strings.HasPrefix(rest, ":") {
+			return "", "", 0, fmt.Errorf("invalid address %q", s)
+		}
+		if rest != "" {
 			port, err = strconv.Atoi(rest[1:])
 		}
 	} else if strings.Count(s, ":") == 1 {

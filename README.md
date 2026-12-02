@@ -45,6 +45,7 @@ connects to none; use `user@web` for a new address.
 
 A new address is `[user@]host[:port]`, IPv6 as `[addr]:port`; sx passes the port to ssh as
 `-p`, and an explicit `-p` wins over the port in the address.
+The `-l`, `-p`, `-i`, and `-J` SSH options each require a value.
 
 In the TUI:
 
