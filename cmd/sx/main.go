@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strings"
 
 	"github.com/malkafen/sx/internal/askpass"
 	"github.com/malkafen/sx/internal/config"
@@ -79,7 +80,11 @@ func run(args []string, stdout, stderr io.Writer) int {
 			fmt.Fprint(stdout, usage)
 			return 0
 		}
-		fmt.Fprintf(stderr, "sx: %v\n\n%s", err, usage)
+		fmt.Fprintf(stderr, "sx: %v\n", err)
+		if sshFlagError(err) {
+			fmt.Fprintln(stderr, "sx: ssh options go after the target")
+		}
+		fmt.Fprintf(stderr, "\n%s", usage)
 		return exitUsage
 	}
 	if showVersion {
@@ -139,4 +144,10 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 	return 0
+}
+
+func sshFlagError(err error) bool {
+	const prefix = "flag provided but not defined: -"
+	name, ok := strings.CutPrefix(err.Error(), prefix)
+	return ok && len(name) == 1 && strings.ContainsAny(name, "46AaBbCcDEeFfGgIiJKkLlMmNnOoPpQqRSwTtVvWwXxYy")
 }
