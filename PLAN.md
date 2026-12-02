@@ -119,7 +119,9 @@ Connecting has two stages:
 
 A failed login does not leave the TUI: the error goes to the status line. The tab opens at
 once (no waiting screen) if the user passed `-v/-q/-E/-y/LogLevel` or a live ControlMaster
-socket exists for the host (`ssh -G` -> `controlpath`).
+  socket exists for the host (`ssh -G` -> `controlpath`).
+When sx stops (quit, SIGHUP, SIGTERM) while a login is in progress, the login is cancelled like
+Esc, so its ssh does not outlive sx and its askpass socket and `-E` log are removed.
 
 ### Tabs (v0.4) and panes (v0.5)
 

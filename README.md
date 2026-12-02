@@ -188,7 +188,8 @@ the pane with its output until Enter. So does a dropped connection (ssh exits wi
 the login: the host went down, the network broke, sshd closed it): the screen stays as it was
 and the pane, its tab and the status say `connection lost:` with ssh's reason, e.g.
 `Timeout, server web1 not responding.` or `Connection to web1 closed by remote host.` Esc on the host list asks before closing open sessions;
-closing the terminal (SIGHUP) closes them without asking and restores the terminal.
+closing the terminal (SIGHUP) closes them without asking and restores the terminal. A login
+still in progress is cancelled then too, so its ssh does not outlive sx.
 
 Sessions get `TERM=xterm-256color` whatever the outer terminal is (sx draws them itself), so
 remote hosts without terminfo for e.g. `xterm-ghostty` still get colours and a terminal that `tput`, `less` and `vim` know.
