@@ -2,6 +2,8 @@ package tui
 
 import (
 	"io"
+	"math"
+	"strings"
 	"sync"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -21,17 +23,27 @@ const histMax = 5000
 // the order they were added: hist holds added-len(hist) … added-1, and row
 // y of the screen is added+y. In scroll mode the view starts at line top,
 // so new output does not move what is shown.
+//
+// A mouse selection runs from anc to hd in these line numbers, so it stays
+// on its text when output arrives or the view scrolls.
 type screen struct {
-	mu      sync.Mutex
-	vt      *vt.Emulator
-	q       chan []byte   // encoded input for ssh
-	changed chan struct{} // output arrived since the last wait (capacity 1)
-	hist    []uv.Line     // ring, the oldest line at head once full
-	head    int
-	added   int
-	scroll  bool
-	top     int
+	mu       sync.Mutex
+	vt       *vt.Emulator
+	q        chan []byte   // encoded input for ssh
+	changed  chan struct{} // output arrived since the last wait (capacity 1)
+	hist     []uv.Line     // ring, the oldest line at head once full
+	head     int
+	added    int
+	scroll   bool
+	top      int
+	anchored bool // a selection was started at anc
+	sel      bool // the selection anc…hd is not empty
+	anc, hd  spot
+	wasAlt   bool // the alternate screen was shown after the last write
 }
+
+// spot is a cell of a screen's text: a line number and a column.
+type spot struct{ line, col int }
 
 // newScreen starts reading the emulator's input at once: it answers
 // terminal queries while ssh output is written, before connect is called.
@@ -60,6 +72,10 @@ func (s *screen) Write(p []byte) (int, error) {
 	s.mu.Lock()
 	_, _ = s.vt.Write(p)
 	s.keep()
+	if alt := s.vt.IsAltScreen(); alt != s.wasAlt {
+		s.wasAlt = alt
+		s.anchored, s.sel = false, false
+	}
 	s.mu.Unlock()
 	select {
 	case s.changed <- struct{}{}:
@@ -147,13 +163,15 @@ func (s *screen) resize(w, h int) {
 	defer s.mu.Unlock()
 	if w > 0 && h > 0 && (w != s.vt.Width() || h != s.vt.Height()) {
 		s.vt.Resize(w, h)
+		s.anchored, s.sel = false, false
 	}
 }
 
-// key sends a key press to ssh.
+// key sends a key press to ssh; it drops the selection.
 func (s *screen) key(k tea.KeyMsg) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.anchored, s.sel = false, false
 	switch {
 	case k.Paste:
 		s.vt.Paste(string(k.Runes))
@@ -185,7 +203,199 @@ func (s *screen) key(k tea.KeyMsg) {
 func (s *screen) send(t string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.anchored, s.sel = false, false
 	s.vt.SendText(t)
+}
+
+// viewLine is the line number of row r of the view.
+func (s *screen) viewLine(r int) int {
+	r = max(0, min(s.vt.Height()-1, r))
+	if s.scroll {
+		s.clampTop()
+		return s.top + r
+	}
+	return s.added + r
+}
+
+// selStart anchors a selection at row r, column col of the view; it stays
+// empty until selTo moves the head.
+func (s *screen) selStart(r, col int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.anc = spot{s.viewLine(r), col}
+	s.hd, s.anchored, s.sel = s.anc, true, false
+}
+
+// selTo moves the head of the selection to row r, column col of the view.
+func (s *screen) selTo(r, col int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.anchored {
+		s.hd = spot{s.viewLine(r), col}
+		s.sel = s.sel || s.hd != s.anc
+	}
+}
+
+func (s *screen) selClear() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.anchored, s.sel = false, false
+}
+
+// hasSel tells whether some text is selected.
+func (s *screen) hasSel() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.sel
+}
+
+// selWord selects the run of non-space cells at row r, column col of the
+// view; it tells whether there was one.
+func (s *screen) selWord(r, col int) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	l := s.viewLine(r)
+	cells := s.cells(l)
+	if col < 0 || col >= len(cells) || blank(cells, col) {
+		s.anchored, s.sel = false, false
+		return false
+	}
+	a, b := col, col
+	for a > 0 && !blank(cells, a-1) {
+		a--
+	}
+	for b < len(cells)-1 && !blank(cells, b+1) {
+		b++
+	}
+	s.anc, s.hd, s.anchored, s.sel = spot{l, a}, spot{l, b}, true, true
+	return true
+}
+
+// selLine selects the whole line at row r of the view.
+func (s *screen) selLine(r int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	l := s.viewLine(r)
+	s.anc, s.hd, s.anchored, s.sel = spot{l, 0}, spot{l, max(0, len(s.cells(l))-1)}, true, true
+}
+
+// blank: cell x is a space or empty, not the right half of a wide character.
+func blank(cells uv.Line, x int) bool {
+	if c := cells[x]; c.Content != "" {
+		return c.Content == " "
+	}
+	return !cont(cells, x)
+}
+
+// cont: cell x is covered by the wide character left of it.
+func cont(cells uv.Line, x int) bool {
+	return cells[x].IsZero() && x > 0 && cells[x-1].Width > 1
+}
+
+// from is where a selection starting at column c0 begins in cells: on the
+// wide character whose right half c0 is.
+func from(cells uv.Line, c0 int) int {
+	x := max(0, c0)
+	if x < len(cells) && cont(cells, x) {
+		x--
+	}
+	return x
+}
+
+// cells are the cells of line l, a history line (not to be changed) or a
+// row of the screen; nil once the line has left the history.
+func (s *screen) cells(l int) uv.Line {
+	if l >= s.added {
+		y := l - s.added
+		if y >= s.vt.Height() {
+			return nil
+		}
+		line := make(uv.Line, s.vt.Width())
+		for x := range line {
+			if c := s.vt.CellAt(x, y); c != nil {
+				line[x] = *c
+			}
+		}
+		return line
+	}
+	if l < s.added-len(s.hist) {
+		return nil
+	}
+	return s.hist[(s.head+l-(s.added-len(s.hist)))%len(s.hist)]
+}
+
+// selRange is the selection with a before b.
+func (s *screen) selRange() (a, b spot) {
+	a, b = s.anc, s.hd
+	if b.line < a.line || b.line == a.line && b.col < a.col {
+		a, b = b, a
+	}
+	return a, b
+}
+
+// selCols tells whether line l is selected and from which column to which,
+// both included.
+func (s *screen) selCols(l int) (c0, c1 int, ok bool) {
+	if !s.sel {
+		return 0, 0, false
+	}
+	a, b := s.selRange()
+	if l < a.line || l > b.line {
+		return 0, 0, false
+	}
+	c0, c1 = 0, math.MaxInt
+	if l == a.line {
+		c0 = a.col
+	}
+	if l == b.line {
+		c1 = b.col
+	}
+	return c0, c1, true
+}
+
+// selText is the selected text, lines without trailing spaces.
+func (s *screen) selText() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !s.sel {
+		return ""
+	}
+	a, b := s.selRange()
+	var out []string
+	for l := a.line; l <= b.line; l++ {
+		c0, c1, _ := s.selCols(l)
+		cells := s.cells(l)
+		var t strings.Builder
+		for x := from(cells, c0); x < len(cells) && x <= c1; x++ {
+			switch c := cells[x]; {
+			case cont(cells, x):
+			case c.Content == "":
+				t.WriteByte(' ')
+			default:
+				t.WriteString(c.Content)
+			}
+		}
+		out = append(out, strings.TrimRight(t.String(), " "))
+	}
+	return strings.Join(out, "\n")
+}
+
+// mark reverses the selected cells of line l, shown as line.
+func (s *screen) mark(line uv.Line, l int) {
+	c0, c1, ok := s.selCols(l)
+	if !ok {
+		return
+	}
+	for x := from(line, c0); x < len(line) && x <= c1; x++ {
+		if cont(line, x) {
+			continue
+		}
+		c := &line[x]
+		if c.Content == "" {
+			*c = uv.EmptyCell
+		}
+		c.Style.Attrs ^= uv.AttrReverse
+	}
 }
 
 // lines renders the screen; with cursor the cursor cell is reversed. In
@@ -208,6 +418,7 @@ func (s *screen) lines(cursor bool) []string {
 				line[x] = *c
 			}
 		}
+		s.mark(line, s.added+y)
 		if cursor && pos.Y == y && pos.X >= 0 && pos.X < w {
 			c := &line[pos.X]
 			if c.Content == "" {
@@ -231,7 +442,7 @@ func (s *screen) histLines(w, h int) []string {
 			src = s.hist[(s.head+i-(s.added-len(s.hist)))%len(s.hist)]
 		}
 		for x := range w {
-			line[x] = uv.Cell{}
+			line[x] = uv.EmptyCell
 			switch {
 			case i >= s.added:
 				if c := s.vt.CellAt(x, i-s.added); c != nil {
@@ -244,6 +455,7 @@ func (s *screen) histLines(w, h int) []string {
 				}
 			}
 		}
+		s.mark(line, i)
 		out[y] = line.Render()
 	}
 	return out

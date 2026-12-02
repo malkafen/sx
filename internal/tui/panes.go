@@ -3,10 +3,9 @@ package tui
 import (
 	"fmt"
 	"math"
-	"os"
-	"os/exec"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
@@ -323,71 +322,185 @@ func (p *pane) scrollKey(k tea.KeyMsg) {
 	}
 }
 
-// lendPoll is how often sx asks tmux whether its copy mode is still shown.
-const lendPoll = 150 * time.Millisecond
-
-// lendMsg reports whether tmux still shows its copy mode over sx.
-type lendMsg struct{ busy bool }
-
-// paneInMode tells whether tmux shows a mode (copy mode) over sx's pane.
-var paneInMode = func() bool {
-	args := []string{"display-message", "-p"}
-	if p := os.Getenv("TMUX_PANE"); p != "" {
-		args = append(args, "-t", p)
-	}
-	out, err := exec.Command("tmux", append(args, "#{pane_in_mode}")...).Output()
-	return err == nil && strings.TrimSpace(string(out)) == "1"
-}
-
-func waitLent() tea.Cmd {
-	return tea.Tick(lendPoll, func(time.Time) tea.Msg { return lendMsg{paneInMode()} })
-}
-
 // doubleClick is the longest time between the two clicks of a double click.
 const doubleClick = 400 * time.Millisecond
+
+// dragScroll is how often a drag held above or below its pane scrolls it;
+// terminals report no motion while the mouse stands still.
+const dragScroll = 50 * time.Millisecond
 
 // point is a cell of the screen.
 type point struct{ x, y int }
 
-// pointer handles a mouse report. A press on a pane focuses it and lends
-// the mouse to tmux at once, so a drag there selects from the pressed cell
-// with tmux's own copy mode. Elsewhere a press moves the host cursor, and a
-// release without a drag clicks a tab, a menu item or (twice) a host; a
-// drag lends the mouse then. The reports come back once tmux has left copy
-// mode, so clicks and the wheel work again.
+// dragTickMsg scrolls the pane of the drag once more, if gen is still the
+// current run of ticks.
+type dragTickMsg struct{ gen int }
+
+// copiedMsg reports the copy of n characters to the clipboard.
+type copiedMsg struct {
+	n   int
+	err error
+}
+
+// pointer handles a mouse report. A press on a pane focuses it and starts
+// a selection of its text there; a drag extends it, scrolling the pane's
+// history past its top or bottom edge, and the release copies it. Two and
+// three quick clicks select and copy a word and a line. Elsewhere a press
+// moves the host cursor, and a release without a drag clicks a tab, a menu
+// item or (twice) a host.
 func (m *model) pointer(e tea.MouseMsg) tea.Cmd {
-	if e.Button != tea.MouseButtonLeft {
-		m.wheel(e)
-		return nil
-	}
-	switch e.Action {
-	case tea.MouseActionPress:
-		m.down = &point{e.X, e.Y}
-		if m.press(e.X, e.Y) {
-			m.down = nil
-			return m.lend()
-		}
-	case tea.MouseActionMotion:
-		if d := m.down; d == nil || e.Y != d.y || e.X < d.x-1 || e.X > d.x+1 {
-			m.down = nil
-			return m.lend()
-		}
-	case tea.MouseActionRelease:
+	switch {
+	case e.Action == tea.MouseActionRelease:
 		if d := m.down; d != nil {
 			m.down = nil
 			return m.release(d.x, d.y)
+		}
+		return m.endDrag()
+	case e.Button != tea.MouseButtonLeft:
+		done := m.endDrag() // a release tmux did not report
+		m.wheel(e)
+		return done
+	case e.Action == tea.MouseActionPress:
+		done := m.endDrag()
+		m.down = &point{e.X, e.Y}
+		if p := m.press(e.X, e.Y); p != nil {
+			m.down = nil
+			return tea.Batch(done, m.selectAt(p, e.X, e.Y))
+		}
+		return done
+	case e.Action == tea.MouseActionMotion:
+		if m.drag != nil {
+			m.dragAt = point{e.X, e.Y}
+			return m.dragStep(false)
+		}
+		if d := m.down; d != nil && (e.Y != d.y || e.X < d.x-1 || e.X > d.x+1) {
+			m.down = nil
 		}
 	}
 	return nil
 }
 
-// lend turns the mouse reports off until tmux has left its copy mode.
-func (m *model) lend() tea.Cmd {
-	if !m.mouse || m.lent {
+// selectAt starts a selection in pane p at the cell x, y, or selects and
+// copies a word or a line on the second or third quick click there. Older
+// selections of the tab are dropped.
+func (m *model) selectAt(p *pane, x, y int) tea.Cmd {
+	t := m.tab()
+	for _, q := range t.root.panes() {
+		q.scr.selClear()
+	}
+	c := t.content(m.areas(t)[p])
+	row, col := y-1-c.y, x-c.x // y-1: below the tab bar
+	if row < 0 {
+		m.clicks = 0 // the title line
 		return nil
 	}
-	m.lent = true
-	return tea.Batch(tea.DisableMouse, waitLent())
+	pt := point{x, y}
+	if m.clicks > 0 && m.clicks < 3 && pt == m.pressPt && time.Since(m.pressAt) < doubleClick {
+		m.clicks++
+	} else {
+		m.clicks = 1
+	}
+	m.pressPt, m.pressAt = pt, time.Now()
+	switch m.clicks {
+	case 2:
+		if p.scr.selWord(row, col) {
+			return copySel(p)
+		}
+		return nil
+	case 3:
+		p.scr.selLine(row)
+		return copySel(p)
+	}
+	m.drag, m.dragAt = p, pt
+	p.scr.selStart(row, col)
+	return nil
+}
+
+// dragStep moves the head of the selection to the pointer. Above or below
+// the pane it scrolls the pane a line and keeps doing so on a tick while
+// the pointer stays there; tick tells that this step is one.
+func (m *model) dragStep(tick bool) tea.Cmd {
+	p, t := m.drag, m.tab()
+	var r rect
+	ok := false
+	if t != nil && m.ov == nil {
+		r, ok = m.areas(t)[p]
+	}
+	if !ok {
+		m.stopDrag()
+		return nil
+	}
+	c := t.content(r)
+	row, col := m.dragAt.y-1-c.y, max(0, min(c.w-1, m.dragAt.x-c.x))
+	below := c.h
+	if _, sh := m.sessionSize(); c.y+c.h >= sh {
+		below = c.h - 1 // nothing is below the pane: its last row scrolls down
+	}
+	on, _, _, _ := p.scr.scrollPos()
+	switch {
+	case row < 0:
+		p.scrollLine(true)
+		row = 0
+	case row >= below && on:
+		p.scrollLine(false)
+		row = c.h - 1
+	default:
+		m.ticking = false
+		p.scr.selTo(min(row, c.h-1), col)
+		return nil
+	}
+	p.scr.selTo(row, col)
+	if m.ticking && !tick {
+		return nil
+	}
+	if !tick {
+		m.ticking = true
+		m.tickGen++
+	}
+	gen := m.tickGen
+	return tea.Tick(dragScroll, func(time.Time) tea.Msg { return dragTickMsg{gen} })
+}
+
+// stopDrag forgets the drag; its pending ticks do nothing.
+func (m *model) stopDrag() {
+	m.drag, m.ticking = nil, false
+	m.tickGen++
+}
+
+// endDrag finishes a drag; a selection is copied to the clipboard.
+func (m *model) endDrag() tea.Cmd {
+	p := m.drag
+	m.stopDrag()
+	if p == nil || !p.scr.hasSel() {
+		return nil
+	}
+	return copySel(p)
+}
+
+// copySel copies the selected text of p to the clipboard.
+func copySel(p *pane) tea.Cmd {
+	s := p.scr.selText()
+	if s == "" {
+		return nil
+	}
+	return func() tea.Msg { return copiedMsg{utf8.RuneCountInString(s), copyText(s)} }
+}
+
+// scrollLine scrolls a pane a line into its history (up) or back, leaving
+// the scroll mode at the bottom; a remote alternate screen does not scroll.
+func (p *pane) scrollLine(up bool) {
+	on, off, n, _ := p.scr.scrollPos()
+	switch {
+	case on && up:
+		p.scr.scrollBy(1)
+	case on && off <= 1:
+		p.scr.setScroll(false)
+	case on:
+		p.scr.scrollBy(-1)
+	case up && n > 0 && !p.scr.alt():
+		p.scr.setScroll(true)
+		p.scr.scrollBy(1)
+	}
 }
 
 // target is what a click at x, y hits: a tab (0 = host list), a menu item,
@@ -429,18 +542,17 @@ func (m *model) hit(x, y int) target {
 	return h
 }
 
-// press focuses the pane or selects the host under x, y; it tells whether
-// a pane was pressed.
-func (m *model) press(x, y int) bool {
+// press focuses the pane or selects the host under x, y; it returns the
+// pane pressed.
+func (m *model) press(x, y int) *pane {
 	h := m.hit(x, y)
 	switch {
 	case h.pane != nil:
 		m.tab().focus = h.pane
-		return true
 	case h.host >= 0:
 		m.cur = h.host
 	}
-	return false
+	return h.pane
 }
 
 // release finishes a click at x, y: it switches the tab, runs the menu item

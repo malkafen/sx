@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -1113,5 +1114,35 @@ func TestFailedLoginRestoresTypedAddress(t *testing.T) {
 	m, _ := tm.FinalModel(t).(*model)
 	if m.filter.Value() != "u@bad.examplex" || !m.typing {
 		t.Fatalf("filter %q", m.filter.Value())
+	}
+}
+
+// TestMouseConnectAndCopy double clicks a host and copies a drag over its
+// pane.
+func TestMouseConnectAndCopy(t *testing.T) {
+	setup(t, "lab")
+	if err := app.AddHost("lab", config.Host{Name: "web.shell", Host: "web.shell"}); err != nil {
+		t.Fatal(err)
+	}
+	var got atomic.Value
+	old := copyText
+	copyText = func(s string) error { got.Store(s); return nil }
+	t.Cleanup(func() { copyText = old })
+	tm := start(t, Options{Tenant: "lab"})
+	waitFor(t, tm, "web.shell")
+	mouse := func(a tea.MouseAction, x, y int) {
+		tm.Send(tea.MouseMsg{X: x, Y: y, Button: tea.MouseButtonLeft, Action: a})
+	}
+	for range 2 {
+		mouse(tea.MouseActionPress, 5, 4) // the first host row
+		mouse(tea.MouseActionRelease, 5, 4)
+	}
+	waitAll(t, tm, "PROMPT$", " 1 web.shell ")
+	mouse(tea.MouseActionPress, 0, 1)
+	mouse(tea.MouseActionMotion, 4, 1)
+	mouse(tea.MouseActionRelease, 4, 1)
+	waitFor(t, tm, "copied 5 characters")
+	if s, _ := got.Load().(string); s != "PROMP" {
+		t.Fatalf("copied %q", s)
 	}
 }

@@ -134,36 +134,6 @@ func TestWheel(t *testing.T) {
 	in.take(t, strings.Repeat("\x1b[A", wheelStep))
 }
 
-// TestLendMouse covers a drag inside tmux: sx turns the mouse reports off
-// for tmux's selection and back on once copy mode is over.
-func TestLendMouse(t *testing.T) {
-	m := &model{w: 60, h: 6}
-	drag := tea.MouseMsg{X: 1, Y: 2, Button: tea.MouseButtonLeft, Action: tea.MouseActionMotion}
-	if m.Update(drag); m.lent {
-		t.Fatal("lent the mouse outside tmux")
-	}
-	m.mouse = true
-	for _, a := range []tea.MouseAction{tea.MouseActionPress, tea.MouseActionRelease} {
-		e := drag
-		e.Action = a
-		if m.Update(e); m.lent {
-			t.Fatalf("lent the mouse on action %v", a)
-		}
-	}
-	if _, cmd := m.Update(drag); !m.lent || cmd == nil {
-		t.Fatalf("drag: lent %v", m.lent)
-	}
-	if _, cmd := m.Update(drag); cmd != nil {
-		t.Fatal("lent the mouse twice")
-	}
-	if _, cmd := m.Update(lendMsg{busy: true}); !m.lent || cmd == nil {
-		t.Fatal("took the mouse back during copy mode")
-	}
-	if _, cmd := m.Update(lendMsg{}); m.lent || cmd == nil {
-		t.Fatal("kept the mouse off after copy mode")
-	}
-}
-
 // TestClick covers clicks on the tab bar, on panes, on hosts of the list
 // and on menu items, at the places where View draws them.
 func TestClick(t *testing.T) {
@@ -268,10 +238,229 @@ func TestClick(t *testing.T) {
 	}
 	m.ov = nil
 
-	m.mouse = true
 	m.switchTab(1)
+	p1.scr.selLine(0)
 	mouse(tea.MouseActionPress, m.w-2, 5)
-	if t1.focus != p2 || !m.lent {
-		t.Fatalf("pane press: focus %v, lent %v", t1.focus == p2, m.lent)
+	if t1.focus != p2 || m.drag != p2 || p1.scr.hasSel() {
+		t.Fatalf("pane press: focus %v, drag %v, old selection %v", t1.focus == p2, m.drag == p2, p1.scr.hasSel())
+	}
+}
+
+// stubCopy records what is copied to the clipboard.
+func stubCopy(t *testing.T) *string {
+	var got string
+	old := copyText
+	copyText = func(s string) error { got = s; return nil }
+	t.Cleanup(func() { copyText = old })
+	return &got
+}
+
+// run runs cmd and gives its message to m, returning the next command.
+func run(m *model, cmd tea.Cmd) tea.Cmd {
+	if cmd == nil {
+		return nil
+	}
+	_, next := m.Update(cmd())
+	return next
+}
+
+func TestSelectDrag(t *testing.T) {
+	got := stubCopy(t)
+	s := newScreen(20, 5)
+	defer s.close()
+	var in syncBuf
+	s.connect(&in)
+	p := &pane{scr: s}
+	tb := &tab{root: &node{p: p}, focus: p}
+	p.t = tb
+	m := &model{w: 20, h: 6, tabs: []*tab{tb}, active: 1}
+	_, _ = s.Write([]byte(numbered(1, 30))) // 25 lines of history
+	mouse := func(a tea.MouseAction, x, y int) tea.Cmd {
+		_, cmd := m.Update(tea.MouseMsg{X: x, Y: y, Button: tea.MouseButtonLeft, Action: a})
+		return cmd
+	}
+	pos := func(want int, on bool) {
+		t.Helper()
+		if o, off, _, _ := s.scrollPos(); o != on || on && off != want {
+			t.Fatalf("scroll %v %d, want %v %d", o, off, on, want)
+		}
+	}
+
+	if mouse(tea.MouseActionPress, 2, 2) != nil || mouse(tea.MouseActionRelease, 2, 2) != nil || s.hasSel() {
+		t.Fatal("a click selected or copied")
+	}
+
+	mouse(tea.MouseActionPress, 0, 3) // "28"
+	tick := mouse(tea.MouseActionMotion, 1, 0)
+	pos(1, true)
+	if tick == nil || mouse(tea.MouseActionMotion, 1, 0) != nil {
+		t.Fatal("scrolling above the pane needs one tick")
+	}
+	pos(2, true)
+	gen := m.tickGen
+	if tick = run(m, tick); tick == nil {
+		t.Fatal("the tick did not go on")
+	}
+	pos(3, true)
+	mouse(tea.MouseActionMotion, 0, 2) // back inside: "24"
+	if run(m, tick) != nil {
+		t.Fatal("ticks go on with the pointer inside")
+	}
+	pos(3, true)
+	if run(m, mouse(tea.MouseActionRelease, 0, 2)) != nil || *got != "24\n25\n26\n27\n2" || m.status != "copied 13 characters" {
+		t.Fatalf("copied %q, status %q", *got, m.status)
+	}
+	if _, cmd := m.Update(dragTickMsg{gen}); cmd != nil {
+		t.Fatal("a tick after the release scrolled")
+	}
+
+	_, _ = s.Write([]byte("\r\n31"))
+	if l := s.lines(false); !strings.Contains(l[1], "7m") || strings.TrimSpace(ansi.Strip(l[1])) != "24" || s.selText() != "24\n25\n26\n27\n2" {
+		t.Fatalf("after output: %q", l)
+	}
+	m.key(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("q")}) // a scroll key
+	if !s.hasSel() {
+		t.Fatal("a scroll key dropped the selection")
+	}
+	m.key(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("x")})
+	in.take(t, "x")
+	if s.hasSel() {
+		t.Fatal("a key sent to ssh kept the selection")
+	}
+
+	s.setScroll(true)
+	s.scrollBy(2)
+	mouse(tea.MouseActionPress, 0, 1)
+	mouse(tea.MouseActionMotion, 4, 6) // below the pane
+	pos(1, true)
+	mouse(tea.MouseActionMotion, 4, 7)
+	pos(0, false) // the bottom leaves the scroll mode
+	run(m, mouse(tea.MouseActionRelease, 4, 7))
+	if *got != "25\n26\n27\n28\n29\n30\n31" {
+		t.Fatalf("drag down copied %q", *got)
+	}
+
+	m.ov = &text{ttl: "keys"}
+	if mouse(tea.MouseActionPress, 0, 1); m.drag != nil {
+		t.Fatal("a press through an overlay started a selection")
+	}
+}
+
+func TestSelectClicks(t *testing.T) {
+	got := stubCopy(t)
+	s := newScreen(20, 5)
+	defer s.close()
+	s.connect(&syncBuf{})
+	p := &pane{scr: s}
+	tb := &tab{root: &node{p: p}, focus: p}
+	p.t = tb
+	m := &model{w: 20, h: 6, tabs: []*tab{tb}, active: 1}
+	_, _ = s.Write([]byte("hello world  \r\nnext"))
+	click := func(x, y int) tea.Cmd {
+		_, cmd := m.Update(tea.MouseMsg{X: x, Y: y, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
+		_, c2 := m.Update(tea.MouseMsg{X: x, Y: y, Button: tea.MouseButtonLeft, Action: tea.MouseActionRelease})
+		if c2 != nil {
+			t.Fatal("the release of a click copied")
+		}
+		return cmd
+	}
+
+	if run(m, click(8, 1)) != nil || *got != "" {
+		t.Fatal("one click copied")
+	}
+	run(m, click(8, 1))
+	if *got != "world" || m.status != "copied 5 characters" {
+		t.Fatalf("double click copied %q", *got)
+	}
+	run(m, click(8, 1))
+	if *got != "hello world" {
+		t.Fatalf("triple click copied %q", *got)
+	}
+	if click(8, 1); s.hasSel() {
+		t.Fatal("a fourth click kept the line")
+	}
+	click(2, 2)
+	if run(m, click(2, 2)); *got != "next" {
+		t.Fatalf("double click on another cell: %q", *got)
+	}
+	click(1, 1)
+	if click(2, 1); s.hasSel() {
+		t.Fatal("clicks on two cells made a double click")
+	}
+}
+
+// runAll runs cmd and its batches, giving every message to m.
+func runAll(m *model, cmd tea.Cmd) {
+	if cmd == nil {
+		return
+	}
+	switch msg := cmd().(type) {
+	case tea.BatchMsg:
+		for _, c := range msg {
+			runAll(m, c)
+		}
+	case dragTickMsg:
+	default:
+		m.Update(msg)
+	}
+}
+
+// TestSelectEdges covers a pane ending at the bottom of the terminal, whose
+// last row scrolls a drag down, a lost release, and the scroll label next
+// to the status.
+func TestSelectEdges(t *testing.T) {
+	got := stubCopy(t)
+	s := newScreen(20, 5)
+	defer s.close()
+	s.connect(&syncBuf{})
+	p := &pane{scr: s}
+	tb := &tab{root: &node{p: p}, focus: p}
+	p.t = tb
+	m := &model{w: 40, h: 6, tabs: []*tab{tb}, active: 1}
+	_, _ = s.Write([]byte(numbered(1, 30)))
+	mouse := func(a tea.MouseAction, x, y int) tea.Cmd {
+		_, cmd := m.Update(tea.MouseMsg{X: x, Y: y, Button: tea.MouseButtonLeft, Action: a})
+		return cmd
+	}
+
+	s.setScroll(true)
+	s.scrollBy(3)
+	mouse(tea.MouseActionPress, 0, 2)
+	if mouse(tea.MouseActionMotion, 1, 5) == nil { // the last row of the terminal
+		t.Fatal("the last row did not start scrolling down")
+	}
+	if _, off, _, _ := s.scrollPos(); off != 2 {
+		t.Fatalf("offset %d, want 2", off)
+	}
+	runAll(m, mouse(tea.MouseActionRelease, 1, 5))
+	if *got != "24\n25\n26\n27\n28" {
+		t.Fatalf("copied %q", *got)
+	}
+	if r := ansi.Strip(m.barRight()); !strings.Contains(r, "scroll") || !strings.Contains(r, "copied 14 characters") || strings.Contains(r, "quit") {
+		t.Fatalf("bar right %q", r)
+	}
+
+	*got = ""
+	mouse(tea.MouseActionPress, 0, 1)
+	mouse(tea.MouseActionMotion, 1, 2) // released over tmux's status line: no report
+	_, cmd := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("q")})
+	runAll(m, cmd)
+	if *got == "" || m.drag != nil {
+		t.Fatalf("a key after a lost release: copied %q, drag %v", *got, m.drag != nil)
+	}
+	*got = ""
+	mouse(tea.MouseActionPress, 3, 1) // not a double click on the cell above
+	mouse(tea.MouseActionMotion, 1, 2)
+	runAll(m, mouse(tea.MouseActionPress, 5, 3))
+	if *got == "" {
+		t.Fatal("a press after a lost release copied nothing")
+	}
+	runAll(m, mouse(tea.MouseActionRelease, 5, 3))
+	*got = ""
+	mouse(tea.MouseActionPress, 7, 1)
+	mouse(tea.MouseActionMotion, 1, 2)
+	_, cmd = m.Update(tea.MouseMsg{X: 1, Y: 2, Button: tea.MouseButtonWheelUp, Action: tea.MouseActionPress})
+	if runAll(m, cmd); *got == "" {
+		t.Fatal("the wheel after a lost release copied nothing")
 	}
 }
