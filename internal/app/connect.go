@@ -518,6 +518,9 @@ func parseAdhoc(f *config.HostsFile, t, target string, opts []string) (*adhoc, [
 			i++
 			val = opts[i]
 		}
+		if val == "" {
+			return nil, nil, fmt.Errorf("option %s needs a value", flag)
+		}
 		switch flag {
 		case "-l":
 			a.user = val // ssh: -l wins over user@

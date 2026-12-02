@@ -55,7 +55,7 @@ func TestParseAddress(t *testing.T) {
 			t.Errorf("%s -> %q %q %d %v", in, u, h, p, err)
 		}
 	}
-	for _, in := range []string{"", "u@h:99999", "u@h:x"} {
+	for _, in := range []string{"", "u@h:99999", "u@h:x", "[2001:db8::1]suffix", "user@[2001:db8::1]suffix", "[2001:db8::1]:"} {
 		if _, _, _, err := ParseAddress(in); err == nil {
 			t.Errorf("%q: expected error", in)
 		}

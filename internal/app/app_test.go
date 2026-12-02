@@ -217,6 +217,19 @@ func TestAdhocPort(t *testing.T) {
 	}
 }
 
+func TestAdhocOptionNeedsValue(t *testing.T) {
+	for _, flag := range []string{"-J", "-l", "-i", "-p"} {
+		for _, args := range [][]string{{flag}, {flag, ""}} {
+			t.Run(flag+"/"+strings.Join(args, ","), func(t *testing.T) {
+				_, _, err := parseAdhoc(&config.HostsFile{}, "global", "example.com", args)
+				if err == nil || err.Error() != "option "+flag+" needs a value" {
+					t.Fatalf("parseAdhoc(%q) error = %v", args, err)
+				}
+			})
+		}
+	}
+}
+
 // TestConnectTimeout checks the default ConnectTimeout=15 sx adds via -o:
 // present when ssh -G reports none in effect, absent when one already is
 // (host options, ssh_config, or the user's own -o), and never added if
