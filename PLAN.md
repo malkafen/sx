@@ -86,6 +86,7 @@ Without a tty (pipe, cron) `sx` exits with code 64: the interface is interactive
 | ctrl+d | delete the host (confirm with `y`) |
 | ctrl+p | set / delete the host password (shared vault) |
 | ctrl+y | copy the host (duplicate in the form) |
+| `yy` / `dd` / `p` | vim-style register in memory: yank the host / delete it (confirm with `y`) and yank it / paste a copy into the current tenant right away, under a free name (`CopyName`), without the stored password |
 | Tab / shift+Tab | next / previous tenant |
 | ctrl+t | tenants: switch, create, delete; vault: create, change master password, lock |
 | ctrl+x | tools: import `~/.ssh/config`, add the Include to `~/.ssh/config`, diagnostics (doctor) |
