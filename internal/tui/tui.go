@@ -6,7 +6,6 @@ package tui
 import (
 	"errors"
 	"fmt"
-	"os"
 	"sort"
 	"strings"
 	"time"
@@ -94,12 +93,9 @@ func New(o Options) tea.Model {
 // Run starts the TUI.
 func Run(o Options) error {
 	m := New(o)
-	opts := []tea.ProgramOption{tea.WithAltScreen()}
-	// Without mouse reports tmux turns the wheel into its own copy mode over
-	// sx's screen; elsewhere the terminal keeps its plain text selection.
-	if os.Getenv("TMUX") != "" {
-		opts = append(opts, tea.WithMouseCellMotion())
-	}
+	// Without mouse reports the terminal turns the wheel into arrow keys on
+	// the alternate screen (tmux into its copy mode), which would reach ssh.
+	opts := []tea.ProgramOption{tea.WithAltScreen(), tea.WithMouseCellMotion()}
 	final, err := tea.NewProgram(m, opts...).Run()
 	if m, ok := final.(*model); ok {
 		m.shutdown()
@@ -1027,11 +1023,11 @@ esc q close; windows like this one: j k, pgup pgdn, ctrl+u ctrl+d, g G
 
 space         mark hosts; enter opens the marked ones as panes of one tab
 
-mouse (inside tmux): click a tab, a pane, a host (twice: connect) or a
-menu item; the wheel scrolls; a drag in a pane selects text and copies it
-on release (past the top or bottom edge it scrolls the pane's history),
-a double click a word, a triple click a line; shift+drag (option+drag in
-iTerm2) is the terminal's own selection`
+mouse: click a tab, a pane, a host (twice: connect) or a menu item; the
+wheel scrolls; a drag in a pane selects text and copies it on release
+(past the top or bottom edge it scrolls the pane's history), a double
+click a word, a triple click a line; the terminal's own selection needs
+its modifier: shift+drag (option+drag in iTerm2, fn+drag in Terminal.app)`
 
 const helpSession = `Tabs: every session opens in its own tab; the host list is the first tab, sx.
 In a session all keys go to ssh, except the prefix ctrl+\ followed by:

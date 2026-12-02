@@ -171,8 +171,9 @@ are separated by `│`. Every pane's virtual terminal and pty get the size of it
   numbered by a running count. Prefix `[` / PgUp enters a per-pane scroll mode whose view
   starts at a fixed line number, so new output does not move it; keys only scroll, `q`/Esc
   leaves. History lines are not re-wrapped on resize, only clipped or padded.
-- Mouse wheel and selection: with `$TMUX` set sx enables mouse reports (cell motion), otherwise
-  tmux turns the wheel into its own copy mode over sx's alternate screen; the reports stay on.
+- Mouse wheel and selection: sx always enables mouse reports (cell motion, SGR); without them
+  tmux turns the wheel into its own copy mode over sx's alternate screen, and other terminals
+  (alternate scroll) into ↑ ↓ keys that would reach ssh and walk the remote shell history.
   A wheel notch scrolls 3 lines of the pane under the pointer (entering scroll mode, leaving it
   at the bottom); on a remote alternate screen it sends 3 arrow keys to that pane only. The host
   list moves its cursor, text windows scroll. Text selection in panes is sx's own: tmux's copy

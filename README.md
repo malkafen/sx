@@ -129,7 +129,7 @@ a line, PgUp PgDn / `b` `f` / Space a page, `ctrl+u` `ctrl+d` half a page, `g` /
 move the view. The position (`scroll 120/843`) is shown in the pane title, or in the tab bar
 when the pane is alone. Prefix commands still work; the mode stays with its pane.
 
-Inside tmux sx also takes the mouse. A click on a tab in the tab bar shows it, a click on a pane
+sx takes the mouse in every terminal, inside tmux or not. A click on a tab in the tab bar shows it, a click on a pane
 focuses it, a click on a host selects it and a double click connects (or opens it in the new
 pane), and a click on a menu item (tenants, tools, tabs) chooses it. The wheel scrolls: the pane
 under the pointer enters scroll mode and leaves it at the bottom, a full-screen program (vim,
@@ -139,8 +139,9 @@ history, so lines that scrolled off can be selected too. The release copies the 
 clipboard (through tmux's buffer, which tmux 3.2+ passes on to the terminal, or OSC 52 outside
 tmux, and `pbcopy` / `wl-copy` / `xclip` / `xsel` when present); the highlight stays until the
 next click or a key typed in that pane. A double click selects and copies a word, a triple click
-a line. The terminal's own selection is still there with its modifier: Shift-drag in tmux and
-most terminals, Option-drag in iTerm2. Outside tmux sx leaves the mouse to the terminal.
+a line. The terminal's own selection is still there with its modifier: Shift-drag in tmux, xterm,
+GNOME Terminal, Konsole and most Linux terminals, Option-drag in iTerm2, Fn-drag in Terminal.app
+(or turn View › Allow Mouse Reporting off and on with Cmd-R).
 
 When the remote shell exits its pane closes, and the last pane closes the tab. A remote command (`-- cmd`) or a failure keeps
 the pane with its output until Enter. Esc on the host list asks before closing open sessions.
