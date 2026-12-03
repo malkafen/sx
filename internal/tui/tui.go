@@ -43,9 +43,24 @@ var (
 	stOK     = lipgloss.NewStyle().Foreground(lipgloss.Color("108"))
 	stKey    = lipgloss.NewStyle().Foreground(lipgloss.Color("187"))
 	stBar    = lipgloss.NewStyle().Foreground(lipgloss.Color("252")).Background(lipgloss.Color("236"))
-	stTabOn  = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("234")).Background(lipgloss.Color("187"))
-	stTabSx  = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("230")).Background(lipgloss.Color("59"))
+	stTabOn  = stBlock(cBarGrey)
+	stTabSx  = stBlock(cBarCopper)
 )
+
+// Bar blocks: dark bold text as in a tmux status line. Each colour names its
+// 256- and 16-colour fallback, since the nearest 256-colour match of a copper
+// is a dull red.
+var (
+	cBarText   = lipgloss.CompleteColor{TrueColor: "#111111", ANSI256: "233", ANSI: "0"}
+	cBarGrey   = lipgloss.CompleteColor{TrueColor: "#888888", ANSI256: "102", ANSI: "7"}
+	cBarCopper = lipgloss.CompleteColor{TrueColor: "#b07040", ANSI256: "173", ANSI: "3"}
+	cBarGreen  = lipgloss.CompleteColor{TrueColor: "#2e8b4e", ANSI256: "29", ANSI: "2"}
+	cBarRed    = lipgloss.CompleteColor{TrueColor: "#c05050", ANSI256: "131", ANSI: "1"}
+)
+
+func stBlock(bg lipgloss.TerminalColor) lipgloss.Style {
+	return lipgloss.NewStyle().Bold(true).Foreground(cBarText).Background(bg)
+}
 
 // keyHints colours the key of each "key action · key action" hint.
 func keyHints(s string) string {

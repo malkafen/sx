@@ -688,9 +688,9 @@ func (m *model) noteBar() string {
 	parts := m.tabParts()
 	sep := stBar.Foreground(lipgloss.Color("240")).Render("│")
 	left := ansi.Truncate(parts[0]+sep+parts[m.active]+sep, m.w, "…")
-	st := lipgloss.NewStyle().Foreground(lipgloss.Color("194")).Background(lipgloss.Color("23"))
+	st := stBlock(cBarGreen)
 	if m.isErr {
-		st = st.Foreground(lipgloss.Color("224")).Background(lipgloss.Color("52"))
+		st = stBlock(cBarRed)
 	}
 	room := max(0, m.w-lipgloss.Width(left))
 	note := st.Render(ansi.Truncate(" "+m.status+" ", room, "…"))
