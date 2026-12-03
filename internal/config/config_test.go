@@ -71,55 +71,78 @@ func TestParseAddress(t *testing.T) {
 func TestCurrentTenantAndMigrate(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	t.Setenv("XDG_STATE_HOME", t.TempDir())
-	if CurrentTenant("") != DefaultTenant || DefaultTenant != "global" {
-		t.Fatal("first start must use global")
+	if CurrentTenant("") != DefaultTenant || DefaultTenant != "def" {
+		t.Fatal("first start must use def")
 	}
 	if CurrentTenant("lab") != "lab" {
 		t.Fatal("flag must win")
 	}
+	// sx <= 0.2: "default" goes straight to "def"
+	legacy := func(name string) {
+		t.Helper()
+		if err := CreateTenant(name); err != nil {
+			t.Fatal(err)
+		}
+		if err := SaveHosts(name, &HostsFile{Hosts: []Host{{Name: "a", Host: "h"}}}); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.MkdirAll(paths.TenantState(name), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := SetCurrentTenant(name); err != nil {
+			t.Fatal(err)
+		}
+	}
+	check := func(old string) {
+		t.Helper()
+		moved, err := MigrateDefault()
+		if err != nil || !moved {
+			t.Fatalf("migrate %s: %v %v", old, moved, err)
+		}
+		if TenantExists(old) || !TenantExists("def") {
+			t.Fatalf("tenant dir %s not renamed", old)
+		}
+		if _, err := os.Stat(paths.TenantState("def")); err != nil {
+			t.Fatal("state dir not renamed")
+		}
+		if f, err := LoadHosts("def"); err != nil || f.Find("a") == nil {
+			t.Fatalf("hosts lost: %v", err)
+		}
+		if CurrentTenant("") != "def" {
+			t.Fatal("current not updated")
+		}
+		if moved, _ := MigrateDefault(); moved {
+			t.Fatal("second migration must be a no-op")
+		}
+	}
+	legacy("default")
+	check("default")
+
+	// sx 0.3..0.19: "global" wins over an ordinary "default"
+	if err := RemoveTenant("def"); err != nil {
+		t.Fatal(err)
+	}
 	if err := CreateTenant("default"); err != nil {
 		t.Fatal(err)
 	}
-	if err := SaveHosts("default", &HostsFile{Hosts: []Host{{Name: "a", Host: "h"}}}); err != nil {
+	legacy("global")
+	check("global")
+	if !TenantExists("default") {
+		t.Fatal("an ordinary default must stay")
+	}
+
+	// a "global" created later is an ordinary tenant
+	if err := CreateTenant("global"); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.MkdirAll(paths.TenantState("default"), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if err := SetCurrentTenant("default"); err != nil {
-		t.Fatal(err)
-	}
-	moved, err := MigrateDefault()
-	if err != nil || !moved {
-		t.Fatalf("migrate: %v %v", moved, err)
-	}
-	if TenantExists("default") || !TenantExists("global") {
-		t.Fatal("tenant dir not renamed")
-	}
-	if _, err := os.Stat(paths.TenantState("global")); err != nil {
-		t.Fatal("state dir not renamed")
-	}
-	if f, err := LoadHosts("global"); err != nil || f.Find("a") == nil {
-		t.Fatalf("hosts lost: %v", err)
-	}
-	if CurrentTenant("") != "global" {
-		t.Fatal("current not updated")
-	}
-	if moved, _ := MigrateDefault(); moved {
-		t.Fatal("second migration must be a no-op")
-	}
-	// a "default" created later is an ordinary tenant
-	if err := CreateTenant("default"); err != nil {
-		t.Fatal(err)
-	}
-	if moved, _ := MigrateDefault(); moved || !TenantExists("default") {
-		t.Fatal("default must stay when global exists")
+	if moved, _ := MigrateDefault(); moved || !TenantExists("global") {
+		t.Fatal("global must stay when def exists")
 	}
 	if err := SetCurrentTenant("gone"); err != nil {
 		t.Fatal(err)
 	}
-	if CurrentTenant("") != "global" {
-		t.Fatal("missing last tenant must fall back to global")
+	if CurrentTenant("") != "def" {
+		t.Fatal("missing last tenant must fall back to def")
 	}
 }
 

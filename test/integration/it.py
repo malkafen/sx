@@ -122,9 +122,9 @@ ok(r.returncode == 0 and r.stdout.startswith("sx "), "sx -v", r)
 r = subprocess.run([SX, "--bogus"], capture_output=True, text=True)
 ok(r.returncode == 64 and "usage" in r.stderr, "unknown flag -> 64", r)
 
-# --- first start: tenant global, Include via ctrl+x ---
+# --- first start: tenant def, Include via ctrl+x ---
 t = TUI()
-ok(t.expect(r"tenant: global") and t.expect(r"no hosts yet"), "first start opens global")
+ok(t.expect(r"tenant: def") and t.expect(r"no hosts yet"), "first start opens def")
 t.send(CTRL["x"])
 ok(t.expect(r"add Include"), "ctrl+x menu")
 t.send(DOWN + ENTER)
@@ -172,7 +172,7 @@ t.send("echo BACK-$((3+4))" + ENTER)
 ok(t.expect(r"BACK-7"), "the session still runs after reattach")
 t.send("exit" + ENTER)
 ok(t.expect(r"saved keyuser@bastion as bastion"), "exit closes the tab, list back")
-h = hosts("global")
+h = hosts("def")
 ok("name: bastion" in h and "user: keyuser" in h and "identity: ~/.ssh/k" in h, "hosts.yaml has bastion", h)
 
 # --- failed logins are not saved ---
@@ -182,7 +182,7 @@ t.esc()
 t.send("/keyuser@bastion:2" + ENTER)
 ok(t.expect(r"\(not saved\)", 20), "closed port: not saved")
 t.esc()
-h = hosts("global")
+h = hosts("def")
 ok("nouser" not in h and "port: 2\n" not in h, "nothing saved for failures", h)
 
 # --- ctrl+a: password host behind the jump, without connecting ---
@@ -198,7 +198,7 @@ t.send(M + ENTER)
 ok(t.expect(r"repeat master password"), "repeat master")
 t.send(M + ENTER)
 ok(t.expect(r"stored in the vault", 30), "password stored")
-h = hosts("global")
+h = hosts("def")
 ok("name: target" in h and "jump: bastion" in h and "auth: password" in h and PW not in h, "target saved", h)
 ok(os.path.exists(f"{CFG}/vault.age"), "vault.age created")
 
@@ -221,7 +221,7 @@ ok(t.expect(r"back from target"), "TUI back after target")
 # --- lock the vault, then wrong master three times ---
 t.send(CTRL["t"])
 ok(t.expect(r"lock vault"), "lock vault in ctrl+t")
-t.send(DOWN * 3 + ENTER)        # global, new tenant, change master, lock
+t.send(DOWN * 3 + ENTER)        # def, new tenant, change master, lock
 ok(t.expect(r"vault locked"), "vault locked")
 t.drain()
 t.send("/target" + ENTER + ENTER)
@@ -231,9 +231,9 @@ for want in (r"master password: ", r"attempts left: 2", r"attempts left: 1"):
 ok(t.expect(r"not connected: wrong master password"), "3 wrong masters -> not connected")
 
 # --- plain ssh through the Include ---
-r = subprocess.run(["ssh", "-o", "BatchMode=yes", "global.bastion", "echo", "INC-OK"], capture_output=True, text=True,
+r = subprocess.run(["ssh", "-o", "BatchMode=yes", "def.bastion", "echo", "INC-OK"], capture_output=True, text=True,
                    stdin=subprocess.DEVNULL, timeout=30)
-ok(r.returncode == 0 and "INC-OK" in r.stdout, "ssh global.bastion via Include", r)
+ok(r.returncode == 0 and "INC-OK" in r.stdout, "ssh def.bastion via Include", r)
 
 # --- manual password -> offer to store; new tenant via ctrl+t ---
 t.send(CTRL["t"])
@@ -280,19 +280,19 @@ def sx(*args):
     return subprocess.run([SX, *args], stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=40)
 
 
-r = sx("-t", "global", "bastion", "--", "echo", "SAVED-OK")
+r = sx("-t", "def", "bastion", "--", "echo", "SAVED-OK")
 ok(r.returncode == 0 and r.stdout == "SAVED-OK\n" and "\x1b" not in r.stdout, "command without a tty: plain output", r)
-r = sx("-t", "global", "bast", "--", "exit 7")
+r = sx("-t", "def", "bast", "--", "exit 7")
 ok(r.returncode == 7, "unique part of a name, remote exit code", r)
-r = sx("-t", "global", "a", "--", "true")
+r = sx("-t", "def", "a", "--", "true")
 ok(r.returncode == 2 and "bastion" in r.stderr and "target" in r.stderr, "several matches -> 2", r)
-r = sx("-t", "global", "target", "--", "true")
+r = sx("-t", "def", "target", "--", "true")
 ok(r.returncode == 2 and "master password" in r.stderr, "vault host without a tty -> 2", r)
 r = sx("-t", "lab", "keyuser@bastion", "-i", "~/.ssh/k", "--", "hostname")
 ok(r.returncode == 0 and "bastion" in r.stdout and "keyuser" not in hosts("lab"), "new address runs, not saved", r)
 r = sx("-t", "nosuch", "bastion", "--", "true")
 ok(r.returncode == 2 and "not found" in r.stderr, "unknown tenant -> 2", r)
-t = TUI("-t", "global", "target", "--", "echo", "PW-$((1+1))")
+t = TUI("-t", "def", "target", "--", "echo", "PW-$((1+1))")
 ok(t.expect(r"master password: "), "command with a tty: master asked")
 t.send(M + ENTER)
 ok(t.expect(r"PW-2", 30), "command on target with the stored password")

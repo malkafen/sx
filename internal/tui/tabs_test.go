@@ -108,16 +108,16 @@ func TestTabBarMarks(t *testing.T) {
 	}
 }
 
-// TestSxTab covers the host list tab: always first, labelled sx, reached
-// with the prefix and m or 0.
+// TestSxTab covers the host list tab: always first, labelled with the
+// current tenant, reached with the prefix and m or 0.
 func TestSxTab(t *testing.T) {
-	m := &model{w: 120}
+	m := &model{w: 120, tenant: "lab"}
 	p := mkPane("db1", false, 0)
 	defer p.scr.close()
 	m.tabs = []*tab{{name: "db1", num: 1, root: &node{p: p}, focus: p}}
 	for _, k := range []string{"m", "0"} {
 		m.switchTab(1)
-		if bar := ansi.Strip(m.tabBar()); !strings.HasPrefix(bar, " sx │ 1 db1 ") {
+		if bar := ansi.Strip(m.tabBar()); !strings.HasPrefix(bar, " lab │ 1 db1 ") {
 			t.Fatalf("bar %q", bar)
 		}
 		m.prefixCmd(digitKey(k))
@@ -152,7 +152,7 @@ func TestClearStaleSync(t *testing.T) {
 // bar, clicks on what is left of them, and the full bar after it.
 func TestNoteBar(t *testing.T) {
 	p := &pane{}
-	m := &model{w: 60, tabs: []*tab{{num: 1, name: "web1"}, {num: 2, name: "db1", root: &node{p: p}}}, active: 2}
+	m := &model{w: 60, tenant: "sx", tabs: []*tab{{num: 1, name: "web1"}, {num: 2, name: "db1", root: &node{p: p}}}, active: 2}
 	m.setStatus("multi-input: 2 panes", false)
 	bar := ansi.Strip(m.tabBar())
 	if bar != " sx │ 2 db1 │ multi-input: 2 panes "+strings.Repeat(" ", 60-35) || strings.Contains(bar, "web1") {

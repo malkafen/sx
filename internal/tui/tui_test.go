@@ -547,12 +547,12 @@ func TestNewTenantDeclinedQuits(t *testing.T) {
 }
 
 func TestTenantsAndPassword(t *testing.T) {
-	setup(t, "global", "lab")
+	setup(t, "def", "lab")
 	if err := app.AddHost("lab", config.Host{Name: "db", Host: "db.lan"}); err != nil {
 		t.Fatal(err)
 	}
-	tm := start(t, Options{Tenant: "global"})
-	waitFor(t, tm, "tenant: global")
+	tm := start(t, Options{Tenant: "def"})
+	waitFor(t, tm, "tenant: def")
 	key(tm, tea.KeyTab)
 	waitFor(t, tm, "tenant: lab")
 	eventually(t, "current tenant", func() bool { return config.CurrentTenant("") == "lab" })
@@ -582,7 +582,7 @@ func TestTenantsAndPassword(t *testing.T) {
 	waitFor(t, tm, "delete stored password")
 	key(tm, tea.KeyEsc)
 
-	// ctrl+t: lock the vault (global, lab, new tenant, change master, lock)
+	// ctrl+t: lock the vault (def, lab, new tenant, change master, lock)
 	key(tm, tea.KeyCtrlT)
 	waitFor(t, tm, "lock vault")
 	key(tm, tea.KeyDown)
@@ -621,7 +621,7 @@ func TestTenantsAndPassword(t *testing.T) {
 	// ctrl+t: new tenant
 	key(tm, tea.KeyCtrlT)
 	waitFor(t, tm, "+ new tenant")
-	key(tm, tea.KeyDown) // global, lab (current) -> new tenant
+	key(tm, tea.KeyDown) // def, lab (current) -> new tenant
 	key(tm, tea.KeyEnter)
 	waitFor(t, tm, "name [a-z0-9-]")
 	tm.Type("dev")

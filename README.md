@@ -31,7 +31,7 @@ sx [-t tenant] [-f filter] [-n name] [-g groups] [target [ssh options] [-- comma
 ```
 
 ```
-sx                                   open the TUI (last tenant, first start: global)
+sx                                   open the TUI (last tenant, first start: def)
 sx -t lab                            open tenant lab (created after a confirmation)
 sx deploy@10.0.1.15 -p 2222          connect at once; saved after a successful login
 sx -t lab -n web1 deploy@10.0.1.15   save under the name web1
@@ -132,14 +132,14 @@ How connecting works:
 - A failed login keeps you in the TUI with the error in the status line, and nothing is saved.
   Errors stay in the status line until the next message; other messages (such as `saved …`)
   and slips of the prefix keys (`unknown command`, `no tab 3`) disappear after 3.5 seconds.
-  In a session tab a message takes the tab bar for 3.5 seconds: `sx` and the current tab
+  In a session tab a message takes the tab bar for 3.5 seconds: the tenant and the current tab
   stay, the other tabs make room for the message on its own background; a lasting error then
   stays at the right end of the tab bar.
 - A password typed by hand can be stored in the vault after the session with one key (`y`).
 
-Tabs: one sx runs many ssh sessions. The host list is the first tab, a small `sx` tab with its
+Tabs: one sx runs many ssh sessions. The host list is the first tab, named after the current tenant, with its
 own colour; Enter on it opens every new session in its own tab. A tab bar appears at the top
-while sessions are open, in calm tmux-like colours: dark text on copper for `sx`, on grey for
+while sessions are open, in calm tmux-like colours: dark text on copper for the tenant, on grey for
 the current tab and the focused pane, on green for a message, on red for an error. Each session
 tab shows its pane count (`⊞3`, only with more than one pane), `Z` while zoomed, and `✓` / `✗`
 once every session of the tab has exited (success / failure). In a session all keys go to ssh
@@ -148,7 +148,7 @@ except the prefix (`ctrl+b` as in tmux; `prefix:` in `config.yaml` changes it; i
 
 | Key | Action |
 |---|---|
-| `m` / `0` | the `sx` tab: host list (sessions stay open) |
+| `m` / `0` | the first tab (the tenant): host list (sessions stay open) |
 | `1`..`9` | tab N; numbers stay when other tabs close |
 | `c` | a new tab with a local shell |
 | `d` | detach: sx and its sessions keep running; `sx` attaches again |
@@ -224,6 +224,10 @@ remote hosts without terminfo for e.g. `xterm-ghostty` still get colours and a t
 ~/.config/sx/tenants/<t>/hosts.yaml  hosts, no secrets
 ~/.local/state/sx/<t>/history.jsonl  connection history
 ```
+
+The default tenant is `def`. sx 0.19 and earlier called it `global`; on the first start the
+old tenant is renamed to `def` with its history (the ssh alias `global.web1` becomes
+`def.web1`).
 
 `config.yaml` takes `detach: false` (see Detach above) and `prefix: ctrl+a` (also `C-a` or `^a`): any control key with a letter
 except h, i and m, or with `\` `]` `^` `_` `@` or space.

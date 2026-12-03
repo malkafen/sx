@@ -1299,7 +1299,7 @@ its modifier: shift+drag (option+drag in iTerm2, fn+drag in Terminal.app)`
 
 const helpSession = `Tabs: every session opens in its own tab; the host list is the first tab, sx.
 In a session all keys go to ssh, except the prefix ctrl+\ followed by:
-  m 0         the sx tab: host list (enter there opens another tab)
+  m 0         the first tab (the tenant): host list (enter there opens another tab)
   1 … 9       tab 1 … 9
   c           a new tab with a local shell ($SHELL)
   d           detach: sx and its sessions keep running, sx attaches again

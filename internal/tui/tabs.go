@@ -623,11 +623,12 @@ func (m *model) tabAt(x int) int {
 	return -1
 }
 
-// tabParts are the labels of the tab bar, the host list (sx) first.
+// tabParts are the labels of the tab bar, the host list (named after the
+// current tenant) first.
 func (m *model) tabParts() []string {
-	sx := stTabSx.Render(" sx ")
+	sx := stTabSx.Render(" " + m.tenant + " ")
 	if m.active == 0 {
-		sx = stTabOn.Render(" sx ")
+		sx = stTabOn.Render(" " + m.tenant + " ")
 	}
 	parts := []string{sx}
 	for i, t := range m.tabs {
@@ -691,7 +692,7 @@ func (m *model) noteShown() bool {
 	return m.status != "" && m.active > 0 && m.ov == nil && !m.prefix && m.noteDone < m.statusGen
 }
 
-// noteBar is the tab bar while noteShown: the sx and the active tab, then
+// noteBar is the tab bar while noteShown: the host list and the active tab, then
 // the status.
 func (m *model) noteBar() string {
 	parts := m.tabParts()

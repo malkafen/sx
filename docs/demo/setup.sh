@@ -13,9 +13,9 @@ ssh-keyscan -q -t ed25519 web1.sx.internal web2.sx.internal web3.sx.internal \
 chmod -R go-rwx "$d"
 
 c=$HOME/.config/sx; s=$HOME/.local/state/sx/prod
-mkdir -p "$c/tenants/prod" "$c/tenants/global" "$s"
+mkdir -p "$c/tenants/prod" "$c/tenants/def" "$s"
 printf 'current: prod\n' > "$c/config.yaml"
-printf 'version: 1\nhosts: []\n' > "$c/tenants/global/hosts.yaml"
+printf 'version: 1\nhosts: []\n' > "$c/tenants/def/hosts.yaml"
 {
   printf 'version: 1\nhosts:\n'
   for h in web1:web:nginx web2:web:nginx web3:web:nginx api1:api: api2:api: db1:db:primary; do
