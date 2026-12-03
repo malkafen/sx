@@ -163,7 +163,9 @@ the tab menu are ordered by that number.
 
 Status messages (status line of the list): an informational one is cleared 3.5 s after it was
 set unless a newer one replaced it (a generation counter; the pane-pick hint stays while
-picking); an error stays until the next message. In a session tab a message takes the tab bar
+picking); an error stays until the next message, except a slip of a prefix key (unknown
+command, no such tab, nothing to split or rename, multi-input without panes: `setSlip`), which
+goes like an informational one. In a session tab a message takes the tab bar
 for those 3.5 s: `sx` and the active tab stay (clicks on them still work), the other tabs give
 way to the message on its own background, so its length does not depend on the number of tabs
 and nothing covers the terminal or changes its size; an error then moves to the right end of

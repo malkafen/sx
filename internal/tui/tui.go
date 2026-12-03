@@ -188,6 +188,7 @@ type model struct {
 	typing   bool // keys go to the search line (after /), else they move in the list
 	status   string
 	isErr    bool
+	brief    bool // the error goes away like an informational status, see setSlip
 	w, h     int
 	ov       overlay
 	start    Options
@@ -306,8 +307,15 @@ func (m *model) detach() tea.Cmd {
 }
 
 func (m *model) setStatus(s string, isErr bool) {
-	m.status, m.isErr = s, isErr
+	m.status, m.isErr, m.brief = s, isErr, false
 	m.statusGen++
+}
+
+// setSlip shows an error about a mistyped key: it goes away after statusTTL
+// like an informational status.
+func (m *model) setSlip(s string) {
+	m.setStatus(s, true)
+	m.brief = true
 }
 
 func (m *model) setErr(err error) { m.setStatus(err.Error(), !app.IsWarning(err)) }
@@ -373,8 +381,9 @@ func (m *model) selected() *app.HostView {
 	return nil
 }
 
-// statusTTL is how long an informational status stays, and any status takes
-// the tab bar of a session tab; an error stays until the next status.
+// statusTTL is how long an informational status or a slip stays, and any
+// status takes the tab bar of a session tab; another error stays until the
+// next status.
 const statusTTL = 3500 * time.Millisecond
 
 // statusExpireMsg clears the status if it is still the gen-th one.
@@ -383,7 +392,7 @@ type statusExpireMsg struct{ gen int }
 func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if e, ok := msg.(statusExpireMsg); ok {
 		m.noteDone = max(m.noteDone, e.gen)
-		if e.gen == m.statusGen && !m.isErr && m.picking == nil {
+		if e.gen == m.statusGen && (!m.isErr || m.brief) && m.picking == nil {
 			m.status = ""
 		}
 		return m, nil
