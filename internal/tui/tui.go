@@ -1054,6 +1054,15 @@ func (m *model) prune() tea.Cmd {
 	return func() tea.Msg { _ = app.PruneVault(master); return nil }
 }
 
+// showTenant enters tenant t and shows its host list, also from a session
+// tab (prefix t).
+func (m *model) showTenant(t string) {
+	m.enterTenant(t)
+	if m.active != 0 {
+		m.switchTab(0)
+	}
+}
+
 func (m *model) tenantMenu() overlay {
 	u := &menu{ttl: "tenants"}
 	for _, t := range m.tenants {
@@ -1064,7 +1073,7 @@ func (m *model) tenantMenu() overlay {
 			u.cur = len(u.items)
 		}
 		u.items = append(u.items, menuItem{label, func(m *model) tea.Cmd {
-			m.enterTenant(t)
+			m.showTenant(t)
 			m.setStatus("tenant "+t, false)
 			return nil
 		}})
@@ -1078,7 +1087,7 @@ func (m *model) tenantMenu() overlay {
 				return nil
 			}
 			m.close(p)
-			m.enterTenant(v)
+			m.showTenant(v)
 			m.setStatus("created tenant "+v, false)
 			return nil
 		}
@@ -1288,6 +1297,7 @@ In a session all keys go to ssh, except the prefix ctrl+\ followed by:
   n p         next / previous tab
   ;           the previously shown tab
   w           choose a tab from a list
+  t           tenants: switch (shows its host list), create; vault password
   ,           rename the tab
   % "         split: a new pane right / below, the host is chosen in the list
   ← ↓ ↑ →     focus the pane that way, also h j k l (one pane: ← → tabs)

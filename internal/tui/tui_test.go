@@ -1393,3 +1393,19 @@ func TestLocalShell(t *testing.T) {
 		t.Fatalf("saved %+v", hs)
 	}
 }
+
+// TestPrefixTenants covers prefix t: the tenant menu from a session tab, a
+// choice there shows that tenant's host list.
+func TestPrefixTenants(t *testing.T) {
+	setup(t, "lab", "prod")
+	t.Setenv("SHELL", "/bin/cat")
+	tm := start(t, Options{Tenant: "lab"})
+	waitFor(t, tm, "no hosts yet")
+	tm.Type("!")
+	waitFor(t, tm, "1 local")
+	prefix(tm, "t")
+	waitAll(t, tm, "● lab", "prod", "+ new tenant")
+	tm.Type("j")
+	key(tm, tea.KeyEnter)
+	waitAll(t, tm, "tenant: prod", "tenant prod")
+}
