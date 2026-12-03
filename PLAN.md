@@ -149,7 +149,11 @@ shell runs without the server instead of attaching to itself.
 ### Tabs (v0.4) and panes (v0.5)
 
 One sx process holds many ssh sessions, like tmux windows. The first tab is always the host
-list (a short `sx` label on its own grey background); Enter there opens a new tab. The
+list (a short `sx` label on its own copper background); Enter there opens a new tab. Bar
+blocks are bold `#111111` text, as in a tmux status line, on `#b07040` for `sx`, `#888888` for
+the current tab, the focused pane title and the prefix, `#2e8b4e` / `#c05050` for a message /
+an error; each with an explicit 256-/16-colour fallback (copper is 173, the nearest match would
+be a dull red). The
 top line is the tab bar (`sx │ 1 web1 │
 2 db1 ⊞3 Z •`, `⊞N` = N panes, `Z` = zoomed, `•` = new output, `✓`/`✗` = every session of the
 tab exited, success/failure, a timed-out error on the right); it is shown only while tabs exist,
