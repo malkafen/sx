@@ -392,6 +392,12 @@ func (m *model) cancelPick() {
 }
 
 // prefixCmd runs the tab or pane command after the prefix key.
+// vimDir maps prefix h j k l to the arrow they stand for; arrows map to themselves.
+var vimDir = map[string]string{
+	"h": "left", "j": "down", "k": "up", "l": "right",
+	"left": "left", "down": "down", "up": "up", "right": "right",
+}
+
 func (m *model) prefixCmd(k tea.KeyMsg) tea.Cmd {
 	t := m.tab()
 	var p *pane
@@ -449,7 +455,8 @@ func (m *model) prefixCmd(k tea.KeyMsg) tea.Cmd {
 		m.switchTab((m.active + 1) % (len(m.tabs) + 1))
 	case "p", "shift+tab":
 		m.switchTab((m.active + len(m.tabs)) % (len(m.tabs) + 1))
-	case "left", "right", "up", "down":
+	case "left", "right", "up", "down", "h", "j", "k", "l":
+		s = vimDir[s]
 		if !panes || t.zoom {
 			switch s {
 			case "right":
@@ -489,7 +496,7 @@ func (m *model) prefixCmd(k tea.KeyMsg) tea.Cmd {
 			return nil
 		}
 		m.pick(t, s == "%")
-	case "l":
+	case ";":
 		m.switchTab(m.last)
 	case ",":
 		if t == nil {

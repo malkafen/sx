@@ -151,10 +151,11 @@ except the prefix (`ctrl+b` as in tmux; `prefix:` in `config.yaml` changes it) f
 | `c` | a new tab with a local shell |
 | `d` | detach: sx and its sessions keep running; `sx` attaches again |
 | `n` / `p` (→ / ←) | next / previous tab |
-| `l` | last used tab |
+| `;` | last used tab |
 | `,` | rename the tab |
 | `%` / `"` | split: a new pane to the right / below; the host is chosen in the list (Space marks several) |
-| ← → ↑ ↓ / `o` | focus the pane in that direction / the next pane |
+| ← ↓ ↑ → / `h` `j` `k` `l` | focus the pane in that direction, as in vim (with one pane ← → / `h` `l` switch tabs) |
+| `o` | the next pane |
 | `z` | zoom the pane to the whole tab and back |
 | `x` | close the pane and its ssh session (confirm with `y`) |
 | `&` | close the tab with all its panes |

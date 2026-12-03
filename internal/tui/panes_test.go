@@ -30,6 +30,17 @@ func TestPaneTree(t *testing.T) {
 		t.Fatal("neighbours of p3")
 	}
 
+	// prefix h j k l move like the arrows
+	m.tabs, m.active = []*tab{tb}, 1
+	for _, c := range []struct {
+		key  string
+		want *pane
+	}{{"k", p2}, {"h", p1}, {"l", p2}, {"j", p3}} {
+		if m.prefixCmd(digitKey(c.key)); tb.focus != c.want {
+			t.Fatalf("prefix %s: wrong pane", c.key)
+		}
+	}
+
 	tb.remove(p2)
 	ar = m.areas(tb)
 	if len(ar) != 2 || ar[p3] != (rect{41, 0, 40, 21}) {
