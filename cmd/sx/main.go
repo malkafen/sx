@@ -143,7 +143,11 @@ func run(args []string, stdout, stderr io.Writer) int {
 	if command {
 		return runCommand(t, rest[0], rest[1:], stdout, stderr)
 	}
-	o := tui.Options{Tenant: t, Filter: filter, Name: name, Groups: gs}
+	pfx, err := config.LoadPrefix()
+	if err != nil {
+		fmt.Fprintf(stderr, "sx: %v; using %s\n", err, config.DefaultPrefix)
+	}
+	o := tui.Options{Tenant: t, Filter: filter, Name: name, Groups: gs, Prefix: pfx.Key}
 	if len(rest) > 0 {
 		o.Target, o.Args = rest[0], rest[1:]
 	}

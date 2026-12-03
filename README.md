@@ -139,7 +139,7 @@ own colour; Enter on it opens every new session in its own tab. A tab bar appear
 while sessions are open. Each session
 tab shows its pane count (`⊞3`, only with more than one pane), `Z` while zoomed, and `✓` / `✗`
 once every session of the tab has exited (success / failure). In a session all keys go to ssh
-except the prefix `ctrl+\` followed by:
+except the prefix (`ctrl+b` as in tmux; `prefix:` in `config.yaml` changes it) followed by:
 
 | Key | Action |
 |---|---|
@@ -156,7 +156,7 @@ except the prefix `ctrl+\` followed by:
 | `s` / `a` | multi-input: mark the pane / all panes of the tab (again: unmark) |
 | `[` / PgUp | scroll mode: the history of the pane (PgUp also goes a page up) |
 | `w` | list of tabs |
-| `ctrl+\` | send `ctrl+\` itself to ssh |
+| the prefix again | send the prefix key itself to ssh |
 | `?` | all keys |
 
 With several panes each has a title line with its host; the focused one is highlighted. Marked
@@ -201,12 +201,16 @@ remote hosts without terminfo for e.g. `xterm-ghostty` still get colours and a t
 ## Files
 
 ```
-~/.config/sx/config.yaml             last tenant
+~/.config/sx/config.yaml             last tenant, prefix
 ~/.config/sx/ssh_config              generated; `Include` it to use `ssh lab.web1`
 ~/.config/sx/vault.age               passwords of all tenants (age, scrypt)
 ~/.config/sx/tenants/<t>/hosts.yaml  hosts, no secrets
 ~/.local/state/sx/<t>/history.jsonl  connection history
 ```
+
+`config.yaml` takes `prefix: ctrl+a` (also `C-a` or `^a`): any control key with a letter
+except h, i and m, or with `\` `]` `^` `_` `@` or space. Inside tmux with the same prefix press
+it twice to reach sx, or give sx another one.
 
 hosts.yaml can be edited by hand: sx rewrites ssh_config from it at start and before every
 connection. While a hosts.yaml does not parse, the previous ssh_config is kept.

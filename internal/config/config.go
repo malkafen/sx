@@ -356,6 +356,7 @@ func ParseAddress(s string) (user, host string, port int, err error) {
 // ignored on read and dropped on the next write.
 type global struct {
 	Current string `yaml:"current,omitempty"`
+	Prefix  string `yaml:"prefix,omitempty"`
 }
 
 func saveGlobal(g global) error {

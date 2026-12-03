@@ -131,7 +131,7 @@ top line is the tab bar (`sx │ 1 web1 │
 2 db1 ⊞3 Z •`, `⊞N` = N panes, `Z` = zoomed, `•` = new output, `✓`/`✗` = every session of the
 tab exited, success/failure, a timed-out error on the right); it is shown only while tabs exist,
 so the host list looks as before. Every tab keeps the number it was given (lowest free ≥ 1)
-until it closes, so `ctrl+\ N` always means the same tab even after others close; the bar and
+until it closes, so `prefix N` always means the same tab even after others close; the bar and
 the tab menu are ordered by that number.
 
 Status messages (status line of the list): an informational one is cleared 3.5 s after it was
@@ -147,9 +147,10 @@ the tab bar. The prefix key shows the full bar at once.
 - ssh runs with `TERM=xterm-256color` (what the emulator understands), not the outer TERM.
 - Keys: bubbletea key -> bytes through the emulator's encoder, so cursor-key and
   bracketed-paste modes follow the remote program. No mouse forwarding.
-- Prefix `ctrl+\`, then: `m`/`0` the `sx` list tab, `1`..`9` tab by its stable number (`no tab N` if none
+- Prefix (`prefix:` in config.yaml: `ctrl+`/`C-`/`^` with a letter except h i m, or `\ ] ^ _ @`
+  space; default `ctrl+b` as in tmux, `ctrl+\` before v0.16), then: `m`/`0` the `sx` list tab, `1`..`9` tab by its stable number (`no tab N` if none
   has it), `n`/`p` next/previous, `l` last, `,` rename (empty = host name), `x` close the
-  pane, `&` the tab (with a confirmation), `w` tab menu, `?` help, `ctrl+\` sends 0x1c.
+  pane, `&` the tab (with a confirmation), `w` tab menu, `?` help, the prefix again sends its byte.
 - After ssh exits: an interactive session that logged in closes its tab and the status says
   `back from X`; a remote command or a failure keeps the tab with `exit N · press Enter to
   close the tab`. A session that logged in and then exits with 255 (ssh's own error: dropped

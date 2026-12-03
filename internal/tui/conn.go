@@ -49,7 +49,7 @@ func (c *connecting) update(m *model, msg tea.Msg) tea.Cmd {
 	switch k.String() {
 	case "esc", "ctrl+c":
 		c.abort()
-	case prefixKey:
+	case m.prefixKey().Key:
 		c.prefix = true // a tab command is not for the session
 	default:
 		if c.prefix {

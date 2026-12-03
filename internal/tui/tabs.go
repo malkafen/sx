@@ -16,9 +16,8 @@ import (
 
 // Tabs: the host list is tab 0; every logged-in ssh session gets its own
 // tab with a virtual terminal. Keys go to the session of the active tab,
-// except after the prefix ctrl+\ which starts a tab command.
-
-const prefixKey = "ctrl+\\"
+// except after the prefix (config.yaml prefix, default ctrl+b) which starts
+// a tab command.
 
 type tab struct {
 	name     string
@@ -401,10 +400,10 @@ func (m *model) prefixCmd(k tea.KeyMsg) tea.Cmd {
 	}
 	panes := t != nil && t.root.p == nil
 	switch s := k.String(); s {
-	case prefixKey:
+	case m.prefixKey().Key:
 		if p != nil && !p.done {
 			for _, q := range t.targets() {
-				q.scr.send("\x1c")
+				q.scr.send(string(rune(m.prefixKey().Byte)))
 			}
 		}
 	case "[", "pgup":
@@ -416,7 +415,7 @@ func (m *model) prefixCmd(k tea.KeyMsg) tea.Cmd {
 		}
 	case "s", "a":
 		if !panes {
-			m.setStatus("multi-input needs panes: split with ^\\ % or ^\\ \"", true)
+			m.setStatus("multi-input needs panes: split with "+m.prefixKey().Label()+" % or "+m.prefixKey().Label()+" \"", true)
 			return nil
 		}
 		on := !p.sync
@@ -521,7 +520,7 @@ func (m *model) prefixCmd(k tea.KeyMsg) tea.Cmd {
 	case "w":
 		m.ov = m.tabMenu()
 	case "?":
-		m.ov = &text{ttl: "keys", lines: helpLines(true)}
+		m.ov = &text{ttl: "keys", lines: helpLines(true, m.prefixKey())}
 	case "esc", "ctrl+c":
 	default:
 		if n, err := strconv.Atoi(s); err == nil && n >= 1 {
@@ -534,7 +533,7 @@ func (m *model) prefixCmd(k tea.KeyMsg) tea.Cmd {
 			m.setStatus(fmt.Sprintf("no tab %d", n), true)
 			return nil
 		}
-		m.setStatus("unknown command ^\\ "+s+" (^\\ ? for keys)", true)
+		m.setStatus("unknown command "+m.prefixKey().Label()+" "+s+" ("+m.prefixKey().Label()+" ? for keys)", true)
 	}
 	return nil
 }
@@ -658,7 +657,7 @@ func (m *model) barRight() string {
 	}
 	switch {
 	case m.prefix:
-		right = stTabOn.Render(" ^\\ ") + stBar.Render(" tab command… ")
+		right = stTabOn.Render(" "+m.prefixKey().Label()+" ") + stBar.Render(" tab command… ")
 	case scroll != "":
 		if status != "" {
 			scroll, _, _ = strings.Cut(scroll, " · ") // without the key hints
@@ -668,7 +667,7 @@ func (m *model) barRight() string {
 	case status != "":
 		right = status
 	default:
-		right = stBar.Foreground(lipgloss.Color("245")).Render("^\\ ? keys ")
+		right = stBar.Foreground(lipgloss.Color("245")).Render(m.prefixKey().Label() + " ? keys ")
 	}
 	return right
 }
