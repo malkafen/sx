@@ -4,8 +4,11 @@
 package tui
 
 import (
+	"bufio"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"maps"
 	"os"
 	"os/signal"
@@ -24,6 +27,7 @@ import (
 
 	"github.com/malkafen/sx/internal/app"
 	"github.com/malkafen/sx/internal/config"
+	"github.com/malkafen/sx/internal/server"
 	"github.com/malkafen/sx/internal/vault"
 )
 
@@ -66,11 +70,17 @@ type Options struct {
 	Name   string   // name for a new address
 	Groups []string // groups for Target, see app.Request
 	Prefix string   // session prefix key; "" is config.DefaultPrefix
+	// Control connects the TUI to the sx server: it reads open requests
+	// (server.CtlOpen) and writes server.CtlDetach. nil: no server.
+	Control io.ReadWriter `json:"-"`
 }
+
+// openMsg is an open request of a later sx command line (sx -t lab web1).
+type openMsg struct{ o Options }
 
 // New returns the TUI model (exported for tests).
 func New(o Options) tea.Model {
-	m := &model{tenant: o.Tenant, start: o, w: 80, h: 24}
+	m := &model{tenant: o.Tenant, start: o, w: 80, h: 24, control: o.Control}
 	if pfx, err := config.ParsePrefix(o.Prefix); err == nil {
 		m.pfx = pfx
 	}
@@ -128,6 +138,9 @@ func Run(o Options) error {
 		case <-done:
 		}
 	}()
+	if o.Control != nil {
+		go readControl(o.Control, p)
+	}
 	final, err := p.Run()
 	close(done)
 	if m, ok := final.(*model); ok {
@@ -157,22 +170,23 @@ type model struct {
 	last     int         // previously shown tab
 	prefix   bool        // the prefix key was pressed: next key is a tab command
 	pfx      config.Prefix
-	batch    *batch       // hosts still to open into panes
-	picking  *batch       // choosing the host of a new pane in the list
-	marked   []string     // hosts marked with space, opened together
-	pending  string       // first key of dd or yy in the list
-	yanked   *config.Host // host copied by yy or dd, pasted by p
-	retype   string       // address typed in the search line, put back if its login fails
-	down     *point       // where the left button went down, until a drag or release
-	clickAt  time.Time    // last click on a host, for a double click
-	clickRow int          // the host of that click
-	drag     *pane        // the pane whose text the held left button selects
-	dragAt   point        // where the pointer of the drag is
-	ticking  bool         // the drag scrolls its pane on ticks
-	tickGen  int          // the ticks of the current scrolling, older ones stop
-	clicks   int          // quick presses on the same pane cell: 2 word, 3 line
-	pressPt  point        // the cell of the last of them
-	pressAt  time.Time    // and its time
+	control  io.ReadWriter // see Options.Control
+	batch    *batch        // hosts still to open into panes
+	picking  *batch        // choosing the host of a new pane in the list
+	marked   []string      // hosts marked with space, opened together
+	pending  string        // first key of dd or yy in the list
+	yanked   *config.Host  // host copied by yy or dd, pasted by p
+	retype   string        // address typed in the search line, put back if its login fails
+	down     *point        // where the left button went down, until a drag or release
+	clickAt  time.Time     // last click on a host, for a double click
+	clickRow int           // the host of that click
+	drag     *pane         // the pane whose text the held left button selects
+	dragAt   point         // where the pointer of the drag is
+	ticking  bool          // the drag scrolls its pane on ticks
+	tickGen  int           // the ticks of the current scrolling, older ones stop
+	clicks   int           // quick presses on the same pane cell: 2 word, 3 line
+	pressPt  point         // the cell of the last of them
+	pressAt  time.Time     // and its time
 	// statusGen counts setStatus calls; statusTimed is the one whose expiry
 	// is scheduled
 	statusGen, statusTimed int
@@ -209,6 +223,57 @@ func (m *model) startTarget() tea.Cmd {
 		m.setStatus(o.Target+" → "+t, false)
 	}
 	return m.connect(app.Request{Tenant: m.tenant, Target: t, Args: o.Args, Name: o.Name, Groups: o.Groups})
+}
+
+// readControl turns open requests from the server into openMsg.
+func readControl(r io.Reader, p *tea.Program) {
+	sc := bufio.NewScanner(r)
+	sc.Buffer(make([]byte, 64*1024), 1<<20)
+	for sc.Scan() {
+		if js, ok := strings.CutPrefix(sc.Text(), server.CtlOpen); ok {
+			var o Options
+			if json.Unmarshal([]byte(js), &o) == nil {
+				p.Send(openMsg{o})
+			}
+		}
+	}
+}
+
+// openRequest shows what a later sx command line asked for: its tenant,
+// filter and target, as at the start.
+func (m *model) openRequest(o Options) tea.Cmd {
+	if m.ov != nil {
+		m.setStatus("sx "+o.Target+": close the open window first", true)
+		return nil
+	}
+	if o.Tenant != "" && o.Tenant != m.tenant {
+		if !app.TenantExists(o.Tenant) {
+			m.setStatus(fmt.Sprintf("tenant %q does not exist (ctrl+t creates it)", o.Tenant), true)
+			return nil
+		}
+		m.enterTenant(o.Tenant)
+	}
+	if o.Target == "" || o.Filter != "" {
+		m.switchTab(0)
+	}
+	if o.Filter != "" {
+		m.filter.SetValue(o.Filter)
+		m.apply()
+	}
+	m.start = o
+	return m.startTarget()
+}
+
+// detach asks the server to let the terminal go; sx keeps running.
+func (m *model) detach() tea.Cmd {
+	if m.control == nil {
+		m.setStatus("detach needs the sx server (detach: false in config.yaml turns it off)", true)
+		return nil
+	}
+	if _, err := io.WriteString(m.control, server.CtlDetach+"\n"); err != nil {
+		m.setStatus("detach: "+err.Error(), true)
+	}
+	return nil
 }
 
 func (m *model) setStatus(s string, isErr bool) {
@@ -319,6 +384,8 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.relayout(t)
 		}
 		return m, nil
+	case openMsg:
+		return m, m.openRequest(msg.o)
 	case paneOutputMsg:
 		return m, m.paneOutput(msg.p)
 	case connEventMsg:
@@ -1180,6 +1247,7 @@ In a session all keys go to ssh, except the prefix ctrl+\ followed by:
   m 0         the sx tab: host list (enter there opens another tab)
   1 … 9       tab 1 … 9
   c           a new tab with a local shell ($SHELL)
+  d           detach: sx and its sessions keep running, sx attaches again
   n p         next / previous tab
   l           the previously shown tab
   w           choose a tab from a list
