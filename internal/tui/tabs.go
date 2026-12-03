@@ -530,6 +530,8 @@ func (m *model) prefixCmd(k tea.KeyMsg) tea.Cmd {
 			yes: func(m *model) tea.Cmd { return m.endTab(t) }}
 	case "w":
 		m.ov = m.tabMenu()
+	case "t":
+		m.ov = m.tenantMenu()
 	case "?":
 		m.ov = &text{ttl: "keys", lines: helpLines(true, m.prefixKey(), m.via)}
 	case "esc", "ctrl+c":

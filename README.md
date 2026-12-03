@@ -163,6 +163,7 @@ except the prefix (`ctrl+b` as in tmux; `prefix:` in `config.yaml` changes it; i
 | `s` / `a` | multi-input: mark the pane / all panes of the tab (again: unmark) |
 | `[` / PgUp | scroll mode: the history of the pane (PgUp also goes a page up) |
 | `w` | list of tabs |
+| `t` | tenants (as `ctrl+t` in the list): choosing or creating one shows its host list |
 | the prefix again | send the prefix key itself to ssh |
 | `?` | all keys |
 
