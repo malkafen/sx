@@ -412,6 +412,8 @@ func (m *model) key(k tea.KeyMsg) tea.Cmd {
 		return nil
 	case "p":
 		return m.paste()
+	case "!":
+		return m.openLocal()
 	case "ctrl+c":
 		return m.quit()
 	case "/":
@@ -637,6 +639,21 @@ func (m *model) enter() tea.Cmd {
 		}
 	}
 	return m.open(reqs, t, wide)
+}
+
+// openLocal opens a local shell: in a new tab, or in the pick mode as a
+// new pane of that tab.
+func (m *model) openLocal() tea.Cmd {
+	var t *tab
+	wide := false
+	if pk := m.picking; pk != nil {
+		m.picking = nil
+		m.setStatus("", false)
+		if m.tabIndex(pk.t) > 0 {
+			t, wide = pk.t, pk.wide
+		}
+	}
+	return m.open([]app.Request{{Tenant: m.tenant, Local: true}}, t, wide)
 }
 
 // target is the selected host or the address in the filter.
@@ -1132,6 +1149,7 @@ g G           first / last host (also home end)
               and enter connects to it and saves it; +prod +web after it
               set its groups (added to a saved host)
 enter         connect to the selected host
+!             a local shell ($SHELL) in a new tab (in a pane when splitting)
 ctrl+a        add a host (saved without connecting)
 ctrl+e        edit the selected host
 ctrl+y        copy the selected host
@@ -1161,6 +1179,7 @@ const helpSession = `Tabs: every session opens in its own tab; the host list is 
 In a session all keys go to ssh, except the prefix ctrl+\ followed by:
   m 0         the sx tab: host list (enter there opens another tab)
   1 … 9       tab 1 … 9
+  c           a new tab with a local shell ($SHELL)
   n p         next / previous tab
   l           the previously shown tab
   w           choose a tab from a list
@@ -1350,7 +1369,7 @@ func (m *model) listView() string {
 	if m.picking != nil {
 		title += stDim.Render(" · ") + stTitle.Render("new pane in "+m.picking.t.name)
 		if len(m.marked) == 0 {
-			hints = "enter open in the pane · space mark several · esc back"
+			hints = "enter open in the pane · space mark several · ! local shell · esc back"
 		}
 	}
 	if m.typing {

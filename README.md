@@ -88,6 +88,7 @@ In the TUI:
 | `g` / `G`, Home / End | first / last host |
 | `/` | search: filter by name, address, groups, note while you type, the best match first and selected; Enter goes back to the list with the filter, Esc clears it. A typed `[user@]host[:port] [-p ..] [-i ..] [-J ..] [+group ..]` (or a line with no match) connects on Enter; the search line is cleared when the connection starts and comes back if the login fails |
 | Enter | connect to the selected host |
+| `!` | a local shell (`$SHELL`, else `/bin/sh`) in a new tab; while choosing the host of a split, in the new pane |
 | Space | mark hosts; Enter then opens all marked hosts as panes of one tab |
 | ctrl+a / ctrl+e / ctrl+d | add (without connecting) / edit / delete a host |
 | `yy` / `dd` / `p` | vim-style: yank the host / delete it (confirm with `y`) and yank it / paste a copy of the yanked host into the current tenant |
@@ -145,6 +146,7 @@ except the prefix (`ctrl+b` as in tmux; `prefix:` in `config.yaml` changes it) f
 |---|---|
 | `m` / `0` | the `sx` tab: host list (sessions stay open) |
 | `1`..`9` | tab N; numbers stay when other tabs close |
+| `c` | a new tab with a local shell |
 | `n` / `p` (→ / ←) | next / previous tab |
 | `l` | last used tab |
 | `,` | rename the tab |

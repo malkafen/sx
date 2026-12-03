@@ -24,6 +24,7 @@ type Spec struct {
 	Ask        askpass.AskFunc
 	Rows, Cols int
 	Out        *Sink // pty output; nil: discarded until Attach
+	Local      bool  // a local shell: no askpass, ssh inside it asks on its terminal
 }
 
 // killGrace is how long Kill waits after SIGHUP before SIGKILL.
@@ -102,15 +103,20 @@ func Start(s Spec) (*Proc, error) {
 	if err != nil {
 		return nil, err
 	}
-	srv, err := askpass.Start(s.Creds, s.Ask)
-	if err != nil {
-		return nil, err
-	}
 	cmd := exec.Command(s.Prog, s.Args...)
-	cmd.Env = append(sessionEnv(os.Environ()), srv.Env(self)...)
+	cmd.Env = sessionEnv(os.Environ())
+	var srv *askpass.Server
+	if !s.Local {
+		if srv, err = askpass.Start(s.Creds, s.Ask); err != nil {
+			return nil, err
+		}
+		cmd.Env = append(cmd.Env, srv.Env(self)...)
+	}
 	ptmx, err := pty.StartWithSize(cmd, size(s.Rows, s.Cols))
 	if err != nil {
-		srv.Close()
+		if srv != nil {
+			srv.Close()
+		}
 		return nil, err
 	}
 	if s.Out == nil {
@@ -147,12 +153,17 @@ func (p *Proc) Done() <-chan struct{} { return p.done }
 // Result returns the exit code, the number of prompts answered from stored
 // passwords and the password the human typed (if any). Call after Done.
 func (p *Proc) Result() (code, answered int, typed string, err error) {
+	if p.srv == nil {
+		return p.code, 0, "", p.err
+	}
 	return p.code, p.srv.Answered(), p.srv.Typed(), p.err
 }
 
 // Close releases the pty and the askpass server. Call after Done.
 func (p *Proc) Close() {
-	p.srv.Close()
+	if p.srv != nil {
+		p.srv.Close()
+	}
 	p.pty.Close()
 }
 

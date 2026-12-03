@@ -378,7 +378,7 @@ func (m *model) sessionKey(t *tab, k tea.KeyMsg) tea.Cmd {
 func (m *model) pick(t *tab, wide bool) {
 	m.picking = &batch{t: t, wide: wide}
 	m.switchTab(0)
-	m.setStatus("choose the host for the new pane: enter (space marks several), esc back", false)
+	m.setStatus("choose the host for the new pane: enter (space marks several), ! local shell, esc back", false)
 }
 
 // cancelPick leaves the pick mode back to its tab.
@@ -479,6 +479,8 @@ func (m *model) prefixCmd(k tea.KeyMsg) tea.Cmd {
 			t.zoom = !t.zoom
 			m.relayout(t)
 		}
+	case "c":
+		return m.open([]app.Request{{Tenant: m.tenant, Local: true}}, nil, false)
 	case "%", "\"":
 		if t == nil {
 			m.setStatus("split a session tab: open a host first", true)
