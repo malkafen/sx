@@ -421,7 +421,7 @@ func (m *model) prefixCmd(k tea.KeyMsg) tea.Cmd {
 		}
 	case "s", "a":
 		if !panes {
-			m.setStatus("multi-input needs panes: split with "+m.prefixKey().Label()+" % or "+m.prefixKey().Label()+" \"", true)
+			m.setStatus("multi-input needs panes: split with "+m.prefixHint()+" % or "+m.prefixHint()+" \"", true)
 			return nil
 		}
 		on := !p.sync
@@ -531,7 +531,7 @@ func (m *model) prefixCmd(k tea.KeyMsg) tea.Cmd {
 	case "w":
 		m.ov = m.tabMenu()
 	case "?":
-		m.ov = &text{ttl: "keys", lines: helpLines(true, m.prefixKey())}
+		m.ov = &text{ttl: "keys", lines: helpLines(true, m.prefixKey(), m.via)}
 	case "esc", "ctrl+c":
 	default:
 		if n, err := strconv.Atoi(s); err == nil && n >= 1 {
@@ -544,7 +544,7 @@ func (m *model) prefixCmd(k tea.KeyMsg) tea.Cmd {
 			m.setStatus(fmt.Sprintf("no tab %d", n), true)
 			return nil
 		}
-		m.setStatus("unknown command "+m.prefixKey().Label()+" "+s+" ("+m.prefixKey().Label()+" ? for keys)", true)
+		m.setStatus("unknown command "+m.prefixKey().Label()+" "+s+" ("+m.prefixHint()+" ? for keys)", true)
 	}
 	return nil
 }
@@ -678,7 +678,7 @@ func (m *model) barRight() string {
 	case status != "":
 		right = status
 	default:
-		right = stBar.Foreground(lipgloss.Color("245")).Render(m.prefixKey().Label() + " ? keys ")
+		right = stBar.Foreground(lipgloss.Color("245")).Render(m.prefixHint() + " ? keys ")
 	}
 	return right
 }

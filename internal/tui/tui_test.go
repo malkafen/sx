@@ -860,10 +860,10 @@ func TestFilterFromDeepInList(t *testing.T) {
 }
 
 func TestHelpOrder(t *testing.T) {
-	if l := helpLines(false, config.Prefix{Key: "ctrl+b"}); !strings.HasPrefix(l[0], "↑↓ j k ") {
+	if l := helpLines(false, config.Prefix{Key: "ctrl+b"}, ""); !strings.HasPrefix(l[0], "↑↓ j k ") {
 		t.Fatalf("host list help starts with %q", l[0])
 	}
-	l := helpLines(true, config.Prefix{Key: "ctrl+b"})
+	l := helpLines(true, config.Prefix{Key: "ctrl+b"}, "")
 	if !strings.HasPrefix(l[0], "Tabs: ") {
 		t.Fatalf("session help starts with %q", l[0])
 	}

@@ -142,7 +142,8 @@ while sessions are open, in calm tmux-like colours: dark text on copper for `sx`
 the current tab and the focused pane, on green for a message, on red for an error. Each session
 tab shows its pane count (`⊞3`, only with more than one pane), `Z` while zoomed, and `✓` / `✗`
 once every session of the tab has exited (success / failure). In a session all keys go to ssh
-except the prefix (`ctrl+b` as in tmux; `prefix:` in `config.yaml` changes it) followed by:
+except the prefix (`ctrl+b` as in tmux; `prefix:` in `config.yaml` changes it; inside tmux
+`ctrl+b b`, see below) followed by:
 
 | Key | Action |
 |---|---|
@@ -223,8 +224,13 @@ remote hosts without terminfo for e.g. `xterm-ghostty` still get colours and a t
 ```
 
 `config.yaml` takes `detach: false` (see Detach above) and `prefix: ctrl+a` (also `C-a` or `^a`): any control key with a letter
-except h, i and m, or with `\` `]` `^` `_` `@` or space. Inside tmux with the same prefix press
-it twice to reach sx, or give sx another one.
+except h, i and m, or with `\` `]` `^` `_` `@` or space.
+
+Inside tmux with the same prefix (tmux's `prefix` or `prefix2`) tmux takes the key first, so sx
+is reached with tmux's prefix and `b`: `ctrl+b b` then the command, e.g. `ctrl+b b %`. sx sees
+it runs in tmux and binds `b` to `send-prefix` in tmux's prefix table when `b` is free there;
+when `b` is taken it falls back to the prefix twice (tmux's default `ctrl+b ctrl+b`). The tab
+bar and the help show the right keys (`^B b ? keys`). Or give sx another prefix.
 
 hosts.yaml can be edited by hand: sx rewrites ssh_config from it at start and before every
 connection. While a hosts.yaml does not parse, the previous ssh_config is kept.

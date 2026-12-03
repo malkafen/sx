@@ -135,6 +135,19 @@ func (m *model) prefixKey() config.Prefix {
 	return m.pfx
 }
 
+// prefixHint is how to type the prefix: ^B, or ^B b inside a tmux that
+// takes ^B too.
+func (m *model) prefixHint() string {
+	l := m.prefixKey().Label()
+	switch m.via {
+	case "":
+		return l
+	case m.prefixKey().Key:
+		return l + l
+	}
+	return l + " " + m.via
+}
+
 // Run starts the TUI.
 func Run(o Options) error {
 	m := New(o)
@@ -185,6 +198,7 @@ type model struct {
 	last     int         // previously shown tab
 	prefix   bool        // the prefix key was pressed: next key is a tab command
 	pfx      config.Prefix
+	via      string        // key after tmux's prefix that passes sx's on, see tmuxVia
 	control  io.ReadWriter // see Options.Control
 	batch    *batch        // hosts still to open into panes
 	picking  *batch        // choosing the host of a new pane in the list
@@ -216,9 +230,9 @@ type startMsg struct{}
 
 func (m *model) Init() tea.Cmd {
 	if m.ov == nil && m.start.Target != "" {
-		return func() tea.Msg { return startMsg{} }
+		return tea.Batch(func() tea.Msg { return startMsg{} }, tmuxCheck(m.prefixKey()))
 	}
-	return textinput.Blink
+	return tea.Batch(textinput.Blink, tmuxCheck(m.prefixKey()))
 }
 
 func (m *model) startTarget() tea.Cmd {
@@ -414,6 +428,9 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, msg(m)
 	case startMsg:
 		return m, m.startTarget()
+	case tmuxMsg:
+		m.via = msg.via
+		return m, nil
 	case tea.MouseMsg:
 		return m, m.pointer(msg)
 	case dragTickMsg:
@@ -585,7 +602,7 @@ func (m *model) key(k tea.KeyMsg) tea.Cmd {
 		m.ov = m.toolsMenu()
 		return nil
 	case "?", "f1":
-		m.ov = &text{ttl: "keys", lines: helpLines(false, m.prefixKey())}
+		m.ov = &text{ttl: "keys", lines: helpLines(false, m.prefixKey(), m.via)}
 		return nil
 	}
 	return nil
@@ -1213,8 +1230,13 @@ func (m *model) toolsMenu() overlay {
 }
 
 // helpLines orders the help: the section of the current context comes first.
-func helpLines(session bool, pfx config.Prefix) []string {
+// via is tmuxVia: inside a tmux with the same prefix the help says how to
+// type it.
+func helpLines(session bool, pfx config.Prefix, via string) []string {
 	hs := strings.ReplaceAll(helpSession, "ctrl+\\", pfx.Key)
+	if via != "" {
+		hs = strings.Replace(hs, "\nIn a session", "\nInside tmux, which takes "+pfx.Key+" too, type it as "+pfx.Key+" "+via+".\nIn a session", 1)
+	}
 	parts := []string{helpHosts, hs}
 	if session {
 		parts[0], parts[1] = parts[1], parts[0]
