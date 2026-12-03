@@ -12,6 +12,7 @@ import (
 	"github.com/malkafen/sx/internal/askpass"
 	"github.com/malkafen/sx/internal/config"
 	"github.com/malkafen/sx/internal/secure"
+	"github.com/malkafen/sx/internal/server"
 	"github.com/malkafen/sx/internal/sshconfig"
 	"github.com/malkafen/sx/internal/ttyio"
 	"github.com/malkafen/sx/internal/tui"
@@ -24,7 +25,9 @@ const usage = `usage: sx [-t tenant] [-f filter] [-n name] [-g groups] [target [
 sx is a terminal UI for SSH hosts. Without a target it opens the host list.
 With a target (saved host, the only saved host whose name contains it, or
 [user@]host[:port]) it connects right away and opens the list after ssh exits.
-Any address you log in to is saved.
+Any address you log in to is saved. sx keeps running when its terminal
+closes or on the prefix key then d; sx attaches to it again, and a target,
+-t or -f opens in the running sx.
 
 With a target and a command (after -- or the ssh options) sx runs the
 command once without the TUI and exits with its code; it works without a
@@ -53,6 +56,12 @@ func main() {
 	if askpass.IsClient() {
 		os.Exit(askpass.ClientMain(os.Args[1:]))
 	}
+	role := os.Getenv(server.RoleEnv)
+	os.Unsetenv(server.RoleEnv)
+	if role == "server" {
+		os.Exit(serve(os.Args[1:]))
+	}
+	underServer = role == "tui"
 	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
 }
 
@@ -150,6 +159,19 @@ func run(args []string, stdout, stderr io.Writer) int {
 	o := tui.Options{Tenant: t, Filter: filter, Name: name, Groups: gs, Prefix: pfx.Key}
 	if len(rest) > 0 {
 		o.Target, o.Args = rest[0], rest[1:]
+	}
+	switch {
+	case underServer:
+		o.Control = os.NewFile(server.ControlFd, "sx-control")
+	case config.DetachEnabled() && os.Getenv(server.InsideEnv) == "":
+		explicit := len(rest) > 0
+		fs.Visit(func(f *flag.Flag) {
+			switch f.Name {
+			case "t", "tenant", "f", "filter":
+				explicit = true
+			}
+		})
+		return attach(args, o, explicit, stderr)
 	}
 	if err := tui.Run(o); err != nil {
 		fmt.Fprintln(stderr, "sx:", err)

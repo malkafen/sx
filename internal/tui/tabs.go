@@ -479,6 +479,8 @@ func (m *model) prefixCmd(k tea.KeyMsg) tea.Cmd {
 			t.zoom = !t.zoom
 			m.relayout(t)
 		}
+	case "d":
+		return m.detach()
 	case "c":
 		return m.open([]app.Request{{Tenant: m.tenant, Local: true}}, nil, false)
 	case "%", "\"":

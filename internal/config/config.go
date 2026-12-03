@@ -357,6 +357,7 @@ func ParseAddress(s string) (user, host string, port int, err error) {
 type global struct {
 	Current string `yaml:"current,omitempty"`
 	Prefix  string `yaml:"prefix,omitempty"`
+	Detach  *bool  `yaml:"detach,omitempty"`
 }
 
 func saveGlobal(g global) error {
@@ -411,6 +412,13 @@ func CurrentTenant(flag string) string {
 		return g.Current
 	}
 	return DefaultTenant
+}
+
+// DetachEnabled reports whether the TUI runs under the sx server (config.yaml
+// detach, on by default).
+func DetachEnabled() bool {
+	g := loadGlobal()
+	return g.Detach == nil || *g.Detach
 }
 
 // SetCurrentTenant persists the active tenant.

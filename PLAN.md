@@ -123,6 +123,29 @@ once (no waiting screen) if the user passed `-v/-q/-E/-y/LogLevel` or a live Con
 When sx stops (quit, SIGHUP, SIGTERM) while a login is in progress, the login is cancelled like
 Esc, so its ssh does not outlive sx and its askpass socket and `-E` log are removed.
 
+### Detach (v0.16)
+
+dtach-style, so the TUI itself does not change: `sx` (TUI mode, `detach` not false in
+config.yaml, not inside sx) is a client of a server on `RuntimeDir()/server.sock` (dir 0700,
+socket 0600). Without one it starts `sx <args>` again with `SX_ROLE=server` in its own session
+(setsid, stdio /dev/null) and dials it for up to 5 s. The server runs `sx <args>` with
+`SX_ROLE=tui` and `SX_INSIDE=1` on a pty it owns; the TUI child reads its control socket on
+fd 3 (a socketpair). Both roles unset `SX_ROLE` at once; `SX_INSIDE` stays, so sx in a local
+shell runs without the server instead of attaching to itself.
+- Client <-> server frames: type byte, uint32 length, payload. Client: hello (rows, cols, then
+  an open request as JSON when the command line named a tenant, filter or target), data, size.
+  Server: data, exit (int32 code of the TUI, the server is gone), detached (reason).
+- One client at a time: a new hello detaches the previous client. On attach the client turns
+  the TUI's terminal modes on (alternate screen, hidden cursor, cell-motion mouse with SGR,
+  bracketed paste) and the server sets the pty size and sends SIGWINCH even for the same size,
+  so bubbletea repaints everything. Without a client the output is dropped (the repaint covers
+  it), except before the first client: kept (up to 1 MiB) so that an early error and the exit
+  code (the server waits 5 s for a first client) still reach it.
+- Control lines: TUI -> server `detach` (prefix `d`); server -> TUI `open <json>` (tui.Options),
+  shown like the start options unless a window is open.
+- The client is detached by prefix `d`, another client, or its terminal closing (it just
+  exits); it resets the modes and says why. The TUI exiting ends the server.
+
 ### Tabs (v0.4) and panes (v0.5)
 
 One sx process holds many ssh sessions, like tmux windows. The first tab is always the host
@@ -390,6 +413,7 @@ Implementation notes:
 ### v0.16 - without tmux
 - [x] configurable prefix, `ctrl+b` by default
 - [x] local shell in a tab or pane (`!`, prefix `c`)
+- [x] detach and attach again (prefix `d`, closing the terminal; `sx` attaches)
 
 ### Next
 - [ ] keys in the vault + built-in ssh-agent; host key pinning

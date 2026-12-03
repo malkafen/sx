@@ -3,7 +3,8 @@
 A terminal UI for SSH hosts on Linux and macOS. One static binary, no subcommands:
 type an address, log in, and the host is saved. Hosts are grouped into tenants,
 passwords live in an encrypted vault, and the connection itself is made by the
-system OpenSSH.
+system OpenSSH. No tmux needed: sessions open in tabs and panes, a local shell opens next to
+them, and sx keeps running in the background when its terminal closes (`sx` attaches again).
 
 ![sx: six hosts in panes with multi-input, a new address saved, a split](docs/demo.gif)
 
@@ -147,6 +148,7 @@ except the prefix (`ctrl+b` as in tmux; `prefix:` in `config.yaml` changes it) f
 | `m` / `0` | the `sx` tab: host list (sessions stay open) |
 | `1`..`9` | tab N; numbers stay when other tabs close |
 | `c` | a new tab with a local shell |
+| `d` | detach: sx and its sessions keep running; `sx` attaches again |
 | `n` / `p` (→ / ←) | next / previous tab |
 | `l` | last used tab |
 | `,` | rename the tab |
@@ -193,9 +195,17 @@ When the remote shell exits its pane closes, and the last pane closes the tab. A
 the pane with its output until Enter. So does a dropped connection (ssh exits with 255 after
 the login: the host went down, the network broke, sshd closed it): the screen stays as it was
 and the pane, its tab and the status say `connection lost:` with ssh's reason, e.g.
-`Timeout, server web1 not responding.` or `Connection to web1 closed by remote host.` Esc on the host list asks before closing open sessions;
-closing the terminal (SIGHUP) closes them without asking and restores the terminal. A login
-still in progress is cancelled then too, so its ssh does not outlive sx.
+`Timeout, server web1 not responding.` or `Connection to web1 closed by remote host.` Esc on the host list asks before closing open sessions.
+
+Detach, as in tmux or dtach: sx runs in the background (a server on
+`$XDG_RUNTIME_DIR/sx/server.sock`, the user's alone), the terminal only shows it. Prefix `d`
+detaches, and so does closing the terminal: sessions, tabs and the unlocked vault stay. `sx`
+attaches again from any terminal (another attached terminal is detached then). `sx web1`,
+`sx -t lab` or `sx -f prod` with sx already running opens that in the running sx. Quitting sx
+(Esc on the host list) ends the server and every session. sx started inside a local shell of
+sx runs on its own, without the server. `detach: false` in `config.yaml` turns this off: then
+closing the terminal (SIGHUP) closes the sessions without asking and restores the terminal; a
+login still in progress is cancelled too, so its ssh does not outlive sx.
 
 Sessions get `TERM=xterm-256color` whatever the outer terminal is (sx draws them itself), so
 remote hosts without terminfo for e.g. `xterm-ghostty` still get colours and a terminal that `tput`, `less` and `vim` know.
@@ -203,14 +213,14 @@ remote hosts without terminfo for e.g. `xterm-ghostty` still get colours and a t
 ## Files
 
 ```
-~/.config/sx/config.yaml             last tenant, prefix
+~/.config/sx/config.yaml             last tenant, prefix, detach
 ~/.config/sx/ssh_config              generated; `Include` it to use `ssh lab.web1`
 ~/.config/sx/vault.age               passwords of all tenants (age, scrypt)
 ~/.config/sx/tenants/<t>/hosts.yaml  hosts, no secrets
 ~/.local/state/sx/<t>/history.jsonl  connection history
 ```
 
-`config.yaml` takes `prefix: ctrl+a` (also `C-a` or `^a`): any control key with a letter
+`config.yaml` takes `detach: false` (see Detach above) and `prefix: ctrl+a` (also `C-a` or `^a`): any control key with a letter
 except h, i and m, or with `\` `]` `^` `_` `@` or space. Inside tmux with the same prefix press
 it twice to reach sx, or give sx another one.
 
