@@ -1264,11 +1264,12 @@ In a session all keys go to ssh, except the prefix ctrl+\ followed by:
   c           a new tab with a local shell ($SHELL)
   d           detach: sx and its sessions keep running, sx attaches again
   n p         next / previous tab
-  l           the previously shown tab
+  ;           the previously shown tab
   w           choose a tab from a list
   ,           rename the tab
   % "         split: a new pane right / below, the host is chosen in the list
-  ← → ↑ ↓ o   focus the pane in that direction / the next pane
+  ← ↓ ↑ →     focus the pane that way, also h j k l (one pane: ← → tabs)
+  o           the next pane
   z           zoom the pane to the whole tab and back
   x           close the pane (ends its ssh session)
   &           close the tab with all its panes

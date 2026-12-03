@@ -180,7 +180,7 @@ the tab bar. The prefix key shows the full bar at once.
   bracketed-paste modes follow the remote program. No mouse forwarding.
 - Prefix (`prefix:` in config.yaml: `ctrl+`/`C-`/`^` with a letter except h i m, or `\ ] ^ _ @`
   space; default `ctrl+b` as in tmux, `ctrl+\` before v0.16), then: `m`/`0` the `sx` list tab, `1`..`9` tab by its stable number (`no tab N` if none
-  has it), `n`/`p` next/previous, `l` last, `,` rename (empty = host name), `x` close the
+  has it), `n`/`p` next/previous, `;` last (`l` before v0.17), `,` rename (empty = host name), `x` close the
   pane, `&` the tab (with a confirmation), `w` tab menu, `?` help, the prefix again sends its byte.
 - After ssh exits: an interactive session that logged in closes its tab and the status says
   `back from X`; a remote command or a failure keeps the tab with `exit N · press Enter to
@@ -212,7 +212,8 @@ are separated by `│`. Every pane's virtual terminal and pty get the size of it
 - Logins of a batch run one after another through the usual connecting window
   (`connecting to web2 (2/5)`), so ssh questions never overlap; a failure is reported and the
   next host goes on, Esc cancels the rest.
-- Prefix arrows move the focus to the neighbouring pane (with one pane ← → switch tabs), `o` the
+- Prefix arrows or vim `h` `j` `k` `l` move the focus to the neighbouring pane (with one pane
+  ← → / `h` `l` switch tabs), `o` the
   next pane, `z` zoom, `x` closes the pane, `&` the tab with all panes.
 - When a pane's ssh exits the same rules as for tabs apply; the last pane closes the tab.
 - Multi-input (v0.6): prefix `s` toggles the focused pane's sync flag, `a` all panes of the tab

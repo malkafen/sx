@@ -44,6 +44,9 @@ func TestTabNumbersStable(t *testing.T) {
 	if m.prefixCmd(digitKey("2")); m.active != 1 { // t2 is at position 1
 		t.Fatalf("digit 2 selected position %d", m.active)
 	}
+	if m.prefixCmd(digitKey(";")); m.active != 2 { // back to t3
+		t.Fatalf("prefix ; selected position %d", m.active)
+	}
 	m.prefixCmd(digitKey("1"))
 	if !m.isErr || m.status != "no tab 1" {
 		t.Fatalf("status=%q isErr=%v, want \"no tab 1\" error", m.status, m.isErr)
