@@ -144,6 +144,10 @@ the tab bar. The prefix key shows the full bar at once.
 
 - Every tab owns a virtual terminal (`charmbracelet/x/vt`) of the window size minus the tab
   bar. ssh writes into it and the TUI draws its cells (with a fake reversed cursor).
+- Local shell (`!` in the list or the split pick, prefix `c`): `$SHELL` (else `/bin/sh`) on its
+  own pty as a session like ssh's (`Request.Local`): logged in at once, no askpass in its
+  environment (ssh started in it asks on its own terminal), nothing saved, no history; label
+  `local`. It ends like an interactive ssh session: exit closes the pane.
 - ssh runs with `TERM=xterm-256color` (what the emulator understands), not the outer TERM.
 - Keys: bubbletea key -> bytes through the emulator's encoder, so cursor-key and
   bracketed-paste modes follow the remote program. No mouse forwarding.
@@ -382,6 +386,10 @@ Implementation notes:
 
 ### v0.7 - scrollback
 - [x] 5000 lines of history per pane, scroll mode (prefix `[` / PgUp)
+
+### v0.16 - without tmux
+- [x] configurable prefix, `ctrl+b` by default
+- [x] local shell in a tab or pane (`!`, prefix `c`)
 
 ### Next
 - [ ] keys in the vault + built-in ssh-agent; host key pinning

@@ -1369,3 +1369,27 @@ func TestOverlayStartsWithEmptyStatus(t *testing.T) {
 		t.Fatalf("empty master closed the prompt: err %q busy %v", p.err, p.busy)
 	}
 }
+
+// TestLocalShell: ! opens a local shell in a tab, prefix c another one;
+// from the split pick ! puts one in a new pane of the tab.
+func TestLocalShell(t *testing.T) {
+	setup(t, "lab")
+	sh := filepath.Join(t.TempDir(), "sh")
+	if err := os.WriteFile(sh, []byte("#!/bin/sh\necho LOCAL-$$\nexec cat\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("SHELL", sh)
+	tm := start(t, Options{Tenant: "lab"})
+	waitFor(t, tm, "no hosts yet")
+	tm.Type("!")
+	waitAll(t, tm, "1 local", "LOCAL-")
+	prefix(tm, "c")
+	waitFor(t, tm, "2 local")
+	prefix(tm, "%")
+	waitFor(t, tm, "! local shell")
+	tm.Type("!")
+	waitFor(t, tm, "⊞2")
+	if hs := hostsOf(t, "lab").Hosts; len(hs) != 0 {
+		t.Fatalf("saved %+v", hs)
+	}
+}

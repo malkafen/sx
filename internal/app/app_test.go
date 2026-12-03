@@ -800,3 +800,27 @@ func TestTailReason(t *testing.T) {
 		}
 	}
 }
+
+func TestLocalShell(t *testing.T) {
+	e := setup(t)
+	t.Setenv("SSH_ASKPASS", "")
+	sh := filepath.Join(t.TempDir(), "sh")
+	script := "#!/bin/sh\necho \"term=$TERM askpass=$SSH_ASKPASS\"\nexit 3\n"
+	if err := os.WriteFile(sh, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("SHELL", sh)
+	s, r := e.connectReq("", Request{Tenant: "lab", Local: true})
+	if !r.Authed || r.Code != 3 || r.Host != "" || r.Saved || s.Label() != LocalLabel {
+		t.Fatalf("result %+v label %q", r, s.Label())
+	}
+	if out := e.out.String(); !strings.Contains(out, "term=xterm-256color askpass=\r") {
+		t.Fatalf("output %q", out)
+	}
+	if _, err := os.Stat(e.args); err == nil {
+		t.Fatal("ssh ran")
+	}
+	if f, _ := config.LoadHosts("lab"); len(f.Hosts) != 0 {
+		t.Fatalf("saved %+v", f.Hosts)
+	}
+}

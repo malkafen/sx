@@ -33,7 +33,13 @@ type Request struct {
 	// Groups go to the new host, or are added to the saved one, after a
 	// successful login.
 	Groups []string
+	// Local runs a shell on this machine ($SHELL, else /bin/sh) in place of
+	// ssh; Target and the rest are ignored.
+	Local bool
 }
+
+// LocalLabel names a local shell session.
+const LocalLabel = "local"
 
 // SplitGroups takes the +group words (+prod, +prod,web) out of the ssh
 // options in args; the remote command is left as is.
@@ -193,6 +199,9 @@ type Session struct {
 
 // Prepare resolves a request into a session without running anything.
 func Prepare(r Request) (*Session, error) {
+	if r.Local {
+		return &Session{req: Request{Tenant: r.Tenant, Target: LocalLabel, Local: true}}, nil
+	}
 	if r.Target == "" {
 		return nil, fmt.Errorf("nothing to connect to")
 	}
@@ -311,6 +320,9 @@ func (s *Session) Start(rows, cols int) error {
 	s.exited = make(chan struct{})
 	s.output = &lastLine{w: io.Discard}
 	s.sink = runner.NewSink(s.output)
+	if s.req.Local {
+		return s.startLocal(rows, cols)
+	}
 
 	dest := append(append([]string{}, s.opts...), "--", s.dest())
 	args := append([]string{}, s.base...)
@@ -373,6 +385,27 @@ func (s *Session) Start(rows, cols int) error {
 			lw.Stop()
 			os.Remove(logPath)
 		}
+		close(s.exited)
+		s.events <- Event{Exited: true}
+	}()
+	return nil
+}
+
+// startLocal launches the user's shell; it is "logged in" at once.
+func (s *Session) startLocal(rows, cols int) error {
+	sh := os.Getenv("SHELL")
+	if sh == "" {
+		sh = "/bin/sh"
+	}
+	proc, err := runner.Start(runner.Spec{Prog: sh, Rows: rows, Cols: cols, Out: s.sink, Local: true})
+	if err != nil {
+		return err
+	}
+	s.proc, s.immediate, s.started = proc, true, time.Now()
+	s.events <- Event{Authed: true}
+	go func() {
+		<-proc.Done()
+		close(s.stop)
 		close(s.exited)
 		s.events <- Event{Exited: true}
 	}()
@@ -496,6 +529,10 @@ func (s *Session) Finish() Result {
 		res.Cancelled = s.cancelled.Load()
 		if err != nil {
 			res.Err = err
+			return
+		}
+		if s.req.Local {
+			res.Authed = !res.Cancelled
 			return
 		}
 		s.mu.Lock()
