@@ -131,9 +131,10 @@ How connecting works:
   password or code), the window says `the previous answer was refused, try again`.
 - A failed login keeps you in the TUI with the error in the status line, and nothing is saved.
   Errors stay in the status line until the next message; other messages (such as `saved …`)
-  disappear after 3.5 seconds. In a session tab a message takes the tab bar for 3.5 seconds:
-  `sx` and the current tab stay, the other tabs make room for the message on its own
-  background; an error then stays at the right end of the tab bar.
+  and slips of the prefix keys (`unknown command`, `no tab 3`) disappear after 3.5 seconds.
+  In a session tab a message takes the tab bar for 3.5 seconds: `sx` and the current tab
+  stay, the other tabs make room for the message on its own background; a lasting error then
+  stays at the right end of the tab bar.
 - A password typed by hand can be stored in the vault after the session with one key (`y`).
 
 Tabs: one sx runs many ssh sessions. The host list is the first tab, a small `sx` tab with its

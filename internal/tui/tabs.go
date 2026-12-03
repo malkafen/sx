@@ -421,7 +421,7 @@ func (m *model) prefixCmd(k tea.KeyMsg) tea.Cmd {
 		}
 	case "s", "a":
 		if !panes {
-			m.setStatus("multi-input needs panes: split with "+m.prefixHint()+" % or "+m.prefixHint()+" \"", true)
+			m.setSlip("multi-input needs panes: split with " + m.prefixHint() + " % or " + m.prefixHint() + " \"")
 			return nil
 		}
 		on := !p.sync
@@ -492,7 +492,7 @@ func (m *model) prefixCmd(k tea.KeyMsg) tea.Cmd {
 		return m.open([]app.Request{{Tenant: m.tenant, Local: true}}, nil, false)
 	case "%", "\"":
 		if t == nil {
-			m.setStatus("split a session tab: open a host first", true)
+			m.setSlip("split a session tab: open a host first")
 			return nil
 		}
 		m.pick(t, s == "%")
@@ -500,7 +500,7 @@ func (m *model) prefixCmd(k tea.KeyMsg) tea.Cmd {
 		m.switchTab(m.last)
 	case ",":
 		if t == nil {
-			m.setStatus("the host list cannot be renamed", true)
+			m.setSlip("the host list cannot be renamed")
 			return nil
 		}
 		return m.renameTab(t)
@@ -543,10 +543,10 @@ func (m *model) prefixCmd(k tea.KeyMsg) tea.Cmd {
 					return nil
 				}
 			}
-			m.setStatus(fmt.Sprintf("no tab %d", n), true)
+			m.setSlip(fmt.Sprintf("no tab %d", n))
 			return nil
 		}
-		m.setStatus("unknown command "+m.prefixKey().Label()+" "+s+" ("+m.prefixHint()+" ? for keys)", true)
+		m.setSlip("unknown command " + m.prefixKey().Label() + " " + s + " (" + m.prefixHint() + " ? for keys)")
 	}
 	return nil
 }

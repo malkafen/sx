@@ -170,7 +170,7 @@ func TestNoteBar(t *testing.T) {
 }
 
 // TestStatusExpires covers an informational status going away after a
-// while, unlike a newer one, an error and the pick hint.
+// while, as a slip does, unlike a newer one, an error and the pick hint.
 func TestStatusExpires(t *testing.T) {
 	m := &model{}
 	set := func(s string, isErr bool) tea.Cmd {
@@ -203,6 +203,11 @@ func TestStatusExpires(t *testing.T) {
 	m.Update(statusExpireMsg{m.statusGen})
 	if m.status != "no tab 1" || m.noteShown() || !strings.Contains(m.barRight(), "no tab 1") {
 		t.Fatalf("error cleared or not moved to the tab bar: %q", m.status)
+	}
+	m.Update(applyMsg(func(m *model) tea.Cmd { m.setSlip("unknown command ^B q"); return nil }))
+	m.Update(statusExpireMsg{m.statusGen})
+	if m.status != "" {
+		t.Fatalf("slip %q did not expire", m.status)
 	}
 	m.tabs, m.active = nil, 0
 	m.picking = &batch{}
