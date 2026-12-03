@@ -70,11 +70,15 @@ func TestScreenLines(t *testing.T) {
 	s.connect(&syncBuf{})
 	_, _ = s.Write([]byte("hello\r\n\x1b[31mred\x1b[0m"))
 	got := s.lines(true)
-	if len(got) != 3 || ansi.Strip(got[0]) != "hello" || ansi.Strip(got[1]) != "red " || !strings.Contains(got[1], "7m ") {
+	if len(got) != 3 || ansi.Strip(got[0]) != "hello" || ansi.Strip(got[1]) != "red " || !strings.Contains(got[1], cellMark(0)+" ") {
 		t.Fatalf("%q", got)
 	}
+	_, _ = s.Write([]byte("\x1b[6 q")) // steady bar
+	if got := s.lines(true); !strings.Contains(got[1], cellMark(6)+" ") {
+		t.Fatalf("shape: %q", got)
+	}
 	s.resize(20, 5)
-	if got := s.lines(false); len(got) != 5 || strings.Contains(got[1], "7m") {
+	if got := s.lines(false); len(got) != 5 || strings.Contains(got[1], "\x1b_") {
 		t.Fatalf("after resize: %q", got)
 	}
 }

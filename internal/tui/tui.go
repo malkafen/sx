@@ -103,7 +103,7 @@ func New(o Options) tea.Model {
 	m.filter.Prompt = "search: "
 	m.filter.SetValue(o.Filter)
 	m.search(false)
-	_ = m.filter.Cursor.SetMode(cursor.CursorStatic)
+	_ = m.filter.Cursor.SetMode(cursor.CursorHide)
 	if app.TenantExists(o.Tenant) {
 		m.enterTenant(o.Tenant)
 	} else {
@@ -153,7 +153,9 @@ func Run(o Options) error {
 	m := New(o)
 	// Without mouse reports the terminal turns the wheel into arrow keys on
 	// the alternate screen (tmux into its copy mode), which would reach ssh.
-	opts := []tea.ProgramOption{tea.WithAltScreen(), tea.WithMouseCellMotion()}
+	out := newCursorOut(os.Stdout)
+	defer out.restore()
+	opts := []tea.ProgramOption{tea.WithAltScreen(), tea.WithMouseCellMotion(), tea.WithOutput(out)}
 	p := tea.NewProgram(m, opts...)
 	hup := make(chan os.Signal, 1)
 	signal.Notify(hup, syscall.SIGHUP)
@@ -1407,6 +1409,10 @@ func frame(w int, title, right string, body []string, hints string) string {
 }
 
 func (m *model) View() string {
+	return withCursor(m.view())
+}
+
+func (m *model) view() string {
 	if len(m.tabs) == 0 {
 		return m.listView()
 	}
@@ -1434,7 +1440,7 @@ func (m *model) listView() string {
 	}
 	m.filter.Width = inner - lipgloss.Width(m.filter.Prompt) - 1
 	rule := stBorder.Render(strings.Repeat("─", inner))
-	body = append(body, m.filter.View(), rule)
+	body = append(body, inputView(m.filter), rule)
 	if m.cur < m.top {
 		m.top = m.cur
 	}

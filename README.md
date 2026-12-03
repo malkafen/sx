@@ -214,6 +214,9 @@ login still in progress is cancelled too, so its ssh does not outlive sx.
 
 Sessions get `TERM=xterm-256color` whatever the outer terminal is (sx draws them itself), so
 remote hosts without terminfo for e.g. `xterm-ghostty` still get colours and a terminal that `tput`, `less` and `vim` know.
+The cursor in a session and in the search line is the terminal's own, as in tmux: it keeps
+the shape and blinking set in the terminal (e.g. a blinking bar), and a program in the session
+may change its shape (`vim` in insert mode); the shape is reset when sx exits or detaches.
 
 ## Files
 
