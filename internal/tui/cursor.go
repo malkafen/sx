@@ -1,0 +1,116 @@
+package tui
+
+import (
+	"bytes"
+	"fmt"
+	"os"
+	"regexp"
+	"strconv"
+	"strings"
+	"sync"
+
+	"github.com/charmbracelet/bubbles/textinput"
+	"github.com/charmbracelet/x/ansi"
+)
+
+// The cursor is the terminal's own, as in tmux: it keeps the shape and
+// blinking the terminal is set up with, or the shape a pane's program asks
+// for (DECSCUSR). A view marks the cursor cell with cellMark; View turns the
+// first mark into a position mark at the start of the frame (withCursor),
+// and cursorOut, the program's output, moves the cursor there after each
+// frame. The marks are APC strings: zero width for the renderer, and
+// stripped before they reach the terminal.
+
+var (
+	cellRe = regexp.MustCompile("\x1b_sxc;[0-6]\x1b\\\\")
+	posRe  = regexp.MustCompile("\x1b_sxp(?:;([0-9]+);([0-9]+);([0-6]))?\x1b\\\\")
+)
+
+// cellMark marks the cursor cell; shape is the DECSCUSR value, 0 for the
+// terminal's default.
+func cellMark(shape int) string {
+	return "\x1b_sxc;" + strconv.Itoa(shape) + "\x1b\\"
+}
+
+// withCursor strips the cell marks of v and puts the position of the first
+// one (or none: hidden) in front of v.
+func withCursor(v string) string {
+	pos := "\x1b_sxp\x1b\\"
+	if loc := cellRe.FindStringIndex(v); loc != nil {
+		head := v[:loc[0]]
+		y := strings.Count(head, "\n")
+		x := ansi.StringWidth(head[strings.LastIndex(head, "\n")+1:])
+		pos = fmt.Sprintf("\x1b_sxp;%d;%d;%s\x1b\\", y, x, v[loc[1]-3:loc[1]-2])
+		v = cellRe.ReplaceAllString(v, "")
+	}
+	return pos + v
+}
+
+// inputView renders a text input; the focused one shows the cursor.
+func inputView(in textinput.Model) string {
+	if in.Focused() {
+		mark := func(s string) string { return cellMark(0) + s }
+		in.Cursor.TextStyle = in.Cursor.TextStyle.Transform(mark)
+		in.PlaceholderStyle = in.PlaceholderStyle.Transform(mark)
+	}
+	return in.View()
+}
+
+// cursorOut is the terminal for the program: frames go through with the
+// position mark replaced by the cursor.
+type cursorOut struct {
+	*os.File
+	mu    sync.Mutex
+	pos   []byte // y, x, shape of the last position mark; nil: hidden
+	shape byte   // the shape last sent, '0' the terminal's default
+}
+
+func newCursorOut(f *os.File) *cursorOut { return &cursorOut{File: f, shape: '0'} }
+
+func (o *cursorOut) Write(p []byte) (int, error) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	n := len(p)
+	// alternate screen frames start at home (bubbletea's renderer)
+	frame := bytes.HasPrefix(p, []byte(ansi.CursorHomePosition))
+	if m := posRe.FindSubmatch(p); m != nil {
+		o.pos = nil
+		if m[1] != nil {
+			o.pos = []byte(string(m[1]) + ";" + string(m[2]) + ";" + string(m[3]))
+		}
+		p = posRe.ReplaceAll(p, nil)
+	}
+	if frame {
+		p = append(p, o.cursor()...)
+	}
+	_, err := o.File.Write(p)
+	return n, err
+}
+
+// cursor places and shows the cursor, or hides it.
+func (o *cursorOut) cursor() string {
+	if o.pos == nil {
+		return ansi.HideCursor
+	}
+	f := strings.Split(string(o.pos), ";")
+	y, _ := strconv.Atoi(f[0])
+	x, _ := strconv.Atoi(f[1])
+	s := ""
+	// a shape other than the default goes with every frame: a terminal
+	// attached again starts with its default
+	if sh := f[2][0]; sh != '0' || o.shape != '0' {
+		s = "\x1b[" + f[2] + " q"
+		o.shape = sh
+	}
+	return s + ansi.CursorPosition(x+1, y+1) + ansi.ShowCursor
+}
+
+// restore gives the terminal its default cursor shape back.
+func (o *cursorOut) restore() {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	if o.shape != '0' {
+		_, _ = o.File.WriteString("\x1b[0 q")
+		o.shape = '0'
+	}
+}

@@ -8,6 +8,7 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 	uv "github.com/charmbracelet/ultraviolet"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/charmbracelet/x/vt"
 )
 
@@ -40,6 +41,7 @@ type screen struct {
 	sel      bool // the selection anc…hd is not empty
 	anc, hd  spot
 	wasAlt   bool // the alternate screen was shown after the last write
+	shape    int  // cursor shape asked for by DECSCUSR, 0 the default
 }
 
 // spot is a cell of a screen's text: a line number and a column.
@@ -51,6 +53,13 @@ func newScreen(w, h int) *screen {
 	s := &screen{vt: vt.NewEmulator(max(1, w), max(1, h)),
 		q: make(chan []byte, 1024), changed: make(chan struct{}, 1)}
 	s.vt.SetScrollbackSize(histMax)
+	s.vt.RegisterCsiHandler(ansi.Command(0, ' ', 'q'), func(params ansi.Params) bool {
+		s.shape = 0
+		if n, _, ok := params.Param(0, 0); ok && n <= 6 {
+			s.shape = n
+		}
+		return false // the emulator keeps its own state too
+	})
 	go func() {
 		defer close(s.q)
 		buf := make([]byte, 4096)
@@ -398,7 +407,7 @@ func (s *screen) mark(line uv.Line, l int) {
 	}
 }
 
-// lines renders the screen; with cursor the cursor cell is reversed. In
+// lines renders the screen; with cursor the cursor cell has the cellMark. In
 // scroll mode it shows history and screen from line top.
 func (s *screen) lines(cursor bool) []string {
 	s.mu.Lock()
@@ -424,7 +433,7 @@ func (s *screen) lines(cursor bool) []string {
 			if c.Content == "" {
 				c.Content, c.Width = " ", 1
 			}
-			c.Style.Attrs ^= uv.AttrReverse
+			c.Content = cellMark(s.shape) + c.Content
 		}
 		out[y] = line.Render()
 	}

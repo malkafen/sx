@@ -172,7 +172,13 @@ and nothing covers the terminal or changes its size; an error then moves to the 
 the tab bar. The prefix key shows the full bar at once.
 
 - Every tab owns a virtual terminal (`charmbracelet/x/vt`) of the window size minus the tab
-  bar. ssh writes into it and the TUI draws its cells (with a fake reversed cursor).
+  bar. ssh writes into it and the TUI draws its cells.
+- Cursor: the terminal's real one, so its own shape and blinking stay. A view puts an APC mark
+  (`ESC _sxc;N ESC \`, N the DECSCUSR shape a pane asked for, 0 default) in the cursor cell
+  (focused pane, focused text input); `View` turns the first into a position mark at the start
+  of the frame, and the program's output (`cursorOut`) strips it and after each alternate-screen
+  frame (it starts with `ESC[H`) sends shape, position and show, or hide without a mark. The
+  shape is reset on exit and on detach.
 - Local shell (`!` in the list or the split pick, prefix `c`): `$SHELL` (else `/bin/sh`) on its
   own pty as a session like ssh's (`Request.Local`): logged in at once, no askpass in its
   environment (ssh started in it asks on its own terminal), nothing saved, no history; label
