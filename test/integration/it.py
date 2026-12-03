@@ -147,18 +147,18 @@ ok(t.expect(r"scroll \d+/\d+"), "wheel enters scroll mode")
 t.send("q")
 t.send("echo NOUP-$((5+5))" + ENTER)
 ok(t.expect(r"NOUP-10"), "the wheel sent no arrow key to ssh")
-t.send("\x1c" + "m")  # ctrl+\ m: the host list, the session stays open
+t.send("\x02" + "m")  # ctrl+b m: the host list, the session stays open
 ok(t.expect(r"enter opens the host in a new tab"), "prefix m shows the list")
-t.send("\x1c" + "1")
+t.send("\x02" + "1")
 t.send("echo TAB-$((1+2))" + ENTER)
 ok(t.expect(r"TAB-3"), "prefix 1 returns to the live session")
-t.send("\x1c" + "%")  # split: the host is chosen in the list
+t.send("\x02" + "%")  # split: the host is chosen in the list
 ok(t.expect(r"new pane in bastion"), "prefix % opens the list to pick a host")
 t.send("/bastion" + ENTER + ENTER)  # the filter, then the host
 ok(t.expect(r"bastion\s*│ bastion"), "second pane beside the first")
 t.send("echo PANE-$((2+2))" + ENTER)
 ok(t.expect(r"PANE-4"), "input goes to the new pane")
-t.send("\x1c" + "x")
+t.send("\x02" + "x")
 ok(t.expect(r"Close pane bastion"), "close pane asks")
 t.send("y")
 ok(t.expect(r"closed bastion"), "pane closed, the first stays")

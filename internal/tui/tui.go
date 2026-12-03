@@ -65,11 +65,15 @@ type Options struct {
 	Args   []string // ssh options and command for Target
 	Name   string   // name for a new address
 	Groups []string // groups for Target, see app.Request
+	Prefix string   // session prefix key; "" is config.DefaultPrefix
 }
 
 // New returns the TUI model (exported for tests).
 func New(o Options) tea.Model {
 	m := &model{tenant: o.Tenant, start: o, w: 80, h: 24}
+	if pfx, err := config.ParsePrefix(o.Prefix); err == nil {
+		m.pfx = pfx
+	}
 	m.filter = textinput.New()
 	m.filter.Prompt = "search: "
 	m.filter.SetValue(o.Filter)
@@ -94,6 +98,16 @@ func New(o Options) tea.Model {
 		}
 	}
 	return m
+}
+
+var defaultPrefix, _ = config.ParsePrefix(config.DefaultPrefix)
+
+// prefixKey is the session prefix: Options.Prefix or the default.
+func (m *model) prefixKey() config.Prefix {
+	if m.pfx.Key == "" {
+		return defaultPrefix
+	}
+	return m.pfx
 }
 
 // Run starts the TUI.
@@ -136,12 +150,13 @@ type model struct {
 	w, h     int
 	ov       overlay
 	start    Options
-	master   string       // remembered master password of the vault
-	conn     *connecting  // login in progress
-	tabs     []*tab       // session tabs 1..n; tab 0 is the host list
-	active   int          // shown tab
-	last     int          // previously shown tab
-	prefix   bool         // the prefix key was pressed: next key is a tab command
+	master   string      // remembered master password of the vault
+	conn     *connecting // login in progress
+	tabs     []*tab      // session tabs 1..n; tab 0 is the host list
+	active   int         // shown tab
+	last     int         // previously shown tab
+	prefix   bool        // the prefix key was pressed: next key is a tab command
+	pfx      config.Prefix
 	batch    *batch       // hosts still to open into panes
 	picking  *batch       // choosing the host of a new pane in the list
 	marked   []string     // hosts marked with space, opened together
@@ -356,7 +371,7 @@ func (m *model) key(k tea.KeyMsg) tea.Cmd {
 		m.prefix = false
 		return m.prefixCmd(k)
 	}
-	if k.String() == prefixKey {
+	if k.String() == m.prefixKey().Key {
 		m.prefix = true
 		return nil
 	}
@@ -486,7 +501,7 @@ func (m *model) key(k tea.KeyMsg) tea.Cmd {
 		m.ov = m.toolsMenu()
 		return nil
 	case "?", "f1":
-		m.ov = &text{ttl: "keys", lines: helpLines(false)}
+		m.ov = &text{ttl: "keys", lines: helpLines(false, m.prefixKey())}
 		return nil
 	}
 	return nil
@@ -1099,8 +1114,9 @@ func (m *model) toolsMenu() overlay {
 }
 
 // helpLines orders the help: the section of the current context comes first.
-func helpLines(session bool) []string {
-	parts := []string{helpHosts, helpSession}
+func helpLines(session bool, pfx config.Prefix) []string {
+	hs := strings.ReplaceAll(helpSession, "ctrl+\\", pfx.Key)
+	parts := []string{helpHosts, hs}
 	if session {
 		parts[0], parts[1] = parts[1], parts[0]
 	}

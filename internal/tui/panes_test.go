@@ -71,7 +71,7 @@ func TestScrollMode(t *testing.T) {
 	press := func(k tea.KeyMsg) { m.key(k) }
 	runes := func(r string) tea.KeyMsg { return tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(r)} }
 
-	press(tea.KeyMsg{Type: tea.KeyCtrlBackslash})
+	press(tea.KeyMsg{Type: tea.KeyCtrlB})
 	press(runes("["))
 	if v := ansi.Strip(m.View()); !strings.Contains(v, "scroll 0/25") || !strings.Contains(v, "30") {
 		t.Fatalf("enter:\n%s", v)
@@ -89,10 +89,20 @@ func TestScrollMode(t *testing.T) {
 		t.Fatalf("live:\n%s", v)
 	}
 
-	press(tea.KeyMsg{Type: tea.KeyCtrlBackslash})
+	press(tea.KeyMsg{Type: tea.KeyCtrlB})
 	press(tea.KeyMsg{Type: tea.KeyPgUp}) // enters a page up
 	if _, off, _, _ := s.scrollPos(); off != 4 {
 		t.Fatalf("prefix pgup: %d", off)
+	}
+
+	m.pfx = config.Prefix{Key: "ctrl+a", Byte: 0x01}
+	press(runes("q"))
+	press(tea.KeyMsg{Type: tea.KeyCtrlB}) // no longer the prefix: goes to ssh
+	press(tea.KeyMsg{Type: tea.KeyCtrlA})
+	press(tea.KeyMsg{Type: tea.KeyCtrlA}) // the prefix twice sends it
+	in.take(t, "\x02\x01")
+	if v := ansi.Strip(m.View()); !strings.Contains(v, "^A ? keys") {
+		t.Fatalf("hint:\n%s", v)
 	}
 }
 

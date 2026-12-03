@@ -860,10 +860,10 @@ func TestFilterFromDeepInList(t *testing.T) {
 }
 
 func TestHelpOrder(t *testing.T) {
-	if l := helpLines(false); !strings.HasPrefix(l[0], "↑↓ j k ") {
+	if l := helpLines(false, config.Prefix{Key: "ctrl+b"}); !strings.HasPrefix(l[0], "↑↓ j k ") {
 		t.Fatalf("host list help starts with %q", l[0])
 	}
-	l := helpLines(true)
+	l := helpLines(true, config.Prefix{Key: "ctrl+b"})
 	if !strings.HasPrefix(l[0], "Tabs: ") {
 		t.Fatalf("session help starts with %q", l[0])
 	}
@@ -993,7 +993,7 @@ func TestMenuVimKeys(t *testing.T) {
 }
 
 func prefix(tm *teatest.TestModel, k string) {
-	key(tm, tea.KeyCtrlBackslash)
+	key(tm, tea.KeyCtrlB)
 	tm.Type(k)
 }
 
@@ -1125,7 +1125,7 @@ func TestPanes(t *testing.T) {
 	tm.Type("one") // the last opened pane has the focus
 	key(tm, tea.KeyEnter)
 	waitFor(t, tm, "got:one")
-	key(tm, tea.KeyCtrlBackslash)
+	key(tm, tea.KeyCtrlB)
 	key(tm, tea.KeyLeft)
 	tm.Type("two")
 	key(tm, tea.KeyEnter)

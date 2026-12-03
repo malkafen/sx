@@ -21,19 +21,19 @@ Enter
 Sleep 2.5s
 
 # multi-input on all panes
-Ctrl+\
+Ctrl+B
 Type "a"
 Sleep 1s
 Type "hostname -f; uptime -p"
 Sleep 400ms
 Enter
 Sleep 3s
-Ctrl+\
+Ctrl+B
 Type "a"
 Sleep 800ms
 
 # a new address from the host list: connect and save it
-Ctrl+\
+Ctrl+B
 Type "m"
 Sleep 800ms
 Type "/"
@@ -44,7 +44,7 @@ Enter
 Sleep 3s
 
 # split right with a saved host
-Ctrl+\
+Ctrl+B
 Type "%"
 Sleep 1s
 Type "/db1"

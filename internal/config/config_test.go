@@ -153,3 +153,48 @@ func TestHasAddressAndFreeName(t *testing.T) {
 		}
 	}
 }
+
+func TestParsePrefix(t *testing.T) {
+	for in, want := range map[string]Prefix{
+		"ctrl+b": {"ctrl+b", 0x02}, "C-a": {"ctrl+a", 0x01}, "^\\": {"ctrl+\\", 0x1c},
+		" Ctrl-] ": {"ctrl+]", 0x1d}, "ctrl+space": {"ctrl+@", 0x00},
+	} {
+		if p, err := ParsePrefix(in); err != nil || p != want {
+			t.Errorf("%q: %+v %v", in, p, err)
+		}
+	}
+	for _, in := range []string{"", "b", "ctrl+", "ctrl+m", "ctrl+i", "ctrl+bb", "alt+b", "ctrl+1"} {
+		if _, err := ParsePrefix(in); err == nil {
+			t.Errorf("%q: no error", in)
+		}
+	}
+	if p, _ := ParsePrefix("^\\"); p.Label() != "^\\" {
+		t.Errorf("label %q", p.Label())
+	}
+}
+
+func TestLoadPrefix(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	if p, err := LoadPrefix(); err != nil || p.Key != DefaultPrefix {
+		t.Fatalf("default: %+v %v", p, err)
+	}
+	if err := os.MkdirAll(paths.ConfigRoot(), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(paths.GlobalConfig(), []byte("prefix: C-a\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if p, err := LoadPrefix(); err != nil || p.Key != "ctrl+a" {
+		t.Fatalf("set: %+v %v", p, err)
+	}
+	if err := SetCurrentTenant("lab"); err != nil {
+		t.Fatal(err)
+	}
+	if p, _ := LoadPrefix(); p.Key != "ctrl+a" {
+		t.Fatal("SetCurrentTenant dropped the prefix")
+	}
+	_ = os.WriteFile(paths.GlobalConfig(), []byte("prefix: x\n"), 0o600)
+	if p, err := LoadPrefix(); err == nil || p.Key != DefaultPrefix {
+		t.Fatalf("invalid: %+v %v", p, err)
+	}
+}
