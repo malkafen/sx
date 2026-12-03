@@ -179,7 +179,9 @@ the tab bar. The prefix key shows the full bar at once.
 - Keys: bubbletea key -> bytes through the emulator's encoder, so cursor-key and
   bracketed-paste modes follow the remote program. No mouse forwarding.
 - Prefix (`prefix:` in config.yaml: `ctrl+`/`C-`/`^` with a letter except h i m, or `\ ] ^ _ @`
-  space; default `ctrl+b` as in tmux, `ctrl+\` before v0.16), then: `m`/`0` the `sx` list tab, `1`..`9` tab by its stable number (`no tab N` if none
+  space; default `ctrl+b` as in tmux, `ctrl+\` before v0.16; inside a tmux with the same
+  `prefix`/`prefix2` sx asks tmux in the background and passes it as tmux-prefix `b`, binding a
+  free `b` to `send-prefix` [`-2`], else as the prefix twice if that is bound; hints say so), then: `m`/`0` the `sx` list tab, `1`..`9` tab by its stable number (`no tab N` if none
   has it), `n`/`p` next/previous, `;` last (`l` before v0.17), `,` rename (empty = host name), `x` close the
   pane, `&` the tab (with a confirmation), `w` tab menu, `?` help, the prefix again sends its byte.
 - After ssh exits: an interactive session that logged in closes its tab and the status says
