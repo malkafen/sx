@@ -16,7 +16,7 @@ import (
 
 func TestRunSIGHUP(t *testing.T) {
 	if os.Getenv("SX_TEST_SIGHUP_CHILD") == "1" {
-		if err := Run(Options{Tenant: "global"}); err != nil {
+		if err := Run(Options{Tenant: "def"}); err != nil {
 			t.Fatal(err)
 		}
 		return
@@ -25,7 +25,7 @@ func TestRunSIGHUP(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	t.Setenv("XDG_STATE_HOME", t.TempDir())
 	t.Setenv("XDG_RUNTIME_DIR", t.TempDir())
-	if err := config.CreateTenant("global"); err != nil {
+	if err := config.CreateTenant("def"); err != nil {
 		t.Fatal(err)
 	}
 	cmd := exec.Command(os.Args[0], "-test.run=^TestRunSIGHUP$")

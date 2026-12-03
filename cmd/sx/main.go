@@ -131,7 +131,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "sx: warning:", err)
 	}
 	if moved, err := config.MigrateDefault(); err != nil {
-		fmt.Fprintln(stderr, "sx: migrate tenant default -> global:", err)
+		fmt.Fprintln(stderr, "sx: migrate the default tenant to def:", err)
 		return 1
 	} else if moved {
 		_ = sshconfig.Regenerate()

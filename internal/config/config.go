@@ -19,10 +19,11 @@ import (
 )
 
 // DefaultTenant is used when no tenant was chosen yet.
-const DefaultTenant = "global"
+const DefaultTenant = "def"
 
-// legacyDefaultTenant is the default tenant of sx <= 0.2.
-const legacyDefaultTenant = "default"
+// legacyDefaultTenants are the earlier default tenants, newest first:
+// "global" (sx 0.3 to 0.19) and "default" (sx <= 0.2).
+var legacyDefaultTenants = []string{"global", "default"}
 
 var (
 	tenantRe = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,31}$`)
@@ -402,8 +403,8 @@ func loadGlobal() global {
 	return g
 }
 
-// CurrentTenant resolves flag > last used tenant (config.yaml) > global.
-// A last used tenant that no longer exists falls back to global.
+// CurrentTenant resolves flag > last used tenant (config.yaml) > def.
+// A last used tenant that no longer exists falls back to def.
 func CurrentTenant(flag string) string {
 	if flag != "" {
 		return flag
@@ -486,16 +487,27 @@ func EnsureTenant(t string) error {
 	return fmt.Errorf("tenant %q: %w", t, ErrNotFound)
 }
 
-// MigrateDefault renames the tenant "default" of sx <= 0.2 to "global" if
-// "global" does not exist yet. It reports whether anything was renamed.
+// MigrateDefault renames the newest earlier default tenant ("global", else
+// "default") to "def" if "def" does not exist yet. It reports whether
+// anything was renamed.
 func MigrateDefault() (bool, error) {
-	if !TenantExists(legacyDefaultTenant) || TenantExists(DefaultTenant) {
+	if TenantExists(DefaultTenant) {
 		return false, nil
 	}
-	if err := os.Rename(paths.TenantDir(legacyDefaultTenant), paths.TenantDir(DefaultTenant)); err != nil {
+	old := ""
+	for _, t := range legacyDefaultTenants {
+		if TenantExists(t) {
+			old = t
+			break
+		}
+	}
+	if old == "" {
+		return false, nil
+	}
+	if err := os.Rename(paths.TenantDir(old), paths.TenantDir(DefaultTenant)); err != nil {
 		return false, err
 	}
-	oldState, newState := paths.TenantState(legacyDefaultTenant), paths.TenantState(DefaultTenant)
+	oldState, newState := paths.TenantState(old), paths.TenantState(DefaultTenant)
 	if _, err := os.Stat(oldState); err == nil {
 		if _, err := os.Stat(newState); os.IsNotExist(err) {
 			if err := os.Rename(oldState, newState); err != nil {
@@ -503,7 +515,7 @@ func MigrateDefault() (bool, error) {
 			}
 		}
 	}
-	if g := loadGlobal(); g.Current == legacyDefaultTenant {
+	if g := loadGlobal(); g.Current == old {
 		g.Current = DefaultTenant
 		return true, saveGlobal(g)
 	}

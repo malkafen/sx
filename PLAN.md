@@ -15,14 +15,14 @@ the TUI is now decided in favour of the TUI. Obsolete code is removed, not hidde
 | ~30 cobra subcommands (`add`, `ls`, `secret`, `tenant`, `save-mode`, ...) | no subcommands; all actions are keys and forms in the TUI |
 | `save-mode auto/manual`, `--save/--no-save/--as`, `SX_SAVE` | always auto-save, no settings |
 | manual save = `sx add` in a shell | "add host" form in the TUI (`ctrl+a`) - saves without connecting |
-| `-T/--tenant`, `SX_TENANT`, `sx tenant use`, tenant `default` | `sx -t <tenant>` at start + switch/create in the TUI, default tenant `global` |
+| `-T/--tenant`, `SX_TENANT`, `sx tenant use`, tenant `default` | `sx -t <tenant>` at start + switch/create in the TUI, default tenant `def` |
 | `$EDITOR` to edit a host | a form in the TUI |
 | agents: broker, policy, approval, audit, `--json`, `--agent` | removed (sx is a tool for humans) |
 
 Confirmed (2026-11-30):
 - The application is just `sx` (formerly `sx-tui`). The tenant is chosen with `-t` at start and
   switched inside the TUI (Tab, ctrl+t). Tenants (isolated hosts and history) stay.
-- The default tenant is `global` (instead of `default`).
+- The default tenant is `def` (earlier `global`, before that `default`).
 - The agent layer (broker/policy/approve/audit) is removed entirely.
 - "Always saved" = saved on every successful login. A failed login (typo in the IP, access
   denied) does not create a host.
@@ -33,7 +33,7 @@ Confirmed (2026-11-30):
 ```
 sx [-t tenant] [-f filter] [-n name] [-g groups] [target [ssh options] [-- command]]
 
-  -t, --tenant <t>   tenant (default: the last used one, else global);
+  -t, --tenant <t>   tenant (default: the last used one, else def);
                      a missing tenant is created after a confirmation in the TUI
   -f, --filter <q>   initial filter text
   -n, --name <name>  name to save a new address under (default: the address)
@@ -51,7 +51,7 @@ sx [-t tenant] [-f filter] [-n name] [-g groups] [target [ssh options] [-- comma
 Examples:
 
 ```
-sx                                   TUI, last tenant (first start: global)
+sx                                   TUI, last tenant (first start: def)
 sx -t lab                            TUI in tenant lab
 sx -t lab -f web                     filter by "web" right away
 sx user@192.0.2.41                   connect and save as 192.0.2.41
@@ -149,8 +149,8 @@ shell runs without the server instead of attaching to itself.
 ### Tabs (v0.4) and panes (v0.5)
 
 One sx process holds many ssh sessions, like tmux windows. The first tab is always the host
-list (a short `sx` label on its own copper background); Enter there opens a new tab. Bar
-blocks are bold `#111111` text, as in a tmux status line, on `#b07040` for `sx`, `#888888` for
+list (labelled with the current tenant on its own copper background); Enter there opens a new tab. Bar
+blocks are bold `#111111` text, as in a tmux status line, on `#b07040` for the tenant, `#888888` for
 the current tab, the focused pane title and the prefix, `#2e8b4e` / `#c05050` for a message /
 an error; each with an explicit 256-/16-colour fallback (copper is 173, the nearest match would
 be a dull red). The
@@ -166,7 +166,7 @@ set unless a newer one replaced it (a generation counter; the pane-pick hint sta
 picking); an error stays until the next message, except a slip of a prefix key (unknown
 command, no such tab, nothing to split or rename, multi-input without panes: `setSlip`), which
 goes like an informational one. In a session tab a message takes the tab bar
-for those 3.5 s: `sx` and the active tab stay (clicks on them still work), the other tabs give
+for those 3.5 s: the tenant and the active tab stay (clicks on them still work), the other tabs give
 way to the message on its own background, so its length does not depend on the number of tabs
 and nothing covers the terminal or changes its size; an error then moves to the right end of
 the tab bar. The prefix key shows the full bar at once.
@@ -183,7 +183,7 @@ the tab bar. The prefix key shows the full bar at once.
 - Prefix (`prefix:` in config.yaml: `ctrl+`/`C-`/`^` with a letter except h i m, or `\ ] ^ _ @`
   space; default `ctrl+b` as in tmux, `ctrl+\` before v0.16; inside a tmux with the same
   `prefix`/`prefix2` sx asks tmux in the background and passes it as tmux-prefix `b`, binding a
-  free `b` to `send-prefix` [`-2`], else as the prefix twice if that is bound; hints say so), then: `m`/`0` the `sx` list tab, `1`..`9` tab by its stable number (`no tab N` if none
+  free `b` to `send-prefix` [`-2`], else as the prefix twice if that is bound; hints say so), then: `m`/`0` the host list tab (the tenant), `1`..`9` tab by its stable number (`no tab N` if none
   has it), `n`/`p` next/previous, `;` last (`l` before v0.17), `,` rename (empty = host name), `x` close the
   pane, `&` the tab (with a confirmation), `w` tab menu, `t` the tenant menu (a choice shows that tenant's list tab), `?` help, the prefix again sends its byte.
 - After ssh exits: an interactive session that logged in closes its tab and the status says
@@ -312,10 +312,10 @@ master password are shared by all tenants.
 $XDG_RUNTIME_DIR/sx/          askpass sockets and ssh logs, 0700
 ```
 
-- Choice at start: `-t` > last used (`config.yaml: current`) > `global`.
-- Migration: if an old tenant `default` exists and `global` does not, `tenants/default` and
-  `~/.local/state/sx/default` are renamed to `global` and `current` is updated. After that
-  `default` is an ordinary name.
+- Choice at start: `-t` > last used (`config.yaml: current`) > `def`.
+- Migration: if `def` does not exist, the newest earlier default tenant (`global` of sx 0.3 to
+  0.19, else `default` of sx <= 0.2) is renamed to `def` with its `~/.local/state/sx/<t>`, and
+  `current` is updated. After that both old names are ordinary ones.
 - Aliases in ssh_config: `lab.web1`; the short `web1` if the name is unique across tenants.
 - Tenant names `[a-z0-9-]+`; host names `[A-Za-z0-9_-][A-Za-z0-9._-]*`.
 
@@ -423,6 +423,10 @@ Implementation notes:
 - [x] configurable prefix, `ctrl+b` by default
 - [x] local shell in a tab or pane (`!`, prefix `c`)
 - [x] detach and attach again (prefix `d`, closing the terminal; `sx` attaches)
+
+### v0.20 - tenant tab
+- [x] the first tab is labelled with the current tenant instead of `sx`
+- [x] default tenant `def`, migration `global` (or `default`) -> `def`
 
 ### Next
 - [ ] keys in the vault + built-in ssh-agent; host key pinning
