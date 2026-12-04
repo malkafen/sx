@@ -697,11 +697,14 @@ func (m *model) neighbour(t *tab, dir string) *pane {
 		if d < 0 || o <= 0 {
 			continue
 		}
-		if d < bestD || (d == bestD && o > bestO) {
+		if d < bestD || (d == bestD && (o > bestO || o == bestO && before(r, ar[best]))) {
 			best, bestD, bestO = p, d, o
 		}
 	}
 	return best
 }
+
+// before: r is above s, or level with it and to the left.
+func before(r, s rect) bool { return r.y < s.y || r.y == s.y && r.x < s.x }
 
 func overlap(a, al, b, bl int) int { return min(a+al, b+bl) - max(a, b) }
