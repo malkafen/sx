@@ -61,7 +61,7 @@ sx cp [-t tenant] [-r] [-p] source... target
   ssh options        -l user, -p port, -i key, -J jump (jump = host of the same tenant),
                      -o Key=Value (whitelist), anything else is passed to ssh as is
   -l, --list         print the tenant's hosts matching the filter (the TUI's fuzzy match on
-                     name, address, groups, note; most used first) and exit, no tty needed
+                     name, address, groups, note; by name) and exit, no tty needed
   --json             with -l: an array of {tenant, alias, address, name, host, port, user,
                      identity, jump, auth, groups, note, options, last_used}
   -v, --version | -h, --help
@@ -371,7 +371,7 @@ master password are shared by all tenants.
   tenants/<t>/
     hosts.yaml                hosts (no secrets)
 ~/.local/state/sx/<t>/
-  history.jsonl               connections (frecency, list order)
+  history.jsonl               connections (last use)
 $XDG_RUNTIME_DIR/sx/          askpass sockets and ssh logs, 0700
 ```
 
@@ -428,7 +428,7 @@ internal/sshconfig  ssh_config generation, Include, import
 internal/vault      age storage
 internal/askpass    askpass server and client
 internal/runner     ssh on a pty, ssh option parsing, log watch (Authenticated to)
-internal/history    frecency
+internal/history    connection log
 internal/paths, fsutil, secure, ttyio
 ```
 

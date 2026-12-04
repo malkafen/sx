@@ -39,23 +39,20 @@ type HostView struct {
 	LastUsed time.Time // zero if never used
 }
 
-// Hosts returns the hosts of tenant t, most used first, then by name.
+// Hosts returns the hosts of tenant t sorted by name, case-insensitively.
 func Hosts(t string) ([]HostView, error) {
 	f, err := config.LoadHosts(t)
 	if err != nil {
 		return nil, err
 	}
-	recs := history.Read(t)
-	score := history.Frecency(recs, time.Now())
-	last := history.Last(recs)
+	last := history.Last(history.Read(t))
 	out := make([]HostView, 0, len(f.Hosts))
 	for _, h := range f.Hosts {
 		out = append(out, HostView{Host: h, Alias: config.Alias(t, h.Name), LastUsed: last[h.Name]})
 	}
 	sort.SliceStable(out, func(i, j int) bool {
-		si, sj := score[out[i].Name], score[out[j].Name]
-		if si != sj {
-			return si > sj
+		if a, b := strings.ToLower(out[i].Name), strings.ToLower(out[j].Name); a != b {
+			return a < b
 		}
 		return out[i].Name < out[j].Name
 	})
