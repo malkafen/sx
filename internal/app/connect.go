@@ -170,12 +170,39 @@ type Result struct {
 // (exit 255): the connection dropped or was closed by the remote side.
 func (r Result) Lost() bool { return r.Authed && !r.Cancelled && r.Code == 255 }
 
-// LostReason is why a lost connection ended, in ssh's words when it said so.
-func (r Result) LostReason() string {
-	if r.Reason != "" {
-		return r.Reason
+// LostWhy is a short reason of a lost connection from ssh's last message,
+// "" when ssh said nothing more than that the connection was closed.
+func (r Result) LostWhy() string {
+	l := strings.TrimSuffix(r.Reason, ".")
+	low := strings.ToLower(l)
+	switch {
+	case l == "" || strings.HasPrefix(l, "Connection to ") && strings.HasSuffix(l, " closed"):
+		return ""
+	case strings.Contains(low, "closed by"):
+		return "closed by remote host"
+	case strings.Contains(low, "reset"):
+		return "reset by peer"
+	case strings.Contains(low, "timeout") || strings.Contains(low, "timed out") || strings.Contains(low, "not responding"):
+		return "timeout"
+	case strings.Contains(low, "broken pipe"):
+		return "broken pipe"
+	case strings.Contains(low, "disconnect"):
+		return "disconnected"
 	}
-	return "ssh exited with code 255"
+	if i := strings.LastIndex(l, ": "); i >= 0 {
+		l = l[i+2:]
+	}
+	if len(l) > 32 {
+		return ""
+	}
+	return strings.ToLower(l)
+}
+
+// Retry is the request that opens the session again.
+func (s *Session) Retry() Request {
+	r := s.req
+	r.Groups = nil
+	return r
 }
 
 // Prompt is a question ssh asks during login, shown by the TUI.

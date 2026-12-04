@@ -807,6 +807,24 @@ func TestTailReason(t *testing.T) {
 	}
 }
 
+func TestLostWhy(t *testing.T) {
+	for reason, want := range map[string]string{
+		"Connection to web1 closed by remote host.":          "closed by remote host",
+		"Connection closed by 192.0.2.1 port 22":             "closed by remote host",
+		"Connection reset by 192.0.2.1 port 22":              "reset by peer",
+		"Timeout, server web1 not responding.":               "timeout",
+		"client_loop: send disconnect: Broken pipe":          "broken pipe",
+		"Received disconnect from 192.0.2.1 port 22:2: bye":  "disconnected",
+		"ssh_dispatch_run_fatal: Connection to 192.0.2.1: x": "x",
+		"Connection to web1 closed.":                         "",
+		"":                                                   "",
+	} {
+		if got := (Result{Reason: reason}).LostWhy(); got != want {
+			t.Errorf("LostWhy(%q) = %q, want %q", reason, got, want)
+		}
+	}
+}
+
 func TestLocalShell(t *testing.T) {
 	e := setup(t)
 	t.Setenv("SSH_ASKPASS", "")

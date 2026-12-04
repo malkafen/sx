@@ -117,9 +117,10 @@ func (m *model) sessionSize() (w, h int) { return m.w, max(1, m.h-1) }
 // batch opens several hosts one after another into the panes of one tab.
 type batch struct {
 	reqs []app.Request
-	n    int  // number of hosts
-	t    *tab // target tab; nil: a new tab for the first one
-	wide bool // split direction for a single host into t
+	n    int   // number of hosts
+	t    *tab  // target tab; nil: a new tab for the first one
+	wide bool  // split direction for a single host into t
+	redo *pane // reconnect: the new session takes the place of this pane
 }
 
 // open connects to the hosts; into tab t (split of its focused pane) or,
@@ -163,6 +164,13 @@ func (m *model) openPane(c *connecting) tea.Cmd {
 		p.scr.key(k)
 	}
 	b := m.batch
+	if b != nil && b.redo != nil {
+		if old := b.redo; m.tabIndex(old.t) > 0 {
+			if n := old.t.root.find(old); n != nil {
+				return m.replacePane(old, n, p)
+			}
+		}
+	}
 	var t *tab
 	if b != nil && b.t != nil && m.tabIndex(b.t) > 0 {
 		t = b.t
@@ -189,6 +197,36 @@ func (m *model) openPane(c *connecting) tea.Cmd {
 	m.switchTab(m.tabIndex(t))
 	m.relayout(t)
 	return p.watch()
+}
+
+// reconnect connects again to the host of a pane whose ssh has exited;
+// after the login the new session takes the pane's place.
+func (m *model) reconnect(p *pane) tea.Cmd {
+	if m.conn != nil || m.batch != nil {
+		return nil
+	}
+	m.batch = &batch{n: 1, redo: p}
+	return m.connect(p.s.Retry())
+}
+
+// replacePane puts p in the place of the exited pane old in node n.
+func (m *model) replacePane(old *pane, n *node, p *pane) tea.Cmd {
+	t := old.t
+	n.p, p.t, p.sync = p, t, old.sync
+	if t.focus == old {
+		t.focus = p
+	}
+	close(old.gone)
+	old.scr.close()
+	status, isErr := m.status, m.isErr
+	cmd := m.connDone(old.s) // the old session's report gives way to the new one
+	if status == "" {
+		status, isErr = p.label()+" reconnected", false
+	}
+	m.setStatus(status, isErr)
+	m.switchTab(m.tabIndex(t))
+	m.relayout(t)
+	return tea.Batch(cmd, p.watch())
 }
 
 // paneOutput marks activity and keeps watching.
@@ -218,9 +256,14 @@ func (m *model) paneExited(p *pane) tea.Cmd {
 	return nil
 }
 
-// lostMsg says that the connection of a logged-in session dropped and why.
+// lostMsg says that the connection of a logged-in session dropped and,
+// shortly, why.
 func lostMsg(label string, r app.Result) string {
-	return label + ": connection lost: " + r.LostReason()
+	msg := label + ": connection lost"
+	if why := r.LostWhy(); why != "" {
+		msg += " (" + why + ")"
+	}
+	return msg
 }
 
 // closePane removes a pane whose ssh has exited and reports the result;
@@ -370,6 +413,8 @@ func (m *model) sessionKey(t *tab, k tea.KeyMsg) tea.Cmd {
 	switch k.String() {
 	case "enter", "esc", "q", " ":
 		return m.closePane(p)
+	case "r":
+		return m.reconnect(p)
 	}
 	return nil
 }
