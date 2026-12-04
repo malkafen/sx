@@ -184,7 +184,7 @@ func TestStatusExpires(t *testing.T) {
 		_, cmd := m.Update(applyMsg(func(m *model) tea.Cmd { m.setStatus(s, isErr); return nil }))
 		return cmd
 	}
-	if set("saved web1 as web1 (ctrl+e to edit)", false) == nil {
+	if set("saved as web1", false) == nil {
 		t.Fatal("no expiry scheduled")
 	}
 	if _, cmd := m.Update(tea.KeyMsg{Type: tea.KeyDown}); cmd != nil {

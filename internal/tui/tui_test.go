@@ -480,7 +480,7 @@ func TestStartTargetAndNewTenant(t *testing.T) {
 	tm := start(t, Options{Tenant: "ops", Target: "admin@10.9.0.1", Name: "gw"})
 	waitFor(t, tm, `Tenant "ops" does not exist`)
 	tm.Type("y")
-	waitFor(t, tm, "saved admin@10.9.0.1 as gw")
+	waitFor(t, tm, "saved as gw")
 	if h := hostsOf(t, "ops").Find("gw"); h == nil || h.User != "admin" {
 		t.Fatalf("%+v", hostsOf(t, "ops").Hosts)
 	}
@@ -1043,7 +1043,7 @@ func TestTabs(t *testing.T) {
 	waitFor(t, tm, "no hosts yet")
 	tm.Type("/u@one.shell")
 	key(tm, tea.KeyEnter)
-	waitAll(t, tm, "saved u@one.shell as one.shell", "PROMPT$") // saved at login, not at the end
+	waitAll(t, tm, "⌨ saved as one.shell", "PROMPT$") // saved at login, shown in the tab bar
 	if hostsOf(t, "lab").Find("one.shell") == nil {
 		t.Fatal("not saved at login")
 	}
@@ -1082,14 +1082,14 @@ func TestTabs(t *testing.T) {
 	prefix(tm, "2")
 	tm.Type("exit")
 	key(tm, tea.KeyEnter)
-	waitFor(t, tm, "saved u@two.shell as two.shell")
+	waitFor(t, tm, "saved as two.shell")
 
 	// a remote command keeps its output until enter
 	tm.Type("/u@cmd.example -- true")
 	key(tm, tea.KeyEnter)
 	waitAll(t, tm, "CMD-OUT", "exit 3 · press Enter to close the tab")
 	key(tm, tea.KeyEnter)
-	waitFor(t, tm, "saved u@cmd.example as cmd.example (ctrl+e to edit); exit 3")
+	waitFor(t, tm, "saved as cmd.example; exit 3")
 
 	// quitting with an open session asks first
 	tm.Type("/one.shell")

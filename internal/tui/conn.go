@@ -180,7 +180,7 @@ func (m *model) connEvent(msg connEventMsg) tea.Cmd {
 			m.setStatus(err.Error(), true)
 		case name != "":
 			m.reload(name)
-			m.setStatus(savedMsg(c.s.Target(), name, c.s.Result.JumpSaved), false)
+			m.setStatus(savedMsg(name, c.s.Result.JumpSaved), false)
 			if err != nil {
 				m.setStatus(m.status+"; "+err.Error(), true)
 			}
@@ -279,10 +279,10 @@ func existingMsg(name string) string { return "already saved as " + name }
 
 // savedMsg is the status line for a newly saved address, mentioning the
 // jump host when one was saved along with it.
-func savedMsg(target, name, jump string) string {
-	msg := fmt.Sprintf("saved %s as %s (ctrl+e to edit)", target, name)
+func savedMsg(name, jump string) string {
+	msg := "saved as " + name
 	if jump != "" {
-		msg += fmt.Sprintf(" (jump %s saved too)", jump)
+		msg += ", jump as " + jump
 	}
 	return msg
 }
@@ -317,7 +317,7 @@ func (m *model) connDone(s *app.Session) tea.Cmd {
 	case r.Lost():
 		m.setStatus(lostMsg(label, r), true)
 	case r.Saved:
-		msg := savedMsg(s.Target(), r.Host, r.JumpSaved)
+		msg := savedMsg(r.Host, r.JumpSaved)
 		if r.Code != 0 {
 			msg += fmt.Sprintf("; exit %d", r.Code)
 		}
