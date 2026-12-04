@@ -40,30 +40,6 @@ func Read(tenant string) []Record {
 	return out
 }
 
-func weight(age time.Duration) float64 {
-	switch {
-	case age < time.Hour:
-		return 4
-	case age < 24*time.Hour:
-		return 2
-	case age < 7*24*time.Hour:
-		return 1
-	case age < 30*24*time.Hour:
-		return 0.5
-	default:
-		return 0.25
-	}
-}
-
-// Frecency scores hosts by frequency weighted by recency.
-func Frecency(recs []Record, now time.Time) map[string]float64 {
-	s := map[string]float64{}
-	for _, r := range recs {
-		s[r.Host] += weight(now.Sub(r.Time))
-	}
-	return s
-}
-
 // Last returns the last connection time per host.
 func Last(recs []Record) map[string]time.Time {
 	m := map[string]time.Time{}

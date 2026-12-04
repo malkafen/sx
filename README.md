@@ -164,8 +164,8 @@ A host named `cp` is reached as `sx -t tenant cp`.
 ### Listing hosts
 
 `sx -l [--json] [-t tenant] [filter]` prints the hosts of a tenant and exits, no terminal
-needed. The filter is the same fuzzy match as the search line (name, address, groups, note),
-most used hosts first. The table has `NAME ADDRESS JUMP GROUPS NOTE`; `--json` gives an array
+needed. The filter is the same fuzzy match as the search line (name, address, groups, note);
+hosts are sorted by name, the best match first with a filter. The table has `NAME ADDRESS JUMP GROUPS NOTE`; `--json` gives an array
 of objects with `tenant`, `alias` (the `ssh_config` alias, so `ssh lab.web1` works too),
 `address`, `name`, `host`, `port`, `user`, `identity`, `jump`, `auth`, `groups`, `note`,
 `options` and `last_used`. Passwords are never printed.

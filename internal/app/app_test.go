@@ -549,6 +549,26 @@ func TestLoginQuestionsAndOutput(t *testing.T) {
 	}
 }
 
+func TestHostsByName(t *testing.T) {
+	setup(t)
+	for _, n := range []string{"zeta", "Beta", "alpha"} {
+		if err := AddHost("lab", config.Host{Name: n, Host: n + ".lan"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := history.Append("lab", history.Record{Host: "zeta", Op: "ssh"}); err != nil {
+		t.Fatal(err)
+	}
+	hs, _ := Hosts("lab")
+	var got []string
+	for _, h := range hs {
+		got = append(got, h.Name)
+	}
+	if strings.Join(got, " ") != "alpha Beta zeta" {
+		t.Fatalf("order: %v", got)
+	}
+}
+
 func TestHostsRenameRemove(t *testing.T) {
 	setup(t)
 	must := func(err error) {
@@ -579,7 +599,7 @@ func TestHostsRenameRemove(t *testing.T) {
 	}
 	hs, _ := Hosts("lab")
 	if hs[0].Name != "bastion" || hs[0].LastUsed.IsZero() {
-		t.Fatalf("frecency order: %+v", hs)
+		t.Fatalf("hosts: %+v", hs)
 	}
 	must(RemoveHost("lab", "w"))
 	must(RemoveHost("lab", "bastion"))
