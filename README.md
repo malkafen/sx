@@ -28,6 +28,7 @@ Requirements: OpenSSH 8.4 or newer (`SSH_ASKPASS_REQUIRE`), a terminal.
 
 ```
 sx [-t tenant] [-f filter] [-n name] [-g groups] [target [ssh options] [-- command]]
+sx -l [--json] [-t tenant] [filter]
 ```
 
 ```
@@ -39,6 +40,8 @@ sx -g prod,web deploy@10.0.1.16      save in the groups prod and web
 sx -t lab db1 -J bastion             through the saved jump host bastion
 sx -t lab web1 -- uptime             run a command once, no TUI, exit with its code
 sx web                               a saved host whose name contains "web", if it is the only one
+sx -l -t lab prod                    list the hosts of lab matching "prod"
+sx -l --json                         the same as JSON, for scripts and AI agents
 ```
 
 A target that is not a saved host name connects to that saved host only if exactly one name
@@ -79,6 +82,19 @@ sx web1 -- 'cat > /tmp/motd' < motd.txt
   of those flags, several matches, an unknown tenant, or a master password needed without a
   terminal. Other command-line usage errors exit 64.
 - Use `-t` for a full-screen program: `sx web1 -t -- htop`. The outer TERM is passed on.
+
+### Listing hosts
+
+`sx -l [--json] [-t tenant] [filter]` prints the hosts of a tenant and exits, no terminal
+needed. The filter is the same fuzzy match as the search line (name, address, groups, note),
+most used hosts first. The table has `NAME ADDRESS JUMP GROUPS NOTE`; `--json` gives an array
+of objects with `tenant`, `alias` (the `ssh_config` alias, so `ssh lab.web1` works too),
+`address`, `name`, `host`, `port`, `user`, `identity`, `jump`, `auth`, `groups`, `note`,
+`options` and `last_used`. Passwords are never printed.
+
+```sh
+sx -l --json -t lab | jq -r '.[] | select(.groups | index("prod")) | .name'
+```
 
 In the TUI:
 
