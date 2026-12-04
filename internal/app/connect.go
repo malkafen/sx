@@ -518,24 +518,48 @@ func (s *Session) startLocal(rows, cols int) error {
 // answer. A new address is not saved.
 func (s *Session) Run(stdin io.Reader, stdout, stderr io.Writer, interactive bool) (int, error) {
 	dest := append(append([]string{}, s.opts...), "--", s.dest())
+	args := append(s.timeout(dest), dest...)
+	return s.exec(SSHProg, "ssh", append(args, s.command...), stdin, stdout, stderr, interactive)
+}
+
+// SCPProg is the scp binary; replaced in tests.
+var SCPProg = "scp"
+
+// RemotePath is path on the session's host as an scp operand.
+func (s *Session) RemotePath(path string) string { return s.dest() + ":" + path }
+
+// Copy runs scp with args (options, then operands made with RemotePath)
+// the way Run runs ssh: with the session's ssh_config and stored passwords.
+func (s *Session) Copy(args []string, stdout, stderr io.Writer, interactive bool) (int, error) {
+	return s.exec(SCPProg, "scp", append(s.timeout([]string{s.dest()}), args...), nil, stdout, stderr, interactive)
+}
+
+// timeout is the base arguments plus a ConnectTimeout unless the ssh
+// configuration for dest sets one.
+func (s *Session) timeout(dest []string) []string {
 	args := append([]string{}, s.base...)
 	if info, ok := runner.ProbeG(SSHProg, append(append([]string{}, s.base...), dest...)); ok && !info.ConnectTimeout {
 		args = append(args, "-o", fmt.Sprintf("ConnectTimeout=%d", runner.DefaultConnectTimeout))
 	}
-	args = append(append(args, dest...), s.command...)
+	return args
+}
+
+// exec runs prog with the session's stored passwords through askpass and
+// records the use of a saved host as op.
+func (s *Session) exec(prog, op string, args []string, stdin io.Reader, stdout, stderr io.Writer, interactive bool) (int, error) {
 	var ask askpass.AskFunc
 	if !interactive {
 		ask = func(askpass.Prompt) (string, bool, bool) { return "", false, true }
 	}
 	started := time.Now()
-	code, err := runner.Exec(runner.Spec{Prog: SSHProg, Args: args, Creds: s.creds, Ask: ask}, stdin, stdout, stderr)
+	code, err := runner.Exec(runner.Spec{Prog: prog, Args: args, Creds: s.creds, Ask: ask}, stdin, stdout, stderr)
 	for i := range s.creds {
 		s.creds[i].Password = ""
 	}
 	s.creds = nil
 	if err == nil && s.Host != "" {
 		_ = history.Append(s.req.Tenant, history.Record{
-			Host: s.Host, Op: "ssh", DurationMs: time.Since(started).Milliseconds(), Exit: code,
+			Host: s.Host, Op: op, DurationMs: time.Since(started).Milliseconds(), Exit: code,
 		})
 	}
 	return code, err

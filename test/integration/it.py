@@ -306,6 +306,16 @@ r = subprocess.run([SX, "run", "-t", "global", "-g", "it", "--", "hostname"],
                    stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=60, env=env)
 ok(r.returncode == 0 and re.search(r"(?m)^bastion \| bastion$", r.stdout) and re.search(r"(?m)^target  \| target$", r.stdout),
    "sx run -g: both hosts, the vault one with SX_MASTER", r)
+src = HOME + "/cp-src.txt"
+open(src, "w").write("CP-DATA\n")
+r = subprocess.run([SX, "cp", "-t", "global", src, "target:/tmp/cp.txt"],
+                   stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=60, env=env)
+ok(r.returncode == 0, "sx cp up to target (jump, vault password)", r)
+r = subprocess.run([SX, "cp", "-t", "global", "targ:/tmp/cp.txt", HOME + "/cp-back.txt"],
+                   stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=60, env=env)
+ok(r.returncode == 0 and open(HOME + "/cp-back.txt").read() == "CP-DATA\n", "sx cp back from target", r)
+r = sx("cp", "-t", "global", src, "bastion:/nonexistent/dir/x")
+ok(r.returncode not in (0, 2), "sx cp: scp's error code", r)
 r = sx("-t", "lab", "keyuser@bastion", "-i", "~/.ssh/k", "--", "hostname")
 ok(r.returncode == 0 and "bastion" in r.stdout and "keyuser" not in hosts("lab"), "new address runs, not saved", r)
 r = sx("-t", "nosuch", "bastion", "--", "true")

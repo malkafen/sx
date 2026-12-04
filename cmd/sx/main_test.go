@@ -223,3 +223,56 @@ func TestRun(t *testing.T) {
 		}
 	}
 }
+
+func TestCp(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("HOME", dir)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(dir, "cfg"))
+	t.Setenv("XDG_STATE_HOME", filepath.Join(dir, "state"))
+	t.Setenv("XDG_RUNTIME_DIR", filepath.Join(dir, "run"))
+	for prog, body := range map[string]string{
+		"ssh": fakeSSH,
+		"scp": "#!/bin/sh\necho \"scp $*\"\nexit 5\n",
+	} {
+		if err := os.WriteFile(filepath.Join(dir, prog), []byte(body), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	oldSSH, oldSCP := app.SSHProg, app.SCPProg
+	app.SSHProg, app.SCPProg = filepath.Join(dir, "ssh"), filepath.Join(dir, "scp")
+	t.Cleanup(func() { app.SSHProg, app.SCPProg = oldSSH, oldSCP })
+	if err := config.CreateTenant("lab"); err != nil {
+		t.Fatal(err)
+	}
+	for _, n := range []string{"web1", "web2", "db1"} {
+		if err := app.AddHost("lab", config.Host{Name: n, Host: "192.0.2.1"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var out, errOut bytes.Buffer
+	code := run([]string{"cp", "-t", "lab", "-r", "./a:b", "dir", "db:/tmp/x"}, &out, &errOut)
+	if code != 5 || !strings.HasSuffix(out.String(), " -r -- ./a:b dir lab.db1:/tmp/x\n") {
+		t.Fatalf("exit %d, out %q, err %q", code, out.String(), errOut.String())
+	}
+	out.Reset()
+	if code := run([]string{"cp", "-t", "lab", "web1:/etc/hosts", "."}, &out, &errOut); code != 5 ||
+		!strings.HasSuffix(out.String(), " -- lab.web1:/etc/hosts .\n") {
+		t.Fatalf("download: exit %d, out %q", code, out.String())
+	}
+	for _, c := range []struct {
+		args []string
+		code int
+		err  string
+	}{
+		{[]string{"cp", "-t", "lab", "a"}, exitUsage, "a source and a target"},
+		{[]string{"cp", "-t", "lab", "a", "b"}, exitUsage, "no remote path"},
+		{[]string{"cp", "-t", "lab", "a", "web:/x"}, exitNotRun, `2 hosts match "web"`},
+		{[]string{"cp", "-t", "lab", "a", "u@192.0.2.9:/x"}, exitNotRun, "not a saved host"},
+		{[]string{"cp", "-t", "lab", "web1:/a", "db1:/b"}, exitNotRun, "one remote host per copy"},
+	} {
+		errOut.Reset()
+		if code := run(c.args, &out, &errOut); code != c.code || !strings.Contains(errOut.String(), c.err) {
+			t.Errorf("sx %v: exit %d, stderr %q; want %d, %q", c.args, code, errOut.String(), c.code, c.err)
+		}
+	}
+}

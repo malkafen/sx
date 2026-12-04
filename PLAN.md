@@ -34,6 +34,7 @@ Confirmed (2026-11-30):
 sx [-t tenant] [-f filter] [-n name] [-g groups] [target [ssh options] [-- command]]
 sx -l [--json] [-t tenant] [filter]
 sx run [-t tenant] [--json] [-P n] (target [ssh options] | -g groups) -- command
+sx cp [-t tenant] [-r] [-p] source... target
 
   -t, --tenant <t>   tenant (default: the last used one, else global);
                      a missing tenant is created after a confirmation in the TUI
@@ -60,6 +61,10 @@ command`; --json collects stdout/stderr and prints [{host, exit, stdout, stderr,
 duration_ms, error}]. -g groups: the hosts in any of the groups, sorted by name, -P at a
 time (10), no stdin, ssh questions refused, one master password for all (tty or SX_MASTER);
 lines prefixed "name | "; exit 0 if all exited 0, else 1 (2: nothing ran).
+
+sx cp: scp -F <generated ssh_config> -- <operands>, host:path (host without "/") resolved
+like a target but only to saved hosts (the alias carries user, port, key, jump); one remote
+host per copy; vault passwords through askpass as for ssh; exit: scp's (2: sx failed).
 ```
 
 Examples:
@@ -477,7 +482,8 @@ Implementation notes:
 
 ### Next
 - [ ] keys in the vault + built-in ssh-agent; host key pinning
-- [ ] scp/sftp from the TUI, tunnels, run a command on a group
+- [x] run a command on a group (`sx run -g`), scp from the command line (`sx cp`)
+- [ ] scp/sftp from the TUI, tunnels
 - [ ] tenant sync (git), Homebrew
 
 ## Build and test
