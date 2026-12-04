@@ -79,17 +79,17 @@ func TestTabBarMarks(t *testing.T) {
 	tb := &tab{name: "db1", num: 1, root: &node{p: p1}}
 	m.tabs = []*tab{tb}
 
-	if bar := ansi.Strip(m.tabBar()); !strings.Contains(bar, " 1 db1 ") || strings.Contains(bar, "⊞") {
+	if bar := ansi.Strip(m.tabBar()); !strings.Contains(bar, " 1 db1 ") || strings.Contains(bar, "(") {
 		t.Fatalf("single pane: %q", bar)
 	}
 
 	tb.root = &node{wide: true, a: &node{p: p1}, b: &node{p: p2}}
-	if bar := ansi.Strip(m.tabBar()); !strings.Contains(bar, " 1 db1 ⊞2 ") {
+	if bar := ansi.Strip(m.tabBar()); !strings.Contains(bar, " 1 db1(2) ") {
 		t.Fatalf("pane count: %q", bar)
 	}
 
 	tb.zoom = true
-	if bar := ansi.Strip(m.tabBar()); !strings.Contains(bar, " 1 db1 ⊞2 Z ") {
+	if bar := ansi.Strip(m.tabBar()); !strings.Contains(bar, " 1 db1(2) Z ") {
 		t.Fatalf("zoom mark: %q", bar)
 	}
 
