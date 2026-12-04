@@ -6,10 +6,11 @@ import (
 )
 
 func TestParseAndUsage(t *testing.T) {
-	a := Parse([]byte("cpu  100 0 100 700 100 0 0 0 0 0\n" +
+	a := Parse([]byte("up 90061.52 170000.10\ncpu  100 0 100 700 100 0 0 0 0 0\n" +
 		"MemTotal:       8000 kB\nMemAvailable:   2000 kB\n" +
 		"df /dev/my disk 1000 750 250 75% /\n"))
-	if a.MemTotal != 8000 || a.MemAvail != 2000 || a.DiskUsed != 750 || a.DiskAvail != 250 {
+	if a.MemTotal != 8000 || a.MemAvail != 2000 || a.DiskUsed != 750 || a.DiskAvail != 250 ||
+		a.Uptime != 90061520*time.Millisecond {
 		t.Fatalf("parse: %+v", a)
 	}
 	if u := a.Usage(Sample{}); u.CPU != -1 || u.Mem != 75 || u.Disk != 75 {

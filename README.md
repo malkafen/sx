@@ -137,16 +137,16 @@ How connecting works:
   stays at the right end of the tab bar.
 - A password typed by hand can be stored in the vault after the session with one key (`y`).
 
-Load: the right end of the tab bar shows the uptime of this machine (`↑ 42m`, `↑ 5h`, from a day
-on `↑ 3d`; read every 5 minutes) and the CPU, memory and disk (`/`) use of the focused pane's
-host, read every 5 s, only for that pane. A local shell reads `/proc` (on macOS the
+Load: the right end of the tab bar shows the uptime (`↑ 42m`, `↑ 5h`, from a day on `↑ 3d`) and
+the CPU, memory and disk (`/`) use of the focused pane's host, read every 5 s, only for that
+pane; the host list shows the uptime of this machine. A local shell reads `/proc` (on macOS the
 system's own counters); an ssh session runs one
-short command (`/proc/stat`, `/proc/meminfo`, `df -Pk /`) over its own connection: sx makes
+short command (`/proc/uptime`, `/proc/stat`, `/proc/meminfo`, `df -Pk /`) over its own connection: sx makes
 every ssh session a ControlMaster on a socket in its runtime directory (or uses the
 `ControlPath` of your ssh configuration), so there is no second login. Remote hosts
 without `/proc` (macOS, BSD) show the disk only. Values from 70 % are yellow, from 90 % red. Prefix `i` hides
 and shows the load; `stats: false` in `config.yaml` turns it off (and the ControlMaster with
-it). It reads `⌨ cpu 12% mem 43% disk 71% ↑ 3d`; on a narrow terminal the load gives way. The
+it). Without the load the uptime stays: the focused pane is read once, then every 5 minutes. It reads `⌨ cpu 12% mem 43% disk 71% ↑ 3d`; on a narrow terminal the load gives way. The
 `⌨` is the prefix: grey, lit while the prefix is armed (the next key is a command).
 
 Binary output (`cat /dev/urandom`, a wrong file in `less`) cannot break the screen: control

@@ -1,5 +1,5 @@
-// Package sysstat reads the load shown in the tab bar: the uptime of this
-// machine, and CPU, memory and disk use of the host of the focused pane.
+// Package sysstat reads what the tab bar shows of the host of the focused
+// pane: its uptime and its CPU, memory and disk use.
 package sysstat
 
 import (
@@ -19,6 +19,7 @@ type Sample struct {
 	CPUBusy, CPUTotal   uint64
 	MemTotal, MemAvail  uint64
 	DiskUsed, DiskAvail uint64
+	Uptime              time.Duration
 }
 
 // Usage is in percent; -1 is unknown.
@@ -41,7 +42,8 @@ func (s Sample) Usage(prev Sample) Usage {
 
 // RemoteCommand prints what Parse reads. It runs under sh whatever the
 // login shell is, and reads only /proc and df: nothing is installed.
-const RemoteCommand = `exec sh -c 'head -n 1 /proc/stat 2>/dev/null; ` +
+const RemoteCommand = `exec sh -c 'printf "up "; cat /proc/uptime 2>/dev/null; ` +
+	`echo; head -n 1 /proc/stat 2>/dev/null; ` +
 	`grep -E "^(MemTotal|MemAvailable):" /proc/meminfo 2>/dev/null; ` +
 	`printf "df "; df -Pk / 2>/dev/null | tail -n 1'`
 
@@ -55,6 +57,12 @@ func Parse(out []byte) Sample {
 			continue
 		}
 		switch f[0] {
+		case "up":
+			if len(f) > 1 {
+				if sec, err := strconv.ParseFloat(f[1], 64); err == nil && sec > 0 {
+					s.Uptime = time.Duration(sec * float64(time.Second))
+				}
+			}
 		case "cpu":
 			s.CPUBusy, s.CPUTotal = cpu(f[1:])
 		case "MemTotal:":
@@ -100,6 +108,9 @@ func num(f []string, i int) uint64 {
 // Local samples this machine: /proc where there is one, the disk of /.
 func Local() (Sample, error) {
 	s := cpuMem()
+	if d, err := Uptime(); err == nil {
+		s.Uptime = d
+	}
 	var fs unix.Statfs_t
 	if err := unix.Statfs("/", &fs); err == nil {
 		bs := uint64(fs.Bsize)

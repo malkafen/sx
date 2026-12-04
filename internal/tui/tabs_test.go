@@ -3,6 +3,7 @@ package tui
 import (
 	"strings"
 	"testing"
+	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/x/ansi"
@@ -214,8 +215,8 @@ func TestStatusExpires(t *testing.T) {
 	}
 }
 
-// TestBarLoad: the load of the focused pane and the uptime at the right end
-// of the tab bar after the prefix icon, lit while the prefix is armed;
+// TestBarLoad: the load and the uptime of the focused pane's host (of this
+// machine in the host list) at the right end of the tab bar after the prefix icon, lit while the prefix is armed;
 // narrower, the load gives way.
 func TestBarLoad(t *testing.T) {
 	p := &pane{scr: newScreen(20, 5)}
@@ -224,13 +225,13 @@ func TestBarLoad(t *testing.T) {
 	m.tabs, m.active = []*tab{{name: "web", root: &node{p: p}, focus: p}}, 1
 	m.Update(uptimeMsg{"5h"})
 	m.Update(statsMsg{p: p, smp: sysstat.Sample{CPUBusy: 10, CPUTotal: 100, MemTotal: 100, MemAvail: 60, DiskUsed: 3, DiskAvail: 1}})
-	m.Update(statsMsg{p: p, smp: sysstat.Sample{CPUBusy: 60, CPUTotal: 200, MemTotal: 100, MemAvail: 60, DiskUsed: 3, DiskAvail: 1}})
+	m.Update(statsMsg{p: p, smp: sysstat.Sample{CPUBusy: 60, CPUTotal: 200, MemTotal: 100, MemAvail: 60, DiskUsed: 3, DiskAvail: 1, Uptime: 50 * time.Hour}})
 	idle := m.barRight()
-	if r := ansi.Strip(idle); r != " ⌨  cpu 50% mem 40% disk 75% ↑ 5h " {
+	if r := ansi.Strip(idle); r != " ⌨  cpu 50% mem 40% disk 75% ↑ 2d " {
 		t.Fatalf("wide bar: %q", r)
 	}
 	m.w = 30
-	if r := ansi.Strip(m.barRight()); r != " ⌨  ↑ 5h " {
+	if r := ansi.Strip(m.barRight()); r != " ⌨  ↑ 2d " {
 		t.Fatalf("very narrow bar: %q", r)
 	}
 	m.w, m.prefix = 160, true
@@ -239,7 +240,11 @@ func TestBarLoad(t *testing.T) {
 	}
 	m.prefix = false
 	m.prefixCmd(digitKey("i"))
-	if r := ansi.Strip(m.barRight()); strings.Contains(r, "cpu") || !strings.Contains(r, "↑ 5h") {
+	if r := ansi.Strip(m.barRight()); strings.Contains(r, "cpu") || !strings.Contains(r, "↑ 2d") {
 		t.Fatalf("load shown after prefix i: %q", r)
+	}
+	m.active = 0
+	if r := ansi.Strip(m.barRight()); !strings.Contains(r, "↑ 5h") {
+		t.Fatalf("uptime in the host list: %q", r)
 	}
 }
