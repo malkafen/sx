@@ -29,6 +29,7 @@ Requirements: OpenSSH 8.4 or newer (`SSH_ASKPASS_REQUIRE`), a terminal.
 ```
 sx [-t tenant] [-f filter] [-n name] [-g groups] [target [ssh options] [-- command]]
 sx -l [--json] [-t tenant] [filter]
+sx run [-t tenant] [--json] [-P n] (target [ssh options] | -g groups) -- command
 ```
 
 ```
@@ -87,6 +88,23 @@ sx web1 -- 'cat > /tmp/motd' < motd.txt
   of those flags, several matches, an unknown tenant, or a master password needed without a
   terminal. Other command-line usage errors exit 64.
 - Use `-t` for a full-screen program: `sx web1 -t -- htop`. The outer TERM is passed on.
+
+`sx run` is the same for one host (`sx run web1 -- uptime`) and adds a group and JSON:
+
+```sh
+sx run -g prod -- systemctl is-active nginx    # every host in prod, 10 at a time (-P n)
+sx run -g web,db --json -- df -h /             # [{host, exit, stdout, stderr, duration_ms, error}]
+sx run --json web1 -- cat /etc/os-release      # one host as JSON, exit code of the command
+```
+
+- `-g` takes the saved hosts in any of the groups, by name; each line of their output comes
+  with the host name in front (`web1 | active`), stderr to stderr. stdin is not passed on and
+  ssh questions are refused; the master password, if a host needs the vault, is asked once
+  on a terminal or taken from `SX_MASTER`.
+- Exit code: the command's for one host; for a group 0 when every host exited 0, else 1 with
+  `sx: 2 of 5 hosts failed: web2 (exit 3), db1 (exit 255)` on stderr; 2 when nothing ran.
+- `--json` prints the results after all hosts are done, in the order of the names.
+- A saved host named `run` is reached as `sx -t tenant run`.
 
 ### Listing hosts
 

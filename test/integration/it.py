@@ -296,6 +296,16 @@ env["SX_MASTER"] = "wrong"
 r = subprocess.run([SX, "-t", "global", "target", "--", "true"],
                    stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=40, env=env)
 ok(r.returncode == 2 and "SX_MASTER" in r.stderr, "wrong SX_MASTER -> 2", r)
+r = sx("run", "-t", "global", "--json", "bastion", "--", "echo RUN-OK; exit 4")
+ok(r.returncode == 4 and '"host": "bastion"' in r.stdout and '"stdout": "RUN-OK\\n"' in r.stdout
+   and '"exit": 4' in r.stdout, "sx run --json on one host", r)
+y = re.sub(r"(?m)^(\s*)- name: (bastion|target)$", r"\g<0>\n\1  groups: [it]", hosts("global"))
+open(f"{CFG}/tenants/global/hosts.yaml", "w").write(y)
+env["SX_MASTER"] = M
+r = subprocess.run([SX, "run", "-t", "global", "-g", "it", "--", "hostname"],
+                   stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=60, env=env)
+ok(r.returncode == 0 and re.search(r"(?m)^bastion \| bastion$", r.stdout) and re.search(r"(?m)^target  \| target$", r.stdout),
+   "sx run -g: both hosts, the vault one with SX_MASTER", r)
 r = sx("-t", "lab", "keyuser@bastion", "-i", "~/.ssh/k", "--", "hostname")
 ok(r.returncode == 0 and "bastion" in r.stdout and "keyuser" not in hosts("lab"), "new address runs, not saved", r)
 r = sx("-t", "nosuch", "bastion", "--", "true")
