@@ -144,24 +144,35 @@ func TestClearStaleSync(t *testing.T) {
 	}
 }
 
-// TestNoteBar covers a fresh status in place of the other tabs of the tab
-// bar, clicks on what is left of them, and the full bar after it.
+// TestNoteBar covers a fresh status at the right end of the tab bar in
+// place of the load, the tabs staying clickable, and the bar after it.
 func TestNoteBar(t *testing.T) {
 	p := &pane{}
-	m := &model{w: 60, tabs: []*tab{{num: 1, name: "web1"}, {num: 2, name: "db1", root: &node{p: p}}}, active: 2}
+	m := &model{w: 60, uptime: "5h", tabs: []*tab{{num: 1, name: "web1"}, {num: 2, name: "db1", root: &node{p: p}}}, active: 2}
 	m.setStatus("multi-input: 2 panes", false)
 	bar := ansi.Strip(m.tabBar())
-	if bar != " sx │ 2 db1 │ multi-input: 2 panes "+strings.Repeat(" ", 60-35) || strings.Contains(bar, "web1") {
+	if !strings.HasPrefix(bar, " sx │ 1 web1 ✓ │ 2 db1 ") || !strings.HasSuffix(bar, " ⌨ multi-input: 2 panes ") || len([]rune(bar)) != 60 {
 		t.Fatalf("note bar %q", bar)
 	}
-	for x, want := range map[int]int{1: 0, 6: 2, 12: -1, 20: -1} {
+	for x, want := range map[int]int{1: 0, 6: 1, 17: 2, 30: -1} {
 		if got := m.tabAt(x); got != want {
 			t.Fatalf("tabAt(%d) = %d, want %d", x, got, want)
 		}
 	}
 	m.Update(statusExpireMsg{m.statusGen})
-	if bar := ansi.Strip(m.tabBar()); !strings.Contains(bar, "1 web1") || strings.Contains(bar, "multi-input") {
+	if bar := ansi.Strip(m.tabBar()); !strings.Contains(bar, "1 web1") || strings.Contains(bar, "multi-input") || !strings.Contains(bar, "↑ 5h") {
 		t.Fatalf("bar after the note %q", bar)
+	}
+
+	// in the host list a message goes there too, an error to the status line
+	m.active = 0
+	m.setStatus("db1 closed", false)
+	if bar := ansi.Strip(m.tabBar()); !strings.HasSuffix(bar, " db1 closed ") || m.statusLine() != "" {
+		t.Fatalf("list note %q, status line %q", bar, m.statusLine())
+	}
+	m.setStatus("db1: exit 255", true)
+	if bar := ansi.Strip(m.tabBar()); strings.Contains(bar, "exit") || m.statusLine() == "" {
+		t.Fatalf("list error in the bar %q", bar)
 	}
 }
 
@@ -180,9 +191,9 @@ func TestStatusExpires(t *testing.T) {
 		t.Fatal("expiry scheduled twice")
 	}
 	old := m.statusGen
-	set("closed web1", false)
+	set("web1 closed", false)
 	m.Update(statusExpireMsg{old})
-	if m.status != "closed web1" {
+	if m.status != "web1 closed" {
 		t.Fatalf("an older expiry cleared a newer status: %q", m.status)
 	}
 	m.Update(statusExpireMsg{m.statusGen})
@@ -200,7 +211,7 @@ func TestStatusExpires(t *testing.T) {
 	if m.status != "no tab 1" || m.noteShown() || !strings.Contains(m.barRight(), "no tab 1") {
 		t.Fatalf("error cleared or not moved to the tab bar: %q", m.status)
 	}
-	m.Update(applyMsg(func(m *model) tea.Cmd { m.setSlip("unknown command ^B q"); return nil }))
+	m.Update(applyMsg(func(m *model) tea.Cmd { m.setSlip("no key ^B q"); return nil }))
 	m.Update(statusExpireMsg{m.statusGen})
 	if m.status != "" {
 		t.Fatalf("slip %q did not expire", m.status)
@@ -240,6 +251,10 @@ func TestBarLoad(t *testing.T) {
 	}
 	m.prefix = false
 	m.prefixCmd(digitKey("i"))
+	if r := ansi.Strip(m.barRight()); r != " ⌨ load: off " {
+		t.Fatalf("note in place of the load: %q", r)
+	}
+	m.Update(statusExpireMsg{m.statusGen})
 	if r := ansi.Strip(m.barRight()); strings.Contains(r, "cpu") || !strings.Contains(r, "↑ 2d") {
 		t.Fatalf("load shown after prefix i: %q", r)
 	}
