@@ -21,6 +21,7 @@ import (
 var version = "dev"
 
 const usage = `usage: sx [-t tenant] [-f filter] [-n name] [-g groups] [target [ssh-options] [-- command]]
+       sx -l [--json] [-t tenant] [filter]
 
 sx is a terminal UI for SSH hosts. Without a target it opens the host list.
 With a target (saved host, the only saved host whose name contains it, or
@@ -41,6 +42,9 @@ other command-line usage errors exit 64.
   -n, --name <name>  name to save a new address under (default: the address)
   -g, --groups <g>   groups of the target, comma-separated: set on a new
                      address, added to a saved host after the login
+  -l, --list         print the hosts of the tenant matching the filter
+                     (fuzzy: name, address, groups, note) and exit
+      --json         with -l: JSON for scripts and agents
   -v, --version      print the version
   -h, --help         this help
 
@@ -69,7 +73,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("sx", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	var tenant, filter, name, groups string
-	var showVersion bool
+	var showVersion, list, asJSON bool
 	for _, n := range []string{"t", "tenant"} {
 		fs.StringVar(&tenant, n, "", "")
 	}
@@ -82,6 +86,10 @@ func run(args []string, stdout, stderr io.Writer) int {
 	for _, n := range []string{"g", "groups"} {
 		fs.StringVar(&groups, n, "", "")
 	}
+	for _, n := range []string{"l", "list"} {
+		fs.BoolVar(&list, n, false, "")
+	}
+	fs.BoolVar(&asJSON, "json", false, "")
 	for _, n := range []string{"v", "version"} {
 		fs.BoolVar(&showVersion, n, false, "")
 	}
@@ -102,6 +110,22 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return 0
 	}
 	rest := fs.Args()
+	if asJSON && !list {
+		fmt.Fprintln(stderr, "sx: --json goes with -l")
+		return exitUsage
+	}
+	if list {
+		if name != "" || groups != "" {
+			fmt.Fprintln(stderr, "sx: -n and -g are not for -l")
+			return exitUsage
+		}
+		t := config.CurrentTenant(tenant)
+		if err := config.ValidateTenant(t); err != nil {
+			fmt.Fprintln(stderr, "sx:", err)
+			return exitUsage
+		}
+		return listHosts(t, strings.TrimSpace(filter+" "+strings.Join(rest, " ")), asJSON, stdout, stderr)
+	}
 	command := len(rest) > 0 && hasCommand(rest[1:])
 	listFlag := false
 	fs.Visit(func(f *flag.Flag) {

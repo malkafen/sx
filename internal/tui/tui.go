@@ -13,7 +13,6 @@ import (
 	"os"
 	"os/signal"
 	"slices"
-	"sort"
 	"strings"
 	"syscall"
 	"time"
@@ -23,7 +22,6 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
-	"github.com/sahilm/fuzzy"
 
 	"github.com/malkafen/sx/internal/app"
 	"github.com/malkafen/sx/internal/config"
@@ -367,20 +365,7 @@ func (m *model) reload(name string) {
 
 func (m *model) apply() {
 	q := strings.TrimSpace(m.filter.Value())
-	if q == "" {
-		m.shown = m.all
-	} else {
-		src := make([]string, len(m.all))
-		for i, h := range m.all {
-			src[i] = h.Name + " " + app.Addr(&h.Host) + " " + strings.Join(h.Groups, " ") + " " + h.Note
-		}
-		ms := fuzzy.Find(q, src)
-		sort.SliceStable(ms, func(i, j int) bool { return ms[i].Score > ms[j].Score })
-		m.shown = nil
-		for _, x := range ms {
-			m.shown = append(m.shown, m.all[x.Index])
-		}
-	}
+	m.shown = app.Filter(q, m.all)
 	m.cur = max(0, min(m.cur, len(m.shown)-1))
 }
 

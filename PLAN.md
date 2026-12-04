@@ -32,6 +32,7 @@ Confirmed (2026-11-30):
 
 ```
 sx [-t tenant] [-f filter] [-n name] [-g groups] [target [ssh options] [-- command]]
+sx -l [--json] [-t tenant] [filter]
 
   -t, --tenant <t>   tenant (default: the last used one, else global);
                      a missing tenant is created after a confirmation in the TUI
@@ -45,6 +46,10 @@ sx [-t tenant] [-f filter] [-n name] [-g groups] [target [ssh options] [-- comma
                      ssh's code; new addresses are not saved; exit 2 if sx fails first
   ssh options        -l user, -p port, -i key, -J jump (jump = host of the same tenant),
                      -o Key=Value (whitelist), anything else is passed to ssh as is
+  -l, --list         print the tenant's hosts matching the filter (the TUI's fuzzy match on
+                     name, address, groups, note; most used first) and exit, no tty needed
+  --json             with -l: an array of {tenant, alias, address, name, host, port, user,
+                     identity, jump, auth, groups, note, options, last_used}
   -v, --version | -h, --help
 ```
 

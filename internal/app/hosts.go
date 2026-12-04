@@ -10,6 +10,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/sahilm/fuzzy"
+
 	"github.com/malkafen/sx/internal/config"
 	"github.com/malkafen/sx/internal/history"
 	"github.com/malkafen/sx/internal/sshconfig"
@@ -58,6 +60,25 @@ func Hosts(t string) ([]HostView, error) {
 		return out[i].Name < out[j].Name
 	})
 	return out, nil
+}
+
+// Filter returns the hosts matching q fuzzily by name, address, groups and
+// note, the best match first; all hosts for an empty q.
+func Filter(q string, hosts []HostView) []HostView {
+	if q = strings.TrimSpace(q); q == "" {
+		return hosts
+	}
+	src := make([]string, len(hosts))
+	for i, h := range hosts {
+		src[i] = h.Name + " " + Addr(&h.Host) + " " + strings.Join(h.Groups, " ") + " " + h.Note
+	}
+	ms := fuzzy.Find(q, src)
+	sort.SliceStable(ms, func(i, j int) bool { return ms[i].Score > ms[j].Score })
+	out := []HostView{}
+	for _, x := range ms {
+		out = append(out, hosts[x.Index])
+	}
+	return out
 }
 
 // Addr formats [user@]host[:port] (port only if not 22).
