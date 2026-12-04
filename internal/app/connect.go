@@ -82,16 +82,33 @@ type Request struct {
 // LocalLabel names a local shell session.
 const LocalLabel = "local"
 
-// SplitGroups takes the +group words (+prod, +prod,web) out of the ssh
-// options in args; the remote command is left as is.
-func SplitGroups(args []string) (groups, rest []string, err error) {
+// SplitLine takes what sx reads itself out of the ssh options in args of
+// a connect line: the +group words (+prod, +prod,web) and -n name (the name
+// for a new address; ssh's own -n is not available there). The remote
+// command is left as is.
+func SplitLine(args []string) (name string, groups, rest []string, err error) {
 	i := 0
 	for i < len(args) {
 		a := args[i]
+		if v, ok := strings.CutPrefix(a, "-n"); ok {
+			if v == "" {
+				if i++; i == len(args) {
+					return "", nil, nil, fmt.Errorf("-n needs a name")
+				}
+				v = args[i]
+			}
+			h := config.Host{Name: v, Host: "x"}
+			if err := h.Validate(); err != nil {
+				return "", nil, nil, err
+			}
+			name = v
+			i++
+			continue
+		}
 		if len(a) > 1 && a[0] == '+' {
 			gs, err := config.ParseGroups(a[1:])
 			if err != nil {
-				return nil, nil, err
+				return "", nil, nil, err
 			}
 			groups, _ = addGroups(groups, gs)
 			i++
@@ -107,7 +124,7 @@ func SplitGroups(args []string) (groups, rest []string, err error) {
 			i++
 		}
 	}
-	return groups, append(rest, args[i:]...), nil
+	return name, groups, append(rest, args[i:]...), nil
 }
 
 // addGroups appends the groups of add missing in have; added lists them.
