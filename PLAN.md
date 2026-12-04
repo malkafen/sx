@@ -184,15 +184,18 @@ the tab bar. The prefix key shows the full bar at once.
   environment (ssh started in it asks on its own terminal), nothing saved, no history; label
   `local`. It ends like an interactive ssh session: exit closes the pane.
 - ssh runs with `TERM=xterm-256color` (what the emulator understands), not the outer TERM.
-- Load in the tab bar (`internal/sysstat`, `tui/stats.go`): the uptime of this machine every
-  5 minutes; with `stats` on (config.yaml, default on; prefix `i` toggles) the focused pane is
+- Load in the tab bar (`internal/sysstat`, `tui/stats.go`): the uptime of the focused pane's
+  host (v0.21; of this machine before, still so in the host list) comes with every sample and
+  is extrapolated between them; with `stats` off or hidden the focused pane is sampled only
+  for it: until it is known (at most 12 tries, 5 s apart: a new session's ControlMaster may
+  not be up yet), then every 5 minutes. With `stats` on (config.yaml, default on; prefix `i` toggles) the focused pane is
   sampled every 5 s, other panes never. A local shell reads `/proc` and statfs(`/`); on macOS
   `host_statistics(HOST_CPU_LOAD_INFO)` (libSystem through a trampoline as in x/sys, no
   cgo) and the `vm.page_*` sysctls (available = free + external + purgeable + speculative). An ssh
   session gets `-o ControlMaster=auto -o ControlPath=<runtime>/cm-<random> -o
   ControlPersist=no` unless `ssh -G` reports a ControlPath of the user's; a sample is `ssh -F
   /dev/null -o ControlMaster=no -o ControlPath=… -o BatchMode=yes -T` with a fixed `sh -c`
-  command that reads `/proc` and `df`, only while the socket exists (no new connection, no
+  command that reads `/proc` (uptime, stat, meminfo) and `df`, only while the socket exists (no new connection, no
   login, 4 s timeout). CPU use is the difference of two samples (a second one follows the
   first after 1 s). Text only: `cpu N% mem N% disk N% ↑ U`; the tab bar always
   shows a grey `⌨` in place of the old `^B ? keys` hint, lit while the prefix is armed.
@@ -452,7 +455,7 @@ Implementation notes:
 - [x] detach and attach again (prefix `d`, closing the terminal; `sx` attaches)
 
 ### v0.20 - load in the tab bar
-- [x] uptime of this machine; CPU, memory, disk of the focused pane's host (prefix `i`)
+- [x] uptime, CPU, memory, disk of the focused pane's host (prefix `i`)
 
 ### Next
 - [ ] keys in the vault + built-in ssh-agent; host key pinning

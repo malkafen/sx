@@ -236,7 +236,7 @@ type model struct {
 	// statsGen stops the ticks of an earlier stats on
 	stats    bool
 	statsGen int
-	uptime   string // of this machine, "" unknown
+	uptime   string // of this machine (the host list), "" unknown
 }
 
 type startMsg struct{}

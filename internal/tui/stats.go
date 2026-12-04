@@ -12,15 +12,17 @@ import (
 	"github.com/malkafen/sx/internal/sysstat"
 )
 
-// The right end of the tab bar shows the uptime of this machine and, while
-// stats are on (prefix i), the load of the focused pane's host. Only that
-// pane is sampled, once every statsEvery: a local shell reads /proc, an ssh
+// The right end of the tab bar shows the uptime of the focused pane's host
+// (of this machine in the host list) and, while stats are on (prefix i),
+// its load. Only that pane is sampled, once every statsEvery, or every
+// uptimeEvery while the load is off: a local shell reads /proc, an ssh
 // session runs one short command over its own ControlMaster.
 
 const (
 	statsEvery  = 5 * time.Second
 	uptimeEvery = 5 * time.Minute
 	sampleWait  = 4 * time.Second
+	uptimeTries = 12 // per pane while the load is off
 )
 
 // paneStats is the load of a pane's host.
@@ -30,6 +32,17 @@ type paneStats struct {
 	ok    bool // use holds a sample
 	tried bool // sampled at least once
 	busy  bool // a sample is being read
+	tries int  // samples taken while the load is off
+	up    time.Duration
+	upAt  time.Time // when up was read; zero: unknown
+}
+
+// uptime of the pane's host now, "" when unknown.
+func (st *paneStats) uptime() string {
+	if st.upAt.IsZero() {
+		return ""
+	}
+	return sysstat.FormatUptime(st.up + time.Since(st.upAt))
 }
 
 type uptimeMsg struct{ s string }
@@ -50,9 +63,6 @@ func readUptime() tea.Msg {
 }
 
 func (m *model) statsStart() tea.Cmd {
-	if !m.stats {
-		return nil
-	}
 	return m.statsTick()
 }
 
@@ -67,11 +77,11 @@ func (m *model) toggleStats() tea.Cmd {
 	m.statsGen++
 	if !m.stats {
 		m.setStatus("load: off", false)
-		return nil
+		return m.statsTick()
 	}
 	m.setStatus("load: on", false)
 	for _, p := range m.allPanes() {
-		p.st = paneStats{}
+		p.st = paneStats{up: p.st.up, upAt: p.st.upAt}
 	}
 	return m.statsTick()
 }
@@ -81,14 +91,27 @@ func (m *model) statsUpdate(msg tea.Msg) (tea.Cmd, bool) {
 	switch msg := msg.(type) {
 	case uptimeMsg:
 		m.uptime = msg.s
-		return tea.Tick(uptimeEvery, func(time.Time) tea.Msg { return readUptime() }), true
+		var cmd tea.Cmd
+		if t := m.tab(); !m.stats && t != nil && t.focus != nil {
+			cmd = m.sample(t.focus) // the uptime alone
+		}
+		return tea.Batch(cmd, tea.Tick(uptimeEvery, func(time.Time) tea.Msg { return readUptime() })), true
 	case statsTickMsg:
-		if msg.gen != m.statsGen || !m.stats {
+		if msg.gen != m.statsGen {
 			return nil, true
 		}
 		var cmd tea.Cmd
 		if t := m.tab(); t != nil && t.focus != nil {
-			cmd = m.sample(t.focus)
+			p := t.focus
+			switch {
+			case m.stats:
+				cmd = m.sample(p)
+			case p.st.upAt.IsZero() && p.st.tries < uptimeTries:
+				// the load is off: only until the uptime is known, e.g.
+				// once the ControlMaster of a new session is up
+				p.st.tries++
+				cmd = m.sample(p)
+			}
 		}
 		return tea.Batch(cmd, m.statsTick()), true
 	case statsNowMsg:
@@ -102,6 +125,9 @@ func (m *model) statsUpdate(msg tea.Msg) (tea.Cmd, bool) {
 		if msg.err != nil {
 			st.ok = false
 			return nil, true
+		}
+		if msg.smp.Uptime > 0 {
+			st.up, st.upAt = msg.smp.Uptime, time.Now()
 		}
 		first := st.prev.CPUTotal == 0
 		cpu := st.use.CPU
@@ -123,9 +149,6 @@ func (m *model) statsUpdate(msg tea.Msg) (tea.Cmd, bool) {
 // statsFocus samples a newly focused pane at once instead of at the next
 // tick.
 func (m *model) statsFocus() tea.Cmd {
-	if !m.stats {
-		return nil
-	}
 	if t := m.tab(); t != nil && t.focus != nil && !t.focus.st.tried {
 		return m.sample(t.focus)
 	}
@@ -149,11 +172,15 @@ func (m *model) sample(p *pane) tea.Cmd {
 // infoBar is the load and the uptime, at most room cells wide; the load
 // is left out when both do not fit.
 func (m *model) infoBar(room int) string {
-	up := ""
-	if m.uptime != "" {
-		up = stBar.Foreground(lipgloss.Color("245")).Render("↑ " + m.uptime + " ")
+	up, t := "", m.tab()
+	upt := m.uptime
+	if t != nil && t.focus != nil {
+		upt = t.focus.st.uptime()
 	}
-	if t := m.tab(); m.stats && t != nil && t.focus != nil && t.focus.st.ok {
+	if upt != "" {
+		up = stBar.Foreground(lipgloss.Color("245")).Render("↑ " + upt + " ")
+	}
+	if m.stats && t != nil && t.focus != nil && t.focus.st.ok {
 		if s := statsLabel(t.focus.st.use) + stBar.Render(" ") + up; lipgloss.Width(s) <= room {
 			return s
 		}
