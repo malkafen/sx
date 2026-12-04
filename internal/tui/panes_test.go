@@ -457,10 +457,10 @@ func TestSelectEdges(t *testing.T) {
 	if *got != "24\n25\n26\n27\n28" {
 		t.Fatalf("copied %q", *got)
 	}
-	if r := ansi.Strip(m.barRight()); !strings.Contains(r, "scroll") || strings.Contains(r, "copied") {
+	if r := ansi.Strip(m.barRight()); !strings.Contains(r, "scroll") || !strings.Contains(r, "copied") {
 		t.Fatalf("bar right %q", r)
 	}
-	if bar := ansi.Strip(m.tabBar()); !strings.Contains(bar, "│ copied 14 characters ") || strings.Contains(bar, "scroll") || len([]rune(bar)) != m.w {
+	if bar := ansi.Strip(m.tabBar()); !strings.Contains(bar, "copied") || len([]rune(bar)) != m.w {
 		t.Fatalf("tab bar %q", bar)
 	}
 

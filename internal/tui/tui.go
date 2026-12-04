@@ -56,8 +56,6 @@ var (
 	cBarText   = lipgloss.CompleteColor{TrueColor: "#111111", ANSI256: "233", ANSI: "0"}
 	cBarGrey   = lipgloss.CompleteColor{TrueColor: "#888888", ANSI256: "102", ANSI: "7"}
 	cBarCopper = lipgloss.CompleteColor{TrueColor: "#b07040", ANSI256: "173", ANSI: "3"}
-	cBarGreen  = lipgloss.CompleteColor{TrueColor: "#2e8b4e", ANSI256: "29", ANSI: "2"}
-	cBarRed    = lipgloss.CompleteColor{TrueColor: "#c05050", ANSI256: "131", ANSI: "1"}
 )
 
 func stBlock(bg lipgloss.TerminalColor) lipgloss.Style {
@@ -309,7 +307,7 @@ func (m *model) openRequest(o Options) tea.Cmd {
 // detach asks the server to let the terminal go; sx keeps running.
 func (m *model) detach() tea.Cmd {
 	if m.control == nil {
-		m.setStatus("detach needs the sx server (detach: false in config.yaml turns it off)", true)
+		m.setStatus("no detach: detach: false in config.yaml", true)
 		return nil
 	}
 	if _, err := io.WriteString(m.control, server.CtlDetach+"\n"); err != nil {
@@ -1559,7 +1557,7 @@ func (m *model) detail() string {
 }
 
 func (m *model) statusLine() string {
-	if m.status == "" || (m.ov != nil && m.statusGen <= m.ovGen) {
+	if m.status == "" || (m.ov != nil && m.statusGen <= m.ovGen) || m.noteShown() {
 		return ""
 	}
 	if m.isErr {

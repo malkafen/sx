@@ -131,10 +131,10 @@ How connecting works:
   password or code), the window says `the previous answer was refused, try again`.
 - A failed login keeps you in the TUI with the error in the status line, and nothing is saved.
   Errors stay in the status line until the next message; other messages (such as `saved …`)
-  and slips of the prefix keys (`unknown command`, `no tab 3`) disappear after 3.5 seconds.
-  In a session tab a message takes the tab bar for 3.5 seconds: `sx` and the current tab
-  stay, the other tabs make room for the message on its own background; a lasting error then
-  stays at the right end of the tab bar.
+  and slips of the prefix keys (`no key ^B q`, `no tab 3`) disappear after 3.5 seconds.
+  While tabs are open a message shows for 3.5 seconds at the right end of the tab bar in place
+  of the load, in plain muted text; a lasting error then stays there before the load (in the
+  host list errors stay in its status line).
 - A password typed by hand can be stored in the vault after the session with one key (`y`).
 
 Load: the right end of the tab bar shows the uptime (`↑ 42m`, `↑ 5h`, from a day on `↑ 3d`) and

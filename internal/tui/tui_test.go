@@ -1072,7 +1072,7 @@ func TestTabs(t *testing.T) {
 	prefix(tm, "x")
 	waitFor(t, tm, "Close tab api")
 	tm.Type("y")
-	waitFor(t, tm, "closed api")
+	waitFor(t, tm, "api closed")
 
 	// tab numbers are stable: two.shell keeps 2, not renumbered to 1
 	prefix(tm, "1")
@@ -1142,7 +1142,7 @@ func TestPanes(t *testing.T) {
 	prefix(tm, "x")
 	waitFor(t, tm, "Close pane c.shell")
 	tm.Type("y")
-	waitFor(t, tm, "closed c.shell")
+	waitFor(t, tm, "c.shell closed")
 
 	prefix(tm, "a")
 	waitFor(t, tm, "multi-input: 2 panes")

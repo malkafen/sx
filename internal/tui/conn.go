@@ -327,9 +327,9 @@ func (m *model) connDone(s *app.Session) tea.Cmd {
 	case s.Existing != "":
 		m.setStatus(existingMsg(s.Existing), false)
 	case len(r.GroupsAdded) > 0:
-		m.setStatus("back from "+label+"; added to groups "+strings.Join(r.GroupsAdded, ", "), false)
+		m.setStatus(label+" closed; added to groups "+strings.Join(r.GroupsAdded, ", "), false)
 	default:
-		m.setStatus("back from "+label, false)
+		m.setStatus(label+" closed", false)
 	}
 	if r.Err != nil && app.IsWarning(r.Err) {
 		m.setStatus(m.status+"; "+r.Err.Error(), true)

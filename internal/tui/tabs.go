@@ -257,7 +257,7 @@ func (m *model) closePane(p *pane) tea.Cmd {
 		if t.root == nil {
 			name = t.name
 		}
-		m.setStatus("closed "+name, false)
+		m.setStatus(name+" closed", false)
 	}
 	return cmd
 }
@@ -548,7 +548,7 @@ func (m *model) prefixCmd(k tea.KeyMsg) tea.Cmd {
 			m.setSlip(fmt.Sprintf("no tab %d", n))
 			return nil
 		}
-		m.setSlip("unknown command " + m.prefixKey().Label() + " " + s + " (" + m.prefixHint() + " ? for keys)")
+		m.setSlip("no key " + m.prefixKey().Label() + " " + s + " · " + m.prefixHint() + " ? help")
 	}
 	return nil
 }
@@ -585,33 +585,30 @@ func (m *model) tabMenu() overlay {
 
 // tabBar is the top line when sessions are open.
 func (m *model) tabBar() string {
-	if m.noteShown() {
-		return m.noteBar()
-	}
 	sep := stBar.Foreground(lipgloss.Color("240")).Render("│")
 	left := strings.Join(m.tabParts(), sep)
 	right := m.barRight()
-	right = ansi.Truncate(right, max(0, m.w/2), "…")
+	right = ansi.Truncate(right, m.rightMax(), "…")
 	left = ansi.Truncate(left, max(0, m.w-lipgloss.Width(right)), "…")
 	gap := stBar.Render(strings.Repeat(" ", max(0, m.w-lipgloss.Width(left)-lipgloss.Width(right))))
 	return left + gap + right
+}
+
+// rightMax is the width the right end of the tab bar may take: half the
+// bar, all but the room of sx and a short tab for a fresh status.
+func (m *model) rightMax() int {
+	if m.noteShown() {
+		return max(0, m.w-12)
+	}
+	return max(0, m.w/2)
 }
 
 // tabAt is the position of the tab whose label in the tab bar holds column
 // x (0 = host list), or -1.
 func (m *model) tabAt(x int) int {
 	parts := m.tabParts()
-	if m.noteShown() {
-		switch sx := lipgloss.Width(parts[0]); {
-		case x < sx:
-			return 0
-		case x > sx && x <= sx+lipgloss.Width(parts[m.active]):
-			return m.active
-		}
-		return -1
-	}
 	end := lipgloss.Width(strings.Join(parts, "│"))
-	if avail := m.w - lipgloss.Width(ansi.Truncate(m.barRight(), max(0, m.w/2), "…")); end > avail {
+	if avail := m.w - lipgloss.Width(ansi.Truncate(m.barRight(), m.rightMax(), "…")); end > avail {
 		end = avail - 1 // the cut ends with "…"
 	}
 	from := 0
@@ -657,20 +654,22 @@ func (m *model) tabParts() []string {
 
 // barRight is the right end of the tab bar: the multi-input mark of the
 // focused pane, the prefix icon, scroll position or status, then the load.
+// A fresh status takes the place of the load for a while.
 func (m *model) barRight() string {
 	var right, scroll string
 	if t := m.tab(); t != nil && t.focus != nil {
 		scroll = t.focus.scrollLabel()
 	}
 	status := ""
-	if m.status != "" && m.active > 0 && !m.noteShown() {
-		st := stBar.Foreground(lipgloss.Color("150"))
+	room := max(0, m.w/2)
+	note := m.noteShown()
+	if m.status != "" && (m.active > 0 || note) {
+		st := stBar.Foreground(lipgloss.Color("187"))
 		if m.isErr {
-			st = st.Foreground(lipgloss.Color("210"))
+			st = st.Foreground(lipgloss.Color("174"))
 		}
 		status = st.Render(m.status + " ")
 	}
-	room := max(0, m.w/2)
 	// the prefix icon, lit while the prefix is armed (the next key is a
 	// command)
 	right = stBar.Foreground(lipgloss.Color("245")).Render(" ⌨ ")
@@ -689,31 +688,23 @@ func (m *model) barRight() string {
 	case status != "":
 		right += status
 	}
+	if note {
+		return right
+	}
 	if info := m.infoBar(room - lipgloss.Width(right) - 1); info != "" {
 		right += stBar.Render(" ") + info
 	}
 	return right
 }
 
-// noteShown reports whether a fresh status takes the tab bar of a session
-// tab in place of the other tabs; an error then stays at its right end.
+// noteShown reports whether a fresh status takes the place of the load at
+// the right end of the tab bar. In the host list an error and the pick hint
+// stay in its status line, which has the room.
 func (m *model) noteShown() bool {
-	return m.status != "" && m.active > 0 && m.ov == nil && !m.prefix && m.noteDone < m.statusGen
-}
-
-// noteBar is the tab bar while noteShown: the sx and the active tab, then
-// the status.
-func (m *model) noteBar() string {
-	parts := m.tabParts()
-	sep := stBar.Foreground(lipgloss.Color("240")).Render("│")
-	left := ansi.Truncate(parts[0]+sep+parts[m.active]+sep, m.w, "…")
-	st := stBlock(cBarGreen)
-	if m.isErr {
-		st = stBlock(cBarRed)
+	if m.status == "" || len(m.tabs) == 0 || m.ov != nil || m.prefix || m.noteDone >= m.statusGen {
+		return false
 	}
-	room := max(0, m.w-lipgloss.Width(left))
-	note := st.Render(ansi.Truncate(" "+m.status+" ", room, "…"))
-	return left + note + stBar.Render(strings.Repeat(" ", max(0, room-lipgloss.Width(note))))
+	return m.active > 0 || (!m.isErr && m.picking == nil)
 }
 
 // tabLabel renders one entry of the tab bar; mark is "" (live), "✓" or "✗".

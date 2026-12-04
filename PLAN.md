@@ -151,8 +151,7 @@ shell runs without the server instead of attaching to itself.
 One sx process holds many ssh sessions, like tmux windows. The first tab is always the host
 list (a short `sx` label on its own copper background); Enter there opens a new tab. Bar
 blocks are bold `#111111` text, as in a tmux status line, on `#b07040` for `sx`, `#888888` for
-the current tab and the prefix, `#2e8b4e` / `#c05050` for a message /
-an error; each with an explicit 256-/16-colour fallback (copper is 173, the nearest match would
+the current tab and the prefix; each with an explicit 256-/16-colour fallback (copper is 173, the nearest match would
 be a dull red). The
 top line is the tab bar (`sx │ 1 web1 │
 2 db1 ⊞3 Z •`, `⊞N` = N panes, `Z` = zoomed, `•` = new output, `✓`/`✗` = every session of the
@@ -165,11 +164,13 @@ Status messages (status line of the list): an informational one is cleared 3.5 s
 set unless a newer one replaced it (a generation counter; the pane-pick hint stays while
 picking); an error stays until the next message, except a slip of a prefix key (unknown
 command, no such tab, nothing to split or rename, multi-input without panes: `setSlip`), which
-goes like an informational one. In a session tab a message takes the tab bar
-for those 3.5 s: `sx` and the active tab stay (clicks on them still work), the other tabs give
-way to the message on its own background, so its length does not depend on the number of tabs
-and nothing covers the terminal or changes its size; an error then moves to the right end of
-the tab bar. The prefix key shows the full bar at once.
+goes like an informational one. While tabs exist a message takes the right end of the tab
+bar for those 3.5 s in place of the load (v0.22; before, it pushed the other tabs aside on a
+green/red block): plain text on the bar, 187 for a message, 174 for an error, up to all but
+12 columns; nothing covers the terminal or changes its size. A session tab's lasting error
+then stays there before the load; in the host list errors and the pick hint stay in its
+status line. The prefix key shows the load at once. Messages are short: `X closed`,
+`X: exit N`, `no key ^B q · ^B ? help`.
 
 - Every tab owns a virtual terminal (`charmbracelet/x/vt`) of the window size minus the tab
   bar. ssh writes into it and the TUI draws its cells.
