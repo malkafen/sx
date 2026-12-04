@@ -53,21 +53,12 @@ func runCommand(t, target string, args []string, stdout, stderr io.Writer) int {
 	}
 	interactive := term.IsTerminal(int(os.Stdin.Fd()))
 	if s.NeedsVault() {
-		switch {
-		case masterEnv != "":
-			pw, err := app.Passwords(t, masterEnv, s.PasswordHosts())
-			if err == nil {
-				err = s.UsePasswords(pw)
-			}
-			if err != nil {
-				return fail(fmt.Errorf("%s: %w", MasterEnv, err))
-			}
-		case !interactive:
-			return fail(fmt.Errorf("%s needs the master password of the vault: run sx in a terminal or set %s", strings.Join(s.PasswordHosts(), ", "), MasterEnv))
-		default:
-			if err := unlock(s, t); err != nil {
-				return fail(err)
-			}
+		pw, err := vaultPasswords(t, s.PasswordHosts(), interactive)
+		if err == nil {
+			err = s.UsePasswords(pw)
+		}
+		if err != nil {
+			return fail(err)
 		}
 	}
 	code, err := s.Run(os.Stdin, stdout, stderr, interactive)
@@ -77,12 +68,27 @@ func runCommand(t, target string, args []string, stdout, stderr io.Writer) int {
 	return code
 }
 
-// unlock asks the master password on the terminal and hands the stored
-// passwords of the session's hosts to it.
-func unlock(s *app.Session, t string) error {
+// vaultPasswords returns the stored passwords of hosts of tenant t, with
+// the master password from SX_MASTER, else asked on the terminal.
+func vaultPasswords(t string, hosts []string, interactive bool) (map[string]string, error) {
+	switch {
+	case masterEnv != "":
+		pw, err := app.Passwords(t, masterEnv, hosts)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", MasterEnv, err)
+		}
+		return pw, nil
+	case !interactive:
+		return nil, fmt.Errorf("%s needs the master password of the vault: run sx in a terminal or set %s", strings.Join(hosts, ", "), MasterEnv)
+	}
+	return askPasswords(t, hosts)
+}
+
+// askPasswords asks the master password on the terminal.
+func askPasswords(t string, hosts []string) (map[string]string, error) {
 	tty, err := os.OpenFile("/dev/tty", os.O_RDWR, 0)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer tty.Close()
 	for attempt := 1; ; attempt++ {
@@ -90,14 +96,14 @@ func unlock(s *app.Session, t string) error {
 		b, err := term.ReadPassword(int(tty.Fd()))
 		fmt.Fprintln(tty)
 		if err != nil {
-			return err
+			return nil, err
 		}
-		pw, err := app.Passwords(t, string(b), s.PasswordHosts())
+		pw, err := app.Passwords(t, string(b), hosts)
 		if err == nil {
-			return s.UsePasswords(pw)
+			return pw, nil
 		}
 		if !errors.Is(err, vault.ErrBadPassword) || attempt == app.MaxMasterAttempts {
-			return err
+			return nil, err
 		}
 		fmt.Fprintf(tty, "sx: wrong master password, attempts left: %d\n", app.MaxMasterAttempts-attempt)
 	}

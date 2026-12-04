@@ -33,6 +33,7 @@ Confirmed (2026-11-30):
 ```
 sx [-t tenant] [-f filter] [-n name] [-g groups] [target [ssh options] [-- command]]
 sx -l [--json] [-t tenant] [filter]
+sx run [-t tenant] [--json] [-P n] (target [ssh options] | -g groups) -- command
 
   -t, --tenant <t>   tenant (default: the last used one, else global);
                      a missing tenant is created after a confirmation in the TUI
@@ -53,6 +54,12 @@ sx -l [--json] [-t tenant] [filter]
   --json             with -l: an array of {tenant, alias, address, name, host, port, user,
                      identity, jump, auth, groups, note, options, last_used}
   -v, --version | -h, --help
+
+sx run: the first word "run" (a host named run: sx -t t run). One target: as `target --
+command`; --json collects stdout/stderr and prints [{host, exit, stdout, stderr,
+duration_ms, error}]. -g groups: the hosts in any of the groups, sorted by name, -P at a
+time (10), no stdin, ssh questions refused, one master password for all (tty or SX_MASTER);
+lines prefixed "name | "; exit 0 if all exited 0, else 1 (2: nothing ran).
 ```
 
 Examples:

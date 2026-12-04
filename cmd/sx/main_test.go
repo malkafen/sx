@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -129,6 +130,92 @@ func TestList(t *testing.T) {
 		{[]string{"-l", "-t", "nosuch"}, exitNotRun, `tenant "nosuch" not found`},
 		{[]string{"--json", "-t", "lab"}, exitUsage, "--json goes with -l"},
 		{[]string{"-l", "-g", "prod"}, exitUsage, "not for -l"},
+	} {
+		errOut.Reset()
+		if code := run(c.args, &out, &errOut); code != c.code || !strings.Contains(errOut.String(), c.err) {
+			t.Errorf("sx %v: exit %d, stderr %q; want %d, %q", c.args, code, errOut.String(), c.code, c.err)
+		}
+	}
+}
+
+// fakeSSH prints the destination and the command; hosts named db* exit 3.
+const fakeSSH = `#!/bin/sh
+for a in "$@"; do [ "$a" = -G ] && exit 0; done
+while [ $# -gt 0 ] && [ "$1" != -- ]; do shift; done
+shift
+dest=$1; shift
+echo "on $dest: $*"
+printf 'warn %s\r\n' "$dest" >&2
+printf 'no newline'
+case $dest in *db*) exit 3;; esac
+`
+
+func TestRun(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("HOME", dir)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(dir, "cfg"))
+	t.Setenv("XDG_STATE_HOME", filepath.Join(dir, "state"))
+	t.Setenv("XDG_RUNTIME_DIR", filepath.Join(dir, "run"))
+	prog := filepath.Join(dir, "ssh")
+	if err := os.WriteFile(prog, []byte(fakeSSH), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	old := app.SSHProg
+	app.SSHProg = prog
+	t.Cleanup(func() { app.SSHProg = old })
+	if err := config.CreateTenant("lab"); err != nil {
+		t.Fatal(err)
+	}
+	for _, h := range []config.Host{
+		{Name: "web1", Host: "192.0.2.1", Groups: []string{"web"}},
+		{Name: "db1", Host: "192.0.2.2", Groups: []string{"db"}},
+		{Name: "web2", Host: "192.0.2.3", Groups: []string{"web", "prod"}},
+	} {
+		if err := app.AddHost("lab", h); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var out, errOut bytes.Buffer
+	code := run([]string{"run", "-t", "lab", "-g", "web", "--", "uptime"}, &out, &errOut)
+	o := out.String()
+	if code != 0 || !strings.Contains(o, "web1 | on lab.web1: uptime\n") || !strings.Contains(o, "web1 | no newline\n") ||
+		!strings.Contains(o, "web2 | on lab.web2: uptime\n") || strings.Contains(o, "db1") ||
+		!strings.Contains(errOut.String(), "web1 | warn lab.web1\n") {
+		t.Fatalf("group: exit %d\n%s\n%s", code, out.String(), errOut.String())
+	}
+	out.Reset()
+	errOut.Reset()
+	code = run([]string{"run", "-t", "lab", "-g", "db,web", "--", "x"}, &out, &errOut)
+	if code != 1 || !strings.HasSuffix(errOut.String(), "sx: 1 of 3 hosts failed: db1 (exit 3)\n") {
+		t.Fatalf("group failure: exit %d\n%s", code, errOut.String())
+	}
+	out.Reset()
+	errOut.Reset()
+	code = run([]string{"run", "-t", "lab", "-g", "db,prod", "--json", "--", "df", "-h"}, &out, &errOut)
+	var rs []runResult
+	if err := json.Unmarshal(out.Bytes(), &rs); err != nil || code != 1 || len(rs) != 2 {
+		t.Fatalf("json: exit %d, %v\n%s%s", code, err, out.String(), errOut.String())
+	}
+	if rs[0].Host != "db1" || rs[0].Exit != 3 || rs[0].Stdout != "on lab.db1: df -h\nno newline" ||
+		rs[1].Host != "web2" || rs[1].Exit != 0 || rs[1].Stderr != "warn lab.web2\r\n" {
+		t.Fatalf("json results %+v", rs)
+	}
+	out.Reset()
+	code = run([]string{"run", "-t", "lab", "--json", "db1", "--", "true"}, &out, &errOut)
+	if err := json.Unmarshal(out.Bytes(), &rs); err != nil || code != 3 || len(rs) != 1 || rs[0].Host != "db1" {
+		t.Fatalf("one host json: exit %d %v %+v", code, err, rs)
+	}
+	for _, c := range []struct {
+		args []string
+		code int
+		err  string
+	}{
+		{[]string{"run", "-t", "lab", "web1"}, exitUsage, "a command is needed"},
+		{[]string{"run", "-t", "lab", "-g", "web"}, exitUsage, "a command is needed"},
+		{[]string{"run", "-t", "lab", "-g", "web", "web1", "--", "x"}, exitUsage, "not on a target"},
+		{[]string{"run", "-t", "lab", "-g", "nosuch", "--", "x"}, exitNotRun, "no hosts in the groups nosuch"},
+		{[]string{"run", "-t", "lab", "-P", "0", "-g", "web", "--", "x"}, exitUsage, "-P needs"},
+		{[]string{"run", "-t", "nosuch", "-g", "web", "--", "x"}, exitNotRun, "not found"},
 	} {
 		errOut.Reset()
 		if code := run(c.args, &out, &errOut); code != c.code || !strings.Contains(errOut.String(), c.err) {
