@@ -2,9 +2,15 @@ package app
 
 import (
 	"bytes"
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -18,11 +24,46 @@ import (
 	"github.com/malkafen/sx/internal/history"
 	"github.com/malkafen/sx/internal/paths"
 	"github.com/malkafen/sx/internal/runner"
+	"github.com/malkafen/sx/internal/sysstat"
 	"github.com/malkafen/sx/internal/vault"
 )
 
 // SSHProg is the ssh binary; replaced in tests.
 var SSHProg = "ssh"
+
+// ShareConnection makes each ssh session a ControlMaster on a socket of its
+// own (unless the ssh configuration sets a ControlPath), so Sample reads the
+// host over the open connection without another login.
+var ShareConnection bool
+
+// ErrNoSample: the load of the session's host cannot be read.
+var ErrNoSample = errors.New("no load figures for this session")
+
+// Sample reads the load of the session's host: this machine for a local
+// shell, else the remote host through the session's ControlMaster. Without
+// a live socket it gives ErrNoSample and connects nowhere.
+func (s *Session) Sample(ctx context.Context) (sysstat.Sample, error) {
+	if s.req.Local {
+		return sysstat.Local()
+	}
+	if s.mux == "" {
+		return sysstat.Sample{}, ErrNoSample
+	}
+	if st, err := os.Stat(s.mux); err != nil || st.Mode()&os.ModeSocket == 0 {
+		return sysstat.Sample{}, ErrNoSample
+	}
+	out, err := exec.CommandContext(ctx, SSHProg, "-F", "/dev/null", "-o", "ControlMaster=no",
+		"-o", "ControlPath="+strings.ReplaceAll(s.mux, "%", "%%"), "-o", "BatchMode=yes",
+		"-T", "sx-sample", "--", sysstat.RemoteCommand).Output()
+	smp := sysstat.Parse(out)
+	if smp == (sysstat.Sample{}) {
+		if err == nil {
+			err = ErrNoSample
+		}
+		return smp, err
+	}
+	return smp, nil
+}
 
 // Request is what the user asked to connect to.
 type Request struct {
@@ -190,6 +231,9 @@ type Session struct {
 	authLine  string
 	finish    sync.Once
 
+	mux    string // ControlPath of the connection, for Sample
+	ownMux bool   // sx made mux and removes it
+
 	// Existing is the saved host that already has the requested address when
 	// a different name was asked for in Request.Name.
 	Existing string
@@ -345,6 +389,15 @@ func (s *Session) Start(rows, cols int) error {
 	if ok && !info.ConnectTimeout {
 		args = append(args, "-o", fmt.Sprintf("ConnectTimeout=%d", runner.DefaultConnectTimeout))
 	}
+	if ok && ShareConnection {
+		if info.ControlPath != "" {
+			s.mux = info.ControlPath
+		} else if p, err := newMuxPath(); err == nil {
+			s.mux, s.ownMux = p, true
+			args = append(args, "-o", "ControlMaster=auto", "-o", "ControlPath="+strings.ReplaceAll(p, "%", "%%"),
+				"-o", "ControlPersist=no")
+		}
+	}
 	args = append(args, dest...)
 	args = append(args, s.command...)
 
@@ -384,6 +437,9 @@ func (s *Session) Start(rows, cols int) error {
 		if lw != nil {
 			lw.Stop()
 			os.Remove(logPath)
+		}
+		if s.ownMux {
+			os.Remove(s.mux)
 		}
 		close(s.exited)
 		s.events <- Event{Exited: true}
@@ -814,6 +870,24 @@ func checkOptions(opts []string) error {
 		}
 	}
 	return nil
+}
+
+// newMuxPath is a fresh ControlPath in the runtime directory; ssh creates
+// the socket. A path too long for a unix socket gives an error.
+func newMuxPath() (string, error) {
+	dir := paths.RuntimeDir()
+	if err := fsutil.EnsureDir(dir); err != nil {
+		return "", err
+	}
+	var b [6]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		return "", err
+	}
+	p := filepath.Join(dir, "cm-"+hex.EncodeToString(b[:]))
+	if len(p) > 100 {
+		return "", fmt.Errorf("control path %s is too long", p)
+	}
+	return p, nil
 }
 
 func newLogFile() (string, error) {

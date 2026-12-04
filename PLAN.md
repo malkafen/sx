@@ -172,12 +172,35 @@ and nothing covers the terminal or changes its size; an error then moves to the 
 the tab bar. The prefix key shows the full bar at once.
 
 - Every tab owns a virtual terminal (`charmbracelet/x/vt`) of the window size minus the tab
-  bar. ssh writes into it and the TUI draws its cells (with a fake reversed cursor).
+  bar. ssh writes into it and the TUI draws its cells.
+- Cursor: the terminal's real one, so its own shape and blinking stay. A view puts an APC mark
+  (`ESC _sxc;N ESC \`, N the DECSCUSR shape a pane asked for, 0 default) in the cursor cell
+  (focused pane, focused text input); `View` turns the first into a position mark at the start
+  of the frame, and the program's output (`cursorOut`) strips it and after each alternate-screen
+  frame (it starts with `ESC[H`) sends shape, position and show, or hide without a mark. The
+  shape is reset on exit and on detach.
 - Local shell (`!` in the list or the split pick, prefix `c`): `$SHELL` (else `/bin/sh`) on its
   own pty as a session like ssh's (`Request.Local`): logged in at once, no askpass in its
   environment (ssh started in it asks on its own terminal), nothing saved, no history; label
   `local`. It ends like an interactive ssh session: exit closes the pane.
 - ssh runs with `TERM=xterm-256color` (what the emulator understands), not the outer TERM.
+- Load in the tab bar (`internal/sysstat`, `tui/stats.go`): the uptime of this machine every
+  5 minutes; with `stats` on (config.yaml, default on; prefix `i` toggles) the focused pane is
+  sampled every 5 s, other panes never. A local shell reads `/proc` and statfs(`/`). An ssh
+  session gets `-o ControlMaster=auto -o ControlPath=<runtime>/cm-<random> -o
+  ControlPersist=no` unless `ssh -G` reports a ControlPath of the user's; a sample is `ssh -F
+  /dev/null -o ControlMaster=no -o ControlPath=… -o BatchMode=yes -T` with a fixed `sh -c`
+  command that reads `/proc` and `df`, only while the socket exists (no new connection, no
+  login, 4 s timeout). CPU use is the difference of two samples (a second one follows the
+  first after 1 s). Text only: `cpu N% mem N% disk N% ↑ U`; the tab bar always
+  shows a grey `⌨` in place of the old `^B ? keys` hint, lit while the prefix is armed.
+- Robustness: cell content with non-graphic runes (C1 controls glued to a grapheme) becomes
+  `\ufffd` before rendering, links with control characters are dropped; the emulator's query
+  answers go to the pty through a bounded queue and are dropped when it is full, so a flood
+  never blocks Write and the redraw. Every frame starts with DECAWM off (`ESC[?7l`; back on at
+  exit and in the detach client's reset): graphemes whose width the terminal sees otherwise
+  (spacing marks, jamo) would wrap a line and scroll the screen, and bubbletea does not repaint
+  unchanged lines such as the tab bar.
 - Keys: bubbletea key -> bytes through the emulator's encoder, so cursor-key and
   bracketed-paste modes follow the remote program. No mouse forwarding.
 - Prefix (`prefix:` in config.yaml: `ctrl+`/`C-`/`^` with a letter except h i m, or `\ ] ^ _ @`
@@ -423,6 +446,9 @@ Implementation notes:
 - [x] configurable prefix, `ctrl+b` by default
 - [x] local shell in a tab or pane (`!`, prefix `c`)
 - [x] detach and attach again (prefix `d`, closing the terminal; `sx` attaches)
+
+### v0.20 - load in the tab bar
+- [x] uptime of this machine; CPU, memory, disk of the focused pane's host (prefix `i`)
 
 ### Next
 - [ ] keys in the vault + built-in ssh-agent; host key pinning

@@ -85,6 +85,8 @@ type Options struct {
 	Name   string   // name for a new address
 	Groups []string // groups for Target, see app.Request
 	Prefix string   // session prefix key; "" is config.DefaultPrefix
+	// Stats shows the load of the focused pane's host in the tab bar.
+	Stats bool
 	// Control connects the TUI to the sx server: it reads open requests
 	// (server.CtlOpen) and writes server.CtlDetach. nil: no server.
 	Control io.ReadWriter `json:"-"`
@@ -95,7 +97,8 @@ type openMsg struct{ o Options }
 
 // New returns the TUI model (exported for tests).
 func New(o Options) tea.Model {
-	m := &model{tenant: o.Tenant, start: o, w: 80, h: 24, control: o.Control}
+	m := &model{tenant: o.Tenant, start: o, w: 80, h: 24, control: o.Control, stats: o.Stats}
+	app.ShareConnection = o.Stats
 	if pfx, err := config.ParsePrefix(o.Prefix); err == nil {
 		m.pfx = pfx
 	}
@@ -103,7 +106,7 @@ func New(o Options) tea.Model {
 	m.filter.Prompt = "search: "
 	m.filter.SetValue(o.Filter)
 	m.search(false)
-	_ = m.filter.Cursor.SetMode(cursor.CursorStatic)
+	_ = m.filter.Cursor.SetMode(cursor.CursorHide)
 	if app.TenantExists(o.Tenant) {
 		m.enterTenant(o.Tenant)
 	} else {
@@ -153,7 +156,9 @@ func Run(o Options) error {
 	m := New(o)
 	// Without mouse reports the terminal turns the wheel into arrow keys on
 	// the alternate screen (tmux into its copy mode), which would reach ssh.
-	opts := []tea.ProgramOption{tea.WithAltScreen(), tea.WithMouseCellMotion()}
+	out := newCursorOut(os.Stdout)
+	defer out.restore()
+	opts := []tea.ProgramOption{tea.WithAltScreen(), tea.WithMouseCellMotion(), tea.WithOutput(out)}
 	p := tea.NewProgram(m, opts...)
 	hup := make(chan os.Signal, 1)
 	signal.Notify(hup, syscall.SIGHUP)
@@ -225,15 +230,20 @@ type model struct {
 	// ovGen is statusGen when the overlay was opened: older statuses belong
 	// to the host list and are not shown in the overlay
 	ovGen int
+	// stats: the load of the focused pane's host is shown, see stats.go;
+	// statsGen stops the ticks of an earlier stats on
+	stats    bool
+	statsGen int
+	uptime   string // of this machine, "" unknown
 }
 
 type startMsg struct{}
 
 func (m *model) Init() tea.Cmd {
 	if m.ov == nil && m.start.Target != "" {
-		return tea.Batch(func() tea.Msg { return startMsg{} }, tmuxCheck(m.prefixKey()))
+		return tea.Batch(func() tea.Msg { return startMsg{} }, tmuxCheck(m.prefixKey()), readUptime, m.statsStart())
 	}
-	return tea.Batch(textinput.Blink, tmuxCheck(m.prefixKey()))
+	return tea.Batch(textinput.Blink, tmuxCheck(m.prefixKey()), readUptime, m.statsStart())
 }
 
 func (m *model) startTarget() tea.Cmd {
@@ -397,8 +407,14 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 	}
+	if cmd, ok := m.statsUpdate(msg); ok {
+		return m, cmd
+	}
 	gen, hadOv := m.statusGen, m.ov != nil
 	_, cmd := m.update(msg)
+	if c := m.statsFocus(); c != nil {
+		cmd = tea.Batch(cmd, c)
+	}
 	if !hadOv && m.ov != nil {
 		m.ovGen = gen
 	}
@@ -1309,6 +1325,7 @@ In a session all keys go to ssh, except the prefix ctrl+\ followed by:
   t           tenants: switch (shows its host list), create; vault password
   ,           rename the tab
   % "         split: a new pane right / below, the host is chosen in the list
+  i           the load (cpu, memory, disk) of the pane's host in the tab bar
   ← ↓ ↑ →     focus the pane that way, also h j k l (one pane: ← → tabs)
   o           the next pane
   z           zoom the pane to the whole tab and back
@@ -1407,6 +1424,10 @@ func frame(w int, title, right string, body []string, hints string) string {
 }
 
 func (m *model) View() string {
+	return withCursor(m.view())
+}
+
+func (m *model) view() string {
 	if len(m.tabs) == 0 {
 		return m.listView()
 	}
@@ -1434,7 +1455,7 @@ func (m *model) listView() string {
 	}
 	m.filter.Width = inner - lipgloss.Width(m.filter.Prompt) - 1
 	rule := stBorder.Render(strings.Repeat("─", inner))
-	body = append(body, m.filter.View(), rule)
+	body = append(body, inputView(m.filter), rule)
 	if m.cur < m.top {
 		m.top = m.cur
 	}

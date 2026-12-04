@@ -528,6 +528,8 @@ func (m *model) prefixCmd(k tea.KeyMsg) tea.Cmd {
 		}
 		m.ov = &confirm{ttl: "close tab", text: []string{fmt.Sprintf("Close tab %s and %s? [y/N]", t.name, what)},
 			yes: func(m *model) tea.Cmd { return m.endTab(t) }}
+	case "i":
+		return m.toggleStats()
 	case "w":
 		m.ov = m.tabMenu()
 	case "t":
@@ -653,8 +655,8 @@ func (m *model) tabParts() []string {
 	return parts
 }
 
-// barRight is the right end of the tab bar: prefix, scroll position,
-// status or the help hint.
+// barRight is the right end of the tab bar: the prefix icon, scroll
+// position or status, then the load.
 func (m *model) barRight() string {
 	var right, scroll string
 	if t := m.tab(); t != nil && t.focus != nil && !t.titled() {
@@ -668,19 +670,24 @@ func (m *model) barRight() string {
 		}
 		status = st.Render(m.status + " ")
 	}
+	room := max(0, m.w/2)
+	// the prefix icon, lit while the prefix is armed (the next key is a
+	// command)
+	right = stBar.Foreground(lipgloss.Color("245")).Render(" ⌨ ")
 	switch {
 	case m.prefix:
-		right = stTabOn.Render(" "+m.prefixKey().Label()+" ") + stBar.Render(" tab command… ")
+		right = stTabOn.Render(" ⌨ ")
 	case scroll != "":
 		if status != "" {
 			scroll, _, _ = strings.Cut(scroll, " · ") // without the key hints
 			status = stBar.Render(" ") + status
 		}
-		right = stTabOn.Render(" "+scroll+" ") + status
+		right += stTabOn.Render(" "+scroll+" ") + status
 	case status != "":
-		right = status
-	default:
-		right = stBar.Foreground(lipgloss.Color("245")).Render(m.prefixHint() + " ? keys ")
+		right += status
+	}
+	if info := m.infoBar(room - lipgloss.Width(right) - 1); info != "" {
+		right += stBar.Render(" ") + info
 	}
 	return right
 }

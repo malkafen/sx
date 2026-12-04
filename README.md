@@ -137,6 +137,22 @@ How connecting works:
   stays at the right end of the tab bar.
 - A password typed by hand can be stored in the vault after the session with one key (`y`).
 
+Load: the right end of the tab bar shows the uptime of this machine (`↑ 42m`, `↑ 5h`, from a day
+on `↑ 3d`; read every 5 minutes) and the CPU, memory and disk (`/`) use of the focused pane's
+host, read every 5 s, only for that pane. A local shell reads `/proc`; an ssh session runs one
+short command (`/proc/stat`, `/proc/meminfo`, `df -Pk /`) over its own connection: sx makes
+every ssh session a ControlMaster on a socket in its runtime directory (or uses the
+`ControlPath` of your ssh configuration), so there is no second login. Hosts without `/proc`
+(macOS, BSD) show the disk only. Values from 70 % are yellow, from 90 % red. Prefix `i` hides
+and shows the load; `stats: false` in `config.yaml` turns it off (and the ControlMaster with
+it). It reads `⌨ cpu 12% mem 43% disk 71% ↑ 3d`; on a narrow terminal the load gives way. The
+`⌨` is the prefix: grey, lit while the prefix is armed (the next key is a command).
+
+Binary output (`cat /dev/urandom`, a wrong file in `less`) cannot break the screen: control
+characters in cells are shown as `�` and never reach your terminal, and sx turns the terminal's
+autowrap off while it runs, so a character your terminal draws wider than sx expects cuts the
+line at the edge instead of scrolling the tab bar away.
+
 Tabs: one sx runs many ssh sessions. The host list is the first tab, a small `sx` tab with its
 own colour; Enter on it opens every new session in its own tab. A tab bar appears at the top
 while sessions are open, in calm tmux-like colours: dark text on copper for `sx`, on grey for
@@ -164,6 +180,7 @@ except the prefix (`ctrl+b` as in tmux; `prefix:` in `config.yaml` changes it; i
 | `s` / `a` | multi-input: mark the pane / all panes of the tab (again: unmark) |
 | `[` / PgUp | scroll mode: the history of the pane (PgUp also goes a page up) |
 | `w` | list of tabs |
+| `i` | the load of the focused pane's host in the tab bar: on / off |
 | `t` | tenants (as `ctrl+t` in the list): choosing or creating one shows its host list |
 | the prefix again | send the prefix key itself to ssh |
 | `?` | all keys |
@@ -214,25 +231,29 @@ login still in progress is cancelled too, so its ssh does not outlive sx.
 
 Sessions get `TERM=xterm-256color` whatever the outer terminal is (sx draws them itself), so
 remote hosts without terminfo for e.g. `xterm-ghostty` still get colours and a terminal that `tput`, `less` and `vim` know.
+The cursor in a session and in the search line is the terminal's own, as in tmux: it keeps
+the shape and blinking set in the terminal (e.g. a blinking bar), and a program in the session
+may change its shape (`vim` in insert mode); the shape is reset when sx exits or detaches.
 
 ## Files
 
 ```
-~/.config/sx/config.yaml             last tenant, prefix, detach
+~/.config/sx/config.yaml             last tenant, prefix, detach, stats
 ~/.config/sx/ssh_config              generated; `Include` it to use `ssh lab.web1`
 ~/.config/sx/vault.age               passwords of all tenants (age, scrypt)
 ~/.config/sx/tenants/<t>/hosts.yaml  hosts, no secrets
 ~/.local/state/sx/<t>/history.jsonl  connection history
 ```
 
-`config.yaml` takes `detach: false` (see Detach above) and `prefix: ctrl+a` (also `C-a` or `^a`): any control key with a letter
+`config.yaml` takes `detach: false` (see Detach above), `stats: false` (see Load
+above) and `prefix: ctrl+a` (also `C-a` or `^a`): any control key with a letter
 except h, i and m, or with `\` `]` `^` `_` `@` or space.
 
 Inside tmux with the same prefix (tmux's `prefix` or `prefix2`) tmux takes the key first, so sx
 is reached with tmux's prefix and `b`: `ctrl+b b` then the command, e.g. `ctrl+b b %`. sx sees
 it runs in tmux and binds `b` to `send-prefix` in tmux's prefix table when `b` is free there;
-when `b` is taken it falls back to the prefix twice (tmux's default `ctrl+b ctrl+b`). The tab
-bar and the help show the right keys (`^B b ? keys`). Or give sx another prefix.
+when `b` is taken it falls back to the prefix twice (tmux's default `ctrl+b ctrl+b`). The help
+(prefix `?`) and the messages show the right keys (`^B b`). Or give sx another prefix.
 
 hosts.yaml can be edited by hand: sx rewrites ssh_config from it at start and before every
 connection. While a hosts.yaml does not parse, the previous ssh_config is kept.

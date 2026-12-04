@@ -19,10 +19,10 @@ var ErrNoServer = errors.New("no sx server")
 
 // Terminal modes of the TUI, set again on a new client's terminal before the
 // TUI repaints (alternate screen, hidden cursor, mouse, bracketed paste)
-// and reset on detach.
+// and reset on detach (with the cursor shape a pane may have set).
 const (
 	modesOn  = "\x1b[?1049h\x1b[2J\x1b[H\x1b[?25l\x1b[?1002h\x1b[?1006h\x1b[?2004h"
-	modesOff = "\x1b[?2004l\x1b[?1006l\x1b[?1002l\x1b[?25h\x1b[?1049l"
+	modesOff = "\x1b[?7h\x1b[?2004l\x1b[?1006l\x1b[?1002l\x1b[0 q\x1b[?25h\x1b[?1049l"
 )
 
 // Dial connects to a running server; ErrNoServer when there is none (a
