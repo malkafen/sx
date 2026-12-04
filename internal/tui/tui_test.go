@@ -381,10 +381,10 @@ func TestConnectGroups(t *testing.T) {
 	for range len(" +bad!") {
 		key(tm, tea.KeyBackspace)
 	}
-	tm.Type(" -p 2200 +prod,web +db")
+	tm.Type(" -p 2200 -n lab8 +prod,web +db")
 	key(tm, tea.KeyEnter)
-	waitFor(t, tm, "as 10.0.0.8-2200")
-	h := hostsOf(t, "lab").Find("10.0.0.8-2200")
+	waitFor(t, tm, "as lab8")
+	h := hostsOf(t, "lab").Find("lab8")
 	if h == nil || h.Port != 2200 || !slices.Equal(h.Groups, []string{"prod", "web", "db"}) {
 		t.Fatalf("%+v", hostsOf(t, "lab").Hosts)
 	}

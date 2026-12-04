@@ -87,7 +87,7 @@ In the TUI:
 | ↑ ↓ / `j` `k` | move in the list |
 | ← → / `h` `l`, PgUp PgDn | a page up / down |
 | `g` / `G`, Home / End | first / last host |
-| `/` | search: filter by name, address, groups, note while you type, the best match first and selected; Enter goes back to the list with the filter, Esc clears it. A typed `[user@]host[:port] [-p ..] [-i ..] [-J ..] [+group ..]` (or a line with no match) connects on Enter; the search line is cleared when the connection starts and comes back if the login fails |
+| `/` | search: filter by name, address, groups, note while you type, the best match first and selected; Enter goes back to the list with the filter, Esc clears it. A typed `[user@]host[:port] [-p ..] [-i ..] [-J ..] [-n name] [+group ..]` (or a line with no match) connects on Enter, `-n` saving a new address under that name; the search line is cleared when the connection starts and comes back if the login fails |
 | Enter | connect to the selected host |
 | `!` | a local shell (`$SHELL`, else `/bin/sh`) in a new tab; while choosing the host of a split, in the new pane |
 | Space | mark hosts; Enter then opens all marked hosts as panes of one tab |

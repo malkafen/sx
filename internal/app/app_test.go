@@ -309,23 +309,29 @@ func hosts(t *testing.T) *config.HostsFile {
 	return f
 }
 
-func TestSplitGroups(t *testing.T) {
+func TestSplitLine(t *testing.T) {
 	for _, c := range []struct {
-		args, groups, rest []string
+		args         []string
+		name         string
+		groups, rest []string
 	}{
-		{nil, nil, nil},
-		{[]string{"+prod", "-p", "2222", "+web,db", "+prod"}, []string{"prod", "web", "db"}, []string{"-p", "2222"}},
-		{[]string{"-J", "+x", "+y"}, []string{"y"}, []string{"-J", "+x"}},
-		{[]string{"+a", "--", "echo", "+b"}, []string{"a"}, []string{"--", "echo", "+b"}},
-		{[]string{"ls", "+b"}, nil, []string{"ls", "+b"}},
+		{nil, "", nil, nil},
+		{[]string{"+prod", "-p", "2222", "+web,db", "+prod"}, "", []string{"prod", "web", "db"}, []string{"-p", "2222"}},
+		{[]string{"-J", "+x", "+y"}, "", []string{"y"}, []string{"-J", "+x"}},
+		{[]string{"+a", "--", "echo", "+b"}, "", []string{"a"}, []string{"--", "echo", "+b"}},
+		{[]string{"ls", "+b"}, "", nil, []string{"ls", "+b"}},
+		{[]string{"-n", "web1", "-p", "2222", "+prod"}, "web1", []string{"prod"}, []string{"-p", "2222"}},
+		{[]string{"-nweb1", "--", "ls", "-n", "x"}, "web1", nil, []string{"--", "ls", "-n", "x"}},
 	} {
-		g, rest, err := SplitGroups(c.args)
-		if err != nil || !slices.Equal(g, c.groups) || !slices.Equal(rest, c.rest) {
-			t.Errorf("SplitGroups(%q) = %q, %q, %v", c.args, g, rest, err)
+		n, g, rest, err := SplitLine(c.args)
+		if err != nil || n != c.name || !slices.Equal(g, c.groups) || !slices.Equal(rest, c.rest) {
+			t.Errorf("SplitLine(%q) = %q, %q, %q, %v", c.args, n, g, rest, err)
 		}
 	}
-	if _, _, err := SplitGroups([]string{"+ok", "+no/pe"}); err == nil {
-		t.Error("invalid group accepted")
+	for _, bad := range [][]string{{"+ok", "+no/pe"}, {"-n", "no/pe"}, {"+a", "-n"}} {
+		if _, _, _, err := SplitLine(bad); err == nil {
+			t.Errorf("SplitLine(%q) accepted", bad)
+		}
 	}
 }
 

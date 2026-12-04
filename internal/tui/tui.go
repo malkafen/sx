@@ -729,12 +729,12 @@ func (m *model) restoreFilter() {
 func (m *model) enter() tea.Cmd {
 	r := m.target()
 	if r != nil {
-		gs, rest, err := app.SplitGroups(r.Args)
+		name, gs, rest, err := app.SplitLine(r.Args)
 		if err != nil {
 			m.setErr(err)
 			return nil
 		}
-		r.Groups, r.Args = gs, rest
+		r.Name, r.Groups, r.Args = name, gs, rest
 	}
 	var reqs []app.Request
 	m.retype = ""

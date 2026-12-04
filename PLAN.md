@@ -81,7 +81,7 @@ Without a tty (pipe, cron) `sx` exits with code 64: the interface is interactive
 | ↑ ↓ / `j` `k` | move in the list (the list has the focus; letters are commands, not filter text) |
 | ← → / `h` `l`, PgUp PgDn | a page up / down |
 | `g` / `G`, Home / End | first / last host |
-| `/` | search line: fuzzy filter by name, address, groups, note, applied while typing; Enter returns to the list with the filter, Esc clears it and returns. A line `[user@]host[:port] [-p ..] [-i ..] [-J ..] [+group ..]` (with `@` or a space, or with no match) connects on Enter and is saved; `+prod +web` (or `+prod,web`) among the ssh options are groups, not ssh arguments, as `-g` on the command line. The search line is cleared when the connection starts (the list and the pick mode open empty afterwards) and comes back, open, if the login fails |
+| `/` | search line: fuzzy filter by name, address, groups, note, applied while typing; Enter returns to the list with the filter, Esc clears it and returns. A line `[user@]host[:port] [-p ..] [-i ..] [-J ..] [-n name] [+group ..]` (with `@` or a space, or with no match) connects on Enter and is saved; `+prod +web` (or `+prod,web`) among the ssh options are groups and `-n name` the name of a new address, not ssh arguments, as `-g` and `-n` on the command line (`app.SplitLine`). The search line is cleared when the connection starts (the list and the pick mode open empty afterwards) and comes back, open, if the login fails |
 | Enter | connect to the selected host |
 | ctrl+a | "new host" form: name, address, port, user, key, jump, groups, note, auth, password - **saves without connecting** |
 | ctrl+e | the same form for the selected host (rename, change address, key, groups) |
