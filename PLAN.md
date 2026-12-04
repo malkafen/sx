@@ -183,7 +183,7 @@ blocks are bold `#111111` text, as in a tmux status line, on `#b07040` for `sx`,
 the current tab and the prefix; each with an explicit 256-/16-colour fallback (copper is 173, the nearest match would
 be a dull red). The
 top line is the tab bar (`sx │ 1 web1 │
-2 db1 ⊞3 Z •`, `⊞N` = N panes, `Z` = zoomed, `•` = new output, `✓`/`✗` = every session of the
+2 db1(3) Z •`, `(N)` = N panes, `Z` = zoomed, `•` = new output, `✓`/`✗` = every session of the
 tab exited, success/failure, a timed-out error on the right); it is shown only while tabs exist,
 so the host list looks as before. Every tab keeps the number it was given (lowest free ≥ 1)
 until it closes, so `prefix N` always means the same tab even after others close; the bar and
@@ -285,7 +285,7 @@ stacked ones, joined with `┼ ├ ┤ ┬ ┴` from a cell grid; border cells n
 - Multi-input (v0.6): prefix `s` toggles the focused pane's sync flag, `a` all panes of the tab
   (all on, or off when all are on). A key typed in a sync pane is sent to every live sync pane
   of the same tab, each encoding it for its own terminal mode; a key in a pane without the flag
-  goes only there. Only within one tab. The tab shows `⇉` in the bar, and the bar's right end while the
+  goes only there. Only within one tab. The tab shows `≡` in the bar, and the bar's right end while the
   focused pane is a sync pane.
 - Scrollback (v0.7): after every write the lines the vt emulator moved to its main-screen
   scrollback (the alternate screen has its own, ignored) go into a ring of 5000 lines per pane,

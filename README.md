@@ -252,7 +252,7 @@ Tabs: one sx runs many ssh sessions. The host list is the first tab, a small `sx
 own colour; Enter on it opens every new session in its own tab. A tab bar appears at the top
 while sessions are open, in calm tmux-like colours: dark text on copper for `sx`, on grey for
 the current tab and the focused pane, on green for a message, on red for an error. Each session
-tab shows its pane count (`⊞3`, only with more than one pane), `Z` while zoomed, and `✓` / `✗`
+tab shows its pane count (`(3)`, only with more than one pane), `Z` while zoomed, and `✓` / `✗`
 once every session of the tab has exited (success / failure). In a session all keys go to ssh
 except the prefix (`ctrl+b` as in tmux; `prefix:` in `config.yaml` changes it; inside tmux
 `ctrl+b b`, see below) followed by:
@@ -283,8 +283,8 @@ except the prefix (`ctrl+b` as in tmux; `prefix:` in `config.yaml` changes it; i
 Panes are parted by thin borders as in tmux; the border around the focused pane is green. Marked
 hosts log in one after another, so ssh questions never overlap.
 
-Multi-input: keys typed in a marked (`⇉`) pane go to every marked pane of the tab, e.g. the same
-command on several servers. An unmarked pane still gets only its own input; the tab shows `⇉`
+Multi-input: keys typed in a marked (`≡`) pane go to every marked pane of the tab, e.g. the same
+command on several servers. An unmarked pane still gets only its own input; the tab shows `≡`
 while it has marked panes, and the right end of the tab bar while the focused pane is marked.
 
 Scrollback: every pane keeps the last 5000 lines that scrolled off its screen (not those of

@@ -677,13 +677,13 @@ func (m *model) tabParts() []string {
 	for i, t := range m.tabs {
 		name := t.name
 		if n := len(t.root.panes()); n > 1 {
-			name += " ⊞" + strconv.Itoa(n)
+			name += "(" + strconv.Itoa(n) + ")"
 		}
 		if t.zoom {
 			name += " Z"
 		}
 		if t.syncCount() > 0 {
-			name = "⇉" + name
+			name = "≡" + name
 		}
 		mark := ""
 		if t.done() {
@@ -719,7 +719,7 @@ func (m *model) barRight() string {
 	// command)
 	right = stBar.Foreground(lipgloss.Color("245")).Render(" ⌨ ")
 	if t := m.tab(); t != nil && t.focus != nil && t.focus.sync && t.multi() {
-		right = stBar.Foreground(lipgloss.Color("179")).Render(" ⇉") + right // the focused pane is marked
+		right = stBar.Foreground(lipgloss.Color("179")).Render(" ≡") + right // the focused pane is marked
 	}
 	switch {
 	case m.prefix:
