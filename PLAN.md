@@ -4,6 +4,16 @@ A TUI manager for SSH sessions on Linux and macOS: a single Go binary `sx`. It k
 passwords and history; every successful connection is remembered automatically. The actual
 connection is made by the system OpenSSH.
 
+## Direction: humans and AI agents (v0.25)
+
+Decided 2026-12-04: sx is a tool for a person and for an AI agent alike. The TUI stays the
+main interface for people; a small command-line surface over the same hosts serves agents
+and scripts: `sx -l [--json]`, `sx run` (one host or a group, `--json`), `sx cp`, and
+`SX_MASTER` for the vault without a terminal. Nothing in it asks or waits without a terminal,
+exit 2 always means sx itself failed. The v0.2 agent layer (broker, policy, approval) does
+not come back; later steps (driving open panes, an MCP server, per-agent limits) build on
+this surface.
+
 ## Direction: TUI only (v0.3)
 
 Decided 2026-11-30: no subcommands, only the TUI. Whatever was a compromise between a CLI and
