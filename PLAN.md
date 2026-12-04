@@ -216,13 +216,16 @@ status line. The prefix key shows the load at once. Messages are short: `X close
   has it), `n`/`p` next/previous, `;` last (`l` before v0.17), `,` rename (empty = host name), `x` close the
   pane, `&` the tab (with a confirmation), `w` tab menu, `t` the tenant menu (a choice shows that tenant's list tab), `?` help, the prefix again sends its byte.
 - After ssh exits: an interactive session that logged in closes its tab and the status says
-  `back from X`; a remote command or a failure keeps the tab with `exit N · press Enter to
-  close the tab`. A session that logged in and then exits with 255 (ssh's own error: dropped
+  `back from X`; a remote command or a failure keeps the tab with `X: exit N · r reconnect ·
+  enter close`. A session that logged in and then exits with 255 (ssh's own error: dropped
   connection, server timeout, closed by the remote host) keeps its pane and screen too, with
-  `X: connection lost: <reason> · press Enter to close the tab`; the reason is ssh's last
-  closing message (`Connection to … closed by remote host.`, `Timeout, server … not
-  responding.`, `client_loop: …`) found in the last lines of the session output (the pty and
-  the `-E` log both end up there), else `ssh exited with code 255`.
+  `X: connection lost (<reason>) · r reconnect · enter close`; the reason is a short form
+  (`closed by remote host`, `reset by peer`, `timeout`, `broken pipe`, `disconnected`) of
+  ssh's last closing message found in the last lines of the session output (the pty and the
+  `-E` log both end up there); a bare `Connection to … closed.` gives no reason.
+- `r` on an exited pane connects again with the same request (target, ssh options, command;
+  not the +groups); after the login the new session takes the pane's place (its focus and
+  sync stay) and the status says `X reconnected`. A failed login leaves the old pane as it was.
 - ssh prompts in a running session (e.g. a second password through ProxyJump) still open TUI
   windows.
 - Keys typed while a login completes go to the new session (not the prefix and its command).

@@ -216,8 +216,9 @@ GNOME Terminal, Konsole and most Linux terminals, Option-drag in iTerm2, Fn-drag
 When the remote shell exits its pane closes, and the last pane closes the tab. A remote command (`-- cmd`) or a failure keeps
 the pane with its output until Enter. So does a dropped connection (ssh exits with 255 after
 the login: the host went down, the network broke, sshd closed it): the screen stays as it was
-and the pane, its tab and the status say `connection lost:` with ssh's reason, e.g.
-`Timeout, server web1 not responding.` or `Connection to web1 closed by remote host.` Esc on the host list asks before closing open sessions.
+and the pane says `web1: connection lost (timeout) · r reconnect · enter close` with ssh's
+reason in short (`closed by remote host`, `timeout`, `broken pipe`, …). `r` connects to the
+same host again, with the same options, in the same pane. Esc on the host list asks before closing open sessions.
 
 Detach, as in tmux or dtach: sx runs in the background (a server on
 `$XDG_RUNTIME_DIR/sx/server.sock`, the user's alone), the terminal only shows it. Prefix `d`

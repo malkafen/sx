@@ -998,7 +998,7 @@ func prefix(tm *teatest.TestModel, k string) {
 }
 
 // TestConnectionLost: a dropped connection keeps the pane with its screen
-// and says why, in ssh's words, until enter.
+// and says shortly why until enter; r connects again in the same pane.
 func TestConnectionLost(t *testing.T) {
 	setup(t, "lab")
 	tm := start(t, Options{Tenant: "lab"})
@@ -1008,10 +1008,15 @@ func TestConnectionLost(t *testing.T) {
 	waitFor(t, tm, "PROMPT$")
 	tm.Type("before")
 	key(tm, tea.KeyEnter)
-	waitAll(t, tm, "got:before", "lost.example: connection lost: Connection to lost.example closed by remote host.",
-		"closed by remote host. · press Enter to close the")
+	waitAll(t, tm, "got:before",
+		" lost.example: connection lost (closed by remote host) · r reconnect · enter close ")
+	tm.Type("r")
+	waitFor(t, tm, "lost.example reconnected")
+	tm.Type("again")
 	key(tm, tea.KeyEnter)
-	waitAll(t, tm, "search:", "lost.example: connection lost: Connection to lost.example closed by remote host.")
+	waitAll(t, tm, "got:again", "connection lost (closed by remote host) · r reconnect")
+	key(tm, tea.KeyEnter)
+	waitAll(t, tm, "search:", "lost.example: connection lost (closed by remote host)")
 	if hostsOf(t, "lab").Find("lost.example") == nil {
 		t.Fatal("a lost session that logged in is not saved")
 	}
@@ -1087,7 +1092,7 @@ func TestTabs(t *testing.T) {
 	// a remote command keeps its output until enter
 	tm.Type("/u@cmd.example -- true")
 	key(tm, tea.KeyEnter)
-	waitAll(t, tm, "CMD-OUT", "exit 3 · press Enter to close the tab")
+	waitAll(t, tm, "CMD-OUT", "exit 3 · r reconnect · enter close")
 	key(tm, tea.KeyEnter)
 	waitFor(t, tm, "saved as cmd.example; exit 3")
 
