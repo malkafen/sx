@@ -112,8 +112,8 @@ func TestScrollMode(t *testing.T) {
 	press(tea.KeyMsg{Type: tea.KeyCtrlA})
 	press(tea.KeyMsg{Type: tea.KeyCtrlA}) // the prefix twice sends it
 	in.take(t, "\x02\x01")
-	if v := ansi.Strip(m.View()); !strings.Contains(v, "^A ? keys") {
-		t.Fatalf("hint:\n%s", v)
+	if h := m.prefixHint(); h != "^A" {
+		t.Fatalf("hint: %q", h)
 	}
 }
 

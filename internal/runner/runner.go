@@ -112,8 +112,9 @@ const DefaultConnectTimeout = 15
 // GInfo is the parts of `ssh -G`'s effective configuration sx needs before
 // starting a connection.
 type GInfo struct {
-	MuxActive      bool // a live ControlMaster socket would be reused (no auth is logged)
-	ConnectTimeout bool // a ConnectTimeout is already in effect
+	MuxActive      bool   // a live ControlMaster socket would be reused (no auth is logged)
+	ConnectTimeout bool   // a ConnectTimeout is already in effect
+	ControlPath    string // the ControlPath set in the ssh configuration, "" for none
 }
 
 // ProbeG runs ssh -G once for args (options, "--", destination) and reports
@@ -131,6 +132,7 @@ func ProbeG(prog string, args []string) (info GInfo, ok bool) {
 		switch k {
 		case "controlpath":
 			if v != "" && v != "none" {
+				info.ControlPath = paths.Expand(v)
 				if st, err := os.Stat(paths.Expand(v)); err == nil {
 					info.MuxActive = st.Mode()&os.ModeSocket != 0
 				}

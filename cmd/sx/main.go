@@ -156,7 +156,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	if err != nil {
 		fmt.Fprintf(stderr, "sx: %v; using %s\n", err, config.DefaultPrefix)
 	}
-	o := tui.Options{Tenant: t, Filter: filter, Name: name, Groups: gs, Prefix: pfx.Key}
+	o := tui.Options{Tenant: t, Filter: filter, Name: name, Groups: gs, Prefix: pfx.Key, Stats: config.StatsEnabled()}
 	if len(rest) > 0 {
 		o.Target, o.Args = rest[0], rest[1:]
 	}

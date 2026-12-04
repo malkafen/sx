@@ -1,13 +1,17 @@
 package tui
 
 import (
+	"math/rand"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
 	"testing"
 	"time"
+	"unicode"
 
 	tea "github.com/charmbracelet/bubbletea"
+	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -70,11 +74,15 @@ func TestScreenLines(t *testing.T) {
 	s.connect(&syncBuf{})
 	_, _ = s.Write([]byte("hello\r\n\x1b[31mred\x1b[0m"))
 	got := s.lines(true)
-	if len(got) != 3 || ansi.Strip(got[0]) != "hello" || ansi.Strip(got[1]) != "red " || !strings.Contains(got[1], "7m ") {
+	if len(got) != 3 || ansi.Strip(got[0]) != "hello" || ansi.Strip(got[1]) != "red " || !strings.Contains(got[1], cellMark(0)+" ") {
 		t.Fatalf("%q", got)
 	}
+	_, _ = s.Write([]byte("\x1b[6 q")) // steady bar
+	if got := s.lines(true); !strings.Contains(got[1], cellMark(6)+" ") {
+		t.Fatalf("shape: %q", got)
+	}
 	s.resize(20, 5)
-	if got := s.lines(false); len(got) != 5 || strings.Contains(got[1], "7m") {
+	if got := s.lines(false); len(got) != 5 || strings.Contains(got[1], "\x1b_") {
 		t.Fatalf("after resize: %q", got)
 	}
 }
@@ -218,5 +226,54 @@ func TestSelectionShortAndWide(t *testing.T) {
 	s.selTo(1, 5)
 	if got := s.selText(); got != "日本語" {
 		t.Fatalf("wide start: %q", got)
+	}
+}
+
+// TestBinaryOutput: cat of random data reaches the real terminal without
+// control characters (NEL, IND would scroll it and push the tab bar out)
+// and without lines wider than the pane.
+func TestBinaryOutput(t *testing.T) {
+	r := rand.New(rand.NewSource(1))
+	sgr := regexp.MustCompile("\x1b\\[[0-9;:]*m|\x1b\\]8;[^\x1b\x07]*(\x1b\\\\|\x07)")
+	for range 20 {
+		s := newScreen(80, 24)
+		b := make([]byte, 64<<10)
+		r.Read(b)
+		s.Write(b)
+		for _, l := range s.lines(false) {
+			if w := ansi.StringWidth(l); w > 80 {
+				t.Fatalf("line %d wide: %q", w, l)
+			}
+			if i := strings.IndexFunc(sgr.ReplaceAllString(l, ""), unicode.IsControl); i >= 0 {
+				t.Fatalf("control character in %q", l)
+			}
+		}
+		s.close()
+	}
+	for in, want := range map[string]string{
+		"a\u0085": "\ufffd", "x\u0084": "\ufffd", "\u202e": "\ufffd", "\U000e0001": "\ufffd", // NEL, IND, bidi, tag
+		"\ue0b0": "\ue0b0", "é": "é", "👩\u200d💻": "👩\u200d💻", // a Nerd Font glyph, a mark, a ZWJ sequence
+	} {
+		c := uv.Cell{Content: in, Width: 1}
+		if safeCell(&c); c.Content != want {
+			t.Errorf("safeCell(%q) = %q, want %q", in, c.Content, want)
+		}
+	}
+}
+
+// TestQueryFlood: answers to a flood of terminal queries that ssh does not
+// take do not stop the output.
+func TestQueryFlood(t *testing.T) {
+	s := newScreen(80, 24)
+	defer s.close()
+	done := make(chan struct{})
+	go func() {
+		s.Write([]byte(strings.Repeat("\x1b[c\x1b[6n", 20000)))
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("Write blocked on unread answers")
 	}
 }

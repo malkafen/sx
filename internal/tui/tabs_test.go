@@ -8,6 +8,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/malkafen/sx/internal/app"
+	"github.com/malkafen/sx/internal/sysstat"
 )
 
 func digitKey(s string) tea.KeyMsg { return tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(s)} }
@@ -216,5 +217,35 @@ func TestStatusExpires(t *testing.T) {
 	m.Update(statusExpireMsg{m.statusGen})
 	if m.status == "" {
 		t.Fatal("the pick hint expired")
+	}
+}
+
+// TestBarLoad: the load of the focused pane and the uptime at the right end
+// of the tab bar after the prefix icon, lit while the prefix is armed;
+// narrower, the load gives way.
+func TestBarLoad(t *testing.T) {
+	p := &pane{scr: newScreen(20, 5)}
+	defer p.scr.close()
+	m := &model{w: 160, stats: true, uptime: "3d"}
+	m.tabs, m.active = []*tab{{name: "web", root: &node{p: p}, focus: p}}, 1
+	m.Update(uptimeMsg{"5h"})
+	m.Update(statsMsg{p: p, smp: sysstat.Sample{CPUBusy: 10, CPUTotal: 100, MemTotal: 100, MemAvail: 60, DiskUsed: 3, DiskAvail: 1}})
+	m.Update(statsMsg{p: p, smp: sysstat.Sample{CPUBusy: 60, CPUTotal: 200, MemTotal: 100, MemAvail: 60, DiskUsed: 3, DiskAvail: 1}})
+	idle := m.barRight()
+	if r := ansi.Strip(idle); r != " ⌨  cpu 50% mem 40% disk 75% ↑ 5h " {
+		t.Fatalf("wide bar: %q", r)
+	}
+	m.w = 30
+	if r := ansi.Strip(m.barRight()); r != " ⌨  ↑ 5h " {
+		t.Fatalf("very narrow bar: %q", r)
+	}
+	m.w, m.prefix = 160, true
+	if armed := m.barRight(); ansi.Strip(armed) != ansi.Strip(idle) {
+		t.Fatalf("armed prefix: %q, idle %q", armed, idle)
+	}
+	m.prefix = false
+	m.prefixCmd(digitKey("i"))
+	if r := ansi.Strip(m.barRight()); strings.Contains(r, "cpu") || !strings.Contains(r, "↑ 5h") {
+		t.Fatalf("load shown after prefix i: %q", r)
 	}
 }

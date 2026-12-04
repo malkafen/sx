@@ -25,6 +25,7 @@ type pane struct {
 	done    bool // ssh exited; the pane waits for enter
 	closing bool // closed by the user or on quit
 	sync    bool // receives the keys typed in any sync pane of its tab
+	st      paneStats
 	gone    chan struct{}
 }
 

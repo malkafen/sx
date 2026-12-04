@@ -358,6 +358,9 @@ type global struct {
 	Current string `yaml:"current,omitempty"`
 	Prefix  string `yaml:"prefix,omitempty"`
 	Detach  *bool  `yaml:"detach,omitempty"`
+	// Stats shows the load of the focused pane's host in the tab bar (on
+	// by default).
+	Stats *bool `yaml:"stats,omitempty"`
 }
 
 func saveGlobal(g global) error {
@@ -419,6 +422,13 @@ func CurrentTenant(flag string) string {
 func DetachEnabled() bool {
 	g := loadGlobal()
 	return g.Detach == nil || *g.Detach
+}
+
+// StatsEnabled reports whether the tab bar shows the load of the focused
+// pane's host (config.yaml stats, on by default).
+func StatsEnabled() bool {
+	g := loadGlobal()
+	return g.Stats == nil || *g.Stats
 }
 
 // SetCurrentTenant persists the active tenant.

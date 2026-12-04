@@ -5,9 +5,11 @@ import (
 	"math"
 	"strings"
 	"sync"
+	"unicode"
 
 	tea "github.com/charmbracelet/bubbletea"
 	uv "github.com/charmbracelet/ultraviolet"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/charmbracelet/x/vt"
 )
 
@@ -40,6 +42,7 @@ type screen struct {
 	sel      bool // the selection anc…hd is not empty
 	anc, hd  spot
 	wasAlt   bool // the alternate screen was shown after the last write
+	shape    int  // cursor shape asked for by DECSCUSR, 0 the default
 }
 
 // spot is a cell of a screen's text: a line number and a column.
@@ -51,13 +54,26 @@ func newScreen(w, h int) *screen {
 	s := &screen{vt: vt.NewEmulator(max(1, w), max(1, h)),
 		q: make(chan []byte, 1024), changed: make(chan struct{}, 1)}
 	s.vt.SetScrollbackSize(histMax)
+	s.vt.RegisterCsiHandler(ansi.Command(0, ' ', 'q'), func(params ansi.Params) bool {
+		s.shape = 0
+		if n, _, ok := params.Param(0, 0); ok && n <= 6 {
+			s.shape = n
+		}
+		return false // the emulator keeps its own state too
+	})
 	go func() {
 		defer close(s.q)
 		buf := make([]byte, 4096)
 		for {
 			n, err := s.vt.Read(buf)
 			if n > 0 {
-				s.q <- append([]byte(nil), buf[:n]...)
+				// never wait: the emulator writes its answers to terminal
+				// queries while holding s.mu, and a flood of them (cat of
+				// binary data) must not stop the TUI when ssh takes no input
+				select {
+				case s.q <- append([]byte(nil), buf[:n]...):
+				default:
+				}
 			}
 			if err != nil {
 				return
@@ -398,7 +414,7 @@ func (s *screen) mark(line uv.Line, l int) {
 	}
 }
 
-// lines renders the screen; with cursor the cursor cell is reversed. In
+// lines renders the screen; with cursor the cursor cell has the cellMark. In
 // scroll mode it shows history and screen from line top.
 func (s *screen) lines(cursor bool) []string {
 	s.mu.Lock()
@@ -418,13 +434,16 @@ func (s *screen) lines(cursor bool) []string {
 				line[x] = *c
 			}
 		}
+		for x := range line {
+			safeCell(&line[x])
+		}
 		s.mark(line, s.added+y)
 		if cursor && pos.Y == y && pos.X >= 0 && pos.X < w {
 			c := &line[pos.X]
 			if c.Content == "" {
 				c.Content, c.Width = " ", 1
 			}
-			c.Style.Attrs ^= uv.AttrReverse
+			c.Content = cellMark(s.shape) + c.Content
 		}
 		out[y] = line.Render()
 	}
@@ -455,10 +474,31 @@ func (s *screen) histLines(w, h int) []string {
 				}
 			}
 		}
+		for x := range line {
+			safeCell(&line[x])
+		}
 		s.mark(line, i)
 		out[y] = line.Render()
 	}
 	return out
+}
+
+// safeCell keeps a cell from acting on the real terminal: a control
+// character (C0, DEL, C1 such as NEL, which moves the cursor down and
+// scrolls the whole screen), a format character (bidi controls) or an
+// unassigned code point, whose width terminals disagree on, shows as �.
+// Private-use glyphs (Nerd Font icons), marks and the zero width joiner
+// stay. A link with a control character is dropped.
+func safeCell(c *uv.Cell) {
+	for _, r := range c.Content {
+		if !unicode.IsGraphic(r) && r != ' ' && r != '\u200d' && !unicode.Is(unicode.Co, r) {
+			c.Content = "\ufffd" + strings.Repeat(" ", max(0, c.Width-1))
+			break
+		}
+	}
+	if strings.ContainsFunc(c.Link.URL+c.Link.Params, unicode.IsControl) {
+		c.Link = uv.Link{}
+	}
 }
 
 // uvKeys maps the bubbletea keys that are not plain characters.

@@ -79,7 +79,7 @@ func newHostForm(title, tenant, old string, h config.Host) *hostForm {
 				in.Placeholder = "unchanged (ctrl+p manages passwords)"
 			}
 		}
-		_ = in.Cursor.SetMode(cursor.CursorStatic)
+		_ = in.Cursor.SetMode(cursor.CursorHide)
 		f.in[i] = in
 	}
 	f.init = vals
@@ -186,7 +186,7 @@ func (f *hostForm) view(w, h int) []string {
 		} else {
 			label = stDim.Render(label)
 		}
-		val := f.in[i].View()
+		val := inputView(f.in[i])
 		if i == fAuth {
 			val = f.authView()
 		}

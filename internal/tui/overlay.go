@@ -55,7 +55,7 @@ func newPrompt(title, label string, secret bool) *prompt {
 		in.EchoCharacter = '•'
 	}
 	in.Focus()
-	_ = in.Cursor.SetMode(cursor.CursorStatic)
+	_ = in.Cursor.SetMode(cursor.CursorHide)
 	return &prompt{ttl: title, label: label, in: in}
 }
 
@@ -97,7 +97,7 @@ func (p *prompt) view(w, h int) []string {
 	if len(p.text) > 0 {
 		out = append(append(out, p.text...), "")
 	}
-	out = append(out, stMark.Render(p.label+": ")+p.in.View(), "")
+	out = append(out, stMark.Render(p.label+": ")+inputView(p.in), "")
 	if p.busy {
 		out = append(out, stDim.Render("checking…"))
 	} else if p.err != "" {
