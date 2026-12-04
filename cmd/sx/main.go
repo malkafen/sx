@@ -34,7 +34,8 @@ With a target and a command (after -- or the ssh options) sx runs the
 command once without the TUI and exits with its code; it works without a
 terminal too (then ssh questions and vault passwords are not available).
 A new address is not saved. Exit 2: sx could not run the command;
-other command-line usage errors exit 64.
+other command-line usage errors exit 64. Hosts with a password from the
+vault need its master password: asked on the terminal, or from SX_MASTER.
 
   -t, --tenant <t>   tenant (default: last used, else global); a new tenant
                      is created after confirmation
@@ -60,6 +61,8 @@ func main() {
 	if askpass.IsClient() {
 		os.Exit(askpass.ClientMain(os.Args[1:]))
 	}
+	masterEnv = os.Getenv(MasterEnv)
+	os.Unsetenv(MasterEnv) // not for ssh, local shells or the server
 	role := os.Getenv(server.RoleEnv)
 	os.Unsetenv(server.RoleEnv)
 	if role == "server" {

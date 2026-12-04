@@ -43,7 +43,9 @@ sx -l [--json] [-t tenant] [filter]
   target             saved host (web1), a unique part of its name (web), or address [user@]host[:port]:
                      connect at once, then open the TUI on that host
   -- command         with a target: run once without the TUI (no tty needed), exit with
-                     ssh's code; new addresses are not saved; exit 2 if sx fails first
+                     ssh's code; new addresses are not saved; exit 2 if sx fails first;
+                     the vault's master password: asked on a tty, else from SX_MASTER
+                     (removed from sx's environment at start, never passed on)
   ssh options        -l user, -p port, -i key, -J jump (jump = host of the same tenant),
                      -o Key=Value (whitelist), anything else is passed to ssh as is
   -l, --list         print the tenant's hosts matching the filter (the TUI's fuzzy match on

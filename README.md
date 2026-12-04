@@ -75,8 +75,13 @@ sx web1 -- 'cat > /tmp/motd' < motd.txt
 
 - The target resolves as above; several matches fail instead of opening the list.
 - With a terminal ssh questions (host key, password) and the master password are asked in
-  it; without one they are refused at once, so a host with a password from the vault or an
-  unknown host key fails instead of waiting. Hosts with keys and known host keys work.
+  it; without one they are refused at once, so an unknown host key fails instead of waiting.
+  Hosts with keys and known host keys work.
+- A host with a password from the vault needs the master password: on a terminal it is asked,
+  without one (cron, CI, an AI agent) it is taken from `SX_MASTER`, else the command fails with
+  exit 2. sx removes `SX_MASTER` from its environment at once, so ssh, the remote side and
+  local shells never see it, and the passwords reach ssh only through askpass. Keep it out of
+  shell history and logs, e.g. `SX_MASTER=$(secret-tool lookup sx master) sx web1 -- uptime`.
 - A new address is not saved; `-n`, `-f`, and `-g` are rejected. The tenant must exist.
 - Exit code 2 (with a message on stderr): sx could not run the command, for example because
   of those flags, several matches, an unknown tenant, or a master password needed without a

@@ -288,6 +288,14 @@ r = sx("-t", "global", "a", "--", "true")
 ok(r.returncode == 2 and "bastion" in r.stderr and "target" in r.stderr, "several matches -> 2", r)
 r = sx("-t", "global", "target", "--", "true")
 ok(r.returncode == 2 and "master password" in r.stderr, "vault host without a tty -> 2", r)
+env = dict(os.environ, SX_MASTER=M)
+r = subprocess.run([SX, "-t", "global", "target", "--", "echo PW-$((2+2)); env | grep -c SX_MASTER"],
+                   stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=40, env=env)
+ok(r.returncode == 1 and r.stdout == "PW-4\n0\n", "SX_MASTER: vault host without a tty, not passed on", r)
+env["SX_MASTER"] = "wrong"
+r = subprocess.run([SX, "-t", "global", "target", "--", "true"],
+                   stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=40, env=env)
+ok(r.returncode == 2 and "SX_MASTER" in r.stderr, "wrong SX_MASTER -> 2", r)
 r = sx("-t", "lab", "keyuser@bastion", "-i", "~/.ssh/k", "--", "hostname")
 ok(r.returncode == 0 and "bastion" in r.stdout and "keyuser" not in hosts("lab"), "new address runs, not saved", r)
 r = sx("-t", "nosuch", "bastion", "--", "true")

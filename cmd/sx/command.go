@@ -18,6 +18,13 @@ import (
 // from the remote command's codes and ssh's 255 in most cases.
 const exitNotRun = 2
 
+// MasterEnv holds the master password of the vault for commands run
+// without a terminal (scripts, agents). main takes it out of the
+// environment at once.
+const MasterEnv = "SX_MASTER"
+
+var masterEnv string
+
 // hasCommand reports whether the arguments after the target end in a remote
 // command: then sx runs it once without the TUI.
 func hasCommand(args []string) bool {
@@ -46,11 +53,21 @@ func runCommand(t, target string, args []string, stdout, stderr io.Writer) int {
 	}
 	interactive := term.IsTerminal(int(os.Stdin.Fd()))
 	if s.NeedsVault() {
-		if !interactive {
-			return fail(fmt.Errorf("%s needs the master password of the vault: run sx in a terminal", strings.Join(s.PasswordHosts(), ", ")))
-		}
-		if err := unlock(s, t); err != nil {
-			return fail(err)
+		switch {
+		case masterEnv != "":
+			pw, err := app.Passwords(t, masterEnv, s.PasswordHosts())
+			if err == nil {
+				err = s.UsePasswords(pw)
+			}
+			if err != nil {
+				return fail(fmt.Errorf("%s: %w", MasterEnv, err))
+			}
+		case !interactive:
+			return fail(fmt.Errorf("%s needs the master password of the vault: run sx in a terminal or set %s", strings.Join(s.PasswordHosts(), ", "), MasterEnv))
+		default:
+			if err := unlock(s, t); err != nil {
+				return fail(err)
+			}
 		}
 	}
 	code, err := s.Run(os.Stdin, stdout, stderr, interactive)
