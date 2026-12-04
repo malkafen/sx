@@ -101,12 +101,6 @@ func TestTabBarMarks(t *testing.T) {
 	if bar := ansi.Strip(m.tabBar()); !strings.Contains(bar, " ✗ ") || strings.Contains(bar, "✓") {
 		t.Fatalf("failed exit: %q", bar)
 	}
-	if title := ansi.Strip(paneTitle(p2, false, 20)); !strings.Contains(title, "✗") {
-		t.Fatalf("pane title mark: %q", title)
-	}
-	if title := ansi.Strip(paneTitle(p1, false, 20)); !strings.Contains(title, "✓") {
-		t.Fatalf("pane title mark: %q", title)
-	}
 }
 
 // TestSxTab covers the host list tab: always first, labelled sx, reached

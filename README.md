@@ -186,19 +186,18 @@ except the prefix (`ctrl+b` as in tmux; `prefix:` in `config.yaml` changes it; i
 | the prefix again | send the prefix key itself to ssh |
 | `?` | all keys |
 
-With several panes each has a title line with its host; the focused one is highlighted. Marked
+Panes are parted by thin borders as in tmux; the border around the focused pane is green. Marked
 hosts log in one after another, so ssh questions never overlap.
 
 Multi-input: keys typed in a marked (`⇉`) pane go to every marked pane of the tab, e.g. the same
 command on several servers. An unmarked pane still gets only its own input; the tab shows `⇉`
-while it has marked panes.
+while it has marked panes, and the right end of the tab bar while the focused pane is marked.
 
 Scrollback: every pane keeps the last 5000 lines that scrolled off its screen (not those of
 full-screen programs such as vim or less). In scroll mode no key goes to ssh: ↑ ↓ / `k` `j` move
 a line, PgUp PgDn / `b` `f` / Space a page, `ctrl+u` `ctrl+d` half a page, `g` / Home the top,
 `G` / End the bottom; `q`, Esc, Enter or `ctrl+c` return to the live screen. New output does not
-move the view. The position (`scroll 120/843`) is shown in the pane title, or in the tab bar
-when the pane is alone. Prefix commands still work; the mode stays with its pane.
+move the view. The position (`scroll 120/843`) of the focused pane is shown in the tab bar. Prefix commands still work; the mode stays with its pane.
 
 sx takes the mouse in every terminal, inside tmux or not. A click on a tab in the tab bar shows it, a click on a pane
 focuses it, a click on a host selects it and a double click connects (or opens it in the new

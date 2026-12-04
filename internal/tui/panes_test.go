@@ -19,7 +19,7 @@ func TestPaneTree(t *testing.T) {
 	tb.split(p1, p2, true)
 	tb.split(p2, p3, false)
 	ar := m.areas(tb)
-	if ar[p1] != (rect{0, 0, 40, 21}) || ar[p2] != (rect{41, 0, 40, 11}) || ar[p3] != (rect{41, 11, 40, 10}) {
+	if ar[p1] != (rect{0, 0, 40, 21}) || ar[p2] != (rect{41, 0, 40, 10}) || ar[p3] != (rect{41, 11, 40, 10}) {
 		t.Fatalf("split: %v", ar)
 	}
 	if got := m.neighbour(tb, "right"); got != p2 {
@@ -52,12 +52,12 @@ func TestPaneTree(t *testing.T) {
 	tb.split(p4, p5, true)
 	tb.tile() // 4 panes: 2×2
 	ar = m.areas(tb)
-	if ar[p1] != (rect{0, 0, 40, 11}) || ar[p3] != (rect{41, 0, 40, 11}) || ar[p4] != (rect{0, 11, 40, 10}) || ar[p5] != (rect{41, 11, 40, 10}) {
+	if ar[p1] != (rect{0, 0, 40, 10}) || ar[p3] != (rect{41, 0, 40, 10}) || ar[p4] != (rect{0, 11, 40, 10}) || ar[p5] != (rect{41, 11, 40, 10}) {
 		t.Fatalf("tile: %v", ar)
 	}
 
 	tb.zoom, tb.focus = true, p5
-	if ar = m.areas(tb); len(ar) != 1 || ar[p5] != (rect{0, 0, 81, 21}) || tb.titled() {
+	if ar = m.areas(tb); len(ar) != 1 || ar[p5] != (rect{0, 0, 81, 21}) || tb.multi() {
 		t.Fatalf("zoom: %v", ar)
 	}
 
@@ -486,5 +486,38 @@ func TestSelectEdges(t *testing.T) {
 	_, cmd = m.Update(tea.MouseMsg{X: 1, Y: 2, Button: tea.MouseButtonWheelUp, Action: tea.MouseActionPress})
 	if runAll(m, cmd); *got == "" {
 		t.Fatal("the wheel after a lost release copied nothing")
+	}
+}
+
+// TestBorders: panes are parted by tmux-like borders, joined where they meet;
+// no title lines.
+func TestBorders(t *testing.T) {
+	m := &model{w: 11, h: 6} // 11×5 below the tab bar
+	ps := []*pane{{scr: newScreen(1, 1)}, {scr: newScreen(1, 1)}, {scr: newScreen(1, 1)}}
+	for _, p := range ps {
+		defer p.scr.close()
+	}
+	tb := &tab{root: &node{p: ps[0]}, focus: ps[0]}
+	tb.split(ps[0], ps[1], true)
+	tb.split(ps[1], ps[2], false)
+	for p, c := range m.areas(tb) {
+		p.scr.resize(c.w, c.h)
+	}
+	var got []string
+	for _, l := range m.render(tb) {
+		got = append(got, ansi.Strip(l))
+	}
+	want := []string{
+		"     │     ",
+		"     │     ",
+		"     ├─────",
+		"     │     ",
+		"     │     ",
+	}
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Fatalf("borders:\n%s", strings.Join(got, "\n"))
+	}
+	if c := m.areas(tb)[ps[2]]; c != (rect{6, 3, 5, 2}) {
+		t.Fatalf("lower right pane: %v", c)
 	}
 }

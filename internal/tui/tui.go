@@ -34,17 +34,19 @@ import (
 // Calm 256-colour palette: grey frame, muted steel blue accent, dark grey selection.
 var (
 	stBorder = lipgloss.NewStyle().Foreground(lipgloss.Color("240"))
-	stTitle  = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("187"))
-	stSel    = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("255")).Background(lipgloss.Color("238"))
-	stDim    = lipgloss.NewStyle().Foreground(lipgloss.Color("245"))
-	stErr    = lipgloss.NewStyle().Foreground(lipgloss.Color("174"))
-	stHead   = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("243"))
-	stMark   = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("144"))
-	stOK     = lipgloss.NewStyle().Foreground(lipgloss.Color("108"))
-	stKey    = lipgloss.NewStyle().Foreground(lipgloss.Color("187"))
-	stBar    = lipgloss.NewStyle().Foreground(lipgloss.Color("252")).Background(lipgloss.Color("236"))
-	stTabOn  = stBlock(cBarGrey)
-	stTabSx  = stBlock(cBarCopper)
+	// the borders of the focused pane, green as in tmux
+	stBorderOn = lipgloss.NewStyle().Foreground(lipgloss.Color("114"))
+	stTitle    = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("187"))
+	stSel      = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("255")).Background(lipgloss.Color("238"))
+	stDim      = lipgloss.NewStyle().Foreground(lipgloss.Color("245"))
+	stErr      = lipgloss.NewStyle().Foreground(lipgloss.Color("174"))
+	stHead     = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("243"))
+	stMark     = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("144"))
+	stOK       = lipgloss.NewStyle().Foreground(lipgloss.Color("108"))
+	stKey      = lipgloss.NewStyle().Foreground(lipgloss.Color("187"))
+	stBar      = lipgloss.NewStyle().Foreground(lipgloss.Color("252")).Background(lipgloss.Color("236"))
+	stTabOn    = stBlock(cBarGrey)
+	stTabSx    = stBlock(cBarCopper)
 )
 
 // Bar blocks: dark bold text as in a tmux status line. Each colour names its

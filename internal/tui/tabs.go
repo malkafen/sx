@@ -655,11 +655,11 @@ func (m *model) tabParts() []string {
 	return parts
 }
 
-// barRight is the right end of the tab bar: the prefix icon, scroll
-// position or status, then the load.
+// barRight is the right end of the tab bar: the multi-input mark of the
+// focused pane, the prefix icon, scroll position or status, then the load.
 func (m *model) barRight() string {
 	var right, scroll string
-	if t := m.tab(); t != nil && t.focus != nil && !t.titled() {
+	if t := m.tab(); t != nil && t.focus != nil {
 		scroll = t.focus.scrollLabel()
 	}
 	status := ""
@@ -674,9 +674,12 @@ func (m *model) barRight() string {
 	// the prefix icon, lit while the prefix is armed (the next key is a
 	// command)
 	right = stBar.Foreground(lipgloss.Color("245")).Render(" ⌨ ")
+	if t := m.tab(); t != nil && t.focus != nil && t.focus.sync && t.multi() {
+		right = stBar.Foreground(lipgloss.Color("179")).Render(" ⇉") + right // the focused pane is marked
+	}
 	switch {
 	case m.prefix:
-		right = stTabOn.Render(" ⌨ ")
+		right = strings.Replace(right, stBar.Foreground(lipgloss.Color("245")).Render(" ⌨ "), stTabOn.Render(" ⌨ "), 1)
 	case scroll != "":
 		if status != "" {
 			scroll, _, _ = strings.Cut(scroll, " · ") // without the key hints

@@ -1136,7 +1136,7 @@ func TestPanes(t *testing.T) {
 	tm.Type("/c.shell")
 	key(tm, tea.KeyEnter)
 	key(tm, tea.KeyEnter)
-	re := regexp.MustCompile(`a\.shell\s*│ c\.shell\s*│ b\.shell`) // titles of 3 panes in a row
+	re := regexp.MustCompile(`PROMPT\$[^│\n]*│PROMPT\$[^│\n]*│[^│\n]*PROMPT\$`) // 3 panes in a row
 	teatest.WaitFor(t, tm.Output(), func(b []byte) bool { return re.MatchString(ansi.Strip(string(b))) },
 		teatest.WithDuration(5*time.Second), teatest.WithCheckInterval(20*time.Millisecond))
 	prefix(tm, "x")
@@ -1261,9 +1261,9 @@ func TestFilterClearedWhenPickingAgain(t *testing.T) {
 	key(tm, tea.KeyEnter)
 	waitAll(t, tm, "PROMPT$", " 1 a.shell ")
 
-	for _, c := range []struct{ host, titles string }{
-		{"b.shell", `a\.shell\s*│ b\.shell`},
-		{"c.shell", `a\.shell\s*│ b\.shell\s*│ c\.shell`},
+	for _, c := range []struct{ host, titles string }{ // prompts of 2, then 3 panes in a row
+		{"b.shell", `PROMPT\$[^│\n]*│[^│\n]*PROMPT\$`},
+		{"c.shell", `PROMPT\$[^│\n]*│[^│\n]*PROMPT\$[^│\n]*│[^│\n]*PROMPT\$`},
 	} {
 		prefix(tm, "%")
 		waitFor(t, tm, "new pane in a.shell")
