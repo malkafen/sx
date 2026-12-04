@@ -186,7 +186,9 @@ the tab bar. The prefix key shows the full bar at once.
 - ssh runs with `TERM=xterm-256color` (what the emulator understands), not the outer TERM.
 - Load in the tab bar (`internal/sysstat`, `tui/stats.go`): the uptime of this machine every
   5 minutes; with `stats` on (config.yaml, default on; prefix `i` toggles) the focused pane is
-  sampled every 5 s, other panes never. A local shell reads `/proc` and statfs(`/`). An ssh
+  sampled every 5 s, other panes never. A local shell reads `/proc` and statfs(`/`); on macOS
+  `host_statistics(HOST_CPU_LOAD_INFO)` (libSystem through a trampoline as in x/sys, no
+  cgo) and the `vm.page_*` sysctls (available = free + external + purgeable + speculative). An ssh
   session gets `-o ControlMaster=auto -o ControlPath=<runtime>/cm-<random> -o
   ControlPersist=no` unless `ssh -G` reports a ControlPath of the user's; a sample is `ssh -F
   /dev/null -o ControlMaster=no -o ControlPath=… -o BatchMode=yes -T` with a fixed `sh -c`

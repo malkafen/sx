@@ -6,7 +6,6 @@ import (
 	"bufio"
 	"bytes"
 	"fmt"
-	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -100,16 +99,7 @@ func num(f []string, i int) uint64 {
 
 // Local samples this machine: /proc where there is one, the disk of /.
 func Local() (Sample, error) {
-	var b bytes.Buffer
-	if st, err := os.ReadFile("/proc/stat"); err == nil {
-		line, _, _ := bytes.Cut(st, []byte("\n"))
-		b.Write(line)
-		b.WriteByte('\n')
-	}
-	if mi, err := os.ReadFile("/proc/meminfo"); err == nil {
-		b.Write(mi)
-	}
-	s := Parse(b.Bytes())
+	s := cpuMem()
 	var fs unix.Statfs_t
 	if err := unix.Statfs("/", &fs); err == nil {
 		bs := uint64(fs.Bsize)

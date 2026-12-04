@@ -139,11 +139,12 @@ How connecting works:
 
 Load: the right end of the tab bar shows the uptime of this machine (`↑ 42m`, `↑ 5h`, from a day
 on `↑ 3d`; read every 5 minutes) and the CPU, memory and disk (`/`) use of the focused pane's
-host, read every 5 s, only for that pane. A local shell reads `/proc`; an ssh session runs one
+host, read every 5 s, only for that pane. A local shell reads `/proc` (on macOS the
+system's own counters); an ssh session runs one
 short command (`/proc/stat`, `/proc/meminfo`, `df -Pk /`) over its own connection: sx makes
 every ssh session a ControlMaster on a socket in its runtime directory (or uses the
-`ControlPath` of your ssh configuration), so there is no second login. Hosts without `/proc`
-(macOS, BSD) show the disk only. Values from 70 % are yellow, from 90 % red. Prefix `i` hides
+`ControlPath` of your ssh configuration), so there is no second login. Remote hosts
+without `/proc` (macOS, BSD) show the disk only. Values from 70 % are yellow, from 90 % red. Prefix `i` hides
 and shows the load; `stats: false` in `config.yaml` turns it off (and the ControlMaster with
 it). It reads `⌨ cpu 12% mem 43% disk 71% ↑ 3d`; on a narrow terminal the load gives way. The
 `⌨` is the prefix: grey, lit while the prefix is armed (the next key is a command).
