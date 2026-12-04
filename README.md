@@ -30,6 +30,7 @@ Requirements: OpenSSH 8.4 or newer (`SSH_ASKPASS_REQUIRE`), a terminal.
 sx [-t tenant] [-f filter] [-n name] [-g groups] [target [ssh options] [-- command]]
 sx -l [--json] [-t tenant] [filter]
 sx run [-t tenant] [--json] [-P n] (target [ssh options] | -g groups) -- command
+sx cp [-t tenant] [-r] [-p] source... target
 ```
 
 ```
@@ -105,6 +106,22 @@ sx run --json web1 -- cat /etc/os-release      # one host as JSON, exit code of 
   `sx: 2 of 5 hosts failed: web2 (exit 3), db1 (exit 255)` on stderr; 2 when nothing ran.
 - `--json` prints the results after all hosts are done, in the order of the names.
 - A saved host named `run` is reached as `sx -t tenant run`.
+
+### Copying files
+
+`sx cp` is scp with the saved hosts: a remote path is `host:path`, where host is a saved host
+or the only one whose name contains it. Jump hosts, users, ports, keys and vault passwords
+work as for ssh; without a terminal the master password comes from `SX_MASTER`.
+
+```sh
+sx cp ./app.tar.gz web1:/tmp/          # upload
+sx cp -r db1:/var/log/nginx ./logs     # download a directory
+sx cp -t lab a.conf b.conf web:/etc/   # several sources, a unique part of the name
+```
+
+One remote host per copy; a local path with a colon is written `./a:b`. `-r` copies
+directories, `-p` keeps times and modes. The exit code is scp's, 2 when sx could not run it.
+A host named `cp` is reached as `sx -t tenant cp`.
 
 ### Listing hosts
 

@@ -23,6 +23,7 @@ var version = "dev"
 const usage = `usage: sx [-t tenant] [-f filter] [-n name] [-g groups] [target [ssh-options] [-- command]]
        sx -l [--json] [-t tenant] [filter]
        sx run [-t tenant] [--json] [-P n] (target [ssh-options] | -g groups) -- command
+       sx cp [-t tenant] [-r] [-p] source... target   (remote paths: host:path)
 
 sx is a terminal UI for SSH hosts. Without a target it opens the host list.
 With a target (saved host, the only saved host whose name contains it, or
@@ -74,11 +75,14 @@ func main() {
 }
 
 func run(args []string, stdout, stderr io.Writer) int {
-	if len(args) > 0 && args[0] == "run" {
+	if len(args) > 0 && (args[0] == "run" || args[0] == "cp") {
 		if err := secure.NoDump(); err != nil {
 			fmt.Fprintln(stderr, "sx: warning:", err)
 		}
 		_ = sshconfig.Sync()
+		if args[0] == "cp" {
+			return cpSub(args[1:], stdout, stderr)
+		}
 		return runSub(args[1:], stdout, stderr)
 	}
 	fs := flag.NewFlagSet("sx", flag.ContinueOnError)
