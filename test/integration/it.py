@@ -155,7 +155,7 @@ ok(t.expect(r"TAB-3"), "prefix 1 returns to the live session")
 t.send("\x02" + "%")  # split: the host is chosen in the list
 ok(t.expect(r"new pane in bastion"), "prefix % opens the list to pick a host")
 t.send("/bastion" + ENTER + ENTER)  # the filter, then the host
-ok(t.expect(r"bastion\s*│ bastion"), "second pane beside the first")
+ok(t.expect(r"│keyuser@bastion:~\$"), "second pane beside the first")
 t.send("echo PANE-$((2+2))" + ENTER)
 ok(t.expect(r"PANE-4"), "input goes to the new pane")
 t.send("\x02" + "x")

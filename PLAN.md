@@ -151,7 +151,7 @@ shell runs without the server instead of attaching to itself.
 One sx process holds many ssh sessions, like tmux windows. The first tab is always the host
 list (a short `sx` label on its own copper background); Enter there opens a new tab. Bar
 blocks are bold `#111111` text, as in a tmux status line, on `#b07040` for `sx`, `#888888` for
-the current tab, the focused pane title and the prefix, `#2e8b4e` / `#c05050` for a message /
+the current tab and the prefix, `#2e8b4e` / `#c05050` for a message /
 an error; each with an explicit 256-/16-colour fallback (copper is 173, the nearest match would
 be a dull red). The
 top line is the tab bar (`sx │ 1 web1 │
@@ -229,9 +229,10 @@ the tab bar. The prefix key shows the full bar at once.
   group. Non-blocking: the kill runs in the background, callers only wait on the normal exit.
 
 Panes, like tmux: a tab is a binary tree; a split node holds two subtrees side by side or one
-above the other with a share (`ratio`) for the first. With more than one pane every pane has a
-title line (host, `✓`/`✗` when exited, success/failure; the focused one in the accent colour) and side-by-side panes
-are separated by `│`. Every pane's virtual terminal and pty get the size of its area.
+above the other with a share (`ratio`) for the first. Panes are parted by tmux-like
+borders (v0.21; title lines before): a column between side-by-side panes, a row between
+stacked ones, joined with `┼ ├ ┤ ┬ ┴` from a cell grid; border cells next to the focused pane
+(diagonals included) are green (114). Exit marks stay in the tab bar and the pane's last line. Every pane's virtual terminal and pty get the size of its area.
 
 - Space in the list marks hosts (in the search line it is typed). Enter opens the marked hosts in one new
   tab as an even grid (`ceil(sqrt(n))` columns). Esc: filter, then marks, then quit.
@@ -248,7 +249,8 @@ are separated by `│`. Every pane's virtual terminal and pty get the size of it
 - Multi-input (v0.6): prefix `s` toggles the focused pane's sync flag, `a` all panes of the tab
   (all on, or off when all are on). A key typed in a sync pane is sent to every live sync pane
   of the same tab, each encoding it for its own terminal mode; a key in a pane without the flag
-  goes only there. Only within one tab. Sync panes show `⇉` in the title, the tab in the bar.
+  goes only there. Only within one tab. The tab shows `⇉` in the bar, and the bar's right end while the
+  focused pane is a sync pane.
 - Scrollback (v0.7): after every write the lines the vt emulator moved to its main-screen
   scrollback (the alternate screen has its own, ignored) go into a ring of 5000 lines per pane,
   numbered by a running count. Prefix `[` / PgUp enters a per-pane scroll mode whose view

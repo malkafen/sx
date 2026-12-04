@@ -8,14 +8,15 @@ import (
 	"unicode/utf8"
 
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
 
 	"github.com/malkafen/sx/internal/app"
 )
 
 // Panes: a tab is a binary tree of panes like in tmux. A split node puts
 // a and b side by side (wide) or one above the other; ratio is the share of
-// a. With more than one pane every pane has a title line with its host.
+// a. Borders as in tmux sit between the panes (a column between a and b
+// side by side, a row between a above b); the border cells next to the
+// focused pane are lit.
 
 type pane struct {
 	t       *tab
@@ -151,8 +152,9 @@ func chainNodes(ns []*node) *node {
 	return n
 }
 
-// layout gives every pane its area (title line included) inside r.
-func (n *node) layout(r rect, out map[*pane]rect) {
+// layout gives every pane its area inside r and calls border for the
+// border between the two sides of each split (nil: not needed).
+func (n *node) layout(r rect, out map[*pane]rect, border func(rect)) {
 	if n == nil {
 		return
 	}
@@ -160,15 +162,19 @@ func (n *node) layout(r rect, out map[*pane]rect) {
 		out[n.p] = r
 		return
 	}
+	var a, b, sep rect
 	if n.wide {
 		aw := max(1, min(r.w-2, int(float64(r.w-1)*n.ratio+0.5)))
-		n.a.layout(rect{r.x, r.y, aw, r.h}, out)
-		n.b.layout(rect{r.x + aw + 1, r.y, max(1, r.w-aw-1), r.h}, out)
-		return
+		a, sep, b = rect{r.x, r.y, aw, r.h}, rect{r.x + aw, r.y, 1, r.h}, rect{r.x + aw + 1, r.y, max(1, r.w-aw-1), r.h}
+	} else {
+		ah := max(1, min(r.h-2, int(float64(r.h-1)*n.ratio+0.5)))
+		a, sep, b = rect{r.x, r.y, r.w, ah}, rect{r.x, r.y + ah, r.w, 1}, rect{r.x, r.y + ah + 1, r.w, max(1, r.h-ah-1)}
 	}
-	ah := max(1, min(r.h-1, int(float64(r.h)*n.ratio+0.5)))
-	n.a.layout(rect{r.x, r.y, r.w, ah}, out)
-	n.b.layout(rect{r.x, r.y + ah, r.w, max(1, r.h-ah)}, out)
+	n.a.layout(a, out, border)
+	n.b.layout(b, out, border)
+	if border != nil {
+		border(sep)
+	}
 }
 
 // areas maps the visible panes of t to their areas below the tab bar.
@@ -179,25 +185,16 @@ func (m *model) areas(t *tab) map[*pane]rect {
 		out[t.focus] = rect{0, 0, w, h}
 		return out
 	}
-	t.root.layout(rect{0, 0, w, h}, out)
+	t.root.layout(rect{0, 0, w, h}, out, nil)
 	return out
 }
 
-// titled: with several panes each has a title line.
-func (t *tab) titled() bool { return !t.zoom && t.root != nil && t.root.p == nil }
-
-// content is the terminal part of a pane area.
-func (t *tab) content(r rect) rect {
-	if t.titled() {
-		return rect{r.x, r.y + 1, r.w, max(1, r.h-1)}
-	}
-	return r
-}
+// multi: the tab shows several panes.
+func (t *tab) multi() bool { return !t.zoom && t.root != nil && t.root.p == nil }
 
 // relayout resizes the terminals of t after a change of the tree or window.
 func (m *model) relayout(t *tab) {
-	for p, r := range m.areas(t) {
-		c := t.content(r)
+	for p, c := range m.areas(t) {
 		p.scr.resize(c.w, c.h)
 		if !p.done {
 			p.s.Resize(c.h, c.w)
@@ -211,34 +208,87 @@ func (m *model) render(t *tab) []string {
 	if t.zoom && t.focus != nil {
 		return m.renderPane(t, t.focus, w, h)
 	}
-	return m.renderNode(t, t.root, w, h)
+	if t.root.p != nil {
+		return m.renderPane(t, t.root.p, w, h)
+	}
+	// every cell is a pane's (its lines) or a border's
+	own := make([][]*pane, h)
+	edge := make([][]bool, h)
+	for y := range h {
+		own[y], edge[y] = make([]*pane, w), make([]bool, w)
+	}
+	ar := map[*pane]rect{}
+	t.root.layout(rect{0, 0, w, h}, ar, func(r rect) {
+		for y := max(0, r.y); y < min(h, r.y+r.h); y++ {
+			for x := max(0, r.x); x < min(w, r.x+r.w); x++ {
+				edge[y][x] = true
+			}
+		}
+	})
+	lines := map[*pane][]string{}
+	for p, r := range ar {
+		lines[p] = m.renderPane(t, p, r.w, r.h)
+		for y := max(0, r.y); y < min(h, r.y+r.h); y++ {
+			for x := max(0, r.x); x < min(w, r.x+r.w); x++ {
+				own[y][x] = p
+			}
+		}
+	}
+	f, focused := ar[t.focus]
+	out := make([]string, h)
+	var b strings.Builder
+	lit := func(x, y int) bool {
+		return focused && x >= f.x-1 && x <= f.x+f.w && y >= f.y-1 && y <= f.y+f.h
+	}
+	for y := range h {
+		b.Reset()
+		for x := 0; x < w; {
+			if p := own[y][x]; p != nil {
+				r := ar[p]
+				b.WriteString(lines[p][y-r.y])
+				x += r.w
+				continue
+			}
+			// a run of border cells in one colour
+			on, run := lit(x, y), ""
+			for ; x < w && own[y][x] == nil && lit(x, y) == on; x++ {
+				run += borderRune(edge, x, y)
+			}
+			if on {
+				b.WriteString(stBorderOn.Render(run))
+			} else {
+				b.WriteString(stBorder.Render(run))
+			}
+		}
+		out[y] = b.String()
+	}
+	return out
 }
 
-func (m *model) renderNode(t *tab, n *node, w, h int) []string {
-	if n.p != nil {
-		return m.renderPane(t, n.p, w, h)
+// borderRune joins the border cell x, y to its neighbours: │ ─ ┼ ├ ┤ ┬ ┴.
+func borderRune(edge [][]bool, x, y int) string {
+	at := func(x, y int) bool { return y >= 0 && y < len(edge) && x >= 0 && x < len(edge[y]) && edge[y][x] }
+	up, down, left, right := at(x, y-1), at(x, y+1), at(x-1, y), at(x+1, y)
+	switch {
+	case up && down && left && right:
+		return "┼"
+	case up && down && right:
+		return "├"
+	case up && down && left:
+		return "┤"
+	case left && right && down:
+		return "┬"
+	case left && right && up:
+		return "┴"
+	case left || right:
+		return "─"
 	}
-	if n.wide {
-		aw := max(1, min(w-2, int(float64(w-1)*n.ratio+0.5)))
-		a, b := m.renderNode(t, n.a, aw, h), m.renderNode(t, n.b, max(1, w-aw-1), h)
-		sep := stBorder.Render("│")
-		out := make([]string, h)
-		for i := range out {
-			out[i] = a[i] + sep + b[i]
-		}
-		return out
-	}
-	ah := max(1, min(h-1, int(float64(h)*n.ratio+0.5)))
-	return append(m.renderNode(t, n.a, w, ah), m.renderNode(t, n.b, w, max(1, h-ah))...)
+	return "│"
 }
 
 func (m *model) renderPane(t *tab, p *pane, w, h int) []string {
 	focus := p == t.focus
 	var out []string
-	if t.titled() {
-		out = append(out, paneTitle(p, focus, w))
-		h--
-	}
 	lines := p.scr.lines(focus && !p.done && !m.prefix && m.ov == nil)
 	for i := 0; i < h; i++ {
 		l := ""
@@ -250,7 +300,7 @@ func (m *model) renderPane(t *tab, p *pane, w, h int) []string {
 	if p.done && h > 0 {
 		r := p.s.Result
 		what := "pane"
-		if !t.titled() {
+		if !t.multi() {
 			what = "tab"
 		}
 		msg := fmt.Sprintf(" %s: exit %d · press Enter to close the %s ", p.label(), r.Code, what)
@@ -263,32 +313,6 @@ func (m *model) renderPane(t *tab, p *pane, w, h int) []string {
 		out[len(out)-1] = stSel.Render(pad(msg, w))
 	}
 	return out
-}
-
-func paneTitle(p *pane, focus bool, w int) string {
-	s := " " + p.label()
-	if p.sync {
-		s = " ⇉" + s
-	}
-	if p.done {
-		if p.ok() {
-			s += " ✓"
-		} else {
-			s += " ✗"
-		}
-	}
-	if l := p.scrollLabel(); l != "" {
-		s += " · " + l
-	}
-	s += " "
-	if focus {
-		s = pad(s, min(w, lipgloss.Width(s)))
-		return stTabOn.Render(s) + stBar.Render(strings.Repeat(" ", max(0, w-lipgloss.Width(s))))
-	}
-	if p.sync {
-		return stBar.Foreground(lipgloss.Color("179")).Render(pad(s, w))
-	}
-	return stBar.Foreground(lipgloss.Color("245")).Render(pad(s, w))
 }
 
 // scrollLabel is the indicator of a pane in scroll mode, empty otherwise.
@@ -392,12 +416,8 @@ func (m *model) selectAt(p *pane, x, y int) tea.Cmd {
 	for _, q := range t.root.panes() {
 		q.scr.selClear()
 	}
-	c := t.content(m.areas(t)[p])
+	c := m.areas(t)[p]
 	row, col := y-1-c.y, x-c.x // y-1: below the tab bar
-	if row < 0 {
-		m.clicks = 0 // the title line
-		return nil
-	}
 	pt := point{x, y}
 	if m.clicks > 0 && m.clicks < 3 && pt == m.pressPt && time.Since(m.pressAt) < doubleClick {
 		m.clicks++
@@ -425,16 +445,15 @@ func (m *model) selectAt(p *pane, x, y int) tea.Cmd {
 // the pointer stays there; tick tells that this step is one.
 func (m *model) dragStep(tick bool) tea.Cmd {
 	p, t := m.drag, m.tab()
-	var r rect
+	var c rect
 	ok := false
 	if t != nil && m.ov == nil {
-		r, ok = m.areas(t)[p]
+		c, ok = m.areas(t)[p]
 	}
 	if !ok {
 		m.stopDrag()
 		return nil
 	}
-	c := t.content(r)
 	row, col := m.dragAt.y-1-c.y, max(0, min(c.w-1, m.dragAt.x-c.x))
 	below := c.h
 	if _, sh := m.sessionSize(); c.y+c.h >= sh {
