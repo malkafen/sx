@@ -38,7 +38,7 @@ Type "m"
 Sleep 800ms
 Type "/"
 Type "deploy@"
-Type "cache1.sx.internal"
+Type "cache1.sx.internal -n cache1"
 Sleep 500ms
 Enter
 Sleep 3s
