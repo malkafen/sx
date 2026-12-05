@@ -445,6 +445,9 @@ above), `osc52: false` (disable remote clipboard writes, on by default), `restor
 `prefix: ctrl+a` (also `C-a` or `^a`): any control key with a letter
 except h, i and m, or with `\` `]` `^` `_` `@` or space.
 
+A `config.yaml` that does not parse is reported at start and never written over: sx runs
+with the defaults (and does not remember the last tenant) until it is fixed.
+
 Commented examples: [docs/config.example.yaml](docs/config.example.yaml) (every key with
 its default) and [docs/hosts.example.yaml](docs/hosts.example.yaml).
 
