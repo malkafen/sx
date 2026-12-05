@@ -336,7 +336,9 @@ same host again, with the same options, in the same pane. Esc on the host list a
 Detach, as in tmux or dtach: sx runs in the background (a server on
 `$XDG_RUNTIME_DIR/sx/server.sock`, the user's alone), the terminal only shows it. Prefix `d`
 detaches, and so does closing the terminal: sessions, tabs and the unlocked vault stay. `sx`
-attaches again from any terminal (another attached terminal is detached then). `sx web1`,
+attaches again from any terminal (another attached terminal is detached then). A terminal
+that takes no output for 10 seconds (its connection hung) is detached too, so the sessions go
+on and another terminal can attach. `sx web1`,
 `sx -t lab` or `sx -f prod` with sx already running opens that in the running sx. Quitting sx
 (Esc on the host list) ends the server and every session. sx started inside a local shell of
 sx runs on its own, without the server. `detach: false` in `config.yaml` turns this off: then
