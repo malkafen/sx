@@ -14,6 +14,41 @@ import (
 
 func digitKey(s string) tea.KeyMsg { return tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(s)} }
 
+// TestTabGoneUnderOverlay: the rename prompt and the tab menu of a tab that
+// closed while they were open neither panic nor pick another tab.
+func TestTabGoneUnderOverlay(t *testing.T) {
+	m := &model{}
+	newTab := func() *tab {
+		tb := &tab{name: "t", root: &node{p: &pane{}}, num: m.nextTabNum()}
+		m.insertTab(tb)
+		return tb
+	}
+	t1, t2 := newTab(), newTab()
+
+	m.renameTab(t1)
+	p, ok := m.ov.(*prompt)
+	if !ok {
+		t.Fatalf("overlay %T, want *prompt", m.ov)
+	}
+	menu := m.tabMenu().(*menu)
+	t1.root = nil // its last pane closed
+	m.dropTab(t1)
+	p.submit(m, "")
+	if t1.name != "t" {
+		t.Fatalf("closed tab renamed to %q", t1.name)
+	}
+
+	m.switchTab(0)
+	menu.items[1].run(m) // the closed t1
+	if m.active != 0 {
+		t.Fatalf("menu item of a closed tab switched to %d", m.active)
+	}
+	menu.items[2].run(m) // t2, now at position 1
+	if m.active != 1 || m.tabs[0] != t2 {
+		t.Fatalf("menu item of t2 switched to %d", m.active)
+	}
+}
+
 // TestTabNumbersStable covers closing a tab, selecting by number, a new
 // tab taking the freed number, the bar order, and active/last upkeep.
 func TestTabNumbersStable(t *testing.T) {
