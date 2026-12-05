@@ -319,6 +319,10 @@ a line. The terminal's own selection is still there with its modifier: Shift-dra
 GNOME Terminal, Konsole and most Linux terminals, Option-drag in iTerm2, Fn-drag in Terminal.app
 (or turn View › Allow Mouse Reporting off and on with Cmd-R).
 
+Remote programs can also copy to the local clipboard with OSC 52, including vim/neovim yanks.
+For remote tmux, set `set -g set-clipboard on`. sx ignores clipboard read requests and copies
+larger than 1 MiB; set `osc52: false` in `config.yaml` to disable remote clipboard writes.
+
 When the remote shell exits its pane closes, and the last pane closes the tab. A remote command (`-- cmd`) or a failure keeps
 the pane with its output until Enter. So does a dropped connection (ssh exits with 255 after
 the login: the host went down, the network broke, sshd closed it): the screen stays as it was
@@ -345,7 +349,7 @@ may change its shape (`vim` in insert mode); the shape is reset when sx exits or
 ## Files
 
 ```
-~/.config/sx/config.yaml             last tenant, prefix, detach, stats
+~/.config/sx/config.yaml             last tenant, prefix, detach, stats, osc52
 ~/.config/sx/ssh_config              generated; `Include` it to use `ssh lab.web1`
 ~/.config/sx/vault.age               passwords of all tenants (age, scrypt)
 ~/.config/sx/tenants/<t>/hosts.yaml  hosts, no secrets
@@ -353,7 +357,8 @@ may change its shape (`vim` in insert mode); the shape is reset when sx exits or
 ```
 
 `config.yaml` takes `detach: false` (see Detach above), `stats: false` (see Load
-above) and `prefix: ctrl+a` (also `C-a` or `^a`): any control key with a letter
+above), `osc52: false` (disable remote clipboard writes, on by default) and
+`prefix: ctrl+a` (also `C-a` or `^a`): any control key with a letter
 except h, i and m, or with `\` `]` `^` `_` `@` or space.
 
 Inside tmux with the same prefix (tmux's `prefix` or `prefix2`) tmux takes the key first, so sx

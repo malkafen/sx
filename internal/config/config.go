@@ -361,6 +361,7 @@ type global struct {
 	// Stats shows the load of the focused pane's host in the tab bar (on
 	// by default).
 	Stats *bool `yaml:"stats,omitempty"`
+	OSC52 *bool `yaml:"osc52,omitempty"`
 }
 
 func saveGlobal(g global) error {
@@ -429,6 +430,12 @@ func DetachEnabled() bool {
 func StatsEnabled() bool {
 	g := loadGlobal()
 	return g.Stats == nil || *g.Stats
+}
+
+// OSC52Enabled reports whether sessions may set the local clipboard.
+func OSC52Enabled() bool {
+	g := loadGlobal()
+	return g.OSC52 == nil || *g.OSC52
 }
 
 // SetCurrentTenant persists the active tenant.

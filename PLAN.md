@@ -333,7 +333,11 @@ stacked ones, joined with `┼ ├ ┤ ┬ ┴` from a cell grid; border cells n
   pane closing. Clipboard: inside tmux `tmux load-buffer -w -` (tmux 3.2+ also sets the outer
   terminal's clipboard), falling back to `tmux load-buffer -`; outside tmux OSC 52 in one write;
   in addition `pbcopy` on macOS, `wl-copy` (Wayland) or `xclip` / `xsel` (X11) on Linux, each
-  with a 2 s timeout. Elsewhere a press on a host row moves the cursor. A release without a drag
+  with a 2 s timeout. Remote OSC 52 writes use the same clipboard path: the pane emulator
+  validates the selection and base64, ignores queries and clears, and caps decoded data at 1 MiB.
+  The latest copy waits with the screen's output notification, never blocking its writer; the
+  status names the source pane. `osc52: false` in config.yaml disables these writes (default on).
+  Elsewhere a press on a host row moves the cursor. A release without a drag
   (motion of at most one cell along the row) switches the tab of a tab bar label (leaving a pane
   pick), runs a shown menu item, or connects on a second click on the same host within 400 ms;
   other overlays ignore clicks, and a drag that starts outside a pane does nothing.

@@ -95,7 +95,7 @@ type openMsg struct{ o Options }
 
 // New returns the TUI model (exported for tests).
 func New(o Options) tea.Model {
-	m := &model{tenant: o.Tenant, start: o, w: 80, h: 24, control: o.Control, stats: o.Stats}
+	m := &model{tenant: o.Tenant, start: o, w: 80, h: 24, control: o.Control, stats: o.Stats, noOSC52: !config.OSC52Enabled()}
 	app.ShareConnection = o.Stats
 	if pfx, err := config.ParsePrefix(o.Prefix); err == nil {
 		m.pfx = pfx
@@ -232,6 +232,7 @@ type model struct {
 	// statsGen stops the ticks of an earlier stats on
 	stats    bool
 	statsGen int
+	noOSC52  bool
 	uptime   string // of this machine (the host list), "" unknown
 
 	mouseDrag   *pane // the pane receiving a forwarded drag
@@ -455,7 +456,11 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if msg.err != nil {
 			m.setStatus("copy failed: "+msg.err.Error(), true)
 		} else {
-			m.setStatus(fmt.Sprintf("copied %d characters", msg.n), false)
+			status := fmt.Sprintf("copied %d characters", msg.n)
+			if msg.label != "" {
+				status += " from " + msg.label
+			}
+			m.setStatus(status, false)
 		}
 		return m, nil
 	case tea.KeyMsg:

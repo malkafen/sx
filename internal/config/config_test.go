@@ -2,6 +2,7 @@ package config
 
 import (
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -27,6 +28,30 @@ func TestHostValidate(t *testing.T) {
 	for _, h := range bad {
 		if h.Validate() == nil {
 			t.Errorf("expected error for %+v", h)
+		}
+	}
+}
+
+func TestOSC52Enabled(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	if !OSC52Enabled() {
+		t.Fatal("OSC 52 should be enabled by default")
+	}
+	if err := os.MkdirAll(filepath.Dir(paths.GlobalConfig()), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		value string
+		want  bool
+	}{{"false", false}, {"true", true}} {
+		if err := os.WriteFile(paths.GlobalConfig(), []byte("osc52: "+tc.value+"\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := SetCurrentTenant("lab"); err != nil {
+			t.Fatal(err)
+		}
+		if got := OSC52Enabled(); got != tc.want {
+			t.Fatalf("osc52: %s: got %v", tc.value, got)
 		}
 	}
 }
