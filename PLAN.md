@@ -520,7 +520,10 @@ Implementation notes:
 ```
 make                 # bin/sx (CGO_ENABLED=0, static)
 make test vet cross  # unit tests, vet, linux/darwin amd64/arm64
-make it              # Docker integration: bastion (key) -> target (password), pty, TUI
+make it              # Docker integration: bastion (key) -> target (password), pty, TUI;
+                     # tmux.py: a remote tmux (TMUX_VERSIONS, default "apt 3.7c 3.8":
+                     # Debian's package and releases built from source) with prefix
+                     # passthrough, mouse, OSC 52 and focus events
 ```
 
 Without a local Go: `make GO="docker run --rm -u $(id -u) -v $PWD:/src -w /src
