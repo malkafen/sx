@@ -108,6 +108,47 @@ func TestScreenLines(t *testing.T) {
 	}
 }
 
+// TestScreenTail: the last n lines of history and screen, oldest first,
+// styled, without trailing spaces or the blank rows below the text; on the
+// alternate screen its rows follow the history.
+func TestScreenTail(t *testing.T) {
+	s := newScreen(10, 4)
+	defer s.close()
+	s.connect(&syncBuf{})
+	_, _ = s.Write([]byte("\x1b[31mred\x1b[0m  \r\n" + numbered(2, 6) + "  \r\n"))
+	_, _ = s.Write([]byte("\x1b[1;1H\x1b[7m\x1b[0m")) // a moved cursor is no mark
+	got := s.tail(100)
+	if len(got) != 6 || !strings.Contains(got[0], "\x1b[31m") || ansi.Strip(got[0]) != "red" {
+		t.Fatalf("%q", got)
+	}
+	if strings.Join(got[1:], " ") != "2 3 4 5 6" {
+		t.Fatalf("%q", got)
+	}
+	if got := s.tail(3); strings.Join(got, " ") != "4 5 6" {
+		t.Fatalf("last 3: %q", got)
+	}
+	if got := s.tail(1); strings.Join(got, " ") != "6" {
+		t.Fatalf("last 1: %q", got)
+	}
+	_, _ = s.Write([]byte("\x1b[?1049h\x1b[2;1Hvim"))
+	if got := s.tail(4); strings.Join(got, "|") != "2|3||vim" {
+		t.Fatalf("alternate screen: %q", got)
+	}
+}
+
+// TestScreenTailStyledBlanks: trailing spaces with a background colour are
+// cut, and a row that is only such spaces counts as blank.
+func TestScreenTailStyledBlanks(t *testing.T) {
+	s := newScreen(10, 4)
+	defer s.close()
+	s.connect(&syncBuf{})
+	_, _ = s.Write([]byte("ab\x1b[44m   \x1b[m\r\n\x1b[41m      \x1b[m"))
+	got := s.tail(10)
+	if len(got) != 1 || ansi.Strip(got[0]) != "ab" || strings.Contains(got[0], "44") {
+		t.Fatalf("%q", got)
+	}
+}
+
 func numbered(from, to int) string {
 	var b strings.Builder
 	for i := from; i <= to; i++ {

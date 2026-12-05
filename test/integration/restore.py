@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Restored tabs and panes: sx saves its layout on quit and logs into the
-same sessions again at the next start; restore: false turns it off.
+same sessions again at the next start; restore: false turns it off. With
+restore_text: true a pane's text comes back above the new prompt.
 
 Runs inside the client container after it.py (keyuser@bastion with ~/.ssh/k).
 """
@@ -83,6 +84,15 @@ def snaps():
     return sorted(glob.glob(SNAPS + "/snap-*.age"))
 
 
+def shown(t, keys):
+    """The text drawn after keys (a tab switch repaints the whole tab)."""
+    t.drain(1)
+    mark = len(t.raw)
+    t.send(keys)
+    t.drain(1.5)
+    return ANSI.sub("", t.raw[mark:])
+
+
 def quit(t, sessions, tag):
     t.send("\x020")
     t.send("\x1b", 0.5)
@@ -134,6 +144,8 @@ ok(t.expect(r"SECOND-4"), "the right pane runs again")
 t.send("\x022")
 t.send("echo TWO-$((3+3))" + ENTER)
 ok(t.expect(r"TWO-6"), "the renamed tab runs again")
+t.send("echo KEEP-OFF-$((5+5))" + ENTER)
+ok(t.expect(r"KEEP-OFF-10"), "a marker without restore_text")
 quit(t, 3, "second run")
 
 # --- restore: false: nothing is restored, the snapshots stay ---
@@ -149,6 +161,31 @@ ok("restored" not in plain and "connecting" not in plain and " 1 bastion" not in
 t.send("\x1b", 0.5)
 ok(t.wait() == 0, "quit without sessions")
 ok(snaps() == before, "snapshots left as they were")
+open(cfg, "w").write(orig)
+
+# --- restore_text off (the default): the text does not come back ---
+t = TUI("-t", "rs")
+ok(t.expect(r"restored 2 tabs · 3 of 3 panes connected", 90), "restored without text")
+seg = shown(t, "\x022")
+ok("KEEP-OFF-10" not in seg and "── saved" not in seg, "no saved text without restore_text", seg[-600:])
+quit(t, 3, "third run")
+
+# --- restore_text: true: the text comes back above the new prompt ---
+open(cfg, "a").write("restore_text: true\n")
+t = TUI("-t", "rs")
+ok(t.expect(r"restored 2 tabs · 3 of 3 panes connected", 90), "restored with restore_text")
+t.send("\x022")
+t.send("echo KEEP-ON-$((6+6))" + ENTER)
+ok(t.expect(r"KEEP-ON-12"), "a marker with restore_text")
+quit(t, 3, "fourth run")
+ok(all(b"KEEP-ON" not in open(f, "rb").read() for f in snaps()), "saved text is encrypted")
+t = TUI("-t", "rs")
+ok(t.expect(r"restored 2 tabs · 3 of 3 panes connected", 90), "restored with text")
+seg = shown(t, "\x022")
+at = seg.find("── saved")
+ok(0 <= seg.find("KEEP-ON-12") < at and seg.find("keyuser@bastion:~$", at) > at,
+   "the marker is shown above the new prompt", seg[-800:])
+quit(t, 3, "fifth run")
 open(cfg, "w").write(orig)
 
 print("FAILED: %d" % fails if fails else "ALL PASSED", flush=True)

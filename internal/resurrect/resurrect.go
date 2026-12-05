@@ -70,17 +70,18 @@ type Node struct {
 
 // Pane is the connect request of one session.
 type Pane struct {
-	Tenant      string   `json:"tenant"`
-	Target      string   `json:"target,omitempty"`
-	Args        []string `json:"args,omitempty"`
-	Name        string   `json:"name,omitempty"`
-	Local       bool     `json:"local,omitempty"`
-	Saved       bool     `json:"saved,omitempty"`   // Target named a saved host: not retried as an address
-	Command     bool     `json:"command,omitempty"` // runs a remote command: not reconnected by itself
-	Focus       bool     `json:"focus,omitempty"`
-	Sync        bool     `json:"sync,omitempty"`
-	Passthrough bool     `json:"passthrough,omitempty"`
-	Text        []string `json:"text,omitempty"` // last lines, oldest first, with SGR styling
+	Tenant      string    `json:"tenant"`
+	Target      string    `json:"target,omitempty"`
+	Args        []string  `json:"args,omitempty"`
+	Name        string    `json:"name,omitempty"`
+	Local       bool      `json:"local,omitempty"`
+	Saved       bool      `json:"saved,omitempty"`   // Target named a saved host: not retried as an address
+	Command     bool      `json:"command,omitempty"` // runs a remote command: not reconnected by itself
+	Focus       bool      `json:"focus,omitempty"`
+	Sync        bool      `json:"sync,omitempty"`
+	Passthrough bool      `json:"passthrough,omitempty"`
+	Text        []string  `json:"text,omitempty"`   // last lines, oldest first, with SGR styling
+	TextAt      time.Time `json:"text_at,omitzero"` // when Text was captured; zero: Snapshot.Saved
 }
 
 // Panes returns the leaves left to right, top to bottom.
@@ -305,8 +306,8 @@ func contentHash(snap *Snapshot) ([sha256.Size]byte, error) {
 }
 
 // Save writes snap (setting Version and Saved) unless its content equals the
-// last saved or loaded snapshot; then it returns false. A write is followed
-// by Prune.
+// last saved or loaded snapshot; then it returns false. Either way it is
+// followed by Prune.
 func (s *Store) Save(snap *Snapshot) (bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -317,7 +318,7 @@ func (s *Store) Save(snap *Snapshot) (bool, error) {
 		return false, err
 	}
 	if s.has && h == s.last {
-		return false, nil
+		return false, s.prune()
 	}
 	b, err := json.Marshal(snap)
 	if err != nil {

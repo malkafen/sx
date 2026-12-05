@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -78,18 +79,58 @@ func snapPane(p *pane, focus bool) *resurrect.Pane {
 		Saved: p.s.NamedHost(), Command: p.s.HasCommand(), Focus: focus, Sync: p.sync, Passthrough: p.passthrough}
 }
 
-// restoredPane is a saved pane as an exited pane with an empty screen.
-func (m *model) restoredPane(sp *resurrect.Pane) *pane {
+// snapshotText is the snapshot to save: with restore_text every pane's last
+// lines too. A restored pane keeps its saved lines and their time, not its
+// screen's, so they survive restarts unchanged.
+func (m *model) snapshotText() *resurrect.Snapshot {
+	snap := m.snapshot()
+	if m.textLines <= 0 {
+		return snap
+	}
+	i := 0
+	for _, t := range m.tabs {
+		if t.root == nil {
+			continue
+		}
+		sps := snap.Tabs[i].Root.Panes()
+		for j, p := range t.root.panes() {
+			if p.s.Restored() {
+				sps[j].Text, sps[j].TextAt = p.text, p.textAt
+			} else {
+				sps[j].Text = p.scr.tail(m.textLines)
+			}
+		}
+		i++
+	}
+	return snap
+}
+
+// savedText shows saved lines in a screen: the lines, then a dim marker with
+// the time they were saved; output written next goes below it.
+func savedText(lines []string, at time.Time) []byte {
+	return []byte(strings.Join(lines, "\r\n") + "\x1b[m\r\n\x1b[2m── saved " + at.Local().Format("2006-01-02 15:04") + " ──\x1b[m\r\n")
+}
+
+// restoredPane is a saved pane as an exited pane with an empty screen; its
+// saved lines (with restore_text) are shown by relayout once the window has
+// its size, as vt does not reflow a screen that grows later.
+func (m *model) restoredPane(sp *resurrect.Pane, saved time.Time) *pane {
 	s := app.Restored(app.Request{Tenant: sp.Tenant, Target: sp.Target, Args: slices.Clone(sp.Args), Name: sp.Name, Local: sp.Local}, sp.Saved)
 	p := &pane{s: s, scr: newScreen(m.sessionSize()), done: true, sync: sp.Sync, passthrough: sp.Passthrough, gone: make(chan struct{})}
 	p.scr.osc52 = !m.noOSC52
+	if m.textLines > 0 && len(sp.Text) > 0 {
+		p.text, p.textAt, p.textShow = sp.Text, sp.TextAt, true
+		if p.textAt.IsZero() {
+			p.textAt = saved
+		}
+	}
 	return p
 }
 
-func (m *model) restoreNode(sn *resurrect.Node, t *tab, parent *node) *node {
+func (m *model) restoreNode(sn *resurrect.Node, t *tab, parent *node, saved time.Time) *node {
 	n := &node{parent: parent}
 	if sn.Pane != nil {
-		n.p = m.restoredPane(sn.Pane)
+		n.p = m.restoredPane(sn.Pane, saved)
 		n.p.t = t
 		if sn.Pane.Focus || t.focus == nil {
 			t.focus = n.p
@@ -97,7 +138,7 @@ func (m *model) restoreNode(sn *resurrect.Node, t *tab, parent *node) *node {
 		return n
 	}
 	n.wide, n.ratio = sn.Wide, sn.Ratio
-	n.a, n.b = m.restoreNode(sn.A, t, n), m.restoreNode(sn.B, t, n)
+	n.a, n.b = m.restoreNode(sn.A, t, n, saved), m.restoreNode(sn.B, t, n, saved)
 	return n
 }
 
@@ -108,7 +149,7 @@ func (m *model) restoreNode(sn *resurrect.Node, t *tab, parent *node) *node {
 func (m *model) applySnapshot(snap *resurrect.Snapshot) []*pane {
 	for _, st := range snap.Tabs {
 		t := &tab{name: st.Name, num: st.Num}
-		t.root = m.restoreNode(st.Root, t, nil)
+		t.root = m.restoreNode(st.Root, t, nil, snap.Saved)
 		t.zoom = st.Zoom && t.root.p == nil
 		m.insertTab(t)
 		m.relayout(t)
@@ -197,7 +238,8 @@ func (m *model) nextOpen() tea.Cmd {
 	return nil
 }
 
-// layoutSig is the signature of the saved layout, to notice a change.
+// layoutSig is the signature of the saved layout, to notice a change; the
+// panes' text is not part of it.
 func (m *model) layoutSig() string {
 	b, _ := json.Marshal(m.snapshot())
 	return string(b)
@@ -237,7 +279,7 @@ func (m *model) save(manual bool) tea.Cmd {
 		}
 		return nil
 	}
-	st, sv, snap := m.restore, m.saver, m.snapshot()
+	st, sv, snap := m.restore, m.saver, m.snapshotText()
 	m.saveSeq++
 	seq := m.saveSeq
 	return tea.Batch(func() tea.Msg {
@@ -252,7 +294,7 @@ func (m *model) saveNow() error {
 		return nil
 	}
 	m.saveSeq++
-	_, err := m.saver.save(m.restore, m.snapshot(), m.saveSeq)
+	_, err := m.saver.save(m.restore, m.snapshotText(), m.saveSeq)
 	return err
 }
 
