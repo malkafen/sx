@@ -208,6 +208,24 @@ func TestScreenSelection(t *testing.T) {
 	}
 }
 
+// TestSelectionWrapped copies a line the screen wrapped, in history and on
+// the screen, as one line; a line that ends short keeps its newline.
+func TestSelectionWrapped(t *testing.T) {
+	s := newScreen(10, 3)
+	defer s.close()
+	s.connect(&syncBuf{})
+	long := "0123456789abcdefghijABCDE"
+	_, _ = s.Write([]byte("x\r\n" + long + "\r\nend"))
+	s.setScroll(true)
+	s.scrollBy(2) // x and 0123456789 of history, abcdefghij
+	s.selStart(0, 0)
+	s.setScroll(false) // abcdefghij, ABCDE, end
+	s.selTo(2, 2)
+	if got, want := s.selText(), "x\n"+long+"\nend"; got != want {
+		t.Fatalf("got %q, want %q", got, want)
+	}
+}
+
 // TestSelectionShortAndWide covers the highlight past the end of a short
 // history line and a selection starting on the right half of a wide
 // character.
