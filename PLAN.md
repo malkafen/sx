@@ -175,6 +175,31 @@ shell runs without the server instead of attaching to itself.
 - The client is detached by prefix `d`, another client, or its terminal closing (it just
   exits); it resets the modes and says why. The TUI exiting ends the server.
 
+### Restore (v0.31)
+
+Like tmux-resurrect + tmux-continuum: sx saves the tabs (number, name, zoom), the pane tree of
+each tab (splits, ratios, focus) and every pane's connect request (tenant, target, ssh args,
+local shell), optionally its last lines, and brings them back at start (`internal/resurrect`).
+- Storage: `~/.local/state/sx/resurrect/snap-<UTC 20060102T150405.000000000Z>.age` (0600, dir
+  0700, atomic writes; sorting by name = by time). JSON, `version: 1`, encrypted with age to an
+  X25519 identity in `~/.config/sx/session.key` (0600, created on the first save, never
+  overwritten by a concurrent sx), kept apart so a copy of the state directory alone cannot be
+  read. A key with group/other access is refused; without a key nothing is restored.
+- A save whose content (ignoring the time) equals the last saved or restored snapshot writes
+  nothing. Restore takes the newest snapshot that decrypts and is valid; broken ones are
+  skipped, not deleted. After a write, snapshots older than `restore_days` and then the oldest
+  beyond `restore_max_mb` in total are deleted; the newest is always kept.
+- Lock: a non-blocking flock on `resurrect/lock`, held for the life of the process. Only the
+  holder restores and saves; a second sx (`detach: false`, or sx in a local shell) does neither.
+- config.yaml: `restore` (default true), `restore_text` (false), `restore_lines` (100, 1..5000),
+  `restore_interval` (minutes, 30, at most 10080; 0 = only on exit and on demand),
+  `restore_max_mb` (10, at most 10240), `restore_days` (30, at most 3650). Absent, negative,
+  zero (except `restore_interval: 0`) or ill-typed values take the default, each key on its own;
+  larger values are cut to the maximum.
+- The key's directory is fsynced after the key is linked in place, before a snapshot is
+  encrypted to it. The cached key is re-checked on every use (permissions, same file); a `Store`
+  is safe for concurrent use.
+
 ### Tabs (v0.4) and panes (v0.5)
 
 One sx process holds many ssh sessions, like tmux windows. The first tab is always the host

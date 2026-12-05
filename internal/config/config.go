@@ -11,6 +11,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"gopkg.in/yaml.v3"
 
@@ -362,6 +363,34 @@ type global struct {
 	// by default).
 	Stats *bool `yaml:"stats,omitempty"`
 	OSC52 *bool `yaml:"osc52,omitempty"`
+	// Restore* control saved tabs and panes (see RestoreSettings). Kept raw
+	// so that a value of the wrong type falls back to its default instead of
+	// becoming zero, and is written back unchanged.
+	RestoreLayout   *rawValue `yaml:"restore,omitempty"`
+	RestoreText     *rawValue `yaml:"restore_text,omitempty"`
+	RestoreLines    *rawValue `yaml:"restore_lines,omitempty"`
+	RestoreInterval *rawValue `yaml:"restore_interval,omitempty"`
+	RestoreMaxMB    *rawValue `yaml:"restore_max_mb,omitempty"`
+	RestoreDays     *rawValue `yaml:"restore_days,omitempty"`
+}
+
+// rawValue keeps a YAML value undecoded; decoding it never fails.
+type rawValue struct{ node *yaml.Node }
+
+func (r *rawValue) UnmarshalYAML(n *yaml.Node) error { r.node = n; return nil }
+func (r rawValue) MarshalYAML() (any, error)         { return r.node, nil }
+
+// decode stores the value in p (a pointer to a pointer); false if absent or
+// of another type. A non-empty tag (e.g. "!!int": yaml.v3 truncates 1.5 into
+// an int) is required unless the value is null.
+func (r *rawValue) decode(tag string, p any) bool {
+	if r == nil || r.node == nil {
+		return false
+	}
+	if t := r.node.ShortTag(); tag != "" && t != tag && t != "!!null" {
+		return false
+	}
+	return r.node.Decode(p) == nil
 }
 
 func saveGlobal(g global) error {
@@ -436,6 +465,54 @@ func StatsEnabled() bool {
 func OSC52Enabled() bool {
 	g := loadGlobal()
 	return g.OSC52 == nil || *g.OSC52
+}
+
+// Restore holds the settings of saved tabs and panes.
+type Restore struct {
+	Layout   bool
+	Text     bool
+	Lines    int
+	Interval time.Duration // 0: no periodic snapshots
+	MaxBytes int64
+	MaxAge   time.Duration
+}
+
+// Upper bounds of the restore* keys, applied before converting to durations
+// and byte sizes so that they cannot overflow.
+const (
+	maxRestoreLines    = 5000
+	maxRestoreInterval = 7 * 24 * 60 // minutes
+	maxRestoreMB       = 10240
+	maxRestoreDays     = 3650
+)
+
+// RestoreSettings reads the restore* keys of config.yaml; absent, negative,
+// zero (restore_interval: 0 means off) or ill-typed values fall back to the
+// defaults, too large ones are cut to the maximum.
+func RestoreSettings() Restore {
+	g := loadGlobal()
+	flag := func(v *rawValue, def bool) bool {
+		var p *bool
+		if !v.decode("", &p) || p == nil {
+			return def
+		}
+		return *p
+	}
+	num := func(v *rawValue, def, hi int, zero bool) int {
+		var p *int
+		if !v.decode("!!int", &p) || p == nil || *p < 0 || (*p == 0 && !zero) {
+			return def
+		}
+		return min(*p, hi)
+	}
+	return Restore{
+		Layout:   flag(g.RestoreLayout, true),
+		Text:     flag(g.RestoreText, false),
+		Lines:    num(g.RestoreLines, 100, maxRestoreLines, false),
+		Interval: time.Duration(num(g.RestoreInterval, 30, maxRestoreInterval, true)) * time.Minute,
+		MaxBytes: int64(num(g.RestoreMaxMB, 10, maxRestoreMB, false)) << 20,
+		MaxAge:   time.Duration(num(g.RestoreDays, 30, maxRestoreDays, false)) * 24 * time.Hour,
+	}
 }
 
 // SetCurrentTenant persists the active tenant.
