@@ -113,28 +113,19 @@ func HostExists(t, name string) bool {
 
 // AddHost adds a new host to tenant t without connecting.
 func AddHost(t string, h config.Host) error {
-	f, err := config.LoadHosts(t)
-	if err != nil {
-		return err
-	}
-	if f.Find(h.Name) != nil {
-		return fmt.Errorf("host %q already exists in tenant %s", h.Name, t)
-	}
-	f.Hosts = append(f.Hosts, h)
-	return saveHosts(t, f)
+	return editHosts(t, func(f *config.HostsFile) error {
+		if f.Find(h.Name) != nil {
+			return fmt.Errorf("host %q already exists in tenant %s", h.Name, t)
+		}
+		f.Hosts = append(f.Hosts, h)
+		return nil
+	})
 }
 
 // UpdateHost replaces host old with h. A rename also renames jump references
 // and history; a stored password is moved separately (vault.go).
 func UpdateHost(t, old string, h config.Host) error {
-	f, err := config.LoadHosts(t)
-	if err != nil {
-		return err
-	}
-	if err := f.Replace(old, h); err != nil {
-		return err
-	}
-	err = saveHosts(t, f)
+	err := editHosts(t, func(f *config.HostsFile) error { return f.Replace(old, h) })
 	if ok(err) && h.Name != old {
 		_ = history.Rename(t, old, h.Name)
 	}
@@ -144,17 +135,15 @@ func UpdateHost(t, old string, h config.Host) error {
 // RemoveHost deletes a host and its history. Its stored password is dropped
 // the next time the vault is written.
 func RemoveHost(t, name string) error {
-	f, err := config.LoadHosts(t)
-	if err != nil {
-		return err
-	}
-	if users := f.UsedAsJump(name); len(users) > 0 {
-		return fmt.Errorf("%s is the jump host of %s", name, strings.Join(users, ", "))
-	}
-	if !f.Remove(name) {
-		return fmt.Errorf("host %q: %w", name, config.ErrNotFound)
-	}
-	err = saveHosts(t, f)
+	err := editHosts(t, func(f *config.HostsFile) error {
+		if users := f.UsedAsJump(name); len(users) > 0 {
+			return fmt.Errorf("%s is the jump host of %s", name, strings.Join(users, ", "))
+		}
+		if !f.Remove(name) {
+			return fmt.Errorf("host %q: %w", name, config.ErrNotFound)
+		}
+		return nil
+	})
 	if ok(err) {
 		_ = history.Forget(t, name)
 	}
@@ -172,19 +161,17 @@ func CopyName(t, name string) string {
 
 // SetAuth sets the auth method of a host.
 func SetAuth(t, name, auth string) error {
-	f, err := config.LoadHosts(t)
-	if err != nil {
-		return err
-	}
-	h := f.Find(name)
-	if h == nil {
-		return fmt.Errorf("host %q: %w", name, config.ErrNotFound)
-	}
-	if h.Auth == auth {
+	return editHosts(t, func(f *config.HostsFile) error {
+		h := f.Find(name)
+		if h == nil {
+			return fmt.Errorf("host %q: %w", name, config.ErrNotFound)
+		}
+		if h.Auth == auth {
+			return errNoChange
+		}
+		h.Auth = auth
 		return nil
-	}
-	h.Auth = auth
-	return saveHosts(t, f)
+	})
 }
 
 // ResolveTarget returns what a target from the command line connects to: the

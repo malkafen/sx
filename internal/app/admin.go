@@ -37,29 +37,28 @@ func ImportSSHConfig(t, file string) (*ImportResult, error) {
 	}
 	defer r.Close()
 	imported, warns := sshconfig.Parse(r)
-	f, err := config.LoadHosts(t)
-	if err != nil {
-		return nil, err
-	}
 	res := &ImportResult{Warnings: warns}
-	for _, im := range imported {
-		res.Warnings = append(res.Warnings, im.Warnings...)
-		if f.Find(im.Host.Name) != nil {
-			res.Skipped = append(res.Skipped, Skip{im.Host.Name, "name exists"})
-			continue
+	err = editHosts(t, func(f *config.HostsFile) error {
+		for _, im := range imported {
+			res.Warnings = append(res.Warnings, im.Warnings...)
+			if f.Find(im.Host.Name) != nil {
+				res.Skipped = append(res.Skipped, Skip{im.Host.Name, "name exists"})
+				continue
+			}
+			f.Hosts = append(f.Hosts, im.Host)
+			if err := f.Validate(); err != nil {
+				f.Hosts = f.Hosts[:len(f.Hosts)-1]
+				res.Skipped = append(res.Skipped, Skip{im.Host.Name, err.Error()})
+				continue
+			}
+			res.Added = append(res.Added, im.Host.Name)
 		}
-		f.Hosts = append(f.Hosts, im.Host)
-		if err := f.Validate(); err != nil {
-			f.Hosts = f.Hosts[:len(f.Hosts)-1]
-			res.Skipped = append(res.Skipped, Skip{im.Host.Name, err.Error()})
-			continue
+		if len(res.Added) == 0 {
+			return errNoChange
 		}
-		res.Added = append(res.Added, im.Host.Name)
-	}
-	if len(res.Added) == 0 {
-		return res, nil
-	}
-	return res, saveHosts(t, f)
+		return nil
+	})
+	return res, err
 }
 
 // HasInclude reports whether ~/.ssh/config includes sx's ssh_config.

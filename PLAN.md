@@ -451,7 +451,10 @@ stacked ones, joined with `┼ ├ ┤ ┬ ┴` from a cell grid; border cells n
 3. **No plaintext secrets on disk**, nor in argv/env/logs.
 4. **No network** except the ssh that sx starts.
 5. **No shell** on the local side.
-6. Atomic writes (temp + fsync + rename), files 0600, directories 0700.
+6. Atomic writes (temp + fsync + rename), files 0600, directories 0700. Every
+   read-modify-write of a hosts.yaml or the vault holds an exclusive `flock` on
+   `~/.config/sx/.lock`, so several sx processes (a TUI, `sx run`, `sx cp`) never lose
+   each other's changes.
 7. The master password is entered only in the TUI, never from env/arguments/stdin.
 
 ## Tenants

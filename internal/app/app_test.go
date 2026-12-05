@@ -111,6 +111,44 @@ func setup(t *testing.T) *env {
 	return e
 }
 
+// TestConcurrentEdits: hosts and passwords saved at the same time (as by
+// several sx processes) are all kept.
+func TestConcurrentEdits(t *testing.T) {
+	setup(t)
+	const master = "correct horse battery"
+	if err := CreateVault(master); err != nil {
+		t.Fatal(err)
+	}
+	var wg sync.WaitGroup
+	for i := range 8 {
+		wg.Go(func() {
+			name := "h" + string(rune('a'+i))
+			if err := AddHost("lab", config.Host{Name: name, Host: "192.0.2.1"}); err != nil {
+				t.Error(err)
+			}
+			if err := SetPassword("lab", master, name, "pw"); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	wg.Wait()
+	hs, _ := Hosts("lab")
+	names := make([]string, len(hs))
+	for i, h := range hs {
+		names[i] = h.Name
+		if h.Auth != "password" {
+			t.Errorf("%s: auth %q", h.Name, h.Auth)
+		}
+	}
+	if len(names) != 8 {
+		t.Fatalf("hosts: %v", names)
+	}
+	pws, err := Passwords("lab", master, names)
+	if err != nil || len(pws) != 8 {
+		t.Fatalf("passwords: %d %v", len(pws), err)
+	}
+}
+
 func (e *env) connect(mode, target string, args ...string) (*Session, Result) {
 	e.t.Helper()
 	return e.connectReq(mode, Request{Tenant: "lab", Target: target, Args: args})
