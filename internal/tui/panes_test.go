@@ -331,23 +331,17 @@ func TestSelectDrag(t *testing.T) {
 	if run(m, mouse(tea.MouseActionRelease, 0, 2)); *got != "24\n25\n26\n27\n2" || m.status != "copied 13 characters" {
 		t.Fatalf("copied %q, status %q", *got, m.status)
 	}
+	if l := s.lines(false); s.hasSel() || strings.Contains(l[1], "7m") {
+		t.Fatalf("the release kept the highlight: %q", l)
+	}
 	if _, cmd := m.Update(dragTickMsg{gen}); cmd != nil {
 		t.Fatal("a tick after the release scrolled")
 	}
 
 	_, _ = s.Write([]byte("\r\n31"))
-	if l := s.lines(false); !strings.Contains(l[1], "7m") || strings.TrimSpace(ansi.Strip(l[1])) != "24" || s.selText() != "24\n25\n26\n27\n2" {
-		t.Fatalf("after output: %q", l)
-	}
 	m.key(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("q")}) // a scroll key
-	if !s.hasSel() {
-		t.Fatal("a scroll key dropped the selection")
-	}
 	m.key(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("x")})
 	in.take(t, "x")
-	if s.hasSel() {
-		t.Fatal("a key sent to ssh kept the selection")
-	}
 
 	s.setScroll(true)
 	s.scrollBy(2)
@@ -390,8 +384,8 @@ func TestSelectClicks(t *testing.T) {
 		t.Fatal("one click copied")
 	}
 	run(m, click(8, 1))
-	if *got != "world" || m.status != "copied 5 characters" {
-		t.Fatalf("double click copied %q", *got)
+	if *got != "world" || m.status != "copied 5 characters" || s.hasSel() {
+		t.Fatalf("double click copied %q, highlight kept %v", *got, s.hasSel())
 	}
 	run(m, click(8, 1))
 	if *got != "hello world" {

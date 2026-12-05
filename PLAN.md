@@ -317,7 +317,8 @@ stacked ones, joined with `┼ ├ ┤ ┬ ┴` from a cell grid; border cells n
   with newlines, except a line filled to the pane's right edge, taken as wrapped and joined to
   the next one without a newline) and reports `copied N characters`; a click without a drag selects nothing. Two
   and three presses on the same cell within 400 ms select and copy a word (run of non-space
-  cells) and the line. The selection is dropped by the next press, a key sent to that pane's
+  cells) and the line. The release of the button drops the highlight once the text is copied;
+  before that the selection is dropped by the next press, a key sent to that pane's
   ssh (scroll-mode keys keep it), a switch between main and alternate screen, a resize, or the
   pane closing. Clipboard: inside tmux `tmux load-buffer -w -` (tmux 3.2+ also sets the outer
   terminal's clipboard), falling back to `tmux load-buffer -`; outside tmux OSC 52 in one write;
