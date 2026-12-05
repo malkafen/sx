@@ -131,6 +131,28 @@ func TestRestoreSettings(t *testing.T) {
 	}
 }
 
+// TestBrokenGlobalKept: a config.yaml that does not parse is reported and
+// never written over.
+func TestBrokenGlobalKept(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	if err := SetCurrentTenant("lab"); err != nil { // no config.yaml yet
+		t.Fatal(err)
+	}
+	yml := "prefix: ctrl+a\nosc52: [false\n"
+	if err := os.WriteFile(paths.GlobalConfig(), []byte(yml), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := SetCurrentTenant("web"); err == nil {
+		t.Fatal("SetCurrentTenant wrote over a broken config.yaml")
+	}
+	if b, _ := os.ReadFile(paths.GlobalConfig()); string(b) != yml {
+		t.Fatalf("config.yaml changed:\n%s", b)
+	}
+	if p, err := LoadPrefix(); err == nil || p.Key != DefaultPrefix {
+		t.Fatalf("LoadPrefix: %v %v", p, err)
+	}
+}
+
 func TestChain(t *testing.T) {
 	f := &HostsFile{Hosts: []Host{{Name: "a", Host: "h", Jump: "b"}, {Name: "b", Host: "h", Jump: "c"}, {Name: "c", Host: "h"}}}
 	ch, err := f.Chain("a")

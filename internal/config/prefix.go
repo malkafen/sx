@@ -50,7 +50,10 @@ func ParsePrefix(s string) (Prefix, error) {
 // when unset; an invalid value gives the default and the error.
 func LoadPrefix() (Prefix, error) {
 	def, _ := ParsePrefix(DefaultPrefix)
-	g := loadGlobal()
+	g, err := readGlobal()
+	if err != nil {
+		return def, err
+	}
 	if g.Prefix == "" {
 		return def, nil
 	}

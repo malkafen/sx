@@ -428,11 +428,25 @@ func (f *HostsFile) FreeName(base string) string {
 }
 
 func loadGlobal() global {
-	var g global
-	if b, err := os.ReadFile(paths.GlobalConfig()); err == nil {
-		_ = yaml.Unmarshal(b, &g)
-	}
+	g, _ := readGlobal()
 	return g
+}
+
+// readGlobal fails when config.yaml exists but cannot be read or parsed;
+// writers must not save over it then, or the user's settings are lost.
+func readGlobal() (global, error) {
+	var g global
+	b, err := os.ReadFile(paths.GlobalConfig())
+	if errors.Is(err, os.ErrNotExist) {
+		return g, nil
+	}
+	if err == nil {
+		err = yaml.Unmarshal(b, &g)
+	}
+	if err != nil {
+		return g, fmt.Errorf("%s: %w", paths.GlobalConfig(), err)
+	}
+	return g, nil
 }
 
 // CurrentTenant resolves flag > last used tenant (config.yaml) > global.
@@ -517,7 +531,10 @@ func RestoreSettings() Restore {
 
 // SetCurrentTenant persists the active tenant.
 func SetCurrentTenant(t string) error {
-	g := loadGlobal()
+	g, err := readGlobal()
+	if err != nil {
+		return err
+	}
 	g.Current = t
 	return saveGlobal(g)
 }
@@ -597,7 +614,7 @@ func MigrateDefault() (bool, error) {
 			}
 		}
 	}
-	if g := loadGlobal(); g.Current == legacyDefaultTenant {
+	if g, err := readGlobal(); err == nil && g.Current == legacyDefaultTenant {
 		g.Current = DefaultTenant
 		return true, saveGlobal(g)
 	}
