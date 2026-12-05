@@ -243,7 +243,7 @@ status line. The prefix key shows the load at once. Messages are short: `X close
   `prefix`/`prefix2` sx asks tmux in the background and passes it as tmux-prefix `b`, binding a
   free `b` to `send-prefix` [`-2`], else as the prefix twice if that is bound; hints say so), then: `m`/`0` the `sx` list tab, `1`..`9` tab by its stable number (`no tab N` if none
   has it), `n`/`p` next/previous, `;` or Tab last (`l` before v0.17), `,` rename (empty = host name), `x` close the
-  pane, `&` the tab (with a confirmation), `w` tab menu, `t` the tenant menu (a choice shows that tenant's list tab), `?` help, the prefix again sends its byte.
+  pane, `&` the tab (with a confirmation), `w` tab menu, `t` the tenant menu (a choice shows that tenant's list tab), `F12` enables passthrough, `?` help, the prefix again sends its byte.
 - After ssh exits: an interactive session that logged in closes its tab and the status says
   `back from X`; a remote command or a failure keeps the tab with `X: exit N · r reconnect ·
   enter close`. A session that logged in and then exits with 255 (ssh's own error: dropped
@@ -254,7 +254,7 @@ status line. The prefix key shows the load at once. Messages are short: `X close
   `-E` log both end up there); a bare `Connection to … closed.` gives no reason.
 - `r` on an exited pane connects again with the same request (target, ssh options, command;
   not the +groups); after the login the new session takes the pane's place (its focus and
-  sync stay) and the status says `X reconnected`. A failed login leaves the old pane as it was.
+  sync and passthrough stay) and the status says `X reconnected`. A failed login leaves the old pane as it was.
 - ssh prompts in a running session (e.g. a second password through ProxyJump) still open TUI
   windows.
 - Keys typed while a login completes go to the new session (not the prefix and its command).
@@ -287,6 +287,11 @@ stacked ones, joined with `┼ ├ ┤ ┬ ┴` from a cell grid; border cells n
   of the same tab, each encoding it for its own terminal mode; a key in a pane without the flag
   goes only there. Only within one tab. The tab shows `≡` in the bar, and the bar's right end while the
   focused pane is a sync pane.
+- Passthrough: prefix F12 enables a per-pane flag and leaves scroll mode. While its live pane
+  is focused, keys including the prefix use the normal ssh and multi-input path; plain F12
+  disables it. Mouse focus and scrolling stay unchanged, including scroll mode entered by the
+  mouse, where keys still go to ssh. An exited pane ignores the flag. The tab label shows `⇣`
+  for its focused live pane and the bar shows `keys → web1 · F12 back` when active.
 - Scrollback (v0.7): after every write the lines the vt emulator moved to its main-screen
   scrollback (the alternate screen has its own, ignored) go into a ring of 5000 lines per pane,
   numbered by a running count. Prefix `[` / PgUp enters a per-pane scroll mode whose view

@@ -109,6 +109,31 @@ func TestTabBarMarks(t *testing.T) {
 	}
 }
 
+func TestPassthroughBar(t *testing.T) {
+	p1, p2 := mkPane("web1", false, 0), mkPane("web2", false, 0)
+	defer p1.scr.close()
+	defer p2.scr.close()
+	p1.passthrough = true
+	tb := &tab{name: "web1", num: 1, root: &node{p: p1}, focus: p1}
+	tb.split(p1, p2, true)
+	m := &model{w: 120, tabs: []*tab{tb}, active: 1}
+	if bar := ansi.Strip(m.tabBar()); !strings.Contains(bar, "⇣web1(2)") || !strings.Contains(bar, "keys → web1 · F12 back") {
+		t.Fatalf("active: %q", bar)
+	}
+	m.active = 0
+	if bar := ansi.Strip(m.tabBar()); !strings.Contains(bar, "⇣web1(2)") || strings.Contains(bar, "F12 back") {
+		t.Fatalf("inactive tab: %q", bar)
+	}
+	m.active, tb.focus = 1, p2
+	if bar := ansi.Strip(m.tabBar()); strings.Contains(bar, "⇣") || strings.Contains(bar, "F12 back") {
+		t.Fatalf("other pane: %q", bar)
+	}
+	tb.focus, p1.done = p1, true
+	if bar := ansi.Strip(m.tabBar()); strings.Contains(bar, "⇣") || strings.Contains(bar, "F12 back") {
+		t.Fatalf("exited pane: %q", bar)
+	}
+}
+
 // TestSxTab covers the host list tab: always first, labelled sx, reached
 // with the prefix and m or 0.
 func TestSxTab(t *testing.T) {

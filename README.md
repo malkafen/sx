@@ -273,6 +273,7 @@ except the prefix (`ctrl+b` as in tmux; `prefix:` in `config.yaml` changes it; i
 | `x` | close the pane and its ssh session (confirm with `y`) |
 | `&` | close the tab with all its panes |
 | `s` / `a` | multi-input: mark the pane / all panes of the tab (again: unmark) |
+| F12 | passthrough for the focused pane; plain F12 turns it off |
 | `[` / PgUp | scroll mode: the history of the pane (PgUp also goes a page up) |
 | `w` | list of tabs |
 | `i` | the load of the focused pane's host in the tab bar: on / off |
@@ -287,8 +288,15 @@ Multi-input: keys typed in a marked (`≡`) pane go to every marked pane of the 
 command on several servers. An unmarked pane still gets only its own input; the tab shows `≡`
 while it has marked panes, and the right end of the tab bar while the focused pane is marked.
 
+Passthrough: prefix F12 sends all keys, including the prefix, to the focused pane, useful for
+tmux on the remote host. Plain F12 returns to sx keys. The setting follows the pane when you
+focus another pane with the mouse; multi-input still applies. The tab shows `⇣` when its focused
+pane has passthrough, and the bar shows `keys → web1 · F12 back`. It is ignored while a pane has
+exited, and resumes if that pane reconnects. Enabling it leaves scroll mode; the mouse still
+scrolls and selects as usual, but keys go to ssh even if the mouse enters scroll mode again.
+
 Scrollback: every pane keeps the last 5000 lines that scrolled off its screen (not those of
-full-screen programs such as vim or less). In scroll mode no key goes to ssh: ↑ ↓ / `k` `j` move
+full-screen programs such as vim or less). In scroll mode, unless passthrough is on, no key goes to ssh: ↑ ↓ / `k` `j` move
 a line, PgUp PgDn / `b` `f` / Space a page, `ctrl+u` `ctrl+d` half a page, `g` / Home the top,
 `G` / End the bottom; `q`, Esc, Enter or `ctrl+c` return to the live screen. New output does not
 move the view. The position (`scroll 120/843`) of the focused pane is shown in the tab bar. Prefix commands still work; the mode stays with its pane.

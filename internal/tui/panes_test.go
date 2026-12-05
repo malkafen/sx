@@ -117,6 +117,97 @@ func TestScrollMode(t *testing.T) {
 	}
 }
 
+func TestPanePassthrough(t *testing.T) {
+	p1, p2 := mkPane("web1", false, 0), mkPane("web2", false, 0)
+	defer p1.scr.close()
+	defer p2.scr.close()
+	var in1, in2 syncBuf
+	p1.scr.connect(&in1)
+	p2.scr.connect(&in2)
+	tb := &tab{name: "web1", num: 1, root: &node{p: p1}, focus: p1}
+	p1.t = tb
+	tb.split(p1, p2, true)
+	m := &model{w: 120, h: 6, tabs: []*tab{tb}, active: 1}
+	press := func(k tea.KeyType) { m.key(tea.KeyMsg{Type: k}) }
+	click := func(x int) {
+		m.update(tea.MouseMsg{X: x, Y: 2, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
+		m.update(tea.MouseMsg{X: x, Y: 2, Button: tea.MouseButtonLeft, Action: tea.MouseActionRelease})
+	}
+
+	p1.scr.setScroll(true)
+	press(tea.KeyCtrlB)
+	press(tea.KeyF12)
+	if !p1.passthrough || p2.passthrough || m.status != "passthrough on: F12 back" {
+		t.Fatalf("flags %v %v, status %q", p1.passthrough, p2.passthrough, m.status)
+	}
+	if on, _, _, _ := p1.scr.scrollPos(); on {
+		t.Fatal("enabling passthrough did not leave scroll mode")
+	}
+	press(tea.KeyCtrlB)
+	in1.take(t, "\x02")
+	if m.prefix {
+		t.Fatal("prefix armed in passthrough")
+	}
+
+	click(90)
+	if tb.focus != p2 {
+		t.Fatal("mouse did not focus the other pane")
+	}
+	press(tea.KeyCtrlB)
+	if !m.prefix {
+		t.Fatal("other pane did not handle prefix normally")
+	}
+	press(tea.KeyCtrlB)
+	in2.take(t, "\x02")
+	click(10)
+	if tb.focus != p1 {
+		t.Fatal("mouse did not return focus to the first pane")
+	}
+	p1.sync, p2.sync = true, true
+	p1.scr.setScroll(true) // the mouse can re-enter scroll mode
+	press(tea.KeyCtrlB)
+	in1.take(t, "\x02")
+	in2.take(t, "\x02")
+	press(tea.KeyF12)
+	if p1.passthrough || m.status != "passthrough off" {
+		t.Fatalf("flag %v, status %q", p1.passthrough, m.status)
+	}
+	p1.scr.setScroll(false)
+	press(tea.KeyCtrlB)
+	if !m.prefix {
+		t.Fatal("prefix did not return after F12")
+	}
+	press(tea.KeyCtrlB)
+	in1.take(t, "\x02")
+	in2.take(t, "\x02")
+}
+
+func TestExitedPaneIgnoresPassthrough(t *testing.T) {
+	setup(t, "lab")
+	p := mkPane("web1", false, 0)
+	p.done, p.passthrough = true, true
+	p.gone = make(chan struct{})
+	tb := &tab{name: "web1", num: 1, root: &node{p: p}, focus: p}
+	p.t = tb
+	m := &model{w: 120, tabs: []*tab{tb}, active: 1, conn: &connecting{}}
+	var in syncBuf
+	p.scr.connect(&in)
+	m.key(digitKey("r")) // reconnect is blocked by the existing login
+	if m.prefix || !p.passthrough {
+		t.Fatal("exited pane handled reconnect as passthrough")
+	}
+	m.key(tea.KeyMsg{Type: tea.KeyCtrlB})
+	m.key(digitKey("m"))
+	if m.active != 0 {
+		t.Fatal("exited pane did not handle the prefix")
+	}
+	m.switchTab(1)
+	m.key(tea.KeyMsg{Type: tea.KeyEnter})
+	if len(m.tabs) != 0 {
+		t.Fatal("enter did not close the exited pane")
+	}
+}
+
 func TestWheel(t *testing.T) {
 	s := newScreen(20, 5)
 	defer s.close()

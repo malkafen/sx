@@ -212,7 +212,7 @@ func (m *model) reconnect(p *pane) tea.Cmd {
 // replacePane puts p in the place of the exited pane old in node n.
 func (m *model) replacePane(old *pane, n *node, p *pane) tea.Cmd {
 	t := old.t
-	n.p, p.t, p.sync = p, t, old.sync
+	n.p, p.t, p.sync, p.passthrough = p, t, old.sync, old.passthrough
 	if t.focus == old {
 		t.focus = p
 	}
@@ -400,7 +400,7 @@ func (m *model) sessionKey(t *tab, k tea.KeyMsg) tea.Cmd {
 	if p == nil {
 		return nil
 	}
-	if on, _, _, _ := p.scr.scrollPos(); on {
+	if on, _, _, _ := p.scr.scrollPos(); on && (!p.passthrough || p.done) {
 		p.scrollKey(k)
 		return nil
 	}
@@ -451,6 +451,12 @@ func (m *model) prefixCmd(k tea.KeyMsg) tea.Cmd {
 	}
 	panes := t != nil && t.root.p == nil
 	switch s := k.String(); s {
+	case "f12":
+		if p != nil && !p.done {
+			p.passthrough = true
+			p.scr.setScroll(false)
+			m.setStatus("passthrough on: F12 back", false)
+		}
 	case m.prefixKey().Key:
 		if p != nil && !p.done {
 			for _, q := range t.targets() {
@@ -685,6 +691,9 @@ func (m *model) tabParts() []string {
 		if t.syncCount() > 0 {
 			name = "≡" + name
 		}
+		if t.focus != nil && t.focus.passthrough && !t.focus.done {
+			name = "⇣" + name
+		}
 		mark := ""
 		if t.done() {
 			mark = "✗"
@@ -701,9 +710,12 @@ func (m *model) tabParts() []string {
 // focused pane, the prefix icon, scroll position or status, then the load.
 // A fresh status takes the place of the load for a while.
 func (m *model) barRight() string {
-	var right, scroll string
+	var right, scroll, passthrough string
 	if t := m.tab(); t != nil && t.focus != nil {
 		scroll = t.focus.scrollLabel()
+		if t.focus.passthrough && !t.focus.done {
+			passthrough = "keys → " + t.focus.label() + " · F12 back"
+		}
 	}
 	status := ""
 	room := max(0, m.w/2)
@@ -724,6 +736,10 @@ func (m *model) barRight() string {
 	switch {
 	case m.prefix:
 		right = strings.Replace(right, stBar.Foreground(lipgloss.Color("245")).Render(" ⌨ "), stTabOn.Render(" ⌨ "), 1)
+	case passthrough != "" && note:
+		right += status
+	case passthrough != "":
+		right += stTabOn.Render(" "+passthrough+" ") + status
 	case scroll != "":
 		if status != "" {
 			scroll, _, _ = strings.Cut(scroll, " · ") // without the key hints
