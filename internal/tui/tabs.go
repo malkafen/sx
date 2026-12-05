@@ -698,6 +698,9 @@ func (m *model) renameTab(t *tab) tea.Cmd {
 	p.in.CursorEnd()
 	p.submit = func(m *model, v string) tea.Cmd {
 		m.close(p)
+		if m.tabIndex(t) < 0 {
+			return nil
+		}
 		if v = strings.TrimSpace(v); v == "" {
 			v = t.root.panes()[0].label()
 		}
@@ -712,12 +715,17 @@ func (m *model) renameTab(t *tab) tea.Cmd {
 func (m *model) tabMenu() overlay {
 	u := &menu{ttl: "tabs", cur: m.active}
 	u.items = append(u.items, menuItem{"sx host list", func(m *model) tea.Cmd { m.switchTab(0); return nil }})
-	for i, t := range m.tabs {
-		pos, label := i+1, fmt.Sprintf("%d %s", t.num, t.name)
+	for _, t := range m.tabs {
+		label := fmt.Sprintf("%d %s", t.num, t.name)
 		if n := len(t.root.panes()); n > 1 {
 			label += fmt.Sprintf(" (%d panes)", n)
 		}
-		u.items = append(u.items, menuItem{label, func(m *model) tea.Cmd { m.switchTab(pos); return nil }})
+		u.items = append(u.items, menuItem{label, func(m *model) tea.Cmd {
+			if i := m.tabIndex(t); i > 0 {
+				m.switchTab(i)
+			}
+			return nil
+		}})
 	}
 	return u
 }
