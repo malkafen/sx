@@ -364,8 +364,9 @@ type dragTickMsg struct{ gen int }
 
 // copiedMsg reports the copy of n characters to the clipboard.
 type copiedMsg struct {
-	n   int
-	err error
+	n     int
+	err   error
+	label string
 }
 
 // pointer handles a mouse report. A press on a pane focuses it and starts
@@ -554,7 +555,7 @@ func copySel(p *pane) tea.Cmd {
 	if s == "" {
 		return nil
 	}
-	return func() tea.Msg { return copiedMsg{utf8.RuneCountInString(s), copyText(s)} }
+	return func() tea.Msg { return copiedMsg{n: utf8.RuneCountInString(s), err: copyText(s)} }
 }
 
 // scrollLine scrolls a pane a line into its history (up) or back, leaving

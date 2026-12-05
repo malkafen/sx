@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/charmbracelet/bubbles/textinput"
 	tea "github.com/charmbracelet/bubbletea"
@@ -159,6 +160,7 @@ func (m *model) batchLabel() string {
 // openPane shows a logged-in session: in a new tab or as a split.
 func (m *model) openPane(c *connecting) tea.Cmd {
 	p := &pane{s: c.s, c: c, scr: newScreen(m.sessionSize()), gone: make(chan struct{})}
+	p.scr.osc52 = !m.noOSC52
 	p.scr.connect(c.s.Attach(p.scr))
 	for _, k := range c.typed {
 		p.scr.key(k)
@@ -238,7 +240,21 @@ func (m *model) paneOutput(p *pane) tea.Cmd {
 	if i != m.active {
 		p.t.activity = true
 	}
-	return p.watch()
+	return tea.Batch(p.watch(), m.copyRemote(p))
+}
+
+func (m *model) copyRemote(p *pane) tea.Cmd {
+	p.scr.mu.Lock()
+	s := p.scr.clipboard
+	p.scr.clipboard = ""
+	p.scr.mu.Unlock()
+	if s != "" && !m.noOSC52 {
+		label := p.label()
+		return func() tea.Msg {
+			return copiedMsg{n: utf8.RuneCountInString(s), err: copyText(s), label: label}
+		}
+	}
+	return nil
 }
 
 // paneExited handles the end of a session shown in a pane: a normal end
@@ -247,13 +263,14 @@ func (m *model) paneOutput(p *pane) tea.Cmd {
 func (m *model) paneExited(p *pane) tea.Cmd {
 	p.done = true
 	r := p.s.Finish()
+	cp := m.copyRemote(p)
 	if p.closing || (r.Authed && !p.s.HasCommand() && !r.Lost()) {
-		return m.closePane(p)
+		return tea.Batch(cp, m.closePane(p))
 	}
 	if r.Lost() {
 		m.setStatus(lostMsg(p.label(), r), true)
 	}
-	return nil
+	return cp
 }
 
 // lostMsg says that the connection of a logged-in session dropped and,

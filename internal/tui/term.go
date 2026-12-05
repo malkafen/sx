@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"encoding/base64"
 	"io"
 	"math"
 	"strings"
@@ -29,21 +30,23 @@ const histMax = 5000
 // A mouse selection runs from anc to hd in these line numbers, so it stays
 // on its text when output arrives or the view scrolls.
 type screen struct {
-	mu       sync.Mutex
-	vt       *vt.Emulator
-	q        chan []byte   // encoded input for ssh
-	changed  chan struct{} // output arrived since the last wait (capacity 1)
-	hist     []uv.Line     // ring, the oldest line at head once full
-	head     int
-	added    int
-	scroll   bool
-	top      int
-	anchored bool // a selection was started at anc
-	sel      bool // the selection anc…hd is not empty
-	anc, hd  spot
-	wasAlt   bool // the alternate screen was shown after the last write
-	shape    int  // cursor shape asked for by DECSCUSR, 0 the default
-	mouse    map[ansi.Mode]bool
+	mu        sync.Mutex
+	vt        *vt.Emulator
+	q         chan []byte   // encoded input for ssh
+	changed   chan struct{} // output arrived since the last wait (capacity 1)
+	clipboard string        // latest remote clipboard text, guarded by mu
+	osc52     bool
+	hist      []uv.Line // ring, the oldest line at head once full
+	head      int
+	added     int
+	scroll    bool
+	top       int
+	anchored  bool // a selection was started at anc
+	sel       bool // the selection anc…hd is not empty
+	anc, hd   spot
+	wasAlt    bool // the alternate screen was shown after the last write
+	shape     int  // cursor shape asked for by DECSCUSR, 0 the default
+	mouse     map[ansi.Mode]bool
 }
 
 // spot is a cell of a screen's text: a line number and a column.
@@ -53,12 +56,32 @@ type spot struct{ line, col int }
 // terminal queries while ssh output is written, before connect is called.
 func newScreen(w, h int) *screen {
 	s := &screen{vt: vt.NewEmulator(max(1, w), max(1, h)),
-		q: make(chan []byte, 1024), changed: make(chan struct{}, 1), mouse: make(map[ansi.Mode]bool)}
+		q: make(chan []byte, 1024), changed: make(chan struct{}, 1), mouse: make(map[ansi.Mode]bool), osc52: true}
 	s.vt.SetCallbacks(vt.Callbacks{
 		EnableMode:  func(m ansi.Mode) { s.mouse[m] = true },
 		DisableMode: func(m ansi.Mode) { delete(s.mouse, m) },
 	})
 	s.vt.SetScrollbackSize(histMax)
+	s.vt.RegisterOscHandler(52, func(data []byte) bool {
+		if !s.osc52 {
+			return true
+		}
+		parts := strings.SplitN(string(data), ";", 3)
+		if len(parts) != 3 || parts[0] != "52" || parts[2] == "" || len(parts[2]) > base64.StdEncoding.EncodedLen(1<<20) {
+			return true
+		}
+		for _, c := range parts[1] {
+			if !strings.ContainsRune("cpsq01234567", c) {
+				return true
+			}
+		}
+		payload := parts[2] + strings.Repeat("=", (4-len(parts[2])%4)%4)
+		b, err := base64.StdEncoding.Strict().DecodeString(payload)
+		if err == nil && len(b) > 0 && len(b) <= 1<<20 {
+			s.clipboard = string(b)
+		}
+		return true
+	})
 	s.vt.RegisterCsiHandler(ansi.Command(0, ' ', 'q'), func(params ansi.Params) bool {
 		s.shape = 0
 		if n, _, ok := params.Param(0, 0); ok && n <= 6 {

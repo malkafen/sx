@@ -1,7 +1,9 @@
 package tui
 
 import (
+	"encoding/base64"
 	"fmt"
+	"os"
 	"strings"
 	"testing"
 
@@ -10,6 +12,7 @@ import (
 
 	"github.com/malkafen/sx/internal/app"
 	"github.com/malkafen/sx/internal/config"
+	"github.com/malkafen/sx/internal/paths"
 )
 
 func TestPaneTree(t *testing.T) {
@@ -493,6 +496,88 @@ func run(m *model, cmd tea.Cmd) tea.Cmd {
 	}
 	_, next := m.Update(cmd())
 	return next
+}
+
+func TestRemoteOSC52(t *testing.T) {
+	setup(t, "lab")
+	got := stubCopy(t)
+	m := New(Options{Tenant: "lab"}).(*model)
+	p := mkPane("web1", true, 0)
+	defer p.scr.close()
+	p.gone = make(chan struct{})
+	p.st.tried = true
+	tb := &tab{root: &node{p: p}, focus: p}
+	p.t = tb
+	m.tabs, m.active = []*tab{tb}, 1
+
+	copyOutput := func(seq string) {
+		t.Helper()
+		_, _ = p.scr.Write([]byte(seq))
+		_, cmd := m.Update(p.watch()())
+		msg := cmd()
+		batch, ok := msg.(tea.BatchMsg)
+		if !ok || len(batch) != 2 {
+			t.Fatalf("expected watch and copy commands, got %T", msg)
+		}
+		run(m, batch[1])
+	}
+	for _, end := range []string{"\a", "\x1b\\"} {
+		*got = ""
+		copyOutput("\x1b]52;c;aGVsbG8=" + end)
+		if *got != "hello" || m.status != "copied 5 characters from web1" {
+			t.Fatalf("copied %q, status %q", *got, m.status)
+		}
+	}
+	copyOutput("\x1b]52;ps;5pel5pys\a")
+	if *got != "日本" || m.status != "copied 2 characters from web1" {
+		t.Fatalf("unicode copy %q, status %q", *got, m.status)
+	}
+	copyOutput("\x1b]52;c;YQ=\a")
+	if *got != "a" {
+		t.Fatalf("partial padding: %q", *got)
+	}
+	large := strings.Repeat("a", 1<<20)
+	copyOutput("\x1b]52;c;" + base64.StdEncoding.EncodeToString([]byte(large)) + "\a")
+	if *got != large || m.status != "copied 1048576 characters from web1" {
+		t.Fatalf("maximum copy: %d bytes, status %q", len(*got), m.status)
+	}
+
+	for _, payload := range []string{"c;?", "c;", "c;%%%", "x;aGVsbG8=", "c;YQ===", "c;" + base64.StdEncoding.EncodeToString(make([]byte, (1<<20)+1))} {
+		*got = ""
+		_, _ = p.scr.Write([]byte("\x1b]52;" + payload + "\a"))
+		if p.scr.clipboard != "" {
+			t.Fatalf("accepted invalid OSC 52: %.20q", payload)
+		}
+		_, _ = m.Update(p.watch()())
+	}
+	select {
+	case b := <-p.scr.q:
+		t.Fatalf("answered a clipboard query: %q", b)
+	default:
+	}
+	_, _ = p.scr.Write([]byte("\x1b]52;;Zmlyc3Q\a\x1b]52;7;c2Vjb25k\a"))
+	_, cmd := m.Update(p.watch()())
+	batch := cmd().(tea.BatchMsg)
+	run(m, batch[1])
+	if *got != "second" {
+		t.Fatalf("latest copy: %q", *got)
+	}
+
+	if err := os.WriteFile(paths.GlobalConfig(), []byte("osc52: false\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	disabled := New(Options{Tenant: "lab"}).(*model)
+	disabled.tabs, disabled.active = []*tab{tb}, 1
+	p.scr.osc52 = !disabled.noOSC52
+	*got = ""
+	_, _ = p.scr.Write([]byte("\x1b]52;c;aGVsbG8=\a"))
+	if cmd := disabled.copyRemote(p); cmd != nil {
+		t.Fatal("disabled OSC 52 produced a copy command")
+	}
+	_, _ = disabled.Update(p.watch()())
+	if *got != "" || disabled.status != "" || p.scr.clipboard != "" {
+		t.Fatalf("disabled: copied %q, status %q", *got, disabled.status)
+	}
 }
 
 func TestSelectDrag(t *testing.T) {
