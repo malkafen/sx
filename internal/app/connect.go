@@ -754,6 +754,16 @@ func (s *Session) dest() string {
 
 // save adds the address to the tenant and returns the host name.
 func (s *Session) save() (string, error) {
+	var name string
+	err := locked(func() error {
+		var err error
+		name, err = s.saveLocked()
+		return err
+	})
+	return name, err
+}
+
+func (s *Session) saveLocked() (string, error) {
 	f, err := config.LoadHosts(s.req.Tenant)
 	if err != nil {
 		return "", err
@@ -761,7 +771,7 @@ func (s *Session) save() (string, error) {
 	a := s.addr
 	if c := findCompatible(f, a); c != nil {
 		s.Host = c.Name
-		return c.Name, s.applyGroups()
+		return c.Name, s.applyGroupsLocked()
 	}
 	base := s.req.Name
 	if base == "" {
@@ -795,6 +805,10 @@ func (s *Session) save() (string, error) {
 
 // applyGroups adds the requested groups to the saved host s.Host, once.
 func (s *Session) applyGroups() error {
+	return locked(s.applyGroupsLocked)
+}
+
+func (s *Session) applyGroupsLocked() error {
 	if len(s.req.Groups) == 0 || s.grouped || s.Host == "" {
 		return nil
 	}

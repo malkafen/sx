@@ -46,8 +46,12 @@ func HasPassword(t, master, host string) (bool, error) {
 
 // update opens (or, if create is set and none exists, creates) the vault,
 // applies fn, drops passwords of tenants and hosts that no longer exist and
-// saves.
+// saves, all under the lock.
 func update(master string, create bool, fn func(d *vault.Data) error) error {
+	return locked(func() error { return updateLocked(master, create, fn) })
+}
+
+func updateLocked(master string, create bool, fn func(d *vault.Data) error) error {
 	d, err := vault.Open(master)
 	if err == vault.ErrNoVault && create {
 		if err := vault.ValidateMaster(master); err != nil {
@@ -141,9 +145,11 @@ func ChangeMaster(old, new string) error {
 	if err := vault.ValidateMaster(new); err != nil {
 		return err
 	}
-	d, err := vault.Open(old)
-	if err != nil {
-		return err
-	}
-	return vault.Save(new, d)
+	return locked(func() error {
+		d, err := vault.Open(old)
+		if err != nil {
+			return err
+		}
+		return vault.Save(new, d)
+	})
 }
