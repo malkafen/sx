@@ -1,0 +1,292 @@
+package tui
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"slices"
+	"sync"
+	"time"
+
+	tea "github.com/charmbracelet/bubbletea"
+
+	"github.com/malkafen/sx/internal/app"
+	"github.com/malkafen/sx/internal/resurrect"
+)
+
+// Restore: with Options.Restore the tabs and panes are saved (2 s after the
+// layout changed, every restore_interval, on prefix ctrl+s and when sx
+// stops) and brought back at start. A restored pane shows an exited pane
+// with a placeholder session (app.Restored) until a batch of reconnects
+// puts a logged-in session in its place.
+
+// saveDelay is how long a changed layout waits before it is saved, so a
+// burst of changes is written once.
+const saveDelay = 2 * time.Second
+
+type saveDueMsg struct{ gen int }
+type saveTickMsg struct{ gen int }
+type layoutSavedMsg struct {
+	changed bool
+	err     error
+	manual  bool
+}
+
+// saver keeps the writes in the order their snapshots were built: an older
+// snapshot whose write comes late is dropped.
+type saver struct {
+	mu   sync.Mutex
+	done int
+}
+
+func (sv *saver) save(st *resurrect.Store, snap *resurrect.Snapshot, seq int) (bool, error) {
+	sv.mu.Lock()
+	defer sv.mu.Unlock()
+	if seq < sv.done {
+		return false, nil
+	}
+	sv.done = seq
+	return st.Save(snap)
+}
+
+// snapshot is the saved form of all session tabs.
+func (m *model) snapshot() *resurrect.Snapshot {
+	snap := &resurrect.Snapshot{Tabs: []resurrect.Tab{}}
+	for i, t := range m.tabs {
+		if t.root == nil {
+			continue
+		}
+		if i+1 == m.active {
+			snap.Active = t.num
+		}
+		snap.Tabs = append(snap.Tabs, resurrect.Tab{Num: t.num, Name: t.name, Zoom: t.zoom, Root: t.root.snap(t.focus)})
+	}
+	return snap
+}
+
+func (n *node) snap(focus *pane) *resurrect.Node {
+	if n.p != nil {
+		return &resurrect.Node{Pane: snapPane(n.p, n.p == focus)}
+	}
+	return &resurrect.Node{Wide: n.wide, Ratio: n.ratio, A: n.a.snap(focus), B: n.b.snap(focus)}
+}
+
+// snapPane is the saved form of a pane: the request it reconnects with.
+func snapPane(p *pane, focus bool) *resurrect.Pane {
+	r := p.s.Retry()
+	return &resurrect.Pane{Tenant: r.Tenant, Target: r.Target, Args: slices.Clone(r.Args), Name: r.Name, Local: r.Local,
+		Saved: p.s.NamedHost(), Command: p.s.HasCommand(), Focus: focus, Sync: p.sync, Passthrough: p.passthrough}
+}
+
+// restoredPane is a saved pane as an exited pane with an empty screen.
+func (m *model) restoredPane(sp *resurrect.Pane) *pane {
+	s := app.Restored(app.Request{Tenant: sp.Tenant, Target: sp.Target, Args: slices.Clone(sp.Args), Name: sp.Name, Local: sp.Local}, sp.Saved)
+	p := &pane{s: s, scr: newScreen(m.sessionSize()), done: true, sync: sp.Sync, passthrough: sp.Passthrough, gone: make(chan struct{})}
+	p.scr.osc52 = !m.noOSC52
+	return p
+}
+
+func (m *model) restoreNode(sn *resurrect.Node, t *tab, parent *node) *node {
+	n := &node{parent: parent}
+	if sn.Pane != nil {
+		n.p = m.restoredPane(sn.Pane)
+		n.p.t = t
+		if sn.Pane.Focus || t.focus == nil {
+			t.focus = n.p
+		}
+		return n
+	}
+	n.wide, n.ratio = sn.Wide, sn.Ratio
+	n.a, n.b = m.restoreNode(sn.A, t, n), m.restoreNode(sn.B, t, n)
+	return n
+}
+
+// applySnapshot creates the saved tabs with restored panes and returns the
+// panes to reconnect: those of the shown tab first, then the other tabs by
+// number, each tab's left to right, top to bottom. Panes that ran a remote
+// command are left for r.
+func (m *model) applySnapshot(snap *resurrect.Snapshot) []*pane {
+	for _, st := range snap.Tabs {
+		t := &tab{name: st.Name, num: st.Num}
+		t.root = m.restoreNode(st.Root, t, nil)
+		t.zoom = st.Zoom && t.root.p == nil
+		m.insertTab(t)
+		m.relayout(t)
+	}
+	for i, t := range m.tabs {
+		if t.num == snap.Active {
+			m.active = i + 1
+		}
+	}
+	tabs := slices.Clone(m.tabs)
+	if t := m.tab(); t != nil {
+		tabs = append([]*tab{t}, slices.DeleteFunc(tabs, func(x *tab) bool { return x == t })...)
+	}
+	var redo []*pane
+	for _, t := range tabs {
+		for _, p := range t.root.panes() {
+			if !p.s.HasCommand() {
+				redo = append(redo, p)
+			}
+		}
+	}
+	return redo
+}
+
+// restoreAtStart brings back the newest snapshot of the store.
+func (m *model) restoreAtStart() {
+	snap, err := m.restore.Load()
+	switch {
+	case errors.Is(err, resurrect.ErrNone):
+	case err != nil:
+		m.setStatus("not restored: "+err.Error(), true)
+	case len(snap.Tabs) > 0 && len(m.tabs) == 0:
+		ps := m.applySnapshot(snap)
+		what := fmt.Sprintf("restored %d tabs", len(snap.Tabs))
+		if len(snap.Tabs) == 1 {
+			what = "restored 1 tab"
+		}
+		m.setStatus(what, false)
+		if len(ps) > 0 {
+			m.redo = &batch{n: len(ps), queue: ps, keep: true, what: what}
+		}
+	}
+}
+
+// begin reconnects the restored panes one after another, then connects to
+// the start target.
+func (m *model) begin() tea.Cmd {
+	if m.redo == nil {
+		return m.nextOpen()
+	}
+	m.batch, m.redo = m.redo, nil
+	return m.connEnded(&connecting{})
+}
+
+// restoring: the reconnects of a restore are pending or running; open
+// requests wait for them.
+func (m *model) restoring() bool { return m.redo != nil || m.batch != nil && m.batch.keep }
+
+// hostGone: a restored pane of a saved host that its tenant no longer has;
+// the name is not tried as an address.
+func hostGone(p *pane) bool {
+	r := p.s.Retry()
+	return p.s.Restored() && p.s.NamedHost() && !app.HostExists(r.Tenant, r.Target)
+}
+
+// nextOpen opens what waits while nothing connects: the start target, then
+// the queued open requests of later sx command lines, one at a time. A
+// request that connects nothing (an ambiguous target) lets the next one go.
+func (m *model) nextOpen() tea.Cmd {
+	for m.redo == nil && m.batch == nil && m.conn == nil {
+		if m.start.Target != "" {
+			if cmd := m.startTarget(); cmd != nil {
+				return cmd
+			}
+			continue
+		}
+		if len(m.opens) == 0 {
+			return nil
+		}
+		o := m.opens[0]
+		m.opens = m.opens[1:]
+		if cmd := m.openNow(o); cmd != nil {
+			return cmd
+		}
+	}
+	return nil
+}
+
+// layoutSig is the signature of the saved layout, to notice a change.
+func (m *model) layoutSig() string {
+	b, _ := json.Marshal(m.snapshot())
+	return string(b)
+}
+
+// saveCheck schedules a save saveDelay after the layout changed.
+func (m *model) saveCheck() tea.Cmd {
+	if m.restore == nil {
+		return nil
+	}
+	sig := m.layoutSig()
+	if sig == m.sig {
+		return nil
+	}
+	m.sig = sig
+	m.saveGen++
+	gen := m.saveGen
+	return tea.Tick(saveDelay, func(time.Time) tea.Msg { return saveDueMsg{gen} })
+}
+
+// saveTick is the next periodic save, nil when they are off.
+func (m *model) saveTick() tea.Cmd {
+	if m.restore == nil || m.every <= 0 {
+		return nil
+	}
+	m.everyGen++
+	gen := m.everyGen
+	return tea.Tick(m.every, func(time.Time) tea.Msg { return saveTickMsg{gen} })
+}
+
+// save writes the layout in the background; every save starts the period
+// of the periodic one again.
+func (m *model) save(manual bool) tea.Cmd {
+	if m.restore == nil {
+		if manual {
+			m.setSlip("layout saving is off")
+		}
+		return nil
+	}
+	st, sv, snap := m.restore, m.saver, m.snapshot()
+	m.saveSeq++
+	seq := m.saveSeq
+	return tea.Batch(func() tea.Msg {
+		changed, err := sv.save(st, snap, seq)
+		return layoutSavedMsg{changed, err, manual}
+	}, m.saveTick())
+}
+
+// saveNow writes the layout at once, when sx stops.
+func (m *model) saveNow() error {
+	if m.restore == nil {
+		return nil
+	}
+	m.saveSeq++
+	_, err := m.saver.save(m.restore, m.snapshot(), m.saveSeq)
+	return err
+}
+
+// saveUpdate handles the messages of this file.
+func (m *model) saveUpdate(msg tea.Msg) (tea.Cmd, bool) {
+	switch msg := msg.(type) {
+	case saveDueMsg:
+		if msg.gen != m.saveGen {
+			return nil, true
+		}
+		return m.save(false), true
+	case saveTickMsg:
+		if msg.gen != m.everyGen {
+			return nil, true
+		}
+		return m.save(false), true
+	case layoutSavedMsg:
+		switch {
+		case msg.err != nil:
+			// a failing background save reports once, not every time
+			if e := msg.err.Error(); msg.manual || e != m.saveErr {
+				m.saveErr = e
+				m.setStatus("layout not saved: "+e, true)
+			}
+		case msg.manual && msg.changed:
+			m.saveErr = ""
+			m.setStatus("layout saved", false)
+		case msg.manual:
+			m.saveErr = ""
+			m.setStatus("layout unchanged", false)
+		default:
+			m.saveErr = ""
+		}
+		return nil, true
+	}
+	return nil, false
+}

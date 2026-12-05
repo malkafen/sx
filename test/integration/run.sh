@@ -3,6 +3,7 @@
 # client container drives bin/sx (build it first: make) through a pty.
 # Then tmux.py runs a remote tmux in an sx pane on one host per TMUX_VERSIONS
 # entry ("apt" is Debian's package, others are tmux releases built from source).
+# restore.py restarts sx and checks that its tabs and panes come back.
 # IT_SCRIPTS="tmux" runs only that part.
 set -eu
 versions=${TMUX_VERSIONS:-apt 3.7c 3.8}
@@ -41,7 +42,8 @@ done
 sleep 1
 docker run --rm --name sx-it-client --network sx-it-front \
   -v "$bin:/sx:ro" -v "$work:/keys:ro" -v "$here/it.py:/it.py:ro" -v "$here/tmux.py:/tmux.py:ro" \
-  -e TMUX_HOSTS="$tmuxhosts" -e IT_SCRIPTS="${IT_SCRIPTS:-it tmux}" \
+  -v "$here/restore.py:/restore.py:ro" \
+  -e TMUX_HOSTS="$tmuxhosts" -e IT_SCRIPTS="${IT_SCRIPTS:-it tmux restore}" \
   sx-it-client sh -c 'mkdir -m700 -p ~/.ssh && cp /keys/k ~/.ssh/k && chmod 600 ~/.ssh/k &&
     touch ~/.ssh/config && ssh-keyscan -q bastion $TMUX_HOSTS > ~/.ssh/known_hosts 2>/dev/null &&
     for s in $IT_SCRIPTS; do python3 -u /$s.py || exit 1; done'

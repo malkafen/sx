@@ -75,6 +75,7 @@ type Pane struct {
 	Args        []string `json:"args,omitempty"`
 	Name        string   `json:"name,omitempty"`
 	Local       bool     `json:"local,omitempty"`
+	Saved       bool     `json:"saved,omitempty"`   // Target named a saved host: not retried as an address
 	Command     bool     `json:"command,omitempty"` // runs a remote command: not reconnected by itself
 	Focus       bool     `json:"focus,omitempty"`
 	Sync        bool     `json:"sync,omitempty"`

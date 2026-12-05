@@ -199,6 +199,42 @@ local shell), optionally its last lines, and brings them back at start (`interna
 - The key's directory is fsynced after the key is linked in place, before a snapshot is
   encrypted to it. The cached key is re-checked on every use (permissions, same file); a `Store`
   is safe for concurrent use.
+- Owner: `cmd/sx` locks the store right before `tui.Run`, so only the interactive TUI
+  (with detach the `SX_ROLE=tui` child, not the client or the server; not `run`, `cp`,
+  `-- cmd`, askpass) and only with `restore` on; it passes it as `tui.Options.Restore`
+  (`json:"-"`: not in open requests). `ErrLocked`: no restore, no saving, silently; other
+  errors: the same with `restore off: <err>` in the status line.
+- Restore at start (`tui.New`, so before any session tab): the newest snapshot gives its tabs
+  (number, name, zoom, tree with ratios and parent links, focus, the shown tab) with
+  *restored panes*: exited panes (`done`) with an empty screen and a placeholder session
+  (`app.Restored`: label, retry, tenant and command from the request; close, cancel, resize,
+  finish, sample, output do nothing), `name: not connected · r reconnect · enter close`,
+  not live (quit, the "open" column). Sync and passthrough come back. Status `restored N tabs`.
+- Then a batch reconnects them (`batch.queue`, `keep`: the shown tab stays): the shown tab's
+  panes, then the other tabs by number, each tab's panes in tree order; the usual connecting
+  window with `(i/n)`, ssh questions and the master password. After the login the session takes
+  the pane's place as for `r` (no `X reconnected` per pane); a failure, a Prepare error or Esc
+  leaves restored panes. A pane with a remote command is skipped (`r` runs it); a pane whose
+  tab closed meanwhile too (not counted). A pane saved with `saved: true` (its target named a
+  saved host, `Session.NamedHost`) whose tenant has no such host any more is not tried as an
+  address, also not by `r` until the host is back: `name: host not found · r reconnect ·
+  enter close`. At the end the status says
+  `restored N tabs · C of Q panes connected` (an error when C < Q; command panes are not
+  queued). The start target and open requests that arrive meanwhile are queued (`m.opens`) and
+  opened afterwards, the start target first in its own tenant; after every finished login,
+  and after a request that connects nothing (an ambiguous target), the next one goes while
+  no batch and no login runs. Requests arriving while the queue is not empty join it.
+- Saving (all in `Update`, the write in a `tea.Cmd`, ordered by a sequence number so a late
+  older write is dropped): 2 s after an update that changed the layout's signature (JSON of the
+  snapshot; a generation counter keeps one save per burst), every `restore_interval` (each save
+  starts the period again), prefix `ctrl+s` (`layout saved` / `layout unchanged` / the error;
+  a `ctrl+s` prefix sends itself as for every key), and synchronously in `tui.Run` after the
+  program stopped, before the sessions are closed (quit, SIGHUP, SIGTERM, SIGINT: `tui.Run`
+  handles them alone with `tea.WithoutSignalHandler`, Bubble Tea's handler could block the
+  shutdown; ctrl+c in raw mode stays a key). A background error is
+  shown once until it changes. A pane is saved as `Retry()` (no groups) plus `HasCommand`,
+  `NamedHost`, focus, sync, passthrough; exited and restored panes too; `Active` is the shown
+  tab's number.
 
 ### Tabs (v0.4) and panes (v0.5)
 
@@ -272,7 +308,7 @@ status line. The prefix key shows the load at once. Messages are short: `X close
   `prefix`/`prefix2` sx asks tmux in the background and passes it as tmux-prefix `b`, binding a
   free `b` to `send-prefix` [`-2`], else as the prefix twice if that is bound; hints say so), then: `m`/`0` the `sx` list tab, `1`..`9` tab by its stable number (`no tab N` if none
   has it), `n`/`p` next/previous, `;` or Tab last (`l` before v0.17), `,` rename (empty = host name), `x` close the
-  pane, `&` the tab (with a confirmation), `w` tab menu, `t` the tenant menu (a choice shows that tenant's list tab), `F12` enables passthrough, `?` help, the prefix again sends its byte.
+  pane, `&` the tab (with a confirmation), `w` tab menu, `t` the tenant menu (a choice shows that tenant's list tab), `F12` enables passthrough, `ctrl+s` saves the layout (see Restore), `?` help, the prefix again sends its byte.
 - After ssh exits: an interactive session that logged in closes its tab and the status says
   `back from X`; a remote command or a failure keeps the tab with `X: exit N · r reconnect ·
   enter close`. A session that logged in and then exits with 255 (ssh's own error: dropped
@@ -548,7 +584,8 @@ make test vet cross  # unit tests, vet, linux/darwin amd64/arm64
 make it              # Docker integration: bastion (key) -> target (password), pty, TUI;
                      # tmux.py: a remote tmux (TMUX_VERSIONS, default "apt 3.7c 3.8":
                      # Debian's package and releases built from source) with prefix
-                     # passthrough, mouse, OSC 52 and focus events
+                     # passthrough, mouse, OSC 52 and focus events;
+                     # restore.py: tabs and panes back after a restart, restore: false
 ```
 
 Without a local Go: `make GO="docker run --rm -u $(id -u) -v $PWD:/src -w /src

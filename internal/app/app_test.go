@@ -2,6 +2,7 @@ package app
 
 import (
 	"bytes"
+	"context"
 	"io"
 	"os"
 	"path/filepath"
@@ -724,8 +725,12 @@ func TestPrepareExistingAddress(t *testing.T) {
 		t.Fatalf("%+v %v", s, err)
 	}
 	s, err = Prepare(Request{Tenant: "lab", Target: "deploy@w.lan"})
-	if err != nil || s.Existing != "" {
-		t.Fatalf("%+v %v", s, err)
+	if err != nil || s.Existing != "" || s.NamedHost() {
+		t.Fatalf("an address is not a named host: %+v %v", s, err)
+	}
+	s, err = Prepare(Request{Tenant: "lab", Target: "web1"})
+	if err != nil || !s.NamedHost() || !HostExists("lab", "web1") || HostExists("lab", "w.lan") || HostExists("other", "web1") {
+		t.Fatalf("named %+v %v", s, err)
 	}
 }
 
@@ -866,5 +871,46 @@ func TestLocalShell(t *testing.T) {
 	}
 	if f, _ := config.LoadHosts("lab"); len(f.Hosts) != 0 {
 		t.Fatalf("saved %+v", f.Hosts)
+	}
+}
+
+// TestRestoredSession: the placeholder of a restored pane answers from its
+// request and does nothing else, without blocking.
+func TestRestoredSession(t *testing.T) {
+	s := Restored(Request{Tenant: "lab", Target: "web1", Args: []string{"-p", "2222", "--", "uptime"}, Groups: []string{"prod"}}, true)
+	if !s.Restored() || s.Label() != "web1" || s.Tenant() != "lab" || !s.HasCommand() || s.Host != "" || !s.NamedHost() {
+		t.Fatalf("restored %+v", s)
+	}
+	if r := s.Retry(); r.Target != "web1" || r.Groups != nil || strings.Join(r.Args, " ") != "-p 2222 -- uptime" {
+		t.Fatalf("retry %+v", r)
+	}
+	s.Close()
+	s.Cancel()
+	s.Resize(24, 80)
+	done := make(chan Result, 1)
+	go func() { done <- s.Finish() }()
+	select {
+	case r := <-done:
+		if r.Authed || r.Code != 0 || r.Err != nil {
+			t.Fatalf("result %+v", r)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("Finish blocks")
+	}
+	if _, err := s.Sample(context.Background()); err != ErrNoSample {
+		t.Fatalf("sample: %v", err)
+	}
+	if s.Output() != "" {
+		t.Fatal("output")
+	}
+	l := Restored(Request{Tenant: "lab", Target: "ignored", Local: true}, true)
+	if l.Label() != LocalLabel || !l.Retry().Local || l.HasCommand() || l.NamedHost() {
+		t.Fatalf("local %+v", l.Retry())
+	}
+	if _, err := l.Sample(context.Background()); err != ErrNoSample {
+		t.Fatalf("local sample: %v", err)
+	}
+	if (&Session{}).Restored() {
+		t.Fatal("a prepared session is not restored")
 	}
 }

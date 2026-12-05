@@ -104,6 +104,13 @@ func saveHosts(t string, f *config.HostsFile) error {
 	return nil
 }
 
+// HostExists reports whether tenant t has a saved host name; an unreadable
+// hosts.yaml counts as having it, connecting reports the error.
+func HostExists(t, name string) bool {
+	f, err := config.LoadHosts(t)
+	return err != nil || f.Find(name) != nil
+}
+
 // AddHost adds a new host to tenant t without connecting.
 func AddHost(t string, h config.Host) error {
 	f, err := config.LoadHosts(t)
