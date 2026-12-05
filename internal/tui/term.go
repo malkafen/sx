@@ -254,6 +254,16 @@ func (s *screen) resize(w, h int) {
 	}
 }
 
+func (s *screen) focus(on bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if on {
+		s.vt.Focus()
+	} else {
+		s.vt.Blur()
+	}
+}
+
 // key sends a key press to ssh; it drops the selection.
 func (s *screen) key(k tea.KeyMsg) {
 	s.mu.Lock()

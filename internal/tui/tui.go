@@ -156,7 +156,7 @@ func Run(o Options) error {
 	// the alternate screen (tmux into its copy mode), which would reach ssh.
 	out := newCursorOut(os.Stdout)
 	defer out.restore()
-	opts := []tea.ProgramOption{tea.WithAltScreen(), tea.WithMouseCellMotion(), tea.WithOutput(out)}
+	opts := []tea.ProgramOption{tea.WithAltScreen(), tea.WithMouseCellMotion(), tea.WithReportFocus(), tea.WithOutput(out)}
 	p := tea.NewProgram(m, opts...)
 	hup := make(chan os.Signal, 1)
 	signal.Notify(hup, syscall.SIGHUP)
@@ -200,6 +200,8 @@ type model struct {
 	tabs     []*tab      // session tabs 1..n; tab 0 is the host list
 	active   int         // shown tab
 	last     int         // previously shown tab
+	focused  *pane       // pane last sent a focus event
+	blurred  bool        // the outer terminal is unfocused
 	prefix   bool        // the prefix key was pressed: next key is a tab command
 	pfx      config.Prefix
 	via      string        // key after tmux's prefix that passes sx's on, see tmuxVia
@@ -389,6 +391,7 @@ const statusTTL = 3500 * time.Millisecond
 type statusExpireMsg struct{ gen int }
 
 func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	defer m.syncFocus()
 	if e, ok := msg.(statusExpireMsg); ok {
 		m.noteDone = max(m.noteDone, e.gen)
 		if e.gen == m.statusGen && (!m.isErr || m.brief) && m.picking == nil {
@@ -417,6 +420,12 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
+	case tea.FocusMsg:
+		m.blurred = false
+		return m, nil
+	case tea.BlurMsg:
+		m.blurred = true
+		return m, nil
 	case tea.WindowSizeMsg:
 		m.w, m.h = msg.Width, msg.Height
 		w, h := m.sessionSize()

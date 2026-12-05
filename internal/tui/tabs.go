@@ -37,6 +37,28 @@ func (m *model) tab() *tab {
 	return nil
 }
 
+func (m *model) syncFocus() {
+	var next *pane
+	if t := m.tab(); t != nil && m.ov == nil && !m.blurred && t.focus != nil && t.focus.scr != nil {
+		next = t.focus
+	}
+	if next == m.focused {
+		return
+	}
+	if m.focused != nil {
+		for _, t := range m.tabs {
+			if t.root.find(m.focused) != nil {
+				m.focused.scr.focus(false)
+				break
+			}
+		}
+	}
+	m.focused = next
+	if next != nil {
+		next.scr.focus(true)
+	}
+}
+
 // nextTabNum is the lowest number ≥ 1 not used by a live tab.
 func (m *model) nextTabNum() int {
 	used := make(map[int]bool, len(m.tabs))

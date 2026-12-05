@@ -103,6 +103,7 @@ func TestServer(t *testing.T) {
 	a := attach(t, sock, "")
 	a.wait(t, "READY") // output before the client is kept for it
 	a.wait(t, "\x1b[?1049h")
+	a.wait(t, "\x1b[?1004h")
 	io.WriteString(a.in, "hello\n")
 	a.wait(t, "ECHO hello")
 	io.WriteString(a.in, "detach\n")
@@ -111,6 +112,9 @@ func TestServer(t *testing.T) {
 	}
 	if !strings.HasSuffix(a.out.String(), modesOff) {
 		t.Fatalf("modes not reset: %q", a.out.String())
+	}
+	if !strings.Contains(a.out.String(), "\x1b[?1004l") {
+		t.Fatal("focus reporting not reset on detach")
 	}
 
 	b := attach(t, sock, `{"Target":"web1"}`)
@@ -123,6 +127,9 @@ func TestServer(t *testing.T) {
 	io.WriteString(c.in, "quit\n")
 	if r := c.end(t); r.Code != 7 || r.Detached != "" {
 		t.Fatalf("exit: %+v", r)
+	}
+	if !strings.Contains(c.out.String(), "\x1b[?1004l") {
+		t.Fatal("focus reporting not reset on exit")
 	}
 	if code := <-done; code != 7 {
 		t.Fatalf("server code %d", code)
