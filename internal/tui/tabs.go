@@ -137,13 +137,18 @@ func (m *model) switchTab(i int) {
 // sessionSize is the area for sessions: the whole screen below the tab bar.
 func (m *model) sessionSize() (w, h int) { return m.w, max(1, m.h-1) }
 
-// batch opens several hosts one after another into the panes of one tab.
+// batch opens several hosts one after another into the panes of one tab,
+// or reconnects exited panes one after another.
 type batch struct {
-	reqs []app.Request
-	n    int   // number of hosts
-	t    *tab  // target tab; nil: a new tab for the first one
-	wide bool  // split direction for a single host into t
-	redo *pane // reconnect: the new session takes the place of this pane
+	reqs  []app.Request
+	n     int     // number of hosts
+	t     *tab    // target tab; nil: a new tab for the first one
+	wide  bool    // split direction for a single host into t
+	redo  *pane   // reconnect: the new session takes the place of this pane
+	queue []*pane // panes to reconnect after redo
+	keep  bool    // a restore: reconnects do not change the shown tab
+	ok    int     // keep: panes connected so far
+	what  string  // keep: "restored 2 tabs", the start of the final status
 }
 
 // open connects to the hosts; into tab t (split of its focused pane) or,
@@ -156,25 +161,45 @@ func (m *model) open(reqs []app.Request, t *tab, wide bool) tea.Cmd {
 	return m.connect(reqs[0])
 }
 
-// connEnded starts the next host of a batch after a login has ended.
+// connEnded starts the next host or reconnect of a batch after a login has
+// ended; panes whose tab was closed meanwhile are skipped, a pane whose
+// saved host is gone stays. Then the next queued open request follows.
 func (m *model) connEnded(c *connecting) tea.Cmd {
 	b := m.batch
 	if b == nil {
-		return nil
+		return m.nextOpen()
 	}
-	if c.aborted || len(b.reqs) == 0 {
-		m.batch = nil
-		return nil
+	if !c.aborted {
+		if len(b.reqs) > 0 {
+			r := b.reqs[0]
+			b.reqs = b.reqs[1:]
+			return m.connect(r)
+		}
+		for len(b.queue) > 0 {
+			p := b.queue[0]
+			b.queue = b.queue[1:]
+			switch {
+			case !p.done || m.tabIndex(p.t) <= 0 || p.t.root.find(p) == nil:
+				b.n--
+			case hostGone(p):
+				p.missing = true
+			default:
+				b.redo = p
+				return m.connect(p.s.Retry())
+			}
+		}
 	}
-	r := b.reqs[0]
-	b.reqs = b.reqs[1:]
-	return m.connect(r)
+	if b.keep {
+		m.setStatus(fmt.Sprintf("%s · %d of %d panes connected", b.what, b.ok, b.n), b.ok < b.n)
+	}
+	m.batch = nil
+	return m.nextOpen()
 }
 
 // batchLabel is "(2/5)" while a batch connects.
 func (m *model) batchLabel() string {
 	if b := m.batch; b != nil && b.n > 1 {
-		return fmt.Sprintf(" (%d/%d)", b.n-len(b.reqs), b.n)
+		return fmt.Sprintf(" (%d/%d)", b.n-len(b.reqs)-len(b.queue), b.n)
 	}
 	return ""
 }
@@ -229,6 +254,10 @@ func (m *model) reconnect(p *pane) tea.Cmd {
 	if m.conn != nil || m.batch != nil {
 		return nil
 	}
+	if p.missing = hostGone(p); p.missing {
+		m.setStatus(p.label()+": host not found", true)
+		return nil
+	}
 	m.batch = &batch{n: 1, redo: p}
 	return m.connect(p.s.Retry())
 }
@@ -243,12 +272,20 @@ func (m *model) replacePane(old *pane, n *node, p *pane) tea.Cmd {
 	close(old.gone)
 	old.scr.close()
 	status, isErr := m.status, m.isErr
-	cmd := m.connDone(old.s) // the old session's report gives way to the new one
-	if status == "" {
-		status, isErr = p.label()+" reconnected", false
+	var cmd tea.Cmd
+	if !old.s.Restored() {
+		cmd = m.connDone(old.s) // the old session's report gives way to the new one
+	}
+	// a restore reports once at its end, see connEnded
+	if b := m.batch; b != nil && b.keep {
+		b.ok++
+	} else {
+		if status == "" {
+			status, isErr = p.label()+" reconnected", false
+		}
+		m.switchTab(m.tabIndex(t))
 	}
 	m.setStatus(status, isErr)
-	m.switchTab(m.tabIndex(t))
 	m.relayout(t)
 	return tea.Batch(cmd, p.watch())
 }
@@ -333,7 +370,12 @@ func (m *model) closePane(p *pane) tea.Cmd {
 		t.clearStaleSync()
 		m.relayout(t)
 	}
-	cmd := m.connDone(p.s)
+	var cmd tea.Cmd
+	if p.s.Restored() {
+		p.closing = true // nothing ran: no result to report
+	} else {
+		cmd = m.connDone(p.s)
+	}
 	if p.closing {
 		name := p.label()
 		if t.root == nil {
@@ -502,6 +544,8 @@ func (m *model) prefixCmd(k tea.KeyMsg) tea.Cmd {
 				q.scr.send(string(rune(m.prefixKey().Byte)))
 			}
 		}
+	case "ctrl+s":
+		return m.save(true)
 	case "[", "pgup":
 		if p != nil {
 			p.scr.setScroll(true)

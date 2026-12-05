@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -119,6 +120,9 @@ func (m *model) connect(r app.Request) tea.Cmd {
 		}
 		return s.UsePasswords(pw)
 	}, func(m *model, err error) tea.Cmd {
+		if errors.Is(err, errCancelled) {
+			c.aborted = true // esc at the master password stops a batch too
+		}
 		switch {
 		case c.aborted:
 			err = fmt.Errorf("cancelled")
@@ -292,8 +296,8 @@ func savedMsg(name, jump string) string {
 func (m *model) connDone(s *app.Session) tea.Cmd {
 	r := s.Result
 	t := s.Tenant()
-	if t != m.tenant {
-		m.enterTenant(t)
+	if b := m.batch; t != m.tenant && (b == nil || !b.keep) {
+		m.enterTenant(t) // not for the reconnects of a restore: they span tenants
 	}
 	m.reload(r.Host)
 	if !r.Authed {

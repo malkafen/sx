@@ -27,6 +27,7 @@ type pane struct {
 	closing     bool // closed by the user or on quit
 	sync        bool // receives the keys typed in any sync pane of its tab
 	passthrough bool // sends the prefix to this pane
+	missing     bool // a restored pane whose saved host is gone, see hostGone
 	st          paneStats
 	gone        chan struct{}
 }
@@ -301,13 +302,18 @@ func (m *model) renderPane(t *tab, p *pane, w, h int) []string {
 	if p.done && h > 0 {
 		r := p.s.Result
 		msg := fmt.Sprintf("%s: exit %d", p.label(), r.Code)
+		keys := " · r reconnect · enter close "
 		switch {
+		case p.missing:
+			msg = p.label() + ": host not found"
+		case p.s.Restored():
+			msg = p.label() + ": not connected"
 		case r.Lost():
 			msg = lostMsg(p.label(), r)
 		case !r.Authed && r.LastLine != "":
 			msg = p.label() + ": " + r.LastLine
 		}
-		msg = " " + msg + " · r reconnect · enter close "
+		msg = " " + msg + keys
 		out[len(out)-1] = stSel.Render(pad(msg, w))
 	}
 	return out

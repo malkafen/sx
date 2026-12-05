@@ -278,6 +278,7 @@ except the prefix (`ctrl+b` as in tmux; `prefix:` in `config.yaml` changes it; i
 | `w` | list of tabs |
 | `i` | the load of the focused pane's host in the tab bar: on / off |
 | `t` | tenants (as `ctrl+t` in the list): choosing or creating one shows its host list |
+| `ctrl+s` | save the tabs and panes now (see [Restoring tabs after a restart](#restoring-tabs-after-a-restart)) |
 | the prefix again | send the prefix key itself to ssh |
 | `?` | all keys |
 
@@ -348,6 +349,42 @@ The cursor in a session and in the search line is the terminal's own, as in tmux
 the shape and blinking set in the terminal (e.g. a blinking bar), and a program in the session
 may change its shape (`vim` in insert mode); the shape is reset when sx exits or detaches.
 
+### Restoring tabs after a restart
+
+sx saves its tabs and panes, like tmux-resurrect with tmux-continuum, and brings them back
+the next time it starts, also after a reboot. What is saved: every tab with its number,
+name and zoom, the splits of its panes with their sizes, the focused pane and the shown tab,
+and for each pane how to connect again: tenant, host or address, ssh options, a local shell,
+the multi-input and passthrough marks. Screen contents and passwords are not saved.
+
+- When: 2 seconds after the tabs or panes change, every 30 minutes, on prefix `ctrl+s`
+  (`layout saved`, or `layout unchanged`), and when sx stops (quit, the terminal closing with
+  `detach: false`, SIGHUP, SIGTERM, SIGINT). Closing every tab and then quitting saves an empty layout.
+- Where: `~/.local/state/sx/resurrect/`, encrypted to the key `~/.config/sx/session.key`
+  (created on the first save, 0600; without it nothing is restored). Old snapshots are
+  deleted after 30 days or beyond 10 MB in all, the newest is always kept.
+- At start sx opens the saved tabs (`restored 2 tabs`) with every pane as
+  `web1: not connected · r reconnect · enter close`, then logs into them one after another
+  through the usual connecting window (`connecting to web2 (2/5)`; host key questions and
+  the master password as usual): the panes of the shown tab first, then the other tabs by
+  number, each tab's panes left to right, top to bottom. A failed login leaves its pane
+  that way and goes on with the next; Esc, also at the master password, stops the rest.
+  Local shells start again. At the end the status line says how it went:
+  `restored 2 tabs · 3 of 3 panes connected`.
+- A saved host deleted or renamed since is not tried as an address: its pane says
+  `web1: host not found · r reconnect · enter close`.
+- A pane that ran a remote command (`sx web1 -- reboot`) is never run again by itself: `r`
+  runs it on purpose.
+- A target on the command line that starts sx (`sx web1`), and `sx` command lines given
+  while the panes log in, open after the restored panes, one after another.
+- Only one sx saves and restores: the one with the sessions (with detach, the background
+  sx). A second sx, such as `sx` in a local shell of sx, does neither.
+
+`config.yaml` keys: `restore: false` turns saving and restoring off (snapshots already
+saved are kept), `restore_interval: 30` the minutes between periodic saves (0: only on
+changes, on `ctrl+s` and when sx stops; at most 10080), `restore_days: 30` and
+`restore_max_mb: 10` how long and how much is kept.
+
 ### tmux on the remote host
 
 A tmux started on the remote host in a pane works as in a plain terminal:
@@ -374,15 +411,18 @@ set -g focus-events on
 ## Files
 
 ```
-~/.config/sx/config.yaml             last tenant, prefix, detach, stats, osc52
+~/.config/sx/config.yaml             last tenant, prefix, detach, stats, osc52, restore
 ~/.config/sx/ssh_config              generated; `Include` it to use `ssh lab.web1`
 ~/.config/sx/vault.age               passwords of all tenants (age, scrypt)
+~/.config/sx/session.key             key of the saved tabs and panes
 ~/.config/sx/tenants/<t>/hosts.yaml  hosts, no secrets
 ~/.local/state/sx/<t>/history.jsonl  connection history
+~/.local/state/sx/resurrect/         saved tabs and panes (encrypted)
 ```
 
 `config.yaml` takes `detach: false` (see Detach above), `stats: false` (see Load
-above), `osc52: false` (disable remote clipboard writes, on by default) and
+above), `osc52: false` (disable remote clipboard writes, on by default), `restore: false`,
+`restore_interval`, `restore_days` and `restore_max_mb` (see Restoring tabs above) and
 `prefix: ctrl+a` (also `C-a` or `^a`): any control key with a letter
 except h, i and m, or with `\` `]` `^` `_` `@` or space.
 
@@ -407,7 +447,8 @@ when the socket path is too long.
 make            # bin/sx
 make test vet   # unit and TUI tests
 make it         # Docker integration test (bastion with a key -> target with a password,
-                #   a remote tmux; TMUX_VERSIONS="apt 3.7c 3.8", IT_SCRIPTS="it tmux")
+                #   a remote tmux, restored tabs; TMUX_VERSIONS="apt 3.7c 3.8",
+                #   IT_SCRIPTS="it tmux restore")
 ```
 
 Design notes and plans: [PLAN.md](PLAN.md). Contributor rules: [AGENTS.md](AGENTS.md).

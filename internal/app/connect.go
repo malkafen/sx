@@ -43,6 +43,9 @@ var ErrNoSample = errors.New("no load figures for this session")
 // shell, else the remote host through the session's ControlMaster. Without
 // a live socket it gives ErrNoSample and connects nowhere.
 func (s *Session) Sample(ctx context.Context) (sysstat.Sample, error) {
+	if s.restored {
+		return sysstat.Sample{}, ErrNoSample
+	}
 	if s.req.Local {
 		return sysstat.Local()
 	}
@@ -278,6 +281,9 @@ type Session struct {
 	mux    string // ControlPath of the connection, for Sample
 	ownMux bool   // sx made mux and removes it
 
+	restored bool // a placeholder that never ran, see Restored
+	named    bool // the request named a saved host, see NamedHost
+
 	// Existing is the saved host that already has the requested address when
 	// a different name was asked for in Request.Name.
 	Existing string
@@ -304,7 +310,7 @@ func Prepare(r Request) (*Session, error) {
 	s := &Session{req: r, command: command, watch: runner.CanWatchAuth(opts)}
 
 	if h := f.Find(r.Target); h != nil {
-		s.Host = h.Name
+		s.Host, s.named = h.Name, true
 	} else {
 		a, rest, err := parseAdhoc(f, r.Tenant, r.Target, opts)
 		if err != nil {
@@ -340,6 +346,25 @@ func Prepare(r Request) (*Session, error) {
 	}
 	return s, nil
 }
+
+// Restored is the placeholder session of a pane brought back from a saved
+// layout: it never ran and resolves nothing. Label, Retry, Tenant and
+// HasCommand work from r; Close, Cancel, Resize, Finish, Sample and Output
+// do nothing. named is NamedHost of the saved session.
+func Restored(r Request, named bool) *Session {
+	if r.Local {
+		r, named = Request{Tenant: r.Tenant, Target: LocalLabel, Local: true}, false
+	}
+	_, command := runner.SplitSSHArgs(r.Args)
+	return &Session{req: r, command: command, restored: true, named: named}
+}
+
+// Restored reports a placeholder made by Restored.
+func (s *Session) Restored() bool { return s.restored }
+
+// NamedHost reports whether the request named a saved host of its tenant,
+// not an address.
+func (s *Session) NamedHost() bool { return s.named }
 
 // Tenant returns the tenant of the session.
 func (s *Session) Tenant() string { return s.req.Tenant }
@@ -569,19 +594,34 @@ func (s *Session) exec(prog, op string, args []string, stdin io.Reader, stdout, 
 func (s *Session) Events() <-chan Event { return s.events }
 
 // Output returns the last line ssh printed so far.
-func (s *Session) Output() string { return s.output.get() }
+func (s *Session) Output() string {
+	if s.output == nil {
+		return ""
+	}
+	return s.output.get()
+}
 
 // Cancel stops a login in progress.
 func (s *Session) Cancel() {
 	s.cancelled.Store(true)
-	s.proc.Kill()
+	if s.proc != nil {
+		s.proc.Kill()
+	}
 }
 
 // Close ends a logged-in session (closing its tab); it still counts as used.
-func (s *Session) Close() { s.proc.Kill() }
+func (s *Session) Close() {
+	if s.proc != nil {
+		s.proc.Kill()
+	}
+}
 
 // Resize sets the pty size.
-func (s *Session) Resize(rows, cols int) { s.proc.Resize(rows, cols) }
+func (s *Session) Resize(rows, cols int) {
+	if s.proc != nil {
+		s.proc.Resize(rows, cols)
+	}
+}
 
 // ask forwards an askpass prompt to the TUI.
 func (s *Session) ask(p askpass.Prompt) (string, bool, bool) {
@@ -643,6 +683,9 @@ func (s *Session) SaveAddress() (string, error) {
 // Finish waits for ssh to exit, saves a new address after a successful
 // login and returns the result.
 func (s *Session) Finish() Result {
+	if s.restored {
+		return s.Result
+	}
 	s.finish.Do(func() {
 		<-s.exited
 		res := &s.Result

@@ -3,6 +3,7 @@
 package main
 
 import (
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -11,6 +12,7 @@ import (
 
 	"github.com/malkafen/sx/internal/askpass"
 	"github.com/malkafen/sx/internal/config"
+	"github.com/malkafen/sx/internal/resurrect"
 	"github.com/malkafen/sx/internal/secure"
 	"github.com/malkafen/sx/internal/server"
 	"github.com/malkafen/sx/internal/sshconfig"
@@ -211,6 +213,18 @@ func run(args []string, stdout, stderr io.Writer) int {
 			}
 		})
 		return attach(args, o, explicit, stderr)
+	}
+	if rs := config.RestoreSettings(); rs.Layout {
+		// another sx holding the lock restores and saves; this one does neither
+		st := resurrect.NewStore(rs)
+		release, err := st.Lock()
+		switch {
+		case err == nil:
+			o.Restore = st
+			defer release()
+		case !errors.Is(err, resurrect.ErrLocked):
+			o.RestoreErr = err
+		}
 	}
 	if err := tui.Run(o); err != nil {
 		fmt.Fprintln(stderr, "sx:", err)

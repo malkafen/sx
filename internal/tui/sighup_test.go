@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"sync"
 	"syscall"
 	"testing"
@@ -12,15 +13,34 @@ import (
 	"github.com/creack/pty"
 
 	"github.com/malkafen/sx/internal/config"
+	"github.com/malkafen/sx/internal/paths"
+	"github.com/malkafen/sx/internal/resurrect"
 )
 
 func TestRunSIGHUP(t *testing.T) {
 	if os.Getenv("SX_TEST_SIGHUP_CHILD") == "1" {
-		if err := Run(Options{Tenant: "global"}); err != nil {
+		o := Options{Tenant: "global"}
+		if os.Getenv("SX_TEST_SIGNAL") == "TERM" {
+			o.Restore = resurrect.NewStore(config.RestoreSettings())
+		}
+		if err := Run(o); err != nil {
 			t.Fatal(err)
 		}
 		return
 	}
+	t.Run("SIGHUP", func(t *testing.T) { runSignal(t, syscall.SIGHUP) })
+	// SIGTERM ends sx like SIGHUP and saves the layout
+	t.Run("SIGTERM", func(t *testing.T) {
+		runSignal(t, syscall.SIGTERM)
+		if snaps, _ := filepath.Glob(filepath.Join(paths.ResurrectDir(), "snap-*.age")); len(snaps) != 1 {
+			t.Fatalf("snapshots after SIGTERM: %v", snaps)
+		}
+	})
+	// kill -INT; ctrl+c in raw mode is a key
+	t.Run("SIGINT", func(t *testing.T) { runSignal(t, syscall.SIGINT) })
+}
+
+func runSignal(t *testing.T, sig syscall.Signal) {
 	t.Setenv("HOME", t.TempDir())
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	t.Setenv("XDG_STATE_HOME", t.TempDir())
@@ -29,7 +49,7 @@ func TestRunSIGHUP(t *testing.T) {
 		t.Fatal(err)
 	}
 	cmd := exec.Command(os.Args[0], "-test.run=^TestRunSIGHUP$")
-	cmd.Env = append(os.Environ(), "SX_TEST_SIGHUP_CHILD=1")
+	cmd.Env = append(os.Environ(), "SX_TEST_SIGHUP_CHILD=1", "SX_TEST_SIGNAL="+map[syscall.Signal]string{syscall.SIGHUP: "HUP", syscall.SIGTERM: "TERM", syscall.SIGINT: "INT"}[sig])
 	ptmx, err := pty.StartWithSize(cmd, &pty.Winsize{Rows: 30, Cols: 100})
 	if err != nil {
 		t.Fatal(err)
@@ -75,7 +95,7 @@ func TestRunSIGHUP(t *testing.T) {
 		mu.Unlock()
 		t.Fatalf("TUI did not start: %q", got)
 	}
-	if err := cmd.Process.Signal(syscall.SIGHUP); err != nil {
+	if err := cmd.Process.Signal(sig); err != nil {
 		t.Fatal(err)
 	}
 	exited := make(chan error, 1)
@@ -83,10 +103,10 @@ func TestRunSIGHUP(t *testing.T) {
 	select {
 	case err := <-exited:
 		if err != nil {
-			t.Fatalf("SIGHUP exit: %v", err)
+			t.Fatalf("%v exit: %v", sig, err)
 		}
 	case <-time.After(5 * time.Second):
-		t.Fatal("TUI did not exit after SIGHUP")
+		t.Fatalf("TUI did not exit after %v", sig)
 	}
 	<-readDone
 	mu.Lock()

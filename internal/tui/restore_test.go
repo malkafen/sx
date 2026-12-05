@@ -1,0 +1,414 @@
+package tui
+
+import (
+	"encoding/json"
+	"errors"
+	"os"
+	"strings"
+	"testing"
+	"time"
+
+	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/x/ansi"
+	"github.com/charmbracelet/x/exp/teatest"
+
+	"github.com/malkafen/sx/internal/app"
+	"github.com/malkafen/sx/internal/config"
+	"github.com/malkafen/sx/internal/paths"
+	"github.com/malkafen/sx/internal/resurrect"
+)
+
+func newStore(t *testing.T) *resurrect.Store {
+	t.Helper()
+	st := resurrect.NewStore(config.RestoreSettings())
+	release, err := st.Lock()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(release)
+	return st
+}
+
+func prepared(t *testing.T, r app.Request) *pane {
+	t.Helper()
+	s, err := app.Prepare(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return &pane{s: s, scr: newScreen(20, 5), gone: make(chan struct{})}
+}
+
+// twoTabs is tab 1 "web" (web1 | web2 running a command above a local
+// shell, focus on the shell zoomed, the right two in multi-input) and tab 3
+// "db" with passthrough, shown.
+func twoTabs(t *testing.T) *model {
+	t.Helper()
+	for _, n := range []string{"web1", "web2", "db1"} {
+		if err := app.AddHost("lab", config.Host{Name: n, Host: n + ".example.com"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	p1 := prepared(t, app.Request{Tenant: "lab", Target: "web1", Groups: []string{"prod"}})
+	p2 := prepared(t, app.Request{Tenant: "lab", Target: "web2", Args: []string{"-p", "2222", "--", "uptime"}})
+	p3 := prepared(t, app.Request{Tenant: "lab", Local: true})
+	p4 := prepared(t, app.Request{Tenant: "lab", Target: "db1"})
+	p2.sync, p3.sync, p4.passthrough = true, true, true
+	m := &model{tenant: "lab", w: 100, h: 30}
+	web := &tab{name: "web", num: 1, root: &node{p: p1}, focus: p3}
+	p1.t = web
+	web.split(p1, p2, true)
+	web.split(p2, p3, false)
+	web.root.ratio, web.root.b.ratio = 0.3, 0.6
+	web.zoom = true
+	db := &tab{name: "db", num: 3, root: &node{p: p4}, focus: p4}
+	p4.t = db
+	m.insertTab(web)
+	m.insertTab(db)
+	m.active = 2
+	return m
+}
+
+func shape(n *node) string {
+	if n.p != nil {
+		return n.p.label()
+	}
+	return "(" + shape(n.a) + map[bool]string{true: "|", false: "/"}[n.wide] + shape(n.b) + ")"
+}
+
+func TestSnapshot(t *testing.T) {
+	setup(t, "lab")
+	snap := twoTabs(t).snapshot()
+	if snap.Active != 3 || len(snap.Tabs) != 2 {
+		t.Fatalf("active %d, %d tabs", snap.Active, len(snap.Tabs))
+	}
+	web, db := snap.Tabs[0], snap.Tabs[1]
+	if web.Num != 1 || web.Name != "web" || db.Num != 3 || db.Name != "db" || !web.Zoom || db.Zoom {
+		t.Fatalf("tabs %+v %+v", web, db)
+	}
+	r := web.Root
+	if !r.Wide || r.Ratio != 0.3 || r.B.Wide || r.B.Ratio != 0.6 || r.A.Pane == nil || r.B.A.Pane == nil || r.B.B.Pane == nil {
+		t.Fatalf("tree %+v", r)
+	}
+	p1, p2, p3, p4 := r.A.Pane, r.B.A.Pane, r.B.B.Pane, db.Root.Pane
+	if p1.Target != "web1" || p1.Tenant != "lab" || !p1.Saved || p1.Focus || p1.Sync || p1.Command {
+		t.Fatalf("web1 %+v", p1)
+	}
+	if p2.Target != "web2" || strings.Join(p2.Args, " ") != "-p 2222 -- uptime" || !p2.Command || !p2.Sync || p2.Focus {
+		t.Fatalf("web2 %+v", p2)
+	}
+	if !p3.Local || p3.Saved || !p3.Focus || !p3.Sync || p3.Command {
+		t.Fatalf("local %+v", p3)
+	}
+	if p4.Command || !p4.Passthrough || !p4.Focus || p4.Text != nil {
+		t.Fatalf("db1 %+v", p4)
+	}
+	if err := (&resurrect.Snapshot{Version: resurrect.Version, Tabs: snap.Tabs}).Valid(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// TestRestoreSnapshot: a fresh model rebuilds the saved tabs with restored
+// panes and queues the reconnects, the shown tab first, without the pane
+// that ran a command; restored panes are not live sessions.
+func TestRestoreSnapshot(t *testing.T) {
+	setup(t, "lab")
+	orig := twoTabs(t)
+	st := newStore(t)
+	if _, err := st.Save(orig.snapshot()); err != nil {
+		t.Fatal(err)
+	}
+	m := New(Options{Tenant: "lab", Restore: newStoreAt(st)}).(*model)
+	if len(m.tabs) != 2 || m.tabs[0].num != 1 || m.tabs[0].name != "web" || m.tabs[1].num != 3 || m.tabs[1].name != "db" {
+		t.Fatalf("tabs %+v", m.tabs)
+	}
+	if m.active != 2 || m.status != "restored 2 tabs" {
+		t.Fatalf("active %d status %q", m.active, m.status)
+	}
+	web := m.tabs[0]
+	if got := shape(web.root); got != "(web1|(web2/local))" || web.root.ratio != 0.3 || web.root.b.ratio != 0.6 {
+		t.Fatalf("tree %s %v %v", got, web.root.ratio, web.root.b.ratio)
+	}
+	if !web.zoom || m.tabs[1].zoom {
+		t.Fatal("zoom")
+	}
+	if web.root.parent != nil || web.root.a.parent != web.root || web.root.b.b.parent != web.root.b {
+		t.Fatal("parent links")
+	}
+	ps := append(web.root.panes(), m.tabs[1].root.panes()...)
+	for _, p := range ps {
+		if !p.done || !p.s.Restored() || p.t == nil || p.t.root.find(p) == nil {
+			t.Fatalf("%s: done %v restored %v", p.label(), p.done, p.s.Restored())
+		}
+	}
+	if web.focus != ps[2] || m.tabs[1].focus != ps[3] || !ps[1].sync || !ps[2].sync || ps[0].sync || !ps[3].passthrough {
+		t.Fatal("focus or flags")
+	}
+	var order []string
+	for _, p := range m.redo.queue {
+		order = append(order, p.label())
+	}
+	if strings.Join(order, " ") != "db1 web1 local" {
+		t.Fatalf("reconnect order %v", order)
+	}
+	if n := m.liveSessions(); n != 0 || len(m.openHostNames()) != 0 {
+		t.Fatalf("live %d open %v", n, m.openHostNames())
+	}
+	if last := ansi.Strip(m.renderPane(web, ps[0], 60, 3)[2]); !strings.Contains(last, "web1: not connected · r reconnect · enter close") {
+		t.Fatalf("hint %q", last)
+	}
+	want, _ := json.Marshal(orig.snapshot())
+	if got, _ := json.Marshal(m.snapshot()); string(got) != string(want) {
+		t.Fatalf("snapshot of the restored model\n%s\nwant\n%s", got, want)
+	}
+	m.shutdown() // placeholders: nothing to wait for
+	m.closePane(ps[0])
+	if m.status != "web1 closed" || m.isErr {
+		t.Fatalf("closing a restored pane: %q", m.status)
+	}
+}
+
+// newStoreAt is another store on the same files, as the next sx start.
+func newStoreAt(st *resurrect.Store) *resurrect.Store {
+	return &resurrect.Store{Dir: st.Dir, KeyFile: st.KeyFile}
+}
+
+// TestRestoreReconnects: the restored panes log in again in their places,
+// the command pane stays restored, then the start target and the open
+// requests that came meanwhile open in order; an ambiguous one is skipped.
+func TestRestoreReconnects(t *testing.T) {
+	setup(t, "lab")
+	for _, n := range []string{"a.shell", "b.shell", "c.shell", "d.shell", "e.shell"} {
+		if err := app.AddHost("lab", config.Host{Name: n, Host: n}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	pane := func(target string, args ...string) *resurrect.Node {
+		return &resurrect.Node{Pane: &resurrect.Pane{Tenant: "lab", Target: target, Args: args, Command: len(args) > 0}}
+	}
+	st := newStore(t)
+	if _, err := st.Save(&resurrect.Snapshot{Active: 2, Tabs: []resurrect.Tab{
+		{Num: 2, Name: "work", Root: &resurrect.Node{Wide: true, Ratio: 0.5, A: pane("a.shell"), B: pane("b.shell")}},
+		{Num: 4, Name: "cmds", Root: pane("u@cmd.example", "--", "true")},
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	m := New(Options{Tenant: "lab", Target: "c.shell", Restore: newStoreAt(st)}).(*model)
+	for _, target := range []string{"shell", "d.shell", "e.shell"} {
+		if m.openRequest(Options{Tenant: "lab", Target: target}) != nil {
+			t.Fatalf("%s opened during the restore", target)
+		}
+	}
+	tm := teatest.NewTestModel(t, m, teatest.WithInitialTermSize(110, 30))
+	t.Cleanup(func() { _ = tm.Quit() })
+	// lowest free numbers: c.shell, d.shell, e.shell opened in this order
+	waitAll(t, tm, " 1 c.shell ", " 2 work(2) ", " 3 d.shell ", " 4 cmds ", " 5 e.shell ")
+	_ = tm.Quit()
+	m = tm.FinalModel(t, teatest.WithFinalTimeout(5*time.Second)).(*model)
+	defer m.shutdown()
+	if len(m.tabs) != 5 || len(m.opens) != 0 || m.filter.Value() != "shell" {
+		t.Fatalf("%d tabs, %d waiting, filter %q", len(m.tabs), len(m.opens), m.filter.Value())
+	}
+	for _, p := range m.tabs[1].root.panes() {
+		if p.done || p.s.Restored() {
+			t.Fatalf("%s not reconnected", p.label())
+		}
+	}
+	if got := shape(m.tabs[1].root); got != "(a.shell|b.shell)" {
+		t.Fatalf("tree %s", got)
+	}
+	if p := m.tabs[3].root.p; !p.done || !p.s.Restored() {
+		t.Fatal("the command pane was run")
+	}
+	if m.tab() != m.tabs[4] {
+		t.Fatalf("shown %v", m.tab())
+	}
+}
+
+// TestRestoreHostGone: a restored pane of a saved host deleted since stays
+// with a hint instead of trying its name as an address; an address saved
+// as such connects; the final status counts the connected panes.
+func TestRestoreHostGone(t *testing.T) {
+	setup(t, "lab")
+	st := newStore(t)
+	if _, err := st.Save(&resurrect.Snapshot{Active: 1, Tabs: []resurrect.Tab{{Num: 1, Name: "two", Root: &resurrect.Node{Wide: true, Ratio: 0.5,
+		A: &resurrect.Node{Pane: &resurrect.Pane{Tenant: "lab", Target: "gone.shell", Saved: true}},
+		B: &resurrect.Node{Pane: &resurrect.Pane{Tenant: "lab", Target: "u@new.shell"}},
+	}}}}); err != nil {
+		t.Fatal(err)
+	}
+	tm := start(t, Options{Tenant: "lab", Restore: newStoreAt(st)})
+	waitFor(t, tm, "restored 1 tab · 1 of 2 panes connected")
+	_ = tm.Quit()
+	m := tm.FinalModel(t, teatest.WithFinalTimeout(5*time.Second)).(*model)
+	defer m.shutdown()
+	ps := m.tabs[0].root.panes()
+	if !ps[0].missing || !ps[0].s.Restored() || ps[1].done || ps[1].s.Restored() {
+		t.Fatalf("gone: missing %v restored %v; address: done %v", ps[0].missing, ps[0].s.Restored(), ps[1].done)
+	}
+	if m.status != "restored 1 tab · 1 of 2 panes connected" || !m.isErr {
+		t.Fatalf("status %q", m.status)
+	}
+	if last := ansi.Strip(m.renderPane(m.tabs[0], ps[0], 60, 3)[2]); !strings.Contains(last, "gone.shell: host not found · r reconnect · enter close") {
+		t.Fatalf("hint %q", last)
+	}
+	if m.reconnect(ps[0]) != nil || m.batch != nil || m.status != "gone.shell: host not found" {
+		t.Fatalf("r: %q", m.status)
+	}
+	if err := app.AddHost("lab", config.Host{Name: "gone.shell", Host: "gone.shell"}); err != nil {
+		t.Fatal(err)
+	}
+	if m.reconnect(ps[0]) == nil || ps[0].missing {
+		t.Fatal("r after the host came back")
+	}
+}
+
+// TestRestoreTenantAndEsc: a failed reconnect in another tenant leaves the
+// host list where it was; esc at the master password stops the rest.
+func TestRestoreTenantAndEsc(t *testing.T) {
+	setup(t, "lab", "other")
+	if err := app.AddHost("lab", config.Host{Name: "pw.shell", Host: "pw.shell", User: "u", Auth: "password"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := app.SetPassword("lab", "lab master pass", "pw.shell", "secret"); err != nil {
+		t.Fatal(err)
+	}
+	st := newStore(t)
+	if _, err := st.Save(&resurrect.Snapshot{Active: 1, Tabs: []resurrect.Tab{{Num: 1, Name: "mix", Root: &resurrect.Node{Wide: true, Ratio: 0.5,
+		A: &resurrect.Node{Pane: &resurrect.Pane{Tenant: "other", Target: "u@bad.example"}},
+		B: &resurrect.Node{Wide: true, Ratio: 0.5,
+			A: &resurrect.Node{Pane: &resurrect.Pane{Tenant: "lab", Target: "pw.shell", Saved: true}},
+			B: &resurrect.Node{Pane: &resurrect.Pane{Tenant: "lab", Target: "u@a.shell"}},
+		},
+	}}}}); err != nil {
+		t.Fatal(err)
+	}
+	tm := start(t, Options{Tenant: "lab", Restore: newStoreAt(st)})
+	waitFor(t, tm, "master password: ")
+	key(tm, tea.KeyEsc)
+	waitFor(t, tm, "restored 1 tab · 0 of 3 panes connected")
+	_ = tm.Quit()
+	m := tm.FinalModel(t, teatest.WithFinalTimeout(5*time.Second)).(*model)
+	defer m.shutdown()
+	if m.tenant != "lab" {
+		t.Fatalf("tenant %q", m.tenant)
+	}
+	for _, p := range m.tabs[0].root.panes() {
+		if !p.done || !p.s.Restored() {
+			t.Fatalf("%s connected", p.label())
+		}
+	}
+}
+
+func TestSaveDebounce(t *testing.T) {
+	setup(t, "lab")
+	if err := os.WriteFile(paths.GlobalConfig(), []byte("restore_interval: 0\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	m := New(Options{Tenant: "lab", Restore: newStore(t)}).(*model)
+	change := func(f func(m *model)) {
+		m.Update(applyMsg(func(m *model) tea.Cmd { f(m); return nil }))
+	}
+	change(func(m *model) {})
+	if m.saveGen != 0 {
+		t.Fatal("save scheduled without a change")
+	}
+	p := &pane{s: app.Restored(app.Request{Tenant: "lab", Target: "web1"}, true), scr: newScreen(20, 5), done: true, gone: make(chan struct{})}
+	change(func(m *model) {
+		tb := &tab{name: "web1", num: 1, root: &node{p: p}, focus: p}
+		p.t = tb
+		m.insertTab(tb)
+	})
+	change(func(m *model) {})
+	if m.saveGen != 1 {
+		t.Fatalf("%d saves scheduled for one change", m.saveGen)
+	}
+	change(func(m *model) { m.tabs[0].name = "api" })
+	if m.saveGen != 2 {
+		t.Fatalf("rename: %d", m.saveGen)
+	}
+	if cmd, _ := m.saveUpdate(saveDueMsg{1}); cmd != nil {
+		t.Fatal("a superseded save ran")
+	}
+	cmd, _ := m.saveUpdate(saveDueMsg{2})
+	if msg, ok := cmd().(layoutSavedMsg); !ok || !msg.changed || msg.err != nil {
+		t.Fatalf("save: %+v", msg)
+	}
+	snap, err := newStoreAt(m.restore).Load()
+	if err != nil || len(snap.Tabs) != 1 || snap.Tabs[0].Name != "api" {
+		t.Fatalf("saved %+v %v", snap, err)
+	}
+
+	cmd = m.prefixCmd(tea.KeyMsg{Type: tea.KeyCtrlS})
+	m.Update(cmd())
+	if m.status != "layout unchanged" {
+		t.Fatalf("ctrl+s: %q", m.status)
+	}
+	m.tabs[0].name = "db"
+	m.Update(m.prefixCmd(tea.KeyMsg{Type: tea.KeyCtrlS})())
+	if m.status != "layout saved" {
+		t.Fatalf("ctrl+s after a change: %q", m.status)
+	}
+
+	m.Update(layoutSavedMsg{err: errors.New("disk full")})
+	if m.status != "layout not saved: disk full" || !m.isErr {
+		t.Fatalf("error: %q", m.status)
+	}
+	m.setStatus("web1 closed", false)
+	m.Update(layoutSavedMsg{err: errors.New("disk full")})
+	if m.status != "web1 closed" {
+		t.Fatal("the same background error reported again")
+	}
+
+	m.tabs = nil
+	if err := m.saveNow(); err != nil {
+		t.Fatal(err)
+	}
+	if snap, err := newStoreAt(m.restore).Load(); err != nil || len(snap.Tabs) != 0 {
+		t.Fatalf("after closing every tab: %+v %v", snap, err)
+	}
+}
+
+// TestNoRestoreWritesNothing: without Options.Restore nothing is read or
+// written.
+func TestNoRestoreWritesNothing(t *testing.T) {
+	setup(t, "lab")
+	m := New(Options{Tenant: "lab"}).(*model)
+	p := &pane{s: app.Restored(app.Request{Tenant: "lab", Target: "web1"}, true), scr: newScreen(20, 5), done: true, gone: make(chan struct{})}
+	m.Update(applyMsg(func(m *model) tea.Cmd {
+		tb := &tab{name: "web1", num: 1, root: &node{p: p}, focus: p}
+		p.t = tb
+		m.insertTab(tb)
+		return nil
+	}))
+	if m.saveGen != 0 || m.save(false) != nil || m.saveNow() != nil {
+		t.Fatal("save without a store")
+	}
+	if m.prefixCmd(tea.KeyMsg{Type: tea.KeyCtrlS}) != nil || m.status != "layout saving is off" {
+		t.Fatalf("ctrl+s: %q", m.status)
+	}
+	for _, f := range []string{paths.ResurrectDir(), paths.SessionKey()} {
+		if _, err := os.Stat(f); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("%s: %v", f, err)
+		}
+	}
+}
+
+// TestPrefixCtrlS: a ctrl+s prefix is sent on by the prefix twice, not a
+// save, and the help says so.
+func TestPrefixCtrlS(t *testing.T) {
+	pfx, err := config.ParsePrefix("ctrl+s")
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := &model{pfx: pfx}
+	if m.prefixCmd(tea.KeyMsg{Type: tea.KeyCtrlS}) != nil || m.status != "" {
+		t.Fatalf("status %q", m.status)
+	}
+	help := strings.Join(helpLines(true, pfx, ""), "\n")
+	if strings.Contains(help, "save the tabs") || !strings.Contains(help, "send ctrl+s to the session") {
+		t.Fatal(help)
+	}
+	if !strings.Contains(strings.Join(helpLines(true, defaultPrefix, ""), "\n"), "ctrl+s      save the tabs") {
+		t.Fatal("no ctrl+s in the help")
+	}
+}

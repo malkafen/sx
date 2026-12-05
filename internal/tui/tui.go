@@ -25,6 +25,7 @@ import (
 
 	"github.com/malkafen/sx/internal/app"
 	"github.com/malkafen/sx/internal/config"
+	"github.com/malkafen/sx/internal/resurrect"
 	"github.com/malkafen/sx/internal/server"
 	"github.com/malkafen/sx/internal/vault"
 )
@@ -88,6 +89,11 @@ type Options struct {
 	// Control connects the TUI to the sx server: it reads open requests
 	// (server.CtlOpen) and writes server.CtlDetach. nil: no server.
 	Control io.ReadWriter `json:"-"`
+	// Restore saves and brings back the tabs and panes; the caller holds
+	// its lock. nil: nothing is read or written.
+	Restore *resurrect.Store `json:"-"`
+	// RestoreErr is shown at start when the snapshots could not be taken.
+	RestoreErr error `json:"-"`
 }
 
 // openMsg is an open request of a later sx command line (sx -t lab web1).
@@ -118,10 +124,18 @@ func New(o Options) tea.Model {
 				}
 				m.enterTenant(m.tenant)
 				m.setStatus("created tenant "+m.tenant, false)
-				return m.startTarget()
+				return m.begin()
 			},
 			no: func(m *model) tea.Cmd { return tea.Quit },
 		}
+	}
+	if o.RestoreErr != nil {
+		m.setStatus("restore off: "+o.RestoreErr.Error(), true)
+	}
+	if o.Restore != nil {
+		m.restore, m.saver, m.every = o.Restore, &saver{}, config.RestoreSettings().Interval
+		m.sig = m.layoutSig()
+		m.restoreAtStart()
 	}
 	return m
 }
@@ -156,10 +170,12 @@ func Run(o Options) error {
 	// the alternate screen (tmux into its copy mode), which would reach ssh.
 	out := newCursorOut(os.Stdout)
 	defer out.restore()
-	opts := []tea.ProgramOption{tea.WithAltScreen(), tea.WithMouseCellMotion(), tea.WithReportFocus(), tea.WithOutput(out)}
+	// The signals are handled here only: Bubble Tea's own handler would
+	// race this one and can block the shutdown. In raw mode ctrl+c is a key.
+	opts := []tea.ProgramOption{tea.WithAltScreen(), tea.WithMouseCellMotion(), tea.WithReportFocus(), tea.WithOutput(out), tea.WithoutSignalHandler()}
 	p := tea.NewProgram(m, opts...)
 	hup := make(chan os.Signal, 1)
-	signal.Notify(hup, syscall.SIGHUP)
+	signal.Notify(hup, syscall.SIGHUP, syscall.SIGTERM, syscall.SIGINT)
 	defer signal.Stop(hup)
 	done := make(chan struct{})
 	go func() {
@@ -175,6 +191,9 @@ func Run(o Options) error {
 	final, err := p.Run()
 	close(done)
 	if m, ok := final.(*model); ok {
+		if serr := m.saveNow(); serr != nil && err == nil {
+			err = fmt.Errorf("layout not saved: %w", serr)
+		}
 		m.shutdown()
 	}
 	return err
@@ -239,15 +258,27 @@ type model struct {
 
 	mouseDrag   *pane // the pane receiving a forwarded drag
 	mouseButton tea.MouseButton
+
+	// restore: see restore.go; nil without Options.Restore
+	restore *resurrect.Store
+	saver   *saver
+	every   time.Duration // restore_interval, 0: no periodic saves
+	redo    *batch        // reconnects of the restored panes, once started
+	opens   []Options     // open requests waiting for the restore
+	sig     string        // layout last saved or scheduled to be
+	saveErr string        // the last error of a background save
+	// saveGen: the debounced save in flight; everyGen: the periodic one;
+	// saveSeq numbers the snapshots handed to saver
+	saveGen, everyGen, saveSeq int
 }
 
 type startMsg struct{}
 
 func (m *model) Init() tea.Cmd {
-	if m.ov == nil && m.start.Target != "" {
-		return tea.Batch(func() tea.Msg { return startMsg{} }, tmuxCheck(m.prefixKey()), readUptime, m.statsStart())
+	if m.ov == nil && (m.start.Target != "" || m.redo != nil) {
+		return tea.Batch(func() tea.Msg { return startMsg{} }, tmuxCheck(m.prefixKey()), readUptime, m.statsStart(), m.saveTick())
 	}
-	return tea.Batch(textinput.Blink, tmuxCheck(m.prefixKey()), readUptime, m.statsStart())
+	return tea.Batch(textinput.Blink, tmuxCheck(m.prefixKey()), readUptime, m.statsStart(), m.saveTick())
 }
 
 func (m *model) startTarget() tea.Cmd {
@@ -256,6 +287,9 @@ func (m *model) startTarget() tea.Cmd {
 	}
 	o := m.start
 	m.start.Target = ""
+	if o.Tenant != "" && o.Tenant != m.tenant && app.TenantExists(o.Tenant) {
+		m.enterTenant(o.Tenant) // a failed reconnect of a restore may have left another one
+	}
 	t, names := app.ResolveTarget(o.Target, o.Name, m.all)
 	if len(names) > 1 {
 		m.filter.SetValue(o.Target)
@@ -284,8 +318,17 @@ func readControl(r io.Reader, p *tea.Program) {
 }
 
 // openRequest shows what a later sx command line asked for: its tenant,
-// filter and target, as at the start.
+// filter and target, as at the start. During a restore and while earlier
+// requests wait it waits in line, see nextOpen.
 func (m *model) openRequest(o Options) tea.Cmd {
+	if m.restoring() || len(m.opens) > 0 {
+		m.opens = append(m.opens, o)
+		return m.nextOpen()
+	}
+	return m.openNow(o)
+}
+
+func (m *model) openNow(o Options) tea.Cmd {
 	if m.ov != nil {
 		m.setStatus("sx "+o.Target+": close the open window first", true)
 		return nil
@@ -403,8 +446,14 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, cmd
 	}
 	gen, hadOv := m.statusGen, m.ov != nil
-	_, cmd := m.update(msg)
+	cmd, ok := m.saveUpdate(msg)
+	if !ok {
+		_, cmd = m.update(msg)
+	}
 	if c := m.statsFocus(); c != nil {
+		cmd = tea.Batch(cmd, c)
+	}
+	if c := m.saveCheck(); c != nil {
 		cmd = tea.Batch(cmd, c)
 	}
 	if !hadOv && m.ov != nil {
@@ -450,7 +499,7 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case applyMsg:
 		return m, msg(m)
 	case startMsg:
-		return m, m.startTarget()
+		return m, m.begin()
 	case tmuxMsg:
 		m.via = msg.via
 		return m, nil
@@ -987,6 +1036,9 @@ func background(op func() error, done func(m *model, err error) tea.Cmd) tea.Cmd
 	}
 }
 
+// errCancelled is what askMaster reports when its prompt is closed.
+var errCancelled = errors.New("cancelled")
+
 // askMaster runs op with the master password in the background: the
 // remembered one, or one typed by the user (3 attempts), which is then
 // remembered until sx exits. done gets op's final error.
@@ -1008,7 +1060,7 @@ func (m *model) askMaster(title string, op func(master string) error, done func(
 	open = func(m *model, errText string) tea.Cmd {
 		p := newPrompt(title, "master password", true)
 		p.err = errText
-		p.cancel = func(m *model) tea.Cmd { return done(m, errors.New("cancelled")) }
+		p.cancel = func(m *model) tea.Cmd { return done(m, errCancelled) }
 		p.submit = func(m *model, v string) tea.Cmd {
 			if v == "" {
 				p.err = "empty password"
@@ -1040,7 +1092,7 @@ func (m *model) askMaster(title string, op func(master string) error, done func(
 // newMaster asks for a new master password twice and runs op with it.
 func (m *model) newMaster(title string, op func(master string) error, done func(m *model, err error) tea.Cmd) tea.Cmd {
 	p1 := newPrompt(title, fmt.Sprintf("new master password for all tenants (min %d chars)", vault.MinMasterLen), true)
-	p1.cancel = func(m *model) tea.Cmd { return done(m, errors.New("cancelled")) }
+	p1.cancel = func(m *model) tea.Cmd { return done(m, errCancelled) }
 	p1.submit = func(m *model, first string) tea.Cmd {
 		if err := vault.ValidateMaster(first); err != nil {
 			p1.err = err.Error()
@@ -1278,7 +1330,11 @@ func (m *model) toolsMenu() overlay {
 // via is tmuxVia: inside a tmux with the same prefix the help says how to
 // type it.
 func helpLines(session bool, pfx config.Prefix, via string) []string {
-	hs := strings.ReplaceAll(helpSession, "ctrl+\\", pfx.Key)
+	hs := helpSession
+	if pfx.Key == "ctrl+s" { // the prefix twice wins
+		hs = strings.Replace(hs, "  ctrl+s      save the tabs and panes now; sx brings them back at start\n", "", 1)
+	}
+	hs = strings.ReplaceAll(hs, "ctrl+\\", pfx.Key)
 	if via != "" {
 		hs = strings.Replace(hs, "\nIn a session", "\nInside tmux, which takes "+pfx.Key+" too, type it as "+pfx.Key+" "+via+".\nIn a session", 1)
 	}
@@ -1348,6 +1404,7 @@ In a session all keys go to ssh, except the prefix ctrl+\ followed by:
   f12         passthrough for this pane: keys go to ssh; plain f12 returns
   [ pgup      scroll mode: history of the pane (↑↓ j k, pgup pgdn,
               ctrl+u ctrl+d, g G); q esc enter leave it
+  ctrl+s      save the tabs and panes now; sx brings them back at start
   ctrl+\      send ctrl+\ to the session
   ?           this help`
 
