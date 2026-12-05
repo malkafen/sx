@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/malkafen/sx/internal/paths"
 )
@@ -53,6 +54,77 @@ func TestOSC52Enabled(t *testing.T) {
 		if got := OSC52Enabled(); got != tc.want {
 			t.Fatalf("osc52: %s: got %v", tc.value, got)
 		}
+	}
+}
+
+func TestRestoreSettings(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	def := Restore{Layout: true, Lines: 100, Interval: 30 * time.Minute, MaxBytes: 10 << 20, MaxAge: 30 * 24 * time.Hour}
+	if got := RestoreSettings(); got != def {
+		t.Fatalf("defaults: got %+v", got)
+	}
+	if err := os.MkdirAll(filepath.Dir(paths.GlobalConfig()), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		yaml string
+		want func(r *Restore)
+	}{
+		{"restore: false\nrestore_text: true\n", func(r *Restore) { r.Layout, r.Text = false, true }},
+		{"restore_lines: 0\nrestore_text: true\n", func(r *Restore) { r.Text = true }},
+		{"restore_lines: 20\n", func(r *Restore) { r.Lines = 20 }},
+		{"restore_lines: 99999\n", func(r *Restore) { r.Lines = 5000 }},
+		{"restore_lines: -3\nrestore_days: -1\nrestore_max_mb: -5\nrestore_interval: -1\n", func(r *Restore) {}},
+		{"restore_interval: 0\n", func(r *Restore) { r.Interval = 0 }},
+		{"restore_interval: 5\nrestore_max_mb: 2\nrestore_days: 7\n", func(r *Restore) {
+			r.Interval, r.MaxBytes, r.MaxAge = 5*time.Minute, 2<<20, 7*24*time.Hour
+		}},
+		// Wrong types fall back to the default, one key at a time.
+		{"restore_interval: invalid\nrestore_days: 1.5\nrestore_lines: 20\nrestore_text: true\n", func(r *Restore) {
+			r.Lines, r.Text = 20, true
+		}},
+		{"restore: maybe\nrestore_text: [1]\nrestore_max_mb: {a: 1}\nrestore_lines: 99999999999999999999\nrestore_days: 2\n", func(r *Restore) {
+			r.MaxAge = 2 * 24 * time.Hour
+		}},
+		{"restore_interval:\nrestore_days: ~\nrestore_max_mb: \"5\"\nrestore_lines: 2.0\n", func(r *Restore) {}},
+		// Too large values are cut to the maximum before multiplying.
+		{"restore_days: 9223372036854775807\nrestore_interval: 9223372036854775807\nrestore_max_mb: 9223372036854775807\n", func(r *Restore) {
+			r.MaxAge, r.Interval, r.MaxBytes = 3650*24*time.Hour, 10080*time.Minute, 10240<<20
+		}},
+		{"restore_days: 3651\nrestore_interval: 10081\nrestore_max_mb: 10241\n", func(r *Restore) {
+			r.MaxAge, r.Interval, r.MaxBytes = 3650*24*time.Hour, 10080*time.Minute, 10240<<20
+		}},
+		{"restore_days: 3650\nrestore_interval: 10080\nrestore_max_mb: 10240\n", func(r *Restore) {
+			r.MaxAge, r.Interval, r.MaxBytes = 3650*24*time.Hour, 10080*time.Minute, 10240<<20
+		}},
+	} {
+		if err := os.WriteFile(paths.GlobalConfig(), []byte(tc.yaml), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		want := def
+		tc.want(&want)
+		if got := RestoreSettings(); got != want {
+			t.Errorf("%q: got %+v, want %+v", tc.yaml, got, want)
+		}
+	}
+	// A wrong type does not break the other keys of config.yaml, and
+	// SetCurrentTenant keeps all restore keys, the ill-typed one included.
+	yml := "osc52: false\nrestore_interval: invalid\nrestore_days: 7\n"
+	if err := os.WriteFile(paths.GlobalConfig(), []byte(yml), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if OSC52Enabled() {
+		t.Fatal("osc52 lost next to an ill-typed restore key")
+	}
+	if err := SetCurrentTenant("lab"); err != nil {
+		t.Fatal(err)
+	}
+	if got := RestoreSettings(); got.MaxAge != 7*24*time.Hour || got.Interval != 30*time.Minute {
+		t.Fatalf("restore keys changed on write: %+v", got)
+	}
+	b, _ := os.ReadFile(paths.GlobalConfig())
+	if !strings.Contains(string(b), "restore_interval: invalid") || OSC52Enabled() || loadGlobal().Current != "lab" {
+		t.Fatalf("config after write:\n%s", b)
 	}
 }
 

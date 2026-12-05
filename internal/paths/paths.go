@@ -47,6 +47,13 @@ func TenantState(t string) string { return filepath.Join(StateRoot(), t) }
 func HistoryFile(t string) string { return filepath.Join(TenantState(t), "history.jsonl") }
 func UserSSHConfig() string       { return filepath.Join(Home(), ".ssh", "config") }
 
+// ResurrectDir holds the saved tabs and panes (snapshots, lock file).
+func ResurrectDir() string { return filepath.Join(StateRoot(), "resurrect") }
+
+// SessionKey encrypts the snapshots; kept apart from them so that a copy of
+// the state directory alone cannot be read.
+func SessionKey() string { return filepath.Join(ConfigRoot(), "session.key") }
+
 // Tilde shortens a path under $HOME to ~/...
 func Tilde(p string) string {
 	h := Home()
