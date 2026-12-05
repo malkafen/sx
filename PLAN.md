@@ -237,7 +237,7 @@ status line. The prefix key shows the load at once. Messages are short: `X close
   (spacing marks, jamo) would wrap a line and scroll the screen, and bubbletea does not repaint
   unchanged lines such as the tab bar.
 - Keys: bubbletea key -> bytes through the emulator's encoder, so cursor-key and
-  bracketed-paste modes follow the remote program. No mouse forwarding.
+  bracketed-paste modes follow the remote program.
 - Prefix (`prefix:` in config.yaml: `ctrl+`/`C-`/`^` with a letter except h i m, or `\ ] ^ _ @`
   space; default `ctrl+b` as in tmux, `ctrl+\` before v0.16; inside a tmux with the same
   `prefix`/`prefix2` sx asks tmux in the background and passes it as tmux-prefix `b`, binding a
@@ -300,6 +300,11 @@ stacked ones, joined with `┼ ├ ┤ ┬ ┴` from a cell grid; border cells n
 - Mouse wheel and selection: sx always enables mouse reports (cell motion, SGR); without them
   tmux turns the wheel into its own copy mode over sx's alternate screen, and other terminals
   (alternate scroll) into ↑ ↓ keys that would reach ssh and walk the remote shell history.
+  When a pane's remote program enables mouse tracking (DEC modes 9, 1000, 1002 or 1003), sx
+  forwards mouse events through the emulator's encoder, with pane-relative coordinates and
+  modifiers. A press focuses the pane and binds motion and release to it, clamping coordinates
+  at its edges; motion with a button held is forwarded (sx asks the terminal for cell motion only, so a remote mode 1003 gets no motion without a button). Alt and sx scroll mode keep the
+  existing selection and wheel behaviour. Mode callbacks track the emulator's state.
   A wheel notch scrolls 3 lines of the pane under the pointer (entering scroll mode, leaving it
   at the bottom); on a remote alternate screen it sends 3 arrow keys to that pane only. The host
   list moves its cursor, text windows scroll. Text selection in panes is sx's own: tmux's copy
@@ -331,8 +336,7 @@ stacked ones, joined with `┼ ├ ┤ ┬ ┴` from a cell grid; border cells n
   with a 2 s timeout. Elsewhere a press on a host row moves the cursor. A release without a drag
   (motion of at most one cell along the row) switches the tab of a tab bar label (leaving a pane
   pick), runs a shown menu item, or connects on a second click on the same host within 400 ms;
-  other overlays ignore clicks, and a drag that starts outside a pane does nothing. Other mouse
-  events are ignored, still no mouse forwarding to the remote side.
+  other overlays ignore clicks, and a drag that starts outside a pane does nothing.
 
 ## Auto-save
 

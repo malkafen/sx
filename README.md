@@ -303,7 +303,10 @@ move the view. The position (`scroll 120/843`) of the focused pane is shown in t
 
 sx takes the mouse in every terminal, inside tmux or not. A click on a tab in the tab bar shows it, a click on a pane
 focuses it, a click on a host selects it and a double click connects (or opens it in the new
-pane), and a click on a menu item (tenants, tools, tabs) chooses it. The wheel scrolls: the pane
+pane), and a click on a menu item (tenants, tools, tabs) chooses it. When the remote program
+requests mouse reporting (for example tmux with `mouse on`, vim or htop), sx forwards mouse
+events to it. Hold Alt while dragging or using the wheel to select text or scroll in sx instead;
+sx's scroll mode also keeps the mouse for sx. Otherwise the wheel scrolls: the pane
 under the pointer enters scroll mode and leaves it at the bottom, a full-screen program (vim,
 less) gets ↑ ↓ instead, and the host list and help windows scroll. sx selects text in a pane
 itself: drag with the left button; dragging past the top or bottom edge of the pane scrolls its

@@ -244,6 +244,125 @@ func TestWheel(t *testing.T) {
 	wheel(tea.MouseButtonWheelUp, 2)
 	pos(0, false)
 	in.take(t, strings.Repeat("\x1b[A", wheelStep))
+
+	_, _ = s.Write([]byte("\x1b[?1049l\x1b[?1000h\x1b[?1006h"))
+	m.Update(tea.MouseMsg{X: 1, Y: 2, Button: tea.MouseButtonWheelUp, Action: tea.MouseActionPress, Alt: true})
+	pos(3, true)
+	wheel(tea.MouseButtonWheelDown, 2)
+	pos(0, false)
+	s.send("!")
+	in.take(t, "!")
+}
+
+func TestMouseForwarding(t *testing.T) {
+	got := stubCopy(t)
+	s := newScreen(9, 5)
+	defer s.close()
+	other := newScreen(10, 5)
+	defer other.close()
+	var in, otherIn syncBuf
+	s.connect(&in)
+	other.connect(&otherIn)
+	p, q := &pane{scr: s}, &pane{scr: other}
+	tb := &tab{root: &node{p: q}, focus: q}
+	tb.split(q, p, true)
+	m := &model{w: 20, h: 6, tabs: []*tab{tb}, active: 1}
+	_, _ = s.Write([]byte("hello\x1b[?1000h\x1b[?1006h"))
+	_, _ = other.Write([]byte("\x1b[?1000h\x1b[?1006h"))
+	event := func(action tea.MouseAction, button tea.MouseButton, x, y int, alt bool) tea.Cmd {
+		_, cmd := m.Update(tea.MouseMsg{Action: action, Button: button, X: x, Y: y, Alt: alt})
+		return cmd
+	}
+	event(tea.MouseActionPress, tea.MouseButtonLeft, 12, 2, false)
+	if tb.focus != p || m.drag != nil || s.hasSel() {
+		t.Fatal("remote press did not focus the pane or started a selection")
+	}
+	event(tea.MouseActionRelease, tea.MouseButtonLeft, 12, 2, false)
+	in.take(t, "\x1b[<0;2;2M\x1b[<0;2;2m")
+	event(tea.MouseActionPress, tea.MouseButtonWheelUp, 13, 3, false)
+	in.take(t, "\x1b[<64;3;3M")
+	event(tea.MouseActionMotion, tea.MouseButtonNone, 13, 3, false)
+	s.send("!")
+	in.take(t, "!")
+
+	// A release over the tab bar belongs to the pane, not the tab bar.
+	event(tea.MouseActionPress, tea.MouseButtonLeft, 12, 2, false)
+	event(tea.MouseActionRelease, tea.MouseButtonNone, 0, 0, false)
+	in.take(t, "\x1b[<0;2;2M\x1b[<0;1;1m")
+	if m.active != 1 {
+		t.Fatal("release switched tabs")
+	}
+
+	// A local selection stays local even if Alt is released during the drag.
+	event(tea.MouseActionPress, tea.MouseButtonLeft, 11, 1, true)
+	event(tea.MouseActionMotion, tea.MouseButtonLeft, 14, 1, false)
+	run(m, event(tea.MouseActionRelease, tea.MouseButtonLeft, 14, 1, false))
+	if *got != "hell" {
+		t.Fatalf("alt drag copied %q", *got)
+	}
+	s.send("!")
+	in.take(t, "!")
+
+	s.setScroll(true)
+	event(tea.MouseActionPress, tea.MouseButtonLeft, 16, 1, false)
+	if m.drag != p {
+		t.Fatal("scroll mode did not start a local selection")
+	}
+	event(tea.MouseActionRelease, tea.MouseButtonLeft, 16, 1, false)
+	s.setScroll(false)
+
+	_, _ = s.Write([]byte("\x1b[?1000l\x1b[?1002h"))
+	event(tea.MouseActionPress, tea.MouseButtonLeft, 12, 2, false)
+	event(tea.MouseActionMotion, tea.MouseButtonLeft, 1, 20, false)
+	event(tea.MouseActionRelease, tea.MouseButtonLeft, 1, 20, false)
+	in.take(t, "\x1b[<0;2;2M\x1b[<32;1;5M\x1b[<0;1;5m")
+	other.send("!")
+	otherIn.take(t, "!")
+
+	_, _ = s.Write([]byte("\x1b[?1002l\x1b[?1003h"))
+	_, _ = m.Update(tea.MouseMsg{Action: tea.MouseActionMotion, Button: tea.MouseButtonNone, X: 13, Y: 3, Shift: true, Ctrl: true})
+	in.take(t, "\x1b[<55;3;3M")
+	m.ov = &text{ttl: "keys"}
+	event(tea.MouseActionPress, tea.MouseButtonLeft, 12, 2, false)
+	event(tea.MouseActionRelease, tea.MouseButtonLeft, 12, 2, false)
+	s.send("!")
+	in.take(t, "!")
+}
+
+func TestMouseTrackingModes(t *testing.T) {
+	s := newScreen(20, 5)
+	defer s.close()
+	var in syncBuf
+	s.connect(&in)
+	motion := tea.MouseMsg{Action: tea.MouseActionMotion, Button: tea.MouseButtonNone, Shift: true, Ctrl: true}
+	for _, mode := range []string{"9", "1000", "1002", "1003"} {
+		_, _ = s.Write([]byte("\x1b[?" + mode + "h\x1b[?1006h"))
+		if !s.mouseOn() {
+			t.Fatalf("mode %s was not enabled", mode)
+		}
+		s.sendMouse(motion, 2, 1)
+		if mode == "1003" {
+			in.take(t, "\x1b[<55;3;2M")
+		} else {
+			s.send("!")
+			in.take(t, "!")
+		}
+		_, _ = s.Write([]byte("\x1b[?" + mode + "l"))
+		if s.mouseOn() {
+			t.Fatalf("mode %s was not disabled", mode)
+		}
+	}
+	_, _ = s.Write([]byte("\x1b[?1000h\x1b[?1002h\x1b[?1000l"))
+	if !s.mouseOn() {
+		t.Fatal("disabling one mode cleared another")
+	}
+	_, _ = s.Write([]byte("\x1bc"))
+	if s.mouseOn() {
+		t.Fatal("terminal reset left mouse tracking enabled")
+	}
+	_, _ = s.Write([]byte("\x1b[?1000h"))
+	s.sendMouse(tea.MouseMsg{Action: tea.MouseActionRelease, Button: tea.MouseButtonLeft}, 2, 1)
+	in.take(t, "\x1b[M#\x23\x22")
 }
 
 // TestClick covers clicks on the tab bar, on panes, on hosts of the list
