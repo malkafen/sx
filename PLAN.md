@@ -187,7 +187,7 @@ local shell), optionally its last lines, and brings them back at start (`interna
   read. A key with group/other access is refused; without a key nothing is restored.
 - A save whose content (ignoring the time) equals the last saved or restored snapshot writes
   nothing. Restore takes the newest snapshot that decrypts and is valid; broken ones are
-  skipped, not deleted. After a write, snapshots older than `restore_days` and then the oldest
+  skipped, not deleted. After every save, also one that wrote nothing, snapshots older than `restore_days` and then the oldest
   beyond `restore_max_mb` in total are deleted; the newest is always kept.
 - Lock: a non-blocking flock on `resurrect/lock`, held for the life of the process. Only the
   holder restores and saves; a second sx (`detach: false`, or sx in a local shell) does neither.
@@ -235,6 +235,20 @@ local shell), optionally its last lines, and brings them back at start (`interna
   shown once until it changes. A pane is saved as `Retry()` (no groups) plus `HasCommand`,
   `NamedHost`, focus, sync, passthrough; exited and restored panes too; `Active` is the shown
   tab's number.
+- Text (`restore_text`, off by default): the saves (not the signature, so text alone never
+  starts the 2 s save) put each pane's last `restore_lines` lines in `Pane.Text`, oldest
+  first: history, then the screen rows (the alternate screen when shown) without trailing
+  blank rows, trailing blank cells (any style) cut, each cell through `safeCell`,
+  `uv.Line.Render`; no cursor mark, no selection; under the screen mutex. A restored pane keeps the saved lines
+  and their time (`Pane.TextAt`, zero = the snapshot's `Saved`) and saves them again as
+  they are (also after `restore_lines` was lowered) instead of its screen, so they do not
+  degrade over restarts; it shows them once, at its first relayout after the window size is
+  known (vt does not reflow, a tiny screen would lose rows) (lines joined with `\r\n`, SGR reset) with a dim marker
+  `── saved <local 2006-01-02 15:04> ──`. A reconnect writes the same into the new screen,
+  sized as the old pane, before `Attach`, so the session's output follows below and the
+  text ends up in the scrollback. With `restore_text` off nothing is saved or shown; old
+  snapshots with text go by the usual pruning. The text exists only in the encrypted
+  snapshot, never in logs or the status line.
 
 ### Tabs (v0.4) and panes (v0.5)
 

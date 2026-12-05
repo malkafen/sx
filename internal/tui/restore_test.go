@@ -3,6 +3,7 @@ package tui
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"strings"
 	"testing"
@@ -390,6 +391,177 @@ func TestNoRestoreWritesNothing(t *testing.T) {
 		if _, err := os.Stat(f); !errors.Is(err, os.ErrNotExist) {
 			t.Fatalf("%s: %v", f, err)
 		}
+	}
+}
+
+func restoreText(t *testing.T, on bool) {
+	t.Helper()
+	conf := "restore_lines: 3\n"
+	if on {
+		conf += "restore_text: true\n"
+	}
+	if err := os.WriteFile(paths.GlobalConfig(), []byte(conf), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// TestSnapshotText: with restore_text the saved panes carry their last
+// lines, without it none; the layout signature ignores them either way.
+func TestSnapshotText(t *testing.T) {
+	for _, on := range []bool{false, true} {
+		setup(t, "lab")
+		restoreText(t, on)
+		m := New(Options{Tenant: "lab", Restore: newStore(t)}).(*model)
+		p := prepared(t, app.Request{Tenant: "lab", Local: true})
+		tb := &tab{name: "sh", num: 1, root: &node{p: p}, focus: p}
+		p.t = tb
+		m.insertTab(tb)
+		_, _ = p.scr.Write([]byte("one\r\n\x1b[32mtwo\x1b[m\r\nthree\r\nfour"))
+		sig := m.layoutSig()
+		got := m.snapshotText().Tabs[0].Root.Pane
+		switch {
+		case !on && got.Text != nil:
+			t.Fatalf("restore_text off: %q", got.Text)
+		case on && (len(got.Text) != 3 || !strings.Contains(got.Text[0], "\x1b[32m") || ansi.Strip(strings.Join(got.Text, " ")) != "two three four"):
+			t.Fatalf("restore_text on: %q", got.Text)
+		}
+		_, _ = p.scr.Write([]byte("\r\nfive"))
+		if m.layoutSig() != sig || m.snapshot().Tabs[0].Root.Pane.Text != nil {
+			t.Fatal("text in the layout signature")
+		}
+		m.shutdown()
+	}
+}
+
+// textSnap saves a tab with one pane at target with saved lines (default
+// old-1 and a red old-2), at a fixed time, and returns the marker it shows.
+func textSnap(t *testing.T, target string, text ...string) (*resurrect.Store, string) {
+	t.Helper()
+	at := time.Date(2026, 1, 2, 3, 4, 0, 0, time.UTC)
+	st := newStore(t)
+	st.Now = func() time.Time { return at }
+	if text == nil {
+		text = []string{"old-1", "\x1b[31mold-2\x1b[m"}
+	}
+	if _, err := st.Save(&resurrect.Snapshot{Active: 1, Tabs: []resurrect.Tab{{Num: 1, Name: "t", Root: &resurrect.Node{
+		Pane: &resurrect.Pane{Tenant: "lab", Target: target, Text: text},
+	}}}}); err != nil {
+		t.Fatal(err)
+	}
+	return st, "── saved " + at.Local().Format("2006-01-02 15:04") + " ──"
+}
+
+// sized gives m a window of w×h, as the first tea.WindowSizeMsg does.
+func sized(m *model, w, h int) { m.Update(tea.WindowSizeMsg{Width: w, Height: h}) }
+
+// TestRestoredText: a restored pane shows its saved lines and the marker,
+// once, after the window has its size; one not reconnected saves the same
+// lines and time again, also after the next start. Without restore_text
+// nothing is shown or saved.
+func TestRestoredText(t *testing.T) {
+	setup(t, "lab")
+	restoreText(t, true)
+	st, marker := textSnap(t, "u@cmd.example")
+	m := New(Options{Tenant: "lab", Restore: newStoreAt(st)}).(*model)
+	p := m.tabs[0].root.p
+	if got := p.scr.tail(10); len(got) != 0 {
+		t.Fatalf("shown before the window size: %q", got)
+	}
+	sized(m, 80, 24)
+	sized(m, 60, 20) // a later resize does not write it again
+	if got := ansi.Strip(strings.Join(p.scr.tail(10), "|")); got != "old-1|old-2|"+marker {
+		t.Fatalf("shown %q", got)
+	}
+	if got := p.scr.tail(10)[1]; !strings.Contains(got, "\x1b[31m") {
+		t.Fatalf("style lost: %q", got)
+	}
+	if !strings.Contains(ansi.Strip(strings.Join(m.renderPane(m.tabs[0], p, 60, 5), "\n")), marker) {
+		t.Fatal("marker not drawn")
+	}
+	p.scr.resize(8, 3) // a narrower pane does not change what is saved
+	sp := m.snapshotText().Tabs[0].Root.Pane
+	if strings.Join(sp.Text, "|") != "old-1|\x1b[31mold-2\x1b[m" || !sp.TextAt.Equal(time.Date(2026, 1, 2, 3, 4, 0, 0, time.UTC)) {
+		t.Fatalf("saved again %q at %v", sp.Text, sp.TextAt)
+	}
+	if err := m.saveNow(); err != nil {
+		t.Fatal(err)
+	}
+	m.shutdown()
+	m = New(Options{Tenant: "lab", Restore: newStoreAt(st)}).(*model)
+	sized(m, 80, 24)
+	if got := ansi.Strip(strings.Join(m.tabs[0].root.p.scr.tail(10), "|")); got != "old-1|old-2|"+marker {
+		t.Fatalf("after another restart %q", got)
+	}
+	m.shutdown()
+
+	restoreText(t, false)
+	m = New(Options{Tenant: "lab", Restore: newStoreAt(st)}).(*model)
+	defer m.shutdown()
+	sized(m, 80, 24)
+	if p := m.tabs[0].root.p; len(p.scr.tail(10)) != 0 || m.snapshotText().Tabs[0].Root.Pane.Text != nil {
+		t.Fatalf("restore_text off: %q", p.scr.tail(10))
+	}
+}
+
+// TestRestoredTextSized: the saved lines are written at the window's size,
+// not the default one, so the last one and the marker are on screen, also
+// in a small window.
+func TestRestoredTextSized(t *testing.T) {
+	var text []string
+	for i := range 30 {
+		text = append(text, fmt.Sprintf("old-%d", i))
+	}
+	for _, sz := range [][2]int{{80, 24}, {40, 10}} {
+		setup(t, "lab")
+		restoreText(t, true)
+		st, marker := textSnap(t, "u@cmd.example", text...)
+		m := New(Options{Tenant: "lab", Restore: newStoreAt(st)}).(*model)
+		sized(m, sz[0], sz[1])
+		w, h := m.sessionSize()
+		got := ansi.Strip(strings.Join(m.renderPane(m.tabs[0], m.tabs[0].root.p, w, h), "\n"))
+		if !strings.Contains(got, "old-29") || !strings.Contains(got, marker) {
+			t.Fatalf("%dx%d: %q", sz[0], sz[1], got)
+		}
+		m.shutdown()
+	}
+}
+
+// TestRestoredTextLinesLowered: a pane not reconnected saves its lines as
+// they were, also after restore_lines was lowered.
+func TestRestoredTextLinesLowered(t *testing.T) {
+	setup(t, "lab")
+	st, _ := textSnap(t, "u@cmd.example")
+	if err := os.WriteFile(paths.GlobalConfig(), []byte("restore_text: true\nrestore_lines: 1\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	m := New(Options{Tenant: "lab", Restore: newStoreAt(st)}).(*model)
+	defer m.shutdown()
+	if got := m.snapshotText().Tabs[0].Root.Pane.Text; strings.Join(got, "|") != "old-1|\x1b[31mold-2\x1b[m" {
+		t.Fatalf("saved %q", got)
+	}
+}
+
+// TestReconnectText: the saved lines and the marker go into the new
+// session's screen before its output, which follows below them.
+func TestReconnectText(t *testing.T) {
+	setup(t, "lab")
+	restoreText(t, true)
+	st, marker := textSnap(t, "u@new.shell")
+	tm := start(t, Options{Tenant: "lab", Restore: newStoreAt(st)})
+	waitFor(t, tm, "restored 1 tab · 1 of 1 panes connected")
+	_ = tm.Quit()
+	m := tm.FinalModel(t, teatest.WithFinalTimeout(5*time.Second)).(*model)
+	defer m.shutdown()
+	p := m.tabs[0].root.p
+	if p.done || p.s.Restored() {
+		t.Fatal("not reconnected")
+	}
+	eventually(t, "prompt", func() bool { return strings.Contains(strings.Join(p.scr.tail(10), "|"), "PROMPT$") })
+	if got := ansi.Strip(strings.Join(p.scr.tail(10), "|")); got != "old-1|old-2|"+marker+"|PROMPT$" {
+		t.Fatalf("screen %q", got)
+	}
+	if sp := m.snapshotText().Tabs[0].Root.Pane; !sp.TextAt.IsZero() || ansi.Strip(strings.Join(sp.Text, "|")) != "old-2|"+marker+"|PROMPT$" {
+		t.Fatalf("saved %q at %v", sp.Text, sp.TextAt)
 	}
 }
 

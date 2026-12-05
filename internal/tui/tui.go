@@ -133,7 +133,11 @@ func New(o Options) tea.Model {
 		m.setStatus("restore off: "+o.RestoreErr.Error(), true)
 	}
 	if o.Restore != nil {
-		m.restore, m.saver, m.every = o.Restore, &saver{}, config.RestoreSettings().Interval
+		rs := config.RestoreSettings()
+		m.restore, m.saver, m.every = o.Restore, &saver{}, rs.Interval
+		if rs.Text {
+			m.textLines = rs.Lines
+		}
 		m.sig = m.layoutSig()
 		m.restoreAtStart()
 	}
@@ -212,6 +216,7 @@ type model struct {
 	isErr    bool
 	brief    bool // the error goes away like an informational status, see setSlip
 	w, h     int
+	sized    bool // a tea.WindowSizeMsg came: w, h are the window's, not the defaults
 	ov       overlay
 	start    Options
 	master   string      // remembered master password of the vault
@@ -270,6 +275,8 @@ type model struct {
 	// saveGen: the debounced save in flight; everyGen: the periodic one;
 	// saveSeq numbers the snapshots handed to saver
 	saveGen, everyGen, saveSeq int
+	// textLines: restore_lines with restore_text, 0: no text saved or shown
+	textLines int
 }
 
 type startMsg struct{}
@@ -476,7 +483,7 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.blurred = true
 		return m, nil
 	case tea.WindowSizeMsg:
-		m.w, m.h = msg.Width, msg.Height
+		m.w, m.h, m.sized = msg.Width, msg.Height, true
 		w, h := m.sessionSize()
 		if m.conn != nil && m.conn.s != nil {
 			m.conn.s.Resize(h, w)

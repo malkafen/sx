@@ -208,11 +208,16 @@ func (m *model) batchLabel() string {
 func (m *model) openPane(c *connecting) tea.Cmd {
 	p := &pane{s: c.s, c: c, scr: newScreen(m.sessionSize()), gone: make(chan struct{})}
 	p.scr.osc52 = !m.noOSC52
+	b := m.batch
+	if b != nil && b.redo != nil && b.redo.text != nil {
+		// a restored pane's saved lines go above the new session's output
+		p.scr.resize(b.redo.scr.size())
+		_, _ = p.scr.Write(savedText(b.redo.text, b.redo.textAt))
+	}
 	p.scr.connect(c.s.Attach(p.scr))
 	for _, k := range c.typed {
 		p.scr.key(k)
 	}
-	b := m.batch
 	if b != nil && b.redo != nil {
 		if old := b.redo; m.tabIndex(old.t) > 0 {
 			if n := old.t.root.find(old); n != nil {

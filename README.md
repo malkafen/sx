@@ -355,7 +355,8 @@ sx saves its tabs and panes, like tmux-resurrect with tmux-continuum, and brings
 the next time it starts, also after a reboot. What is saved: every tab with its number,
 name and zoom, the splits of its panes with their sizes, the focused pane and the shown tab,
 and for each pane how to connect again: tenant, host or address, ssh options, a local shell,
-the multi-input and passthrough marks. Screen contents and passwords are not saved.
+the multi-input and passthrough marks. Passwords are never saved, screen contents only
+with `restore_text: true` (below).
 
 - When: 2 seconds after the tabs or panes change, every 30 minutes, on prefix `ctrl+s`
   (`layout saved`, or `layout unchanged`), and when sx stops (quit, the terminal closing with
@@ -380,8 +381,23 @@ the multi-input and passthrough marks. Screen contents and passwords are not sav
 - Only one sx saves and restores: the one with the sessions (with detach, the background
   sx). A second sx, such as `sx` in a local shell of sx, does neither.
 
+Saved text, off by default: with `restore_text: true` every save also keeps the last
+`restore_lines` (100, at most 5000) lines of each pane, its scrollback and then its screen
+(a full-screen program such as vim or a remote tmux as shown), with colours, encrypted in
+the snapshot like the rest and never written anywhere else. It is what the screen showed,
+so it can include secrets that were typed or shown there (a password echoed by mistake, a
+token printed by a command): turn it on only if that is acceptable. A restored pane shows
+its saved lines at once with a dim `── saved 2026-01-02 15:04 ──` line below; when it logs
+in again they stay above the new prompt, in its scrollback. A pane that is not logged in again keeps its saved
+lines for the next save as they were, so they survive further restarts. Periodic saves,
+`ctrl+s` and the save when sx stops take the current text; a change of text alone does not
+start the 2-second save. After `restore_text: false` new snapshots carry no text, saved
+text is not shown, and the older snapshots with text go with the usual cleanup (30 days,
+10 MB).
+
 `config.yaml` keys: `restore: false` turns saving and restoring off (snapshots already
-saved are kept), `restore_interval: 30` the minutes between periodic saves (0: only on
+saved are kept), `restore_text: true` saves the panes' text, `restore_lines: 100` how many
+lines per pane, `restore_interval: 30` the minutes between periodic saves (0: only on
 changes, on `ctrl+s` and when sx stops; at most 10080), `restore_days: 30` and
 `restore_max_mb: 10` how long and how much is kept.
 
@@ -422,7 +438,8 @@ set -g focus-events on
 
 `config.yaml` takes `detach: false` (see Detach above), `stats: false` (see Load
 above), `osc52: false` (disable remote clipboard writes, on by default), `restore: false`,
-`restore_interval`, `restore_days` and `restore_max_mb` (see Restoring tabs above) and
+`restore_text`, `restore_lines`, `restore_interval`, `restore_days` and `restore_max_mb`
+(see Restoring tabs above) and
 `prefix: ctrl+a` (also `C-a` or `^a`): any control key with a letter
 except h, i and m, or with `\` `]` `^` `_` `@` or space.
 

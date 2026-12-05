@@ -329,6 +329,29 @@ func TestPruneByAge(t *testing.T) {
 	}
 }
 
+// TestUnchangedSavePrunes: a save that writes nothing still deletes the
+// snapshots older than MaxAge.
+func TestUnchangedSavePrunes(t *testing.T) {
+	s, c := newStore(t)
+	s.MaxAge = 24 * time.Hour
+	old := sample()
+	old.Active = 1
+	if _, err := s.Save(old); err != nil {
+		t.Fatal(err)
+	}
+	c.t = c.t.Add(time.Hour)
+	if _, err := s.Save(sample()); err != nil {
+		t.Fatal(err)
+	}
+	c.t = c.t.Add(48 * time.Hour)
+	if ok, err := s.Save(sample()); ok || err != nil {
+		t.Fatalf("unchanged save: %v %v", ok, err)
+	}
+	if f := snaps(t, s); len(f) != 1 || !f[0].at.Equal(c.t.Add(-48*time.Hour)) {
+		t.Fatalf("after unchanged save: %v", f)
+	}
+}
+
 func TestPruneBySize(t *testing.T) {
 	s, c := newStore(t)
 	for i := range 4 {

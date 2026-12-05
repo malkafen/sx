@@ -4,6 +4,7 @@ import (
 	"encoding/base64"
 	"io"
 	"math"
+	"slices"
 	"strings"
 	"sync"
 	"unicode"
@@ -549,6 +550,45 @@ func (s *screen) lines(cursor bool) []string {
 		out[y] = line.Render()
 	}
 	return out
+}
+
+// tail renders the last n lines of history and screen (the alternate one
+// when shown), oldest first, for a snapshot: trailing blank rows of the
+// screen dropped, trailing blank cells (of any style) trimmed, no cursor or
+// selection.
+func (s *screen) tail(n int) []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	render := func(line uv.Line) string {
+		for len(line) > 0 && (line[len(line)-1].Content == "" || line[len(line)-1].Content == " ") {
+			line = line[:len(line)-1]
+		}
+		for x := range line {
+			safeCell(&line[x])
+		}
+		return line.Render()
+	}
+	var rows []string
+	for y := range s.vt.Height() {
+		rows = append(rows, render(s.cells(s.added+y)))
+	}
+	for len(rows) > 0 && rows[len(rows)-1] == "" {
+		rows = rows[:len(rows)-1]
+	}
+	rows = rows[max(0, len(rows)-n):]
+	k := min(len(s.hist), n-len(rows))
+	out := make([]string, 0, k+len(rows))
+	for l := s.added - k; l < s.added; l++ {
+		out = append(out, render(slices.Clone(s.cells(l))))
+	}
+	return append(out, rows...)
+}
+
+// size is the width and height of the screen.
+func (s *screen) size() (w, h int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.vt.Width(), s.vt.Height()
 }
 
 func (s *screen) histLines(w, h int) []string {

@@ -23,11 +23,14 @@ type pane struct {
 	s           *app.Session
 	c           *connecting // source of the session events
 	scr         *screen
-	done        bool // ssh exited; the pane waits for enter
-	closing     bool // closed by the user or on quit
-	sync        bool // receives the keys typed in any sync pane of its tab
-	passthrough bool // sends the prefix to this pane
-	missing     bool // a restored pane whose saved host is gone, see hostGone
+	done        bool      // ssh exited; the pane waits for enter
+	closing     bool      // closed by the user or on quit
+	sync        bool      // receives the keys typed in any sync pane of its tab
+	passthrough bool      // sends the prefix to this pane
+	missing     bool      // a restored pane whose saved host is gone, see hostGone
+	text        []string  // a restored pane's saved lines, saved again as they are
+	textAt      time.Time // when they were captured
+	textShow    bool      // text not shown yet: written at the first relayout with the window's size
 	st          paneStats
 	gone        chan struct{}
 }
@@ -198,6 +201,10 @@ func (t *tab) multi() bool { return !t.zoom && t.root != nil && t.root.p == nil 
 func (m *model) relayout(t *tab) {
 	for p, c := range m.areas(t) {
 		p.scr.resize(c.w, c.h)
+		if p.textShow && m.sized {
+			p.textShow = false
+			_, _ = p.scr.Write(savedText(p.text, p.textAt))
+		}
 		if !p.done {
 			p.s.Resize(c.h, c.w)
 		}
