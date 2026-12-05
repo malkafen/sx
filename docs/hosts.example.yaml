@@ -1,0 +1,29 @@
+# ~/.config/sx/tenants/<tenant>/hosts.yaml - hosts of one tenant, no
+# secrets (passwords live in the vault). sx regenerates ssh_config from it
+# at start and before every connection; aliases are <tenant>.<name>.
+version: 1
+hosts:
+  # Jump host with a key.
+  - name: bastion
+    host: 203.0.113.10
+    user: deploy
+    identity: ~/.ssh/deploy_ed25519
+    auth: key                 # key (default) or password
+    groups: [infra]
+
+  # Reached through bastion, logs in with a password from the vault.
+  - name: web1
+    host: 10.0.1.15
+    port: 2222                # default 22
+    user: deploy
+    jump: bastion             # a host of the same tenant
+    auth: password
+    groups: [prod, web]
+    note: nginx front         # one line, shown in the host list
+    options:                  # allowed ssh_config keys only
+      ServerAliveInterval: "30"
+      LocalForward: "8080 127.0.0.1:80"
+
+  # Minimal entry: name and address.
+  - name: db1
+    host: db1.example.com

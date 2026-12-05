@@ -1,11 +1,14 @@
 package config
 
 import (
+	"bytes"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
+
+	"gopkg.in/yaml.v3"
 
 	"github.com/malkafen/sx/internal/paths"
 )
@@ -293,5 +296,48 @@ func TestLoadPrefix(t *testing.T) {
 	_ = os.WriteFile(paths.GlobalConfig(), []byte("prefix: x\n"), 0o600)
 	if p, err := LoadPrefix(); err == nil || p.Key != DefaultPrefix {
 		t.Fatalf("invalid: %+v %v", p, err)
+	}
+}
+
+// TestExamples: the files in docs parse with known keys only, validate and
+// state the defaults.
+func TestExamples(t *testing.T) {
+	b, err := os.ReadFile("../../docs/config.example.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dec := yaml.NewDecoder(bytes.NewReader(b))
+	dec.KnownFields(true)
+	var g global
+	if err := dec.Decode(&g); err != nil {
+		t.Fatalf("config.example.yaml: %v", err)
+	}
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	def := RestoreSettings()
+	if err := os.MkdirAll(paths.ConfigRoot(), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(paths.GlobalConfig(), b, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if p, err := LoadPrefix(); err != nil || p.Key != DefaultPrefix {
+		t.Fatalf("prefix: %+v %v", p, err)
+	}
+	if !DetachEnabled() || !StatsEnabled() || !OSC52Enabled() || RestoreSettings() != def {
+		t.Fatalf("not the defaults: %+v", RestoreSettings())
+	}
+
+	b, err = os.ReadFile("../../docs/hosts.example.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dec = yaml.NewDecoder(bytes.NewReader(b))
+	dec.KnownFields(true)
+	var f HostsFile
+	if err := dec.Decode(&f); err != nil {
+		t.Fatalf("hosts.example.yaml: %v", err)
+	}
+	if err := f.Validate(); err != nil || f.Version != 1 || len(f.Hosts) == 0 {
+		t.Fatalf("hosts.example.yaml: %d hosts, %v", len(f.Hosts), err)
 	}
 }

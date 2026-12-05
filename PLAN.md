@@ -496,6 +496,10 @@ hosts:
 `options` must not contain `ProxyCommand`, `LocalCommand`, `PermitLocalCommand`,
 `KnownHostsCommand`, `Match`, `Include`.
 
+`docs/hosts.example.yaml` and `docs/config.example.yaml` are commented examples; a config
+test decodes them with known fields only, validates the hosts and checks that the config
+example states the defaults, so a new or renamed key has to be added there.
+
 ## Passwords (vault + askpass)
 
 - Vault: one shared `age` file (scrypt) `~/.config/sx/vault.age`, JSON
