@@ -443,6 +443,9 @@ above), `osc52: false` (disable remote clipboard writes, on by default), `restor
 `prefix: ctrl+a` (also `C-a` or `^a`): any control key with a letter
 except h, i and m, or with `\` `]` `^` `_` `@` or space.
 
+Commented examples: [docs/config.example.yaml](docs/config.example.yaml) (every key with
+its default) and [docs/hosts.example.yaml](docs/hosts.example.yaml).
+
 Inside tmux with the same prefix (tmux's `prefix` or `prefix2`) tmux takes the key first, so sx
 is reached with tmux's prefix and `b`: `ctrl+b b` then the command, e.g. `ctrl+b b %`. sx sees
 it runs in tmux and binds `b` to `send-prefix` in tmux's prefix table when `b` is free there;

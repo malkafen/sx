@@ -1,0 +1,30 @@
+# ~/.config/sx/config.yaml - global settings. Every key is optional;
+# the values below are the defaults.
+
+# Last used tenant; sx writes it itself (-t on the command line wins).
+# current: global
+
+# Prefix key for tab and pane commands: ctrl+<letter> except h, i, m,
+# or ctrl+\ ctrl+] ctrl+^ ctrl+_ ctrl+@ ctrl+space. Also C-a or ^a.
+prefix: ctrl+b
+
+# Keep sessions running in a background sx after the terminal closes.
+detach: true
+
+# Load of the focused pane's host in the tab bar.
+stats: true
+
+# Let remote programs (OSC 52, e.g. tmux, vim) set the local clipboard.
+osc52: true
+
+# Save tabs and panes and bring them back at the next start.
+restore: true
+
+# Also save the last restore_lines lines of every pane (encrypted).
+# May contain whatever the screen showed, secrets included.
+restore_text: false
+restore_lines: 100       # at most 5000
+
+restore_interval: 30     # minutes between periodic saves; 0: off
+restore_days: 30         # delete snapshots older than this
+restore_max_mb: 10       # and beyond this total size
