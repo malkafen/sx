@@ -323,7 +323,7 @@ status line. The prefix key shows the load at once. Messages are short: `X close
   space; default `ctrl+b` as in tmux, `ctrl+\` before v0.16; inside a tmux with the same
   `prefix`/`prefix2` sx asks tmux in the background and passes it as tmux-prefix `b`, binding a
   free `b` to `send-prefix` [`-2`], else as the prefix twice if that is bound; hints say so), then: `m`/`0` the `sx` list tab, `1`..`9` tab by its stable number (`no tab N` if none
-  has it), `n`/`p` next/previous, `;` or Tab last (`l` before v0.17), `,` rename (empty = host name), `x` close the
+  has it; `renumber_tabs: true` numbers the tabs 1..n again after a close and a restore), `n`/`p` next/previous, `;` or Tab last (`l` before v0.17), `,` rename (empty = host name), `x` close the
   pane, `&` the tab (with a confirmation), `w` tab menu, `t` the tenant menu (a choice shows that tenant's list tab), `F12` enables passthrough, `ctrl+s` saves the layout (see Restore), `?` help, the prefix again sends its byte.
 - After ssh exits: an interactive session that logged in closes its tab and the status says
   `back from X`; a remote command or a failure keeps the tab with `X: exit N · r reconnect ·

@@ -17,6 +17,10 @@ stats: true
 # Let remote programs (OSC 52, e.g. tmux, vim) set the local clipboard.
 osc52: true
 
+# Close the gap a closed tab leaves: closing tab 4 of 1-5 makes 5 the tab 4.
+# Off: a tab keeps its number, so prefix and a digit always reach the same session.
+renumber_tabs: false
+
 # Save tabs and panes and bring them back at the next start.
 restore: true
 
