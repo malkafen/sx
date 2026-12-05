@@ -299,7 +299,8 @@ pane), and a click on a menu item (tenants, tools, tabs) chooses it. The wheel s
 under the pointer enters scroll mode and leaves it at the bottom, a full-screen program (vim,
 less) gets ↑ ↓ instead, and the host list and help windows scroll. sx selects text in a pane
 itself: drag with the left button; dragging past the top or bottom edge of the pane scrolls its
-history, so lines that scrolled off can be selected too. The release copies the selection to the
+history, so lines that scrolled off can be selected too. A long line the pane wrapped is copied
+as one line. The release copies the selection to the
 clipboard (through tmux's buffer, which tmux 3.2+ passes on to the terminal, or OSC 52 outside
 tmux, and `pbcopy` / `wl-copy` / `xclip` / `xsel` when present); the highlight stays until the
 next click or a key typed in that pane. A double click selects and copies a word, a triple click

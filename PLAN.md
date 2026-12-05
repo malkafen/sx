@@ -314,7 +314,8 @@ stacked ones, joined with `┼ ├ ┤ ┬ ┴` from a cell grid; border cells n
   press, wheel notch or key, which copies the selection first. `copied N characters` takes
   the tab bar like any status; the scroll position with its key hints comes back after it. The release copies the text (cell contents, the right
   half of wide characters skipped, empty cells as spaces, trailing spaces trimmed, lines joined
-  with newlines) and reports `copied N characters`; a click without a drag selects nothing. Two
+  with newlines, except a line filled to the pane's right edge, taken as wrapped and joined to
+  the next one without a newline) and reports `copied N characters`; a click without a drag selects nothing. Two
   and three presses on the same cell within 400 ms select and copy a word (run of non-space
   cells) and the line. The selection is dropped by the next press, a key sent to that pane's
   ssh (scroll-mode keys keep it), a switch between main and alternate screen, a resize, or the

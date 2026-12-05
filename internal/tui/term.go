@@ -369,7 +369,8 @@ func (s *screen) selCols(l int) (c0, c1 int, ok bool) {
 	return c0, c1, true
 }
 
-// selText is the selected text, lines without trailing spaces.
+// selText is the selected text, lines without trailing spaces. A line
+// filled to the right edge is taken as wrapped and joined to the next one.
 func (s *screen) selText() string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -377,7 +378,7 @@ func (s *screen) selText() string {
 		return ""
 	}
 	a, b := s.selRange()
-	var out []string
+	var out strings.Builder
 	for l := a.line; l <= b.line; l++ {
 		c0, c1, _ := s.selCols(l)
 		cells := s.cells(l)
@@ -391,9 +392,28 @@ func (s *screen) selText() string {
 				t.WriteString(c.Content)
 			}
 		}
-		out = append(out, strings.TrimRight(t.String(), " "))
+		if l < b.line && s.wraps(cells) {
+			out.WriteString(t.String())
+			continue
+		}
+		out.WriteString(strings.TrimRight(t.String(), " "))
+		if l < b.line {
+			out.WriteByte('\n')
+		}
 	}
-	return strings.Join(out, "\n")
+	return out.String()
+}
+
+// wraps tells whether line cells is filled to the right edge, so the
+// emulator most likely wrapped it onto the next line. History lines are kept
+// without their trailing blanks.
+func (s *screen) wraps(cells uv.Line) bool {
+	n := len(cells)
+	if n == 0 || n < s.vt.Width() {
+		return false
+	}
+	c := cells[n-1]
+	return cont(cells, n-1) || c.Content != "" && c.Content != " "
 }
 
 // mark reverses the selected cells of line l, shown as line.
