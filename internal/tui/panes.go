@@ -369,10 +369,10 @@ type copiedMsg struct {
 
 // pointer handles a mouse report. A press on a pane focuses it and starts
 // a selection of its text there; a drag extends it, scrolling the pane's
-// history past its top or bottom edge, and the release copies it. Two and
-// three quick clicks select and copy a word and a line. Elsewhere a press
-// moves the host cursor, and a release without a drag clicks a tab, a menu
-// item or (twice) a host.
+// history past its top or bottom edge, and the release copies it and drops
+// the highlight. Two and three quick clicks select and copy a word and a
+// line. Elsewhere a press moves the host cursor, and a release without a
+// drag clicks a tab, a menu item or (twice) a host.
 func (m *model) pointer(e tea.MouseMsg) tea.Cmd {
 	switch {
 	case e.Action == tea.MouseActionRelease:
@@ -380,7 +380,9 @@ func (m *model) pointer(e tea.MouseMsg) tea.Cmd {
 			m.down = nil
 			return m.release(d.x, d.y)
 		}
-		return m.endDrag()
+		done := m.endDrag()
+		m.clearSel()
+		return done
 	case e.Button != tea.MouseButtonLeft:
 		done := m.endDrag() // a release tmux did not report
 		m.wheel(e)
@@ -410,9 +412,7 @@ func (m *model) pointer(e tea.MouseMsg) tea.Cmd {
 // selections of the tab are dropped.
 func (m *model) selectAt(p *pane, x, y int) tea.Cmd {
 	t := m.tab()
-	for _, q := range t.root.panes() {
-		q.scr.selClear()
-	}
+	m.clearSel()
 	c := m.areas(t)[p]
 	row, col := y-1-c.y, x-c.x // y-1: below the tab bar
 	pt := point{x, y}
@@ -487,14 +487,26 @@ func (m *model) stopDrag() {
 	m.tickGen++
 }
 
-// endDrag finishes a drag; a selection is copied to the clipboard.
+// endDrag finishes a drag; a selection is copied to the clipboard and its
+// highlight dropped.
 func (m *model) endDrag() tea.Cmd {
 	p := m.drag
 	m.stopDrag()
 	if p == nil || !p.scr.hasSel() {
 		return nil
 	}
-	return copySel(p)
+	cmd := copySel(p)
+	p.scr.selClear()
+	return cmd
+}
+
+// clearSel drops the selections of the panes of the active tab.
+func (m *model) clearSel() {
+	if t := m.tab(); t != nil {
+		for _, q := range t.root.panes() {
+			q.scr.selClear()
+		}
+	}
 }
 
 // copySel copies the selected text of p to the clipboard.
