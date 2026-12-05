@@ -221,6 +221,7 @@ type model struct {
 	start    Options
 	master   string      // remembered master password of the vault
 	conn     *connecting // login in progress
+	asks     []sshAsk    // ssh questions not answered yet, the shown one first
 	tabs     []*tab      // session tabs 1..n; tab 0 is the host list
 	active   int         // shown tab
 	last     int         // previously shown tab
@@ -463,6 +464,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if c := m.saveCheck(); c != nil {
 		cmd = tea.Batch(cmd, c)
 	}
+	m.showAsk()
 	if !hadOv && m.ov != nil {
 		m.ovGen = gen
 	}

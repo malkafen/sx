@@ -14,6 +14,47 @@ import (
 
 func digitKey(s string) tea.KeyMsg { return tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(s)} }
 
+// TestSSHAsksQueued: an ssh question is never dropped from the screen while
+// ssh waits for it: a second one waits its turn, one replaced by another
+// window comes back, and those of a closed pane are refused.
+func TestSSHAsksQueued(t *testing.T) {
+	m := &model{}
+	c1 := &connecting{label: "web1", asked: map[string]bool{}}
+	m.conn, m.ov = c1, c1
+	m.askSSH(c1, &app.Prompt{Text: "password:", Kind: app.PromptSecret})
+	first, ok := m.ov.(*prompt)
+	if !ok {
+		t.Fatalf("overlay %T, want *prompt", m.ov)
+	}
+
+	c2 := &connecting{label: "web2", asked: map[string]bool{}}
+	tb := &tab{name: "web2", root: &node{p: &pane{c: c2}}, num: m.nextTabNum()}
+	m.insertTab(tb)
+	m.askSSH(c2, &app.Prompt{Text: "Enter PIN:", Kind: app.PromptSecret})
+	if m.ov != first {
+		t.Fatal("a second question replaced the first")
+	}
+
+	m.ov = c1 // e.g. the next login of a batch took the screen
+	m.showAsk()
+	if m.ov != first {
+		t.Fatalf("question not shown again: %T", m.ov)
+	}
+
+	first.submit(m, "pw")
+	if p, ok := m.ov.(*prompt); !ok || p.label != "Enter PIN" {
+		t.Fatalf("second question not shown after the first: %T", m.ov)
+	}
+
+	tb.root = nil
+	m.dropTab(tb)
+	m.ov = nil
+	m.showAsk()
+	if len(m.asks) != 0 || m.ov != nil {
+		t.Fatalf("question of a closed pane kept: %d %T", len(m.asks), m.ov)
+	}
+}
+
 // TestTabGoneUnderOverlay: the rename prompt and the tab menu of a tab that
 // closed while they were open neither panic nor pick another tab.
 func TestTabGoneUnderOverlay(t *testing.T) {

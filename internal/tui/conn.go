@@ -3,6 +3,7 @@ package tui
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -205,11 +206,59 @@ func (m *model) connEvent(msg connEventMsg) tea.Cmd {
 	return c.wait()
 }
 
+// sshAsk is the window of an ssh question that ssh waits on.
+type sshAsk struct {
+	c *connecting
+	p *app.Prompt
+	o overlay
+}
+
+// ask queues the window of an ssh question and shows it unless another
+// question is on screen.
+func (m *model) ask(c *connecting, p *app.Prompt, o overlay) {
+	if !m.askShown() {
+		m.ov = o
+	}
+	m.asks = append(m.asks, sshAsk{c, p, o})
+}
+
+func (m *model) askShown() bool {
+	for _, a := range m.asks {
+		if m.ov == a.o {
+			return true
+		}
+	}
+	return false
+}
+
+// showAsk refuses the questions of logins and panes that are gone and puts
+// the first one left back on screen when another window replaced it and
+// only the connecting window or nothing is shown now: ssh would wait for
+// an answer forever.
+func (m *model) showAsk() {
+	live := m.asks[:0]
+	for _, a := range m.asks {
+		if m.conn == a.c || m.paneOf(a.c) != nil {
+			live = append(live, a)
+		} else {
+			a.p.Refuse()
+		}
+	}
+	clear(m.asks[len(live):])
+	m.asks = live
+	if len(m.asks) > 0 && !m.askShown() && (m.ov == nil || (m.conn != nil && m.ov == m.conn)) {
+		m.ov = m.asks[0].o
+	}
+}
+
 // askSSH shows a question from ssh (host key, password, passphrase, code),
 // during login or later in a session tab.
 func (m *model) askSSH(c *connecting, p *app.Prompt) tea.Cmd {
 	back := func(m *model, o overlay) {
-		if m.conn == c {
+		m.asks = slices.DeleteFunc(m.asks, func(a sshAsk) bool { return a.o == o })
+		if len(m.asks) > 0 && m.ov == o {
+			m.ov = m.asks[0].o
+		} else if m.conn == c {
 			m.ov = c
 		} else {
 			m.close(o)
@@ -242,13 +291,13 @@ func (m *model) askSSH(c *connecting, p *app.Prompt) tea.Cmd {
 			back(m, pr)
 			return nil
 		}
-		m.ov = pr
+		m.ask(c, p, pr)
 		return textinput.Blink
 	case app.PromptConfirm:
 		cf := &confirm{ttl: "connecting to " + c.label, text: lines}
 		cf.yes = func(m *model) tea.Cmd { p.Answer(""); back(m, cf); return nil }
 		cf.no = func(m *model) tea.Cmd { p.Refuse(); back(m, cf); return nil }
-		m.ov = cf
+		m.ask(c, p, cf)
 		return nil
 	}
 	label := strings.TrimSuffix(strings.TrimSpace(lines[len(lines)-1]), ":")
@@ -273,7 +322,7 @@ func (m *model) askSSH(c *connecting, p *app.Prompt) tea.Cmd {
 		back(m, pr)
 		return nil
 	}
-	m.ov = pr
+	m.ask(c, p, pr)
 	return textinput.Blink
 }
 
