@@ -191,7 +191,16 @@ func AddInclude() (string, error) {
 	b.WriteString("# Added by sx: hosts from all sx tenants. Must stay above Host/Match blocks.\n")
 	b.WriteString(IncludeLine() + "\n\n")
 	b.Write(old)
-	return backup, fsutil.WriteAtomic(cfg, b.Bytes(), perm)
+	return backup, fsutil.Replace(resolved(cfg), b.Bytes(), perm)
+}
+
+// resolved follows a symlinked ~/.ssh/config (e.g. into a dotfiles repo), so
+// that the file it points to is updated and the link stays.
+func resolved(path string) string {
+	if p, err := filepath.EvalSymlinks(path); err == nil {
+		return p
+	}
+	return path
 }
 
 // RemoveInclude removes sx's Include line and its comment.
@@ -200,6 +209,10 @@ func RemoveInclude() error {
 	old, err := os.ReadFile(cfg)
 	if err != nil {
 		return err
+	}
+	perm := os.FileMode(0o600)
+	if st, err := os.Stat(cfg); err == nil {
+		perm = st.Mode().Perm() &^ 0o077
 	}
 	var out []string
 	lines := strings.Split(string(old), "\n")
@@ -216,7 +229,7 @@ func RemoveInclude() error {
 		}
 		out = append(out, l)
 	}
-	return fsutil.WriteAtomic(cfg, []byte(strings.Join(out, "\n")), 0o600)
+	return fsutil.Replace(resolved(cfg), []byte(strings.Join(out, "\n")), perm)
 }
 
 // Imported is a host parsed from an ssh_config file.

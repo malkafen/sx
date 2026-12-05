@@ -459,6 +459,8 @@ when `b` is taken it falls back to the prefix twice (tmux's default `ctrl+b ctrl
 
 hosts.yaml can be edited by hand: sx rewrites ssh_config from it at start and before every
 connection. While a hosts.yaml does not parse, the previous ssh_config is kept.
+Adding the `Include` (ctrl+x) backs up `~/.ssh/config` first; when it is a symlink (e.g.
+into a dotfiles repository) the file it points to is changed and the link stays.
 
 The vault has one master password for all tenants (at least 12 characters). It is asked once
 and kept in memory until sx exits; ctrl+t → "lock vault" forgets it. Secrets never go to
