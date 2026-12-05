@@ -348,6 +348,29 @@ The cursor in a session and in the search line is the terminal's own, as in tmux
 the shape and blinking set in the terminal (e.g. a blinking bar), and a program in the session
 may change its shape (`vim` in insert mode); the shape is reset when sx exits or detaches.
 
+### tmux on the remote host
+
+A tmux started on the remote host in a pane works as in a plain terminal:
+
+- **Prefix.** sx and tmux both use `ctrl+b` by default. Prefix F12 turns on passthrough for the
+  pane: every key, the prefix too, goes to the remote tmux; plain F12 gives the keys back to sx.
+  Or give one of them another prefix.
+- **Mouse.** With `set -g mouse on` a click picks a remote tmux pane, a drag moves its borders
+  and the wheel enters its copy mode; Alt+drag still selects text in sx.
+- **Clipboard.** With `set -g set-clipboard on` a copy in the remote tmux (and an OSC 52 yank in
+  vim or neovim) reaches the local clipboard (`osc52: false` in `config.yaml` turns it off).
+- **Focus.** With `set -g focus-events on` programs in the remote tmux see the focus change
+  when another pane or tab of sx, or another window, takes it.
+
+```
+# ~/.tmux.conf on the remote host
+set -g mouse on
+set -g set-clipboard on
+set -g focus-events on
+```
+
+`make it` checks this against tmux 3.5a, 3.7c and 3.8.
+
 ## Files
 
 ```
@@ -383,7 +406,8 @@ when the socket path is too long.
 ```sh
 make            # bin/sx
 make test vet   # unit and TUI tests
-make it         # Docker integration test (bastion with a key -> target with a password)
+make it         # Docker integration test (bastion with a key -> target with a password,
+                #   a remote tmux; TMUX_VERSIONS="apt 3.7c 3.8", IT_SCRIPTS="it tmux")
 ```
 
 Design notes and plans: [PLAN.md](PLAN.md). Contributor rules: [AGENTS.md](AGENTS.md).
