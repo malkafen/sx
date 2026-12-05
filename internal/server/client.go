@@ -18,11 +18,11 @@ import (
 var ErrNoServer = errors.New("no sx server")
 
 // Terminal modes of the TUI, set again on a new client's terminal before the
-// TUI repaints (alternate screen, hidden cursor, mouse, bracketed paste)
+// TUI repaints (alternate screen, hidden cursor, mouse, focus, bracketed paste)
 // and reset on detach (with the cursor shape a pane may have set).
 const (
-	modesOn  = "\x1b[?1049h\x1b[2J\x1b[H\x1b[?25l\x1b[?1002h\x1b[?1006h\x1b[?2004h"
-	modesOff = "\x1b[?7h\x1b[?2004l\x1b[?1006l\x1b[?1002l\x1b[0 q\x1b[?25h\x1b[?1049l"
+	modesOn  = "\x1b[?1049h\x1b[2J\x1b[H\x1b[?25l\x1b[?1002h\x1b[?1006h\x1b[?1004h\x1b[?2004h"
+	modesOff = "\x1b[?7h\x1b[?2004l\x1b[?1004l\x1b[?1006l\x1b[?1002l\x1b[0 q\x1b[?25h\x1b[?1049l"
 )
 
 // Dial connects to a running server; ErrNoServer when there is none (a
@@ -115,6 +115,7 @@ func Attach(c net.Conn, in *os.File, out io.Writer, open []byte) (Result, error)
 		case fData:
 			_, _ = out.Write(p)
 		case fExit:
+			_, _ = io.WriteString(out, modesOff)
 			code := 1
 			if len(p) == 4 {
 				code = int(int32(binary.BigEndian.Uint32(p)))

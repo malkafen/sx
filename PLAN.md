@@ -238,6 +238,10 @@ status line. The prefix key shows the load at once. Messages are short: `X close
   unchanged lines such as the tab bar.
 - Keys: bubbletea key -> bytes through the emulator's encoder, so cursor-key and
   bracketed-paste modes follow the remote program.
+- Focus reports: bubbletea and the detach client enable terminal focus reporting. After each
+  update the active tab's focused pane receives focus, or blur when the terminal loses focus,
+  the list or an overlay is shown, or another pane takes focus. The emulator sends events only
+  when the remote program enabled DECSET 1004; a closed pane needs no blur.
 - Prefix (`prefix:` in config.yaml: `ctrl+`/`C-`/`^` with a letter except h i m, or `\ ] ^ _ @`
   space; default `ctrl+b` as in tmux, `ctrl+\` before v0.16; inside a tmux with the same
   `prefix`/`prefix2` sx asks tmux in the background and passes it as tmux-prefix `b`, binding a

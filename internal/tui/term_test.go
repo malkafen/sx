@@ -68,6 +68,27 @@ func TestScreenKeysFollowModes(t *testing.T) {
 	in.take(t, "\x1b[1;1R")
 }
 
+func TestScreenFocusMode(t *testing.T) {
+	s := newScreen(20, 3)
+	defer s.close()
+	var in syncBuf
+	s.connect(&in)
+
+	s.focus(true)
+	s.focus(false)
+	_, _ = s.Write([]byte("\x1b[?1004h"))
+	s.focus(true)
+	in.take(t, "\x1b[I")
+	s.focus(false)
+	in.take(t, "\x1b[O")
+	_, _ = s.Write([]byte("\x1b[?1004l"))
+	s.focus(false)
+	s.focus(true)
+	_, _ = s.Write([]byte("\x1b[?1004h"))
+	s.focus(true)
+	in.take(t, "\x1b[I")
+}
+
 func TestScreenLines(t *testing.T) {
 	s := newScreen(10, 3)
 	defer s.close()

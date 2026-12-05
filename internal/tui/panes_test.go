@@ -72,6 +72,69 @@ func TestPaneTree(t *testing.T) {
 	}
 }
 
+func TestPaneFocusEvents(t *testing.T) {
+	p1, p2 := &pane{scr: newScreen(20, 5), done: true}, &pane{scr: newScreen(20, 5), done: true}
+	defer p1.scr.close()
+	defer p2.scr.close()
+	var in1, in2 syncBuf
+	p1.scr.connect(&in1)
+	p2.scr.connect(&in2)
+	_, _ = p1.scr.Write([]byte("\x1b[?1004h"))
+	_, _ = p2.scr.Write([]byte("\x1b[?1004h"))
+	tb := &tab{num: 1, root: &node{p: p1}, focus: p1}
+	p1.t = tb
+	tb.split(p1, p2, true)
+	m := &model{w: 80, h: 20, tabs: []*tab{tb}, active: 1}
+	press := func(k tea.KeyMsg) { m.Update(k) }
+	prefix := func(k tea.KeyMsg) { press(tea.KeyMsg{Type: tea.KeyCtrlB}); press(k) }
+
+	m.Update(tea.FocusMsg{})
+	in1.take(t, "\x1b[I")
+	prefix(tea.KeyMsg{Type: tea.KeyRight})
+	in1.take(t, "\x1b[O")
+	in2.take(t, "\x1b[I")
+	prefix(digitKey("o"))
+	in2.take(t, "\x1b[O")
+	in1.take(t, "\x1b[I")
+	m.Update(tea.BlurMsg{})
+	in1.take(t, "\x1b[O")
+	prefix(tea.KeyMsg{Type: tea.KeyRight})
+	m.Update(tea.FocusMsg{})
+	in2.take(t, "\x1b[I")
+	prefix(tea.KeyMsg{Type: tea.KeyLeft})
+	in2.take(t, "\x1b[O")
+	in1.take(t, "\x1b[I")
+
+	prefix(digitKey("?"))
+	in1.take(t, "\x1b[O")
+	press(tea.KeyMsg{Type: tea.KeyEsc})
+	in1.take(t, "\x1b[I")
+	prefix(digitKey("0"))
+	in1.take(t, "\x1b[O")
+	prefix(digitKey("1"))
+	in1.take(t, "\x1b[I")
+
+	m.Update(tea.MouseMsg{X: 60, Y: 2, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
+	in1.take(t, "\x1b[O")
+	in2.take(t, "\x1b[I")
+	m.Update(tea.MouseMsg{X: 60, Y: 2, Button: tea.MouseButtonLeft, Action: tea.MouseActionRelease})
+	prefix(digitKey("z"))
+	prefix(digitKey("z"))
+	m.Update(tea.BlurMsg{})
+	in2.take(t, "\x1b[O")
+	m.Update(tea.FocusMsg{})
+	in2.take(t, "\x1b[I")
+
+	m.Update(applyMsg(func(*model) tea.Cmd {
+		tb.remove(p2)
+		tb.focus = p1
+		return nil
+	}))
+	in1.take(t, "\x1b[I")
+	p2.scr.focus(true)
+	in2.take(t, "\x1b[I")
+}
+
 func TestScrollMode(t *testing.T) {
 	s := newScreen(20, 5)
 	defer s.close()

@@ -283,6 +283,8 @@ except the prefix (`ctrl+b` as in tmux; `prefix:` in `config.yaml` changes it; i
 
 Panes are parted by thin borders as in tmux; the border around the focused pane is green. Marked
 hosts log in one after another, so ssh questions never overlap.
+Focus changes reach remote programs that request them, such as tmux with `set -g focus-events on`.
+When sx runs inside tmux, enable `focus-events` in that tmux too.
 
 Multi-input: keys typed in a marked (`≡`) pane go to every marked pane of the tab, e.g. the same
 command on several servers. An unmarked pane still gets only its own input; the tab shows `≡`
