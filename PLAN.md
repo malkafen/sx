@@ -174,6 +174,8 @@ shell runs without the server instead of attaching to itself.
   shown like the start options unless a window is open.
 - The client is detached by prefix `d`, another client, or its terminal closing (it just
   exits); it resets the modes and says why. The TUI exiting ends the server.
+- The server writes to the client under its lock, each write with a 10 s deadline: a client
+  whose terminal hangs is dropped instead of stopping the TUI's output and every attach.
 
 ### Restore (v0.31)
 

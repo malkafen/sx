@@ -139,6 +139,37 @@ func TestServer(t *testing.T) {
 	}
 }
 
+// TestServerStalledClient: a client that stops reading is dropped, so the
+// TUI's output goes on and another terminal can attach.
+func TestServerStalledClient(t *testing.T) {
+	defer func(d time.Duration) { clientTimeout = d }(clientTimeout)
+	clientTimeout = 200 * time.Millisecond
+	dir := t.TempDir()
+	sock := filepath.Join(dir, "server.sock")
+	done := make(chan int, 1)
+	go func() {
+		code, _ := Serve(sock, exec.Command("/bin/sh", "-c", "yes flood & read -r l; kill $!; exit 3"))
+		done <- code
+	}()
+	c, err := DialWait(sock, 5*time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	if err := newFrameConn(c).send(fHello, sizeBytes(24, 80)); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(500 * time.Millisecond) // c never reads: the socket fills up
+
+	b := attach(t, sock, "")
+	b.wait(t, "flood")
+	io.WriteString(b.in, "q\n")
+	if r := b.end(t); r.Code != 3 {
+		t.Fatalf("exit: %+v", r)
+	}
+	<-done
+}
+
 // TestServerEarlyExit: a TUI that exits before any client attaches still
 // gives its output and exit code to the first client.
 func TestServerEarlyExit(t *testing.T) {

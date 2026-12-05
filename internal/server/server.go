@@ -55,12 +55,18 @@ const (
 func SocketPath() string { return filepath.Join(paths.RuntimeDir(), "server.sock") }
 
 type frameConn struct {
-	c  net.Conn
-	r  *bufio.Reader
-	mu sync.Mutex
+	c       net.Conn
+	r       *bufio.Reader
+	mu      sync.Mutex
+	timeout time.Duration // per write; 0: none
 }
 
 func newFrameConn(c net.Conn) *frameConn { return &frameConn{c: c, r: bufio.NewReader(c)} }
+
+// clientTimeout is how long the server waits for a client to take output.
+// The server writes under its lock, so a client whose terminal hangs would
+// otherwise stop the TUI's output and keep any other terminal from attaching.
+var clientTimeout = 10 * time.Second
 
 func (f *frameConn) send(t byte, p []byte) error {
 	b := make([]byte, 5, 5+len(p))
@@ -68,6 +74,9 @@ func (f *frameConn) send(t byte, p []byte) error {
 	binary.BigEndian.PutUint32(b[1:], uint32(len(p)))
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.timeout > 0 {
+		_ = f.c.SetWriteDeadline(time.Now().Add(f.timeout))
+	}
 	_, err := f.c.Write(append(b, p...))
 	return err
 }
@@ -164,7 +173,9 @@ func Serve(sock string, cmd *exec.Cmd) (int, error) {
 			if err != nil {
 				return
 			}
-			go s.serveClient(newFrameConn(c))
+			f := newFrameConn(c)
+			f.timeout = clientTimeout
+			go s.serveClient(f)
 		}
 	}()
 	code := 0
