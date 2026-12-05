@@ -19,15 +19,16 @@ import (
 // focused pane are lit.
 
 type pane struct {
-	t       *tab
-	s       *app.Session
-	c       *connecting // source of the session events
-	scr     *screen
-	done    bool // ssh exited; the pane waits for enter
-	closing bool // closed by the user or on quit
-	sync    bool // receives the keys typed in any sync pane of its tab
-	st      paneStats
-	gone    chan struct{}
+	t           *tab
+	s           *app.Session
+	c           *connecting // source of the session events
+	scr         *screen
+	done        bool // ssh exited; the pane waits for enter
+	closing     bool // closed by the user or on quit
+	sync        bool // receives the keys typed in any sync pane of its tab
+	passthrough bool // sends the prefix to this pane
+	st          paneStats
+	gone        chan struct{}
 }
 
 type node struct {

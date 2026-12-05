@@ -476,6 +476,15 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (m *model) key(k tea.KeyMsg) tea.Cmd {
+	if t := m.tab(); t != nil && t.focus != nil && t.focus.passthrough && !t.focus.done {
+		m.prefix = false
+		if k.String() == "f12" {
+			t.focus.passthrough = false
+			m.setStatus("passthrough off", false)
+			return nil
+		}
+		return m.sessionKey(t, k)
+	}
 	if m.prefix {
 		m.prefix = false
 		return m.prefixCmd(k)
@@ -1317,6 +1326,7 @@ In a session all keys go to ssh, except the prefix ctrl+\ followed by:
   x           close the pane (ends its ssh session)
   &           close the tab with all its panes
   s / a       multi-input: mark the pane / all panes; keys go to all marked
+  f12         passthrough for this pane: keys go to ssh; plain f12 returns
   [ pgup      scroll mode: history of the pane (↑↓ j k, pgup pgdn,
               ctrl+u ctrl+d, g G); q esc enter leave it
   ctrl+\      send ctrl+\ to the session
