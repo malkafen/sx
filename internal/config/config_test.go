@@ -60,6 +60,22 @@ func TestOSC52Enabled(t *testing.T) {
 	}
 }
 
+func TestRenumberTabs(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	if RenumberTabs() {
+		t.Fatal("renumber_tabs should be off by default")
+	}
+	if err := SetCurrentTenant("lab"); err != nil { // creates config.yaml
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(paths.GlobalConfig(), []byte("renumber_tabs: true\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := SetCurrentTenant("lab"); err != nil || !RenumberTabs() {
+		t.Fatalf("renumber_tabs: true not kept: %v", err)
+	}
+}
+
 func TestRestoreSettings(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	def := Restore{Layout: true, Lines: 100, Interval: 30 * time.Minute, MaxBytes: 10 << 20, MaxAge: 30 * 24 * time.Hour}

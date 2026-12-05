@@ -14,6 +14,33 @@ import (
 
 func digitKey(s string) tea.KeyMsg { return tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(s)} }
 
+// TestTabRenumber: with renumber_tabs the tabs after a closed one move down
+// a number, and a new tab comes last.
+func TestTabRenumber(t *testing.T) {
+	m := &model{renumber: true}
+	var ts []*tab
+	for range 5 {
+		tb := &tab{name: "t", root: &node{p: &pane{}}, num: m.nextTabNum()}
+		m.insertTab(tb)
+		ts = append(ts, tb)
+	}
+	m.switchTab(5)
+	m.dropTab(ts[3]) // tab 4
+	if ts[4].num != 4 || m.tab() != ts[4] {
+		t.Fatalf("tab 5 has number %d after closing 4", ts[4].num)
+	}
+	if m.prefixCmd(digitKey("2")); m.tab() != ts[1] {
+		t.Fatal("prefix 2 lost tab 2")
+	}
+	if m.prefixCmd(digitKey("4")); m.tab() != ts[4] {
+		t.Fatal("prefix 4 does not reach the former tab 5")
+	}
+	m.dropTab(ts[0])
+	if ts[1].num != 1 || ts[4].num != 3 || m.nextTabNum() != 4 {
+		t.Fatalf("numbers after closing tab 1: %d %d, next %d", ts[1].num, ts[4].num, m.nextTabNum())
+	}
+}
+
 // TestSSHAsksQueued: an ssh question is never dropped from the screen while
 // ssh waits for it: a second one waits its turn, one replaced by another
 // window comes back, and those of a closed pane are refused.

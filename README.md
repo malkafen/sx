@@ -261,7 +261,7 @@ except the prefix (`ctrl+b` as in tmux; `prefix:` in `config.yaml` changes it; i
 | Key | Action |
 |---|---|
 | `m` / `0` | the `sx` tab: host list (sessions stay open) |
-| `1`..`9` | tab N; numbers stay when other tabs close |
+| `1`..`9` | tab N; numbers stay when other tabs close (`renumber_tabs: true` closes the gaps) |
 | `c` | a new tab with a local shell |
 | `d` | detach: sx and its sessions keep running; `sx` attaches again |
 | `n` / `p` (→ / ←) | next / previous tab |
@@ -430,7 +430,7 @@ set -g focus-events on
 ## Files
 
 ```
-~/.config/sx/config.yaml             last tenant, prefix, detach, stats, osc52, restore
+~/.config/sx/config.yaml             last tenant, prefix, detach, stats, osc52, renumber_tabs, restore
 ~/.config/sx/ssh_config              generated; `Include` it to use `ssh lab.web1`
 ~/.config/sx/vault.age               passwords of all tenants (age, scrypt)
 ~/.config/sx/session.key             key of the saved tabs and panes
@@ -440,7 +440,9 @@ set -g focus-events on
 ```
 
 `config.yaml` takes `detach: false` (see Detach above), `stats: false` (see Load
-above), `osc52: false` (disable remote clipboard writes, on by default), `restore: false`,
+above), `osc52: false` (disable remote clipboard writes, on by default), `renumber_tabs: true`
+(closing tab 4 of 1-5 makes tab 5 the tab 4; off by default, so that a number always reaches
+the same session), `restore: false`,
 `restore_text`, `restore_lines`, `restore_interval`, `restore_days` and `restore_max_mb`
 (see Restoring tabs above) and
 `prefix: ctrl+a` (also `C-a` or `^a`): any control key with a letter

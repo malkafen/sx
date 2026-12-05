@@ -159,6 +159,7 @@ func (m *model) applySnapshot(snap *resurrect.Snapshot) []*pane {
 			m.active = i + 1
 		}
 	}
+	m.renumberTabs()
 	tabs := slices.Clone(m.tabs)
 	if t := m.tab(); t != nil {
 		tabs = append([]*tab{t}, slices.DeleteFunc(tabs, func(x *tab) bool { return x == t })...)

@@ -406,6 +406,17 @@ func (m *model) dropTab(t *tab) {
 	if m.last >= i {
 		m.last = max(0, m.last-1)
 	}
+	m.renumberTabs()
+}
+
+// renumberTabs numbers the tabs 1..n in their order when renumber_tabs is on.
+func (m *model) renumberTabs() {
+	if !m.renumber {
+		return
+	}
+	for i, t := range m.tabs {
+		t.num = i + 1
+	}
 }
 
 // endPane asks ssh of a pane to exit; the pane closes when it has.
