@@ -1305,7 +1305,7 @@ In a session all keys go to ssh, except the prefix ctrl+\ followed by:
   c           a new tab with a local shell ($SHELL)
   d           detach: sx and its sessions keep running, sx attaches again
   n p         next / previous tab
-  ;           the previously shown tab
+  ; tab       the previously shown tab (again: back)
   w           choose a tab from a list
   t           tenants: switch (shows its host list), create; vault password
   ,           rename the tab

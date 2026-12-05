@@ -496,7 +496,7 @@ func (m *model) prefixCmd(k tea.KeyMsg) tea.Cmd {
 		if len(m.tabs) > 0 {
 			m.setStatus("enter opens the host in a new tab", false)
 		}
-	case "n", "tab":
+	case "n":
 		m.switchTab((m.active + 1) % (len(m.tabs) + 1))
 	case "p", "shift+tab":
 		m.switchTab((m.active + len(m.tabs)) % (len(m.tabs) + 1))
@@ -541,7 +541,7 @@ func (m *model) prefixCmd(k tea.KeyMsg) tea.Cmd {
 			return nil
 		}
 		m.pick(t, s == "%")
-	case ";":
+	case ";", "tab":
 		m.switchTab(m.last)
 	case ",":
 		if t == nil {

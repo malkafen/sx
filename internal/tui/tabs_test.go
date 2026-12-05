@@ -49,6 +49,11 @@ func TestTabNumbersStable(t *testing.T) {
 	if m.prefixCmd(digitKey(";")); m.active != 2 { // back to t3
 		t.Fatalf("prefix ; selected position %d", m.active)
 	}
+	for _, want := range []int{1, 2} { // tab toggles between the two last tabs
+		if m.prefixCmd(tea.KeyMsg{Type: tea.KeyTab}); m.active != want {
+			t.Fatalf("prefix tab selected position %d, want %d", m.active, want)
+		}
+	}
 	m.prefixCmd(digitKey("1"))
 	if !m.isErr || m.status != "no tab 1" {
 		t.Fatalf("status=%q isErr=%v, want \"no tab 1\" error", m.status, m.isErr)

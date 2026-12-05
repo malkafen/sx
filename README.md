@@ -264,7 +264,7 @@ except the prefix (`ctrl+b` as in tmux; `prefix:` in `config.yaml` changes it; i
 | `c` | a new tab with a local shell |
 | `d` | detach: sx and its sessions keep running; `sx` attaches again |
 | `n` / `p` (→ / ←) | next / previous tab |
-| `;` | last used tab |
+| `;` / Tab | last used tab (again: back) |
 | `,` | rename the tab |
 | `%` / `"` | split: a new pane to the right / below; the host is chosen in the list (Space marks several) |
 | ← ↓ ↑ → / `h` `j` `k` `l` | focus the pane in that direction, as in vim (with one pane ← → / `h` `l` switch tabs) |
