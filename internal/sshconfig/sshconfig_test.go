@@ -131,6 +131,46 @@ func TestInclude(t *testing.T) {
 	}
 }
 
+// TestIncludeSymlink: a symlinked ~/.ssh/config stays a link, its target
+// gets the Include (group and other access dropped), and its directory is
+// left alone.
+func TestIncludeSymlink(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
+	_ = os.MkdirAll(filepath.Join(home, ".ssh"), 0o700)
+	dots := filepath.Join(home, "dotfiles")
+	_ = os.MkdirAll(dots, 0o755)
+	target := filepath.Join(dots, "ssh_config")
+	_ = os.WriteFile(target, []byte("Host x\n"), 0o640)
+	cfg := filepath.Join(home, ".ssh", "config")
+	if err := os.Symlink(target, cfg); err != nil {
+		t.Fatal(err)
+	}
+	check := func(stage string, include bool) {
+		t.Helper()
+		if st, err := os.Lstat(cfg); err != nil || st.Mode()&os.ModeSymlink == 0 {
+			t.Fatalf("%s: ~/.ssh/config is no longer a symlink", stage)
+		}
+		st, _ := os.Stat(target)
+		b, _ := os.ReadFile(target)
+		if st.Mode().Perm() != 0o600 || strings.Contains(string(b), "Include") != include {
+			t.Fatalf("%s: target %o:\n%s", stage, st.Mode().Perm(), b)
+		}
+		if st, _ := os.Stat(dots); st.Mode().Perm() != 0o755 {
+			t.Fatalf("%s: dotfiles dir mode %o", stage, st.Mode().Perm())
+		}
+	}
+	if _, err := AddInclude(); err != nil {
+		t.Fatal(err)
+	}
+	check("add", true)
+	if err := RemoveInclude(); err != nil {
+		t.Fatal(err)
+	}
+	check("remove", false)
+}
+
 // TestParseLongLines: a line longer than bufio's default 64 KiB does not
 // silently end the import; one past maxLine is reported.
 func TestParseLongLines(t *testing.T) {

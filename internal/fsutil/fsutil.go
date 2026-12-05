@@ -19,10 +19,16 @@ func EnsureDir(dir string) error {
 
 // WriteAtomic writes data to path via temp file + fsync + rename.
 func WriteAtomic(path string, data []byte, perm os.FileMode) error {
-	dir := filepath.Dir(path)
-	if err := EnsureDir(dir); err != nil {
+	if err := EnsureDir(filepath.Dir(path)); err != nil {
 		return err
 	}
+	return Replace(path, data, perm)
+}
+
+// Replace is WriteAtomic for a file in a directory that is not sx's own:
+// the directory must exist and keeps its mode.
+func Replace(path string, data []byte, perm os.FileMode) error {
+	dir := filepath.Dir(path)
 	f, err := os.CreateTemp(dir, "."+filepath.Base(path)+".tmp-*")
 	if err != nil {
 		return err
