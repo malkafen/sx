@@ -43,6 +43,7 @@ type screen struct {
 	anc, hd  spot
 	wasAlt   bool // the alternate screen was shown after the last write
 	shape    int  // cursor shape asked for by DECSCUSR, 0 the default
+	mouse    map[ansi.Mode]bool
 }
 
 // spot is a cell of a screen's text: a line number and a column.
@@ -52,7 +53,11 @@ type spot struct{ line, col int }
 // terminal queries while ssh output is written, before connect is called.
 func newScreen(w, h int) *screen {
 	s := &screen{vt: vt.NewEmulator(max(1, w), max(1, h)),
-		q: make(chan []byte, 1024), changed: make(chan struct{}, 1)}
+		q: make(chan []byte, 1024), changed: make(chan struct{}, 1), mouse: make(map[ansi.Mode]bool)}
+	s.vt.SetCallbacks(vt.Callbacks{
+		EnableMode:  func(m ansi.Mode) { s.mouse[m] = true },
+		DisableMode: func(m ansi.Mode) { delete(s.mouse, m) },
+	})
 	s.vt.SetScrollbackSize(histMax)
 	s.vt.RegisterCsiHandler(ansi.Command(0, ' ', 'q'), func(params ansi.Params) bool {
 		s.shape = 0
@@ -172,6 +177,49 @@ func (s *screen) alt() bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.vt.IsAltScreen()
+}
+
+func (s *screen) mouseOn() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.mouse[ansi.ModeMouseX10] || s.mouse[ansi.ModeMouseNormal] ||
+		s.mouse[ansi.ModeMouseButtonEvent] || s.mouse[ansi.ModeMouseAnyEvent]
+}
+
+func (s *screen) sendMouse(e tea.MouseMsg, x, y int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if e.Action == tea.MouseActionMotion && !s.mouse[ansi.ModeMouseAnyEvent] &&
+		(!s.mouse[ansi.ModeMouseButtonEvent] || e.Button == tea.MouseButtonNone) {
+		return
+	}
+	if e.Action == tea.MouseActionRelease && s.mouse[ansi.ModeMouseX10] &&
+		!s.mouse[ansi.ModeMouseNormal] && !s.mouse[ansi.ModeMouseButtonEvent] && !s.mouse[ansi.ModeMouseAnyEvent] {
+		return
+	}
+	m := uv.Mouse{X: x, Y: y, Button: uv.MouseButton(e.Button)}
+	if e.Action == tea.MouseActionRelease && !s.mouse[ansi.ModeMouseExtSgr] {
+		m.Button = uv.MouseNone
+	}
+	if e.Shift {
+		m.Mod |= uv.ModShift
+	}
+	if e.Alt {
+		m.Mod |= uv.ModAlt
+	}
+	if e.Ctrl {
+		m.Mod |= uv.ModCtrl
+	}
+	switch {
+	case tea.MouseEvent(e).IsWheel():
+		s.vt.SendMouse(vt.MouseWheel(m))
+	case e.Action == tea.MouseActionPress:
+		s.vt.SendMouse(vt.MouseClick(m))
+	case e.Action == tea.MouseActionRelease:
+		s.vt.SendMouse(vt.MouseRelease(m))
+	case e.Action == tea.MouseActionMotion:
+		s.vt.SendMouse(vt.MouseMotion(m))
+	}
 }
 
 func (s *screen) resize(w, h int) {

@@ -233,6 +233,9 @@ type model struct {
 	stats    bool
 	statsGen int
 	uptime   string // of this machine (the host list), "" unknown
+
+	mouseDrag   *pane // the pane receiving a forwarded drag
+	mouseButton tea.MouseButton
 }
 
 type startMsg struct{}
@@ -1304,7 +1307,9 @@ space         mark hosts; enter opens the marked ones as panes of one tab
 mouse: click a tab, a pane, a host (twice: connect) or a menu item; the
 wheel scrolls; a drag in a pane selects text and copies it on release
 (past the top or bottom edge it scrolls the pane's history), a double
-click a word, a triple click a line; the terminal's own selection needs
+click a word, a triple click a line. If the remote program uses the mouse,
+it receives mouse events; alt+drag selects sx text, alt+wheel scrolls sx.
+The terminal's own selection needs
 its modifier: shift+drag (option+drag in iTerm2, fn+drag in Terminal.app)`
 
 const helpSession = `Tabs: every session opens in its own tab; the host list is the first tab, sx.

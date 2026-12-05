@@ -375,6 +375,44 @@ type copiedMsg struct {
 // line. Elsewhere a press moves the host cursor, and a release without a
 // drag clicks a tab, a menu item or (twice) a host.
 func (m *model) pointer(e tea.MouseMsg) tea.Cmd {
+	if e.Action == tea.MouseActionPress && !tea.MouseEvent(e).IsWheel() {
+		m.mouseDrag = nil // a release may have been lost outside the terminal
+		m.down = nil
+	}
+	if p := m.mouseDrag; p != nil && (e.Action == tea.MouseActionMotion || e.Action == tea.MouseActionRelease) {
+		if e.Button == tea.MouseButtonNone && e.Action == tea.MouseActionRelease {
+			e.Button = m.mouseButton
+		}
+		if e.Action == tea.MouseActionRelease {
+			m.mouseDrag = nil
+		}
+		if t := m.tab(); t != nil && m.ov == nil && !e.Alt && p.scr.mouseOn() {
+			if c, ok := m.areas(t)[p]; ok && c.w > 0 && c.h > 0 {
+				if on, _, _, _ := p.scr.scrollPos(); !on {
+					p.scr.sendMouse(e, max(0, min(c.w-1, e.X-c.x)), max(0, min(c.h-1, e.Y-1-c.y)))
+				}
+			}
+		}
+		return nil
+	}
+	if (m.drag == nil || e.Action == tea.MouseActionPress && !tea.MouseEvent(e).IsWheel()) && m.down == nil && m.ov == nil && !e.Alt {
+		if t := m.tab(); t != nil {
+			if p := m.paneAt(t, e.X, e.Y-1); p != nil && !p.done && p.scr.mouseOn() {
+				if on, _, _, _ := p.scr.scrollPos(); !on {
+					c := m.areas(t)[p]
+					var done tea.Cmd
+					if e.Action == tea.MouseActionPress && !tea.MouseEvent(e).IsWheel() {
+						done = m.endDrag()
+						t.focus = p
+						m.mouseDrag, m.mouseButton = p, e.Button
+						m.clearSel()
+					}
+					p.scr.sendMouse(e, e.X-c.x, e.Y-1-c.y)
+					return done
+				}
+			}
+		}
+	}
 	switch {
 	case e.Action == tea.MouseActionRelease:
 		if d := m.down; d != nil {
