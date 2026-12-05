@@ -219,7 +219,8 @@ How connecting works:
   after 15s by default; a `ConnectTimeout` in the host's options, in `~/.ssh/config` or
   `-o ConnectTimeout=…` wins.
 - ssh questions (unknown host key `yes / no / fingerprint`, password, one-time codes) appear
-  as TUI windows. After a successful login the session opens in a new tab, and a new address
+  as TUI windows, one at a time: a question of another session waits until the shown one
+  is answered, and one hidden by another window comes back. After a successful login the session opens in a new tab, and a new address
   is saved right away, together with a `-J` foreign jump address (a single `[user@]host[:port]`,
   not a multi-hop list) as its own host. When ssh asks the same question again (a wrong
   password or code), the window says `the previous answer was refused, try again`.
