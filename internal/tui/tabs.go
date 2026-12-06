@@ -619,6 +619,8 @@ func (m *model) prefixCmd(k tea.KeyMsg) tea.Cmd {
 		if q := m.neighbour(t, s); q != nil {
 			t.focus = q
 		}
+	case "ctrl+left", "ctrl+down", "ctrl+up", "ctrl+right", "alt+left", "alt+down", "alt+up", "alt+right", "H", "J", "K", "L":
+		m.resizeKey(t, []resize{resizeKeys[s]})
 	case "o":
 		if panes {
 			ps := t.root.panes()

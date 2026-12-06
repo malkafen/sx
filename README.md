@@ -269,6 +269,8 @@ except the prefix (`ctrl+b` as in tmux; `prefix:` in `config.yaml` changes it; i
 | `,` | rename the tab |
 | `%` / `"` | split: a new pane to the right / below; the host is chosen in the list (Space marks several) |
 | ← ↓ ↑ → / `h` `j` `k` `l` | focus the pane in that direction, as in vim (with one pane ← → / `h` `l` switch tabs) |
+| `ctrl` + ← ↓ ↑ → | resize the pane: move its border a cell that way, as in tmux |
+| `alt` + ← ↓ ↑ → / `H` `J` `K` `L` | resize the pane by 5 cells |
 | `o` | the next pane |
 | `z` | zoom the pane to the whole tab and back |
 | `x` | close the pane and its ssh session (confirm with `y`) |
@@ -285,6 +287,12 @@ except the prefix (`ctrl+b` as in tmux; `prefix:` in `config.yaml` changes it; i
 
 Panes are parted by thin borders as in tmux; the border around the focused pane is green. Marked
 hosts log in one after another, so ssh questions never overlap.
+
+Resizing works as tmux's `resize-pane`: a resize key moves the nearest border of the focused
+pane that lies that way, and more resize keys within 0.5 s need no prefix (`ctrl+b`, then
+`ctrl+→` three times moves it three cells). A resize leaves the zoom. Or drag a border with the
+left mouse button. Every pane keeps at least one cell; the sizes are saved with the layout. On
+macOS `ctrl` + arrows switch Spaces by default: use `alt` + arrows or `H` `J` `K` `L` there.
 Focus changes reach remote programs that request them, such as tmux with `set -g focus-events on`.
 When sx runs inside tmux, enable `focus-events` in that tmux too.
 
@@ -306,7 +314,7 @@ a line, PgUp PgDn / `b` `f` / Space a page, `ctrl+u` `ctrl+d` half a page, `g` /
 move the view. The position (`scroll 120/843`) of the focused pane is shown in the tab bar. Prefix commands still work; the mode stays with its pane.
 
 sx takes the mouse in every terminal, inside tmux or not. A click on a tab in the tab bar shows it, a click on a pane
-focuses it, a click on a host selects it and a double click connects (or opens it in the new
+focuses it, a drag on a border between panes resizes them, a click on a host selects it and a double click connects (or opens it in the new
 pane), and a click on a menu item (tenants, tools, tabs) chooses it. When the remote program
 requests mouse reporting (for example tmux with `mouse on`, vim or htop), sx forwards mouse
 events to it. Hold Alt while dragging or using the wheel to select text or scroll in sx instead;
