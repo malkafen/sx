@@ -1393,7 +1393,7 @@ func TestLocalShell(t *testing.T) {
 	prefix(tm, "%")
 	waitFor(t, tm, "! local shell")
 	tm.Type("!")
-	waitFor(t, tm, "(2)")
+	waitFor(t, tm, "│LOCAL-") // the split: a second local shell beside the first
 	if hs := hostsOf(t, "lab").Hosts; len(hs) != 0 {
 		t.Fatalf("saved %+v", hs)
 	}

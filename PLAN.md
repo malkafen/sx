@@ -268,7 +268,7 @@ blocks are bold `#111111` text, as in a tmux status line, on `#b07040` for `sx`,
 the current tab and the prefix; each with an explicit 256-/16-colour fallback (copper is 173, the nearest match would
 be a dull red). The
 top line is the tab bar (`sx │ 1 web1 │
-2 db1(3) Z •`, `(N)` = N panes, `Z` = zoomed, `•` = new output, `✓`/`✗` = every session of the
+2 db1 Z •`, no pane count, `Z` = zoomed, `•` = new output, `✓`/`✗` = every session of the
 tab exited, success/failure, a timed-out error on the right); it is shown only while tabs exist,
 so the host list looks as before. Every tab keeps the number it was given (lowest free ≥ 1)
 until it closes, so `prefix N` always means the same tab even after others close; the bar and
