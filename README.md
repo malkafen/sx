@@ -254,14 +254,18 @@ own colour; Enter on it opens every new session in its own tab. A tab bar appear
 while sessions are open, in calm tmux-like colours: dark text on copper for `sx`, on grey for
 the current tab and the focused pane, on green for a message, on red for an error. Each session
 tab shows its pane count (`(3)`, only with more than one pane), `Z` while zoomed, and `✓` / `✗`
-once every session of the tab has exited (success / failure). In a session all keys go to ssh
+once every session of the tab has exited (success / failure). Tabs belong to the tenant they
+were opened in: switching to another tenant (Tab in the host list, `ctrl+t`, prefix `t`) shows
+only that tenant's tabs and numbers them on their own (`1`..`n` per tenant), while the tabs of
+the other tenants keep running unseen; the tenant menu shows how many tabs each tenant has
+(`lab (2 tabs)`), and a tenant with open tabs or panes cannot be deleted. In a session all keys go to ssh
 except the prefix (`ctrl+b` as in tmux; `prefix:` in `config.yaml` changes it; inside tmux
 `ctrl+b b`, see below) followed by:
 
 | Key | Action |
 |---|---|
 | `m` / `0` | the `sx` tab: host list (sessions stay open) |
-| `1`..`9` | tab N; numbers stay when other tabs close (`renumber_tabs: true` closes the gaps) |
+| `1`..`9` | tab N of the current tenant; numbers stay when other tabs close (`renumber_tabs: true` closes the gaps) |
 | `c` | a new tab with a local shell |
 | `d` | detach: sx and its sessions keep running; `sx` attaches again |
 | `n` / `p` (→ / ←) | next / previous tab |
@@ -363,7 +367,7 @@ may change its shape (`vim` in insert mode); the shape is reset when sx exits or
 ### Restoring tabs after a restart
 
 sx saves its tabs and panes, like tmux-resurrect with tmux-continuum, and brings them back
-the next time it starts, also after a reboot. What is saved: every tab with its number,
+the next time it starts, also after a reboot. What is saved: every tab with its tenant, number,
 name and zoom, the splits of its panes with their sizes, the focused pane and the shown tab,
 and for each pane how to connect again: tenant, host or address, ssh options, a local shell,
 the multi-input and passthrough marks. Passwords are never saved, screen contents only
@@ -378,9 +382,11 @@ with `restore_text: true` (below).
 - At start sx opens the saved tabs (`restored 2 tabs`) with every pane as
   `web1: not connected · r reconnect · enter close`, then logs into them one after another
   through the usual connecting window (`connecting to web2 (2/5)`; host key questions and
-  the master password as usual): the panes of the shown tab first, then the other tabs by
-  number, each tab's panes left to right, top to bottom. A failed login leaves its pane
-  that way and goes on with the next; Esc, also at the master password, stops the rest.
+  the master password as usual): the panes of the shown tab first, then the other tabs of
+  the current tenant by number, then those of the other tenants, each tab's panes left to
+  right, top to bottom. The shown tab is shown again if sx starts in its tenant. Tabs of a
+  tenant deleted since join the current tenant (its saved hosts there say `host not found`).
+  A failed login leaves its pane that way and goes on with the next; Esc, also at the master password, stops the rest.
   Local shells start again. At the end the status line says how it went:
   `restored 2 tabs · 3 of 3 panes connected`.
 - A saved host deleted or renamed since is not tried as an address: its pane says

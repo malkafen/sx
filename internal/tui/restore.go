@@ -58,9 +58,9 @@ func (m *model) snapshot() *resurrect.Snapshot {
 			continue
 		}
 		if i+1 == m.active {
-			snap.Active = t.num
+			snap.Active, snap.ActiveTenant = t.num, t.tenant
 		}
-		snap.Tabs = append(snap.Tabs, resurrect.Tab{Num: t.num, Name: t.name, Zoom: t.zoom, Root: t.root.snap(t.focus)})
+		snap.Tabs = append(snap.Tabs, resurrect.Tab{Num: t.num, Name: t.name, Tenant: t.tenant, Zoom: t.zoom, Root: t.root.snap(t.focus)})
 	}
 	return snap
 }
@@ -143,24 +143,50 @@ func (m *model) restoreNode(sn *resurrect.Node, t *tab, parent *node, saved time
 }
 
 // applySnapshot creates the saved tabs with restored panes and returns the
-// panes to reconnect: those of the shown tab first, then the other tabs by
-// number, each tab's left to right, top to bottom. Panes that ran a remote
-// command are left for r.
+// panes to reconnect: those of the shown tab first, then the other tabs of
+// the current tenant by number, then those of the other tenants, each tab's
+// left to right, top to bottom. Panes that ran a remote
+// command are left for r. The tabs of a tenant that is gone go to the
+// current one, renumbered after its own; their addresses and local shells
+// connect in the current tenant, their saved hosts stay not found.
 func (m *model) applySnapshot(snap *resurrect.Snapshot) []*pane {
+	var orphans []*tab
 	for _, st := range snap.Tabs {
-		t := &tab{name: st.Name, num: st.Num}
+		t := &tab{name: st.Name, tenant: st.TenantOf(), num: st.Num}
+		orphan := t.tenant != m.tenant && !app.TenantExists(t.tenant)
+		if orphan {
+			for _, sp := range st.Root.Panes() {
+				if !sp.Saved {
+					sp.Tenant = m.tenant
+				}
+			}
+		}
 		t.root = m.restoreNode(st.Root, t, nil, snap.Saved)
 		t.zoom = st.Zoom && t.root.p == nil
+		if orphan {
+			orphans = append(orphans, t)
+			continue
+		}
+		m.insertTab(t)
+		m.relayout(t)
+		if t.num == snap.Active && (snap.ActiveTenant == "" || t.tenant == snap.ActiveTenant) && t.tenant == m.tenant {
+			m.active = m.tabIndex(t)
+		}
+	}
+	for _, t := range orphans {
+		t.tenant, t.num = m.tenant, m.nextTabNum(m.tenant)
 		m.insertTab(t)
 		m.relayout(t)
 	}
-	for i, t := range m.tabs {
-		if t.num == snap.Active {
-			m.active = i + 1
-		}
-	}
 	m.renumberTabs()
 	tabs := slices.Clone(m.tabs)
+	away := func(t *tab) int {
+		if t.tenant == m.tenant {
+			return 0
+		}
+		return 1
+	}
+	slices.SortStableFunc(tabs, func(a, b *tab) int { return away(a) - away(b) })
 	if t := m.tab(); t != nil {
 		tabs = append([]*tab{t}, slices.DeleteFunc(tabs, func(x *tab) bool { return x == t })...)
 	}

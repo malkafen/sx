@@ -396,8 +396,15 @@ func (m *model) close(o overlay) {
 }
 
 // enterTenant makes t the active tenant and remembers it for the next start.
+// A shown tab of another tenant gives way to the host list.
 func (m *model) enterTenant(t string) {
 	m.tenant = t
+	if x := m.tab(); x != nil && x.tenant != t {
+		m.active = 0
+	}
+	if m.last > 0 && m.last <= len(m.tabs) && m.tabs[m.last-1].tenant != t {
+		m.last = 0
+	}
 	m.marked = nil
 	m.tenants = app.Tenants()
 	_ = app.UseTenant(t)
@@ -1183,6 +1190,13 @@ func (m *model) tenantMenu() overlay {
 			label = "● " + t
 			u.cur = len(u.items)
 		}
+		switch n := len(tabsOf(m.tabs, t)); n {
+		case 0:
+		case 1:
+			label += " (1 tab)"
+		default:
+			label += fmt.Sprintf(" (%d tabs)", n)
+		}
 		u.items = append(u.items, menuItem{label, func(m *model) tea.Cmd {
 			m.showTenant(t)
 			m.setStatus("tenant "+t, false)
@@ -1250,6 +1264,14 @@ func (m *model) tenantMenu() overlay {
 		}})
 	}
 	u.items = append(u.items, menuItem{"delete tenant " + cur + "…", func(m *model) tea.Cmd {
+		if n := m.tabsUsing(cur); n > 0 {
+			what := fmt.Sprintf("%d open tabs: close them first", n)
+			if n == 1 {
+				what = "an open tab: close it first"
+			}
+			m.setStatus("tenant "+cur+" has "+what, true)
+			return nil
+		}
 		m.ov = &confirm{ttl: "delete tenant",
 			text: []string{fmt.Sprintf("Delete tenant %s with all its hosts, passwords and history? [y/N]", cur)},
 			yes: func(m *model) tea.Cmd {
@@ -1406,6 +1428,7 @@ The terminal's own selection needs
 its modifier: shift+drag (option+drag in iTerm2, fn+drag in Terminal.app)`
 
 const helpSession = `Tabs: every session opens in its own tab; the host list is the first tab, sx.
+Tabs belong to their tenant: another tenant shows its own tabs, the others keep running.
 In a session all keys go to ssh, except the prefix ctrl+\ followed by:
   m 0         the sx tab: host list (enter there opens another tab)
   1 … 9       tab 1 … 9
@@ -1442,9 +1465,9 @@ asked once and remembered until sx exits (ctrl+t: lock vault).`
 // listHeight: rows for hosts; the rest is frame(2), search, rule, header, rule, detail, status.
 func (m *model) listHeight() int { return max(1, m.viewH()-9) }
 
-// viewH is the height below the tab bar (shown when sessions are open).
+// viewH is the height below the tab bar (shown when the tenant has tabs).
 func (m *model) viewH() int {
-	if len(m.tabs) > 0 {
+	if m.hasTabs() {
 		return m.h - 1
 	}
 	return m.h
@@ -1524,7 +1547,7 @@ func (m *model) View() string {
 }
 
 func (m *model) view() string {
-	if len(m.tabs) == 0 {
+	if !m.hasTabs() {
 		return m.listView()
 	}
 	if t := m.tab(); t != nil && m.ov == nil {

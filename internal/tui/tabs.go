@@ -2,6 +2,7 @@ package tui
 
 import (
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -18,11 +19,14 @@ import (
 // Tabs: the host list is tab 0; every logged-in ssh session gets its own
 // tab with a virtual terminal. Keys go to the session of the active tab,
 // except after the prefix (config.yaml prefix, default ctrl+b) which starts
-// a tab command.
+// a tab command. A tab belongs to the tenant it was opened in: the tab bar,
+// tab keys and numbers show the tabs of the current tenant only, the others
+// keep running unseen.
 
 type tab struct {
 	name     string
-	num      int // shown in the bar; stable while the tab lives, lowest free number
+	tenant   string
+	num      int // shown in the bar; stable while the tab lives, lowest free number of its tenant
 	root     *node
 	focus    *pane
 	zoom     bool // only the focused pane is shown
@@ -59,10 +63,50 @@ func (m *model) syncFocus() {
 	}
 }
 
-// nextTabNum is the lowest number ≥ 1 not used by a live tab.
-func (m *model) nextTabNum() int {
-	used := make(map[int]bool, len(m.tabs))
+// tenantTabs are the tabs of the current tenant in their order.
+func (m *model) tenantTabs() []*tab {
+	return tabsOf(m.tabs, m.tenant)
+}
+
+func tabsOf(tabs []*tab, tenant string) []*tab {
+	var out []*tab
+	for _, t := range tabs {
+		if t.tenant == tenant {
+			out = append(out, t)
+		}
+	}
+	return out
+}
+
+// tabsUsing counts the tabs of tenant and those with a pane of its hosts.
+func (m *model) tabsUsing(tenant string) int {
+	n := 0
 	for _, t := range m.tabs {
+		if t.tenant == tenant || slices.ContainsFunc(t.root.panes(), func(p *pane) bool { return p.s.Tenant() == tenant }) {
+			n++
+		}
+	}
+	return n
+}
+
+// hasTabs: the current tenant has session tabs, so the tab bar is shown.
+func (m *model) hasTabs() bool { return len(m.tenantTabs()) > 0 }
+
+// stepTab shows the next (d = 1) or previous (d = -1) tab of the current
+// tenant, the host list between the last and the first.
+func (m *model) stepTab(d int) {
+	order := []int{0}
+	for _, t := range m.tenantTabs() {
+		order = append(order, m.tabIndex(t))
+	}
+	pos := max(0, slices.Index(order, m.active))
+	m.switchTab(order[(pos+d+len(order))%len(order)])
+}
+
+// nextTabNum is the lowest number ≥ 1 not used by a live tab of tenant.
+func (m *model) nextTabNum(tenant string) int {
+	used := make(map[int]bool, len(m.tabs))
+	for _, t := range tabsOf(m.tabs, tenant) {
 		used[t.num] = true
 	}
 	for n := 1; ; n++ {
@@ -72,12 +116,12 @@ func (m *model) nextTabNum() int {
 	}
 }
 
-// insertTab adds t keeping m.tabs ordered by num, fixing up m.active and
-// m.last when the insertion shifts the tab they point at.
+// insertTab adds t keeping the tabs of each tenant ordered by num, fixing
+// up m.active and m.last when the insertion shifts the tab they point at.
 func (m *model) insertTab(t *tab) {
 	pos := len(m.tabs)
 	for i, x := range m.tabs {
-		if x.num > t.num {
+		if x.tenant == t.tenant && x.num > t.num {
 			pos = i
 			break
 		}
@@ -123,10 +167,14 @@ func (m *model) allPanes() []*pane {
 	return out
 }
 
-// switchTab makes tab i (0 = host list) active.
+// switchTab makes tab i (0 = host list) active; a tab of another tenant
+// enters that tenant first.
 func (m *model) switchTab(i int) {
 	if i < 0 || i > len(m.tabs) || i == m.active {
 		return
+	}
+	if i > 0 && m.tabs[i-1].tenant != m.tenant {
+		m.enterTenant(m.tabs[i-1].tenant)
 	}
 	m.last, m.active = m.active, i
 	if t := m.tab(); t != nil {
@@ -230,7 +278,8 @@ func (m *model) openPane(c *connecting) tea.Cmd {
 		t = b.t
 	}
 	if t == nil {
-		t = &tab{name: p.label(), root: &node{p: p}, num: m.nextTabNum()}
+		tn := c.s.Tenant()
+		t = &tab{name: p.label(), tenant: tn, root: &node{p: p}, num: m.nextTabNum(tn)}
 		p.t = t
 		m.insertTab(t)
 		if b != nil {
@@ -403,19 +452,25 @@ func (m *model) dropTab(t *tab) {
 	case m.active > i:
 		m.active--
 	}
-	if m.last >= i {
-		m.last = max(0, m.last-1)
+	switch {
+	case m.last == i:
+		m.last = 0 // the tab before it may be another tenant's
+	case m.last > i:
+		m.last--
 	}
 	m.renumberTabs()
 }
 
-// renumberTabs numbers the tabs 1..n in their order when renumber_tabs is on.
+// renumberTabs numbers the tabs of each tenant 1..n in their order when
+// renumber_tabs is on.
 func (m *model) renumberTabs() {
 	if !m.renumber {
 		return
 	}
-	for i, t := range m.tabs {
-		t.num = i + 1
+	n := map[string]int{}
+	for _, t := range m.tabs {
+		n[t.tenant]++
+		t.num = n[t.tenant]
 	}
 }
 
@@ -598,21 +653,21 @@ func (m *model) prefixCmd(k tea.KeyMsg) tea.Cmd {
 		}
 	case "m", "0":
 		m.switchTab(0)
-		if len(m.tabs) > 0 {
+		if m.hasTabs() {
 			m.setStatus("enter opens the host in a new tab", false)
 		}
 	case "n":
-		m.switchTab((m.active + 1) % (len(m.tabs) + 1))
+		m.stepTab(1)
 	case "p", "shift+tab":
-		m.switchTab((m.active + len(m.tabs)) % (len(m.tabs) + 1))
+		m.stepTab(-1)
 	case "left", "right", "up", "down", "h", "j", "k", "l":
 		s = vimDir[s]
 		if !panes || t.zoom {
 			switch s {
 			case "right":
-				m.switchTab((m.active + 1) % (len(m.tabs) + 1))
+				m.stepTab(1)
 			case "left":
-				m.switchTab((m.active + len(m.tabs)) % (len(m.tabs) + 1))
+				m.stepTab(-1)
 			}
 			return nil
 		}
@@ -691,7 +746,7 @@ func (m *model) prefixCmd(k tea.KeyMsg) tea.Cmd {
 	case "esc", "ctrl+c":
 	default:
 		if n, err := strconv.Atoi(s); err == nil && n >= 1 {
-			for _, x := range m.tabs {
+			for _, x := range m.tenantTabs() {
 				if x.num == n {
 					m.switchTab(m.tabIndex(x))
 					return nil
@@ -726,9 +781,12 @@ func (m *model) renameTab(t *tab) tea.Cmd {
 }
 
 func (m *model) tabMenu() overlay {
-	u := &menu{ttl: "tabs", cur: m.active}
+	u := &menu{ttl: "tabs"}
 	u.items = append(u.items, menuItem{"sx host list", func(m *model) tea.Cmd { m.switchTab(0); return nil }})
-	for _, t := range m.tabs {
+	for _, t := range m.tenantTabs() {
+		if t == m.tab() {
+			u.cur = len(u.items)
+		}
 		label := fmt.Sprintf("%d %s", t.num, t.name)
 		if n := len(t.root.panes()); n > 1 {
 			label += fmt.Sprintf(" (%d panes)", n)
@@ -763,9 +821,19 @@ func (m *model) rightMax() int {
 	return max(0, m.w/2)
 }
 
-// tabAt is the position of the tab whose label in the tab bar holds column
-// x (0 = host list), or -1.
+// tabAt is the index (as for switchTab, 0 = host list) of the tab whose
+// label in the tab bar holds column x, or -1.
 func (m *model) tabAt(x int) int {
+	i := m.partAt(x)
+	if i <= 0 {
+		return i
+	}
+	return m.tabIndex(m.tenantTabs()[i-1])
+}
+
+// partAt is the position of the label in the tab bar that holds column x,
+// or -1.
+func (m *model) partAt(x int) int {
 	parts := m.tabParts()
 	end := lipgloss.Width(strings.Join(parts, "│"))
 	if avail := m.w - lipgloss.Width(ansi.Truncate(m.barRight(), m.rightMax(), "…")); end > avail {
@@ -789,7 +857,7 @@ func (m *model) tabParts() []string {
 		sx = stTabOn.Render(" sx ")
 	}
 	parts := []string{sx}
-	for i, t := range m.tabs {
+	for _, t := range m.tenantTabs() {
 		name := t.name
 		if n := len(t.root.panes()); n > 1 {
 			name += "(" + strconv.Itoa(n) + ")"
@@ -810,7 +878,7 @@ func (m *model) tabParts() []string {
 				mark = "✓"
 			}
 		}
-		parts = append(parts, tabLabel(strconv.Itoa(t.num), name, m.active == i+1, mark, t.activity))
+		parts = append(parts, tabLabel(strconv.Itoa(t.num), name, t == m.tab(), mark, t.activity))
 	}
 	return parts
 }
@@ -871,7 +939,7 @@ func (m *model) barRight() string {
 // the right end of the tab bar. In the host list an error and the pick hint
 // stay in its status line, which has the room.
 func (m *model) noteShown() bool {
-	if m.status == "" || len(m.tabs) == 0 || m.ov != nil || m.prefix || m.noteDone >= m.statusGen {
+	if m.status == "" || !m.hasTabs() || m.ov != nil || m.prefix || m.noteDone >= m.statusGen {
 		return false
 	}
 	return m.active > 0 || (!m.isErr && m.picking == nil)

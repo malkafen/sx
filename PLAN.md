@@ -179,7 +179,7 @@ shell runs without the server instead of attaching to itself.
 
 ### Restore (v0.31)
 
-Like tmux-resurrect + tmux-continuum: sx saves the tabs (number, name, zoom), the pane tree of
+Like tmux-resurrect + tmux-continuum: sx saves the tabs (tenant, number, name, zoom), the pane tree of
 each tab (splits, ratios, focus) and every pane's connect request (tenant, target, ssh args,
 local shell), optionally its last lines, and brings them back at start (`internal/resurrect`).
 - Storage: `~/.local/state/sx/resurrect/snap-<UTC 20060102T150405.000000000Z>.age` (0600, dir
@@ -212,8 +212,16 @@ local shell), optionally its last lines, and brings them back at start (`interna
   (`app.Restored`: label, retry, tenant and command from the request; close, cancel, resize,
   finish, sample, output do nothing), `name: not connected · r reconnect · enter close`,
   not live (quit, the "open" column). Sync and passthrough come back. Status `restored N tabs`.
+- Tab tenant: `Tab.Tenant` (`omitempty`; older snapshots: the tenant of the first pane,
+  `Tab.TenantOf`); `Valid` checks the numbers per tenant; `Active` and `ActiveTenant` name the
+  shown tab, restored as shown only when sx starts in its tenant (older snapshots without
+  `ActiveTenant`: the tab with that number in the current tenant). Tabs of a tenant that no
+  longer exists join the current tenant with the next free numbers; their addresses and local
+  shells connect in the current tenant, their saved hosts keep the old tenant and stay
+  `host not found`.
 - Then a batch reconnects them (`batch.queue`, `keep`: the shown tab stays): the shown tab's
-  panes, then the other tabs by number, each tab's panes in tree order; the usual connecting
+  panes, then the other tabs of the current tenant by number, then the other tenants' tabs,
+  each tab's panes in tree order; the usual connecting
   window with `(i/n)`, ssh questions and the master password. After the login the session takes
   the pane's place as for `r` (no `X reconnected` per pane); a failure, a Prepare error or Esc
   leaves restored panes. A pane with a remote command is skipped (`r` runs it); a pane whose
@@ -325,6 +333,17 @@ status line. The prefix key shows the load at once. Messages are short: `X close
   free `b` to `send-prefix` [`-2`], else as the prefix twice if that is bound; hints say so), then: `m`/`0` the `sx` list tab, `1`..`9` tab by its stable number (`no tab N` if none
   has it; `renumber_tabs: true` numbers the tabs 1..n again after a close and a restore), `n`/`p` next/previous, `;` or Tab last (`l` before v0.17), `,` rename (empty = host name), `x` close the
   pane, `&` the tab (with a confirmation), `w` tab menu, `t` the tenant menu (a choice shows that tenant's list tab), `F12` enables passthrough, `ctrl+s` saves the layout (see Restore), `?` help, the prefix again sends its byte.
+- Tabs per tenant: `tab.tenant` is the tenant of the session that opened the tab (a pane split
+  in later from another tenant does not move it). `m.tabs` keeps all tabs; the tab bar, mouse
+  clicks on it, `1`..`9`, `n`/`p`/arrows, the tab menu and `renumber_tabs` use the tabs of
+  `m.tenant` only (`tenantTabs`), numbers are unique per tenant. `enterTenant` drops a shown or
+  last tab of another tenant to the host list; `switchTab` to a tab of another tenant (a new
+  pane, a reconnect) enters its tenant. The tab bar is shown while the current tenant has tabs.
+  A session ending in a tab of another tenant reports in the status line but does not change the
+  tenant (only a login that never got a pane enters its tenant, as before). The tenant menu
+  shows the tab count per tenant; deleting a tenant with tabs, or with a pane in a tab of
+  another tenant, is refused. A closed tab that `;` would go back to resets `m.last` to the
+  host list (the tab before it may be another tenant's).
 - After ssh exits: an interactive session that logged in closes its tab and the status says
   `back from X`; a remote command or a failure keeps the tab with `X: exit N · r reconnect ·
   enter close`. A session that logged in and then exits with 255 (ssh's own error: dropped

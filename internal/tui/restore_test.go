@@ -55,13 +55,13 @@ func twoTabs(t *testing.T) *model {
 	p4 := prepared(t, app.Request{Tenant: "lab", Target: "db1"})
 	p2.sync, p3.sync, p4.passthrough = true, true, true
 	m := &model{tenant: "lab", w: 100, h: 30}
-	web := &tab{name: "web", num: 1, root: &node{p: p1}, focus: p3}
+	web := &tab{name: "web", tenant: "lab", num: 1, root: &node{p: p1}, focus: p3}
 	p1.t = web
 	web.split(p1, p2, true)
 	web.split(p2, p3, false)
 	web.root.ratio, web.root.b.ratio = 0.3, 0.6
 	web.zoom = true
-	db := &tab{name: "db", num: 3, root: &node{p: p4}, focus: p4}
+	db := &tab{name: "db", tenant: "lab", num: 3, root: &node{p: p4}, focus: p4}
 	p4.t = db
 	m.insertTab(web)
 	m.insertTab(db)
@@ -582,5 +582,63 @@ func TestPrefixCtrlS(t *testing.T) {
 	}
 	if !strings.Contains(strings.Join(helpLines(true, defaultPrefix, ""), "\n"), "ctrl+s      save the tabs") {
 		t.Fatal("no ctrl+s in the help")
+	}
+}
+
+// TestRestoreTenants: restored tabs go back to their tenants, also from a
+// snapshot without Tab.Tenant (the tenant of the first pane), numbers count
+// per tenant, the shown tab is one of the current tenant, and the tabs of a
+// tenant that is gone join the current one.
+func TestRestoreTenants(t *testing.T) {
+	setup(t, "lab", "prod")
+	pane := func(tn, target string) *resurrect.Node {
+		return &resurrect.Node{Pane: &resurrect.Pane{Tenant: tn, Target: target}}
+	}
+	st := newStore(t)
+	if _, err := st.Save(&resurrect.Snapshot{Active: 1, Tabs: []resurrect.Tab{
+		{Num: 1, Name: "api", Root: pane("prod", "api1")},
+		{Num: 1, Name: "web", Tenant: "lab", Root: pane("lab", "web1")},
+		{Num: 2, Name: "old", Root: &resurrect.Node{Wide: true, Ratio: 0.5, A: pane("gone", "old1"),
+			B: &resurrect.Node{Pane: &resurrect.Pane{Tenant: "gone", Target: "db1", Saved: true}}}},
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	m := New(Options{Tenant: "lab", Restore: newStoreAt(st)}).(*model)
+	var got []string
+	for _, tb := range m.tabs {
+		got = append(got, fmt.Sprintf("%s:%s:%d", tb.tenant, tb.name, tb.num))
+	}
+	if strings.Join(got, " ") != "prod:api:1 lab:web:1 lab:old:2" {
+		t.Fatalf("tabs %v", got)
+	}
+	if tb := m.tab(); tb == nil || tb.name != "web" {
+		t.Fatalf("shown tab %v", tb)
+	}
+	var order []string
+	for _, p := range m.redo.queue {
+		order = append(order, p.label())
+	}
+	if strings.Join(order, " ") != "web1 old1 db1 api1" {
+		t.Fatalf("reconnect order %v", order)
+	}
+	old := m.tabs[2].root
+	if a, b := old.a.p, old.b.p; a.s.Tenant() != "lab" || b.s.Tenant() != "gone" || !hostGone(b) {
+		t.Fatalf("panes of a gone tenant: address in %s, saved host in %s (gone %v)", a.s.Tenant(), b.s.Tenant(), hostGone(b))
+	}
+	snap := m.snapshot()
+	if snap.Active != 1 || snap.ActiveTenant != "lab" {
+		t.Fatalf("active %d of %q", snap.Active, snap.ActiveTenant)
+	}
+	snap.Version = resurrect.Version
+	if err := snap.Valid(); err != nil {
+		t.Fatal(err)
+	}
+
+	// the shown tab was prod's 1; sx starts in lab, whose tab 1 is another
+	snap.ActiveTenant = "prod"
+	other := &model{tenant: "lab", w: 100, h: 30}
+	other.applySnapshot(snap)
+	if other.tab() != nil {
+		t.Fatalf("shown tab %v, want the host list", other.tab())
 	}
 }

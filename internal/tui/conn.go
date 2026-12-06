@@ -199,6 +199,9 @@ func (m *model) connEvent(msg connEventMsg) tea.Cmd {
 	case ev.Exited:
 		m.endConn(c)
 		c.s.Finish()
+		if t := c.s.Tenant(); t != m.tenant && (m.batch == nil || !m.batch.keep) {
+			m.enterTenant(t) // not for the reconnects of a restore: they span tenants
+		}
 		return tea.Batch(m.connDone(c.s), m.connEnded(c))
 	case ev.Prompt != nil:
 		return tea.Batch(m.askSSH(c, ev.Prompt), c.wait())
@@ -341,14 +344,16 @@ func savedMsg(name, jump string) string {
 }
 
 // connDone reports a finished session in the status line and offers to
-// store a password typed by hand.
+// store a password typed by hand. The host list stays in the current
+// tenant: a session of another one may end in a tab not shown.
 func (m *model) connDone(s *app.Session) tea.Cmd {
 	r := s.Result
 	t := s.Tenant()
-	if b := m.batch; t != m.tenant && (b == nil || !b.keep) {
-		m.enterTenant(t) // not for the reconnects of a restore: they span tenants
+	if t == m.tenant {
+		m.reload(r.Host)
+	} else {
+		m.reload("")
 	}
-	m.reload(r.Host)
 	if !r.Authed {
 		m.restoreFilter()
 	}
