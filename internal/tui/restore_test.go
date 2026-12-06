@@ -202,7 +202,7 @@ func TestRestoreReconnects(t *testing.T) {
 	tm := teatest.NewTestModel(t, m, teatest.WithInitialTermSize(110, 30))
 	t.Cleanup(func() { _ = tm.Quit() })
 	// lowest free numbers: c.shell, d.shell, e.shell opened in this order
-	waitAll(t, tm, " 1 c.shell ", " 2 work(2) ", " 3 d.shell ", " 4 cmds ", " 5 e.shell ")
+	waitAll(t, tm, " 1 c.shell ", " 2 work ", " 3 d.shell ", " 4 cmds ", " 5 e.shell ")
 	_ = tm.Quit()
 	m = tm.FinalModel(t, teatest.WithFinalTimeout(5*time.Second)).(*model)
 	defer m.shutdown()

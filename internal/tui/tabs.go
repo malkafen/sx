@@ -859,9 +859,6 @@ func (m *model) tabParts() []string {
 	parts := []string{sx}
 	for _, t := range m.tenantTabs() {
 		name := t.name
-		if n := len(t.root.panes()); n > 1 {
-			name += "(" + strconv.Itoa(n) + ")"
-		}
 		if t.zoom {
 			name += " Z"
 		}

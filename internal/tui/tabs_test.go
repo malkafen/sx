@@ -178,7 +178,7 @@ func mkPane(host string, authed bool, code int) *pane {
 	return &pane{s: s, scr: newScreen(20, 5)}
 }
 
-// TestTabBarMarks covers the pane-count, zoom and ✓/✗ marks of a tab label.
+// TestTabBarMarks covers the zoom and ✓/✗ marks of a tab label.
 func TestTabBarMarks(t *testing.T) {
 	m := &model{w: 120}
 	p1, p2 := mkPane("db1", false, 0), mkPane("db2", false, 0)
@@ -192,12 +192,12 @@ func TestTabBarMarks(t *testing.T) {
 	}
 
 	tb.root = &node{wide: true, a: &node{p: p1}, b: &node{p: p2}}
-	if bar := ansi.Strip(m.tabBar()); !strings.Contains(bar, " 1 db1(2) ") {
-		t.Fatalf("pane count: %q", bar)
+	if bar := ansi.Strip(m.tabBar()); !strings.Contains(bar, " 1 db1 ") || strings.Contains(bar, "(") {
+		t.Fatalf("two panes: %q", bar)
 	}
 
 	tb.zoom = true
-	if bar := ansi.Strip(m.tabBar()); !strings.Contains(bar, " 1 db1(2) Z ") {
+	if bar := ansi.Strip(m.tabBar()); !strings.Contains(bar, " 1 db1 Z ") {
 		t.Fatalf("zoom mark: %q", bar)
 	}
 
@@ -220,11 +220,11 @@ func TestPassthroughBar(t *testing.T) {
 	tb := &tab{name: "web1", num: 1, root: &node{p: p1}, focus: p1}
 	tb.split(p1, p2, true)
 	m := &model{w: 120, tabs: []*tab{tb}, active: 1}
-	if bar := ansi.Strip(m.tabBar()); !strings.Contains(bar, "⇣web1(2)") || !strings.Contains(bar, "keys → web1 · F12 back") {
+	if bar := ansi.Strip(m.tabBar()); !strings.Contains(bar, "⇣web1 ") || !strings.Contains(bar, "keys → web1 · F12 back") {
 		t.Fatalf("active: %q", bar)
 	}
 	m.active = 0
-	if bar := ansi.Strip(m.tabBar()); !strings.Contains(bar, "⇣web1(2)") || strings.Contains(bar, "F12 back") {
+	if bar := ansi.Strip(m.tabBar()); !strings.Contains(bar, "⇣web1 ") || strings.Contains(bar, "F12 back") {
 		t.Fatalf("inactive tab: %q", bar)
 	}
 	m.active, tb.focus = 1, p2
