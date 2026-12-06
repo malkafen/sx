@@ -6,6 +6,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/x/ansi"
@@ -871,5 +872,266 @@ func TestBorders(t *testing.T) {
 	}
 	if c := m.areas(tb)[ps[2]]; c != (rect{6, 3, 5, 2}) {
 		t.Fatalf("lower right pane: %v", c)
+	}
+}
+
+// TestResizeKeys: prefix ctrl+arrow moves a border of the focused pane a
+// cell, alt+arrow and H J K L five, and more resize keys right after need no
+// prefix.
+func TestResizeKeys(t *testing.T) {
+	m := &model{w: 81, h: 22} // panes get 81×21 below the tab bar
+	ps := []*pane{{scr: newScreen(1, 1), done: true}, {scr: newScreen(1, 1), done: true}, {scr: newScreen(1, 1), done: true}}
+	for _, p := range ps {
+		defer p.scr.close()
+	}
+	p1, p2, p3 := ps[0], ps[1], ps[2]
+	tb := &tab{root: &node{p: p1}, focus: p1}
+	tb.split(p1, p2, true)
+	tb.split(p2, p3, false)
+	m.tabs, m.active = []*tab{tb}, 1
+	area := func(p *pane) rect { return m.areas(tb)[p] }
+	ctrl := map[string]tea.KeyType{"left": tea.KeyCtrlLeft, "right": tea.KeyCtrlRight, "up": tea.KeyCtrlUp, "down": tea.KeyCtrlDown}
+
+	m.prefixCmd(tea.KeyMsg{Type: ctrl["right"]})
+	if a := area(p1); a.w != 41 || area(p2).x != 42 {
+		t.Fatalf("ctrl+right: %v %v", a, area(p2))
+	}
+	if w, _ := p1.scr.size(); w != 41 {
+		t.Fatalf("pane not resized: %d", w)
+	}
+	m.prefixCmd(digitKey("H"))
+	if a := area(p1); a.w != 36 {
+		t.Fatalf("H: %v", a)
+	}
+	m.prefixCmd(tea.KeyMsg{Type: tea.KeyLeft, Alt: true})
+	if a := area(p1); a.w != 31 {
+		t.Fatalf("alt+left: %v", a)
+	}
+	m.prefixCmd(tea.KeyMsg{Type: ctrl["up"]}) // p1 has no split above or below
+	if a := area(p1); a != (rect{0, 0, 31, 21}) {
+		t.Fatalf("ctrl+up on p1: %v", a)
+	}
+
+	// p3 below p2: up grows p3, left moves the border of p1 and p2|p3
+	tb.focus = p3
+	m.prefixCmd(tea.KeyMsg{Type: ctrl["up"]})
+	if a := area(p3); a.y != 10 || a.h != 11 || area(p2).h != 9 {
+		t.Fatalf("ctrl+up on p3: %v %v", a, area(p2))
+	}
+	m.prefixCmd(digitKey("L"))
+	if a := area(p1); a.w != 36 {
+		t.Fatalf("L on p3: %v", a)
+	}
+
+	// a border stops a cell from the edge
+	for range 20 {
+		m.prefixCmd(tea.KeyMsg{Type: ctrl["down"]})
+	}
+	if a := area(p3); a.h != 1 || a.y != 20 {
+		t.Fatalf("ctrl+down at the edge: %v", a)
+	}
+
+	// repeat: the next resize key within resizeRepeat needs no prefix; any
+	// other key ends it
+	m.key(tea.KeyMsg{Type: tea.KeyCtrlB})
+	m.key(digitKey("K"))
+	m.key(digitKey("K"))
+	if a := area(p3); a.h != 11 {
+		t.Fatalf("repeat: %v", a)
+	}
+	m.repeatTill = time.Now().Add(-time.Millisecond)
+	m.key(digitKey("K"))
+	if a := area(p3); a.h != 11 || m.prefix {
+		t.Fatalf("repeat over: %v", a)
+	}
+
+	// zoom ends; one pane has nothing to resize
+	tb.zoom = true
+	m.prefixCmd(digitKey("J"))
+	if tb.zoom || area(p3).h != 6 {
+		t.Fatalf("resize while zoomed: %v %v", tb.zoom, area(p3))
+	}
+	tb.remove(p2)
+	tb.remove(p3)
+	m.prefixCmd(digitKey("H"))
+	if !strings.Contains(m.status, "resizing needs panes") {
+		t.Fatalf("one pane: %q", m.status)
+	}
+}
+
+// TestDragBorder: a left drag from a border between panes moves it,
+// keeping a cell on either side, and sends nothing to the panes.
+func TestDragBorder(t *testing.T) {
+	m := &model{w: 81, h: 22}
+	ps := []*pane{{scr: newScreen(1, 1), done: true}, {scr: newScreen(1, 1), done: true}, {scr: newScreen(1, 1), done: true}}
+	for _, p := range ps {
+		defer p.scr.close()
+	}
+	p1, p2, p3 := ps[0], ps[1], ps[2]
+	tb := &tab{root: &node{p: p1}, focus: p1}
+	tb.split(p1, p2, true)
+	tb.split(p2, p3, false)
+	m.tabs, m.active = []*tab{tb}, 1
+	area := func(p *pane) rect { return m.areas(tb)[p] }
+	mouse := func(a tea.MouseAction, x, y int) {
+		b := tea.MouseButtonLeft
+		if a == tea.MouseActionRelease {
+			b = tea.MouseButtonNone
+		}
+		m.Update(tea.MouseMsg{X: x, Y: y, Button: b, Action: a})
+	}
+
+	mouse(tea.MouseActionPress, 40, 5) // the border of p1 and p2|p3
+	if m.border == nil || tb.focus != p1 {
+		t.Fatal("press on a border starts no border drag")
+	}
+	mouse(tea.MouseActionMotion, 30, 7)
+	if a := area(p1); a.w != 30 || area(p2).x != 31 {
+		t.Fatalf("drag left: %v %v", a, area(p2))
+	}
+	mouse(tea.MouseActionMotion, 100, 7)
+	if a := area(p2); a.w != 1 || a.x != 80 {
+		t.Fatalf("drag past the edge: %v", a)
+	}
+	mouse(tea.MouseActionRelease, 50, 7)
+	if m.border != nil || area(p1).w != 50 {
+		t.Fatalf("release: %v %v", m.border, area(p1))
+	}
+	mouse(tea.MouseActionMotion, 20, 7) // no button held: nothing moves
+	if area(p1).w != 50 {
+		t.Fatal("motion after the release moved the border")
+	}
+
+	// the border between p2 and p3 (row 11 below the tab bar: y 11)
+	mouse(tea.MouseActionPress, 60, 11)
+	mouse(tea.MouseActionMotion, 60, 6)
+	mouse(tea.MouseActionRelease, 60, 6)
+	if a := area(p2); a.h != 5 || area(p3).y != 6 {
+		t.Fatalf("drag up: %v %v", a, area(p3))
+	}
+
+	// a press inside a pane is no border drag; zoomed, no border is shown
+	mouse(tea.MouseActionPress, 10, 5)
+	mouse(tea.MouseActionRelease, 10, 5)
+	if m.border != nil || tb.focus != p1 {
+		t.Fatal("press in a pane")
+	}
+	tb.zoom = true
+	mouse(tea.MouseActionPress, 50, 5)
+	if m.border != nil {
+		t.Fatal("border drag while zoomed")
+	}
+}
+
+// TestResizeEdges: a border leaves the panes of a nested split a cell each,
+// letters typed quickly as one key all resize, and a click ends the repeat.
+func TestResizeEdges(t *testing.T) {
+	m := &model{w: 81, h: 22}
+	ps := []*pane{{scr: newScreen(1, 1), done: true}, {scr: newScreen(1, 1), done: true}, {scr: newScreen(1, 1), done: true}}
+	for _, p := range ps {
+		defer p.scr.close()
+	}
+	p1, p2, p3 := ps[0], ps[1], ps[2]
+	tb := &tab{root: &node{p: p1}, focus: p1}
+	tb.split(p1, p2, true)
+	tb.split(p2, p3, true) // p1 | p2 | p3
+	m.tabs, m.active = []*tab{tb}, 1
+	area := func(p *pane) rect { return m.areas(tb)[p] }
+
+	for range 20 {
+		m.prefixCmd(digitKey("L"))
+	}
+	if area(p1).w != 77 || area(p2) != (rect{78, 0, 1, 21}) || area(p3) != (rect{80, 0, 1, 21}) {
+		t.Fatalf("nested split squeezed: %v %v %v", area(p1), area(p2), area(p3))
+	}
+
+	m.repeatTill = time.Time{}
+	m.key(tea.KeyMsg{Type: tea.KeyCtrlB})
+	m.key(digitKey("HH"))
+	if area(p1).w != 67 || m.prefix {
+		t.Fatalf("prefix HH: %v", area(p1))
+	}
+	m.key(digitKey("HHH"))
+	if area(p1).w != 52 {
+		t.Fatalf("repeat HHH: %v", area(p1))
+	}
+
+	// HHx: two resizes, then x as a key of its own (a prefix x would ask to
+	// close the pane)
+	m.key(digitKey("HHx"))
+	if area(p1).w != 42 || m.ov != nil || !m.repeatTill.IsZero() {
+		t.Fatalf("repeat HHx: %v %v", area(p1), m.ov)
+	}
+	// a resize with no split that way still starts the repeat
+	m.key(tea.KeyMsg{Type: tea.KeyCtrlB})
+	m.key(tea.KeyMsg{Type: tea.KeyCtrlUp})
+	m.key(digitKey("H"))
+	if area(p1).w != 37 {
+		t.Fatalf("repeat after ctrl+up: %v", area(p1))
+	}
+
+	x := area(p2).x + 1
+	m.Update(tea.MouseMsg{X: x, Y: 5, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
+	m.Update(tea.MouseMsg{X: x, Y: 5, Action: tea.MouseActionRelease})
+	if !m.repeatTill.IsZero() || tb.focus != p2 {
+		t.Fatal("a click keeps the repeat")
+	}
+}
+
+// TestDragBorderLost: a drag of a border ends on a key or a wheel event (its
+// release was lost), and moves nothing once a closed pane changed its split.
+func TestDragBorderLost(t *testing.T) {
+	m := &model{w: 81, h: 22}
+	ps := []*pane{{scr: newScreen(1, 1), done: true}, {scr: newScreen(1, 1), done: true}, {scr: newScreen(1, 1), done: true}}
+	for _, p := range ps {
+		defer p.scr.close()
+	}
+	p1, p2, p3 := ps[0], ps[1], ps[2]
+	tb := &tab{root: &node{p: p1}, focus: p1}
+	tb.split(p1, p2, true)
+	tb.split(p2, p3, false)
+	m.tabs, m.active = []*tab{tb}, 1
+	area := func(p *pane) rect { return m.areas(tb)[p] }
+	press := func() {
+		m.Update(tea.MouseMsg{X: 40, Y: 5, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
+		if m.border == nil {
+			t.Fatal("no border drag")
+		}
+	}
+
+	press()
+	m.Update(tea.MouseMsg{X: 40, Y: 5, Button: tea.MouseButtonWheelUp, Action: tea.MouseActionPress})
+	if m.border != nil {
+		t.Fatal("wheel keeps the border drag")
+	}
+	press()
+	m.Update(tea.KeyMsg{Type: tea.KeyCtrlB})
+	if m.border != nil {
+		t.Fatal("a key keeps the border drag")
+	}
+	m.prefix = false
+
+	press()
+	tb.remove(p1) // the split of p1 and p2|p3 becomes the one of p2 and p3
+	m.Update(tea.MouseMsg{X: 40, Y: 15, Button: tea.MouseButtonLeft, Action: tea.MouseActionMotion})
+	if a := area(p2); a != (rect{0, 0, 81, 10}) {
+		t.Fatalf("drag moved the split of p2 and p3: %v", a)
+	}
+}
+
+// TestLayoutLeast: a split whose ratio would squeeze a nested split below a
+// cell per pane gives that split room, as long as the area has it.
+func TestLayoutLeast(t *testing.T) {
+	ps := []*pane{{}, {}, {}, {}}
+	inner := &node{wide: true, ratio: 0.9, a: &node{p: ps[2]}, b: &node{p: ps[3]}}
+	mid := &node{wide: true, ratio: 0.9, a: &node{p: ps[1]}, b: inner}
+	root := &node{wide: true, ratio: 0.9, a: &node{p: ps[0]}, b: mid}
+	out := map[*pane]rect{}
+	root.layout(rect{0, 0, 20, 5}, out, nil)
+	want := []rect{{0, 0, 14, 5}, {15, 0, 1, 5}, {17, 0, 1, 5}, {19, 0, 1, 5}}
+	for i, p := range ps {
+		if out[p] != want[i] {
+			t.Fatalf("pane %d: %v, want %v", i+1, out[p], want[i])
+		}
 	}
 }

@@ -167,19 +167,212 @@ func (n *node) layout(r rect, out map[*pane]rect, border func(rect)) {
 		out[n.p] = r
 		return
 	}
-	var a, b, sep rect
-	if n.wide {
-		aw := max(1, min(r.w-2, int(float64(r.w-1)*n.ratio+0.5)))
-		a, sep, b = rect{r.x, r.y, aw, r.h}, rect{r.x + aw, r.y, 1, r.h}, rect{r.x + aw + 1, r.y, max(1, r.w-aw-1), r.h}
-	} else {
-		ah := max(1, min(r.h-2, int(float64(r.h-1)*n.ratio+0.5)))
-		a, sep, b = rect{r.x, r.y, r.w, ah}, rect{r.x, r.y + ah, r.w, 1}, rect{r.x, r.y + ah + 1, r.w, max(1, r.h-ah-1)}
-	}
+	a, sep, b := n.parts(r)
 	n.a.layout(a, out, border)
 	n.b.layout(b, out, border)
 	if border != nil {
 		border(sep)
 	}
+}
+
+// parts divides r between the sides a and b of the split n and the border
+// between them, leaving both sides room for their panes when r has it.
+func (n *node) parts(r rect) (a, sep, b rect) {
+	size := r.h
+	if n.wide {
+		size = r.w
+	}
+	lo, hi := n.a.least(n.wide), size-1-n.b.least(n.wide)
+	if lo > hi {
+		lo, hi = 1, max(1, size-2)
+	}
+	at := max(lo, min(hi, int(float64(size-1)*n.ratio+0.5)))
+	if n.wide {
+		return rect{r.x, r.y, at, r.h}, rect{r.x + at, r.y, 1, r.h}, rect{r.x + at + 1, r.y, max(1, r.w-at-1), r.h}
+	}
+	return rect{r.x, r.y, r.w, at}, rect{r.x, r.y + at, r.w, 1}, rect{r.x, r.y + at + 1, r.w, max(1, r.h-at-1)}
+}
+
+// splits calls f with every split node of the tree and its area inside r.
+func (n *node) splits(r rect, f func(*node, rect)) {
+	if n == nil || n.p != nil {
+		return
+	}
+	f(n, r)
+	a, _, b := n.parts(r)
+	n.a.splits(a, f)
+	n.b.splits(b, f)
+}
+
+// least is the fewest cells across (wide) or down the tree needs: a cell
+// for every pane and border that way.
+func (n *node) least(wide bool) int {
+	switch {
+	case n == nil:
+		return 0
+	case n.p != nil:
+		return 1
+	case n.wide == wide:
+		return n.a.least(wide) + 1 + n.b.least(wide)
+	}
+	return max(n.a.least(wide), n.b.least(wide))
+}
+
+// moveBorder puts the border of the split n with the area r at cell at from
+// the start of r, leaving both sides room for their panes.
+func (n *node) moveBorder(r rect, at int) {
+	size := r.h
+	if n.wide {
+		size = r.w
+	}
+	lo, hi := n.a.least(n.wide), size-1-n.b.least(n.wide)
+	if lo > hi {
+		return
+	}
+	n.ratio = float64(max(lo, min(hi, at))) / float64(size-1)
+}
+
+// border is the cell of the border of the split n with the area r, counted
+// from the start of r.
+func (n *node) border(r rect) int {
+	_, sep, _ := n.parts(r)
+	if n.wide {
+		return sep.x - r.x
+	}
+	return sep.y - r.y
+}
+
+// splitArea finds the area of the split n of t; false: n is not in the tree.
+func (m *model) splitArea(t *tab, n *node) (rect, bool) {
+	w, h := m.sessionSize()
+	var out rect
+	ok := false
+	t.root.splits(rect{0, 0, w, h}, func(s *node, r rect) {
+		if s == n {
+			out, ok = r, true
+		}
+	})
+	return out, ok
+}
+
+// resize is a prefix key that moves a border of the focused pane, as tmux's
+// resize-pane: ctrl+arrow by a cell, alt+arrow and H J K L by five.
+type resize struct {
+	dir string
+	n   int
+}
+
+var resizeKeys = map[string]resize{
+	"ctrl+left": {"left", 1}, "ctrl+down": {"down", 1}, "ctrl+up": {"up", 1}, "ctrl+right": {"right", 1},
+	"alt+left": {"left", 5}, "alt+down": {"down", 5}, "alt+up": {"up", 5}, "alt+right": {"right", 5},
+	"H": {"left", 5}, "J": {"down", 5}, "K": {"up", 5}, "L": {"right", 5},
+}
+
+// resizes are the resize keys at the start of k and the rest of it, nil if
+// k does not start with one. Letters typed quickly come as one key (HHx).
+func resizes(k tea.KeyMsg) (rs []resize, rest []rune) {
+	if rz, ok := resizeKeys[k.String()]; ok {
+		return []resize{rz}, nil
+	}
+	if k.Type != tea.KeyRunes || k.Alt || k.Paste {
+		return nil, nil
+	}
+	for i, r := range k.Runes {
+		rz, ok := resizeKeys[string(r)]
+		if !ok {
+			return rs, k.Runes[i:]
+		}
+		rs = append(rs, rz)
+	}
+	return rs, nil
+}
+
+// resizeKey runs the resize keys rs on t and starts the time during which
+// more need no prefix.
+func (m *model) resizeKey(t *tab, rs []resize) {
+	if t == nil || t.root.p != nil {
+		m.setSlip("resizing needs panes: split with " + m.prefixHint() + " % or " + m.prefixHint() + " \"")
+		return
+	}
+	for _, rz := range rs {
+		m.resizePane(t, rz)
+	}
+	m.repeatTill = time.Now().Add(resizeRepeat)
+}
+
+// resizeRepeat is how long after a resize key the next one needs no prefix,
+// as tmux's repeat-time.
+const resizeRepeat = 500 * time.Millisecond
+
+// resizePane moves the border of the nearest split of the focused pane that
+// parts panes across dir by n cells in dir, like tmux's resize-pane, and
+// leaves the zoom. It reports false when no split parts panes that way.
+func (m *model) resizePane(t *tab, rz resize) bool {
+	wide := rz.dir == "left" || rz.dir == "right"
+	n := rz.n
+	if rz.dir == "left" || rz.dir == "up" {
+		n = -n
+	}
+	var sp *node
+	for x := t.root.find(t.focus); x != nil && x.parent != nil; x = x.parent {
+		if x.parent.wide == wide {
+			sp = x.parent
+			break
+		}
+	}
+	if sp == nil {
+		return false
+	}
+	t.zoom = false
+	if r, ok := m.splitArea(t, sp); ok {
+		sp.moveBorder(r, sp.border(r)+n)
+	}
+	m.relayout(t)
+	return true
+}
+
+// borderDrag is a border of tab t that the held left button moves: the one
+// of the split n while it still parts a and b.
+type borderDrag struct {
+	t    *tab
+	n    *node
+	a, b *node
+}
+
+// borderAt finds the split of t whose border holds the cell x, y.
+func (m *model) borderAt(t *tab, x, y int) *node {
+	if !t.multi() {
+		return nil
+	}
+	w, h := m.sessionSize()
+	var out *node
+	t.root.splits(rect{0, 0, w, h}, func(s *node, r rect) {
+		if _, c, _ := s.parts(r); x >= c.x && x < c.x+c.w && y >= c.y && y < c.y+c.h {
+			out = s
+		}
+	})
+	return out
+}
+
+// dragBorder moves the border of a drag to the cell x, y. A pane closed
+// meanwhile may have put another split in the place of n: it is left alone.
+func (m *model) dragBorder(d *borderDrag, x, y int) {
+	if m.tab() != d.t || !d.t.multi() || m.ov != nil || d.n.a != d.a || d.n.b != d.b {
+		return
+	}
+	r, ok := m.splitArea(d.t, d.n)
+	if !ok {
+		return
+	}
+	at := y - r.y
+	if d.n.wide {
+		at = x - r.x
+	}
+	if at == d.n.border(r) {
+		return
+	}
+	d.n.moveBorder(r, at)
+	m.relayout(d.t)
 }
 
 // areas maps the visible panes of t to their areas below the tab bar.
@@ -386,12 +579,37 @@ type copiedMsg struct {
 // a selection of its text there; a drag extends it, scrolling the pane's
 // history past its top or bottom edge, and the release copies it and drops
 // the highlight. Two and three quick clicks select and copy a word and a
-// line. Elsewhere a press moves the host cursor, and a release without a
-// drag clicks a tab, a menu item or (twice) a host.
+// line. A drag from a border between panes moves it. Elsewhere a press
+// moves the host cursor, and a release without a drag clicks a tab, a menu
+// item or (twice) a host.
 func (m *model) pointer(e tea.MouseMsg) tea.Cmd {
 	if e.Action == tea.MouseActionPress && !tea.MouseEvent(e).IsWheel() {
 		m.mouseDrag = nil // a release may have been lost outside the terminal
 		m.down = nil
+		m.border = nil
+		m.repeatTill = time.Time{}
+	}
+	if d := m.border; d != nil {
+		switch {
+		case e.Action == tea.MouseActionMotion && e.Button == tea.MouseButtonLeft:
+			m.dragBorder(d, e.X, e.Y-1)
+			return nil
+		case e.Action == tea.MouseActionRelease:
+			m.dragBorder(d, e.X, e.Y-1)
+			m.border = nil
+			return nil
+		}
+		m.border = nil // its release was lost
+	}
+	if e.Action == tea.MouseActionPress && e.Button == tea.MouseButtonLeft && m.ov == nil {
+		if t := m.tab(); t != nil {
+			if n := m.borderAt(t, e.X, e.Y-1); n != nil {
+				done := m.endDrag()
+				m.clearSel()
+				m.border = &borderDrag{t, n, n.a, n.b}
+				return done
+			}
+		}
 	}
 	if p := m.mouseDrag; p != nil && (e.Action == tea.MouseActionMotion || e.Action == tea.MouseActionRelease) {
 		if e.Button == tea.MouseButtonNone && e.Action == tea.MouseActionRelease {

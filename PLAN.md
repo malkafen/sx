@@ -362,6 +362,16 @@ stacked ones, joined with `┼ ├ ┤ ┬ ┴` from a cell grid; border cells n
 - Prefix arrows or vim `h` `j` `k` `l` move the focus to the neighbouring pane (with one pane
   ← → / `h` `l` switch tabs), `o` the
   next pane, `z` zoom, `x` closes the pane, `&` the tab with all panes.
+- Resizing (v0.34) as tmux's `resize-pane`: prefix `ctrl`+arrow moves the border of the nearest
+  ancestor split of the focused pane that parts panes across that direction by a cell,
+  `alt`+arrow and `H` `J` `K` `L` by 5; it changes that split's `ratio` and leaves the zoom.
+  Like tmux's `bind -r` every resize key in a tab with panes (even with no split that way)
+  allows more within 500 ms without the prefix; any other key or a mouse press ends that.
+  Letters typed quickly arrive as one key: `HHx` resizes twice and passes `x` on. A left press
+  on a border cell (each belongs to exactly one split) drags that border; motion moves it,
+  the release ends it, a key or wheel ends a drag whose release was lost, and a closed pane
+  that replaced the split's children stops it. Layout keeps every side at least `least` cells
+  (a cell per pane and border that way) when the area has them.
 - When a pane's ssh exits the same rules as for tabs apply; the last pane closes the tab.
 - Multi-input (v0.6): prefix `s` toggles the focused pane's sync flag, `a` all panes of the tab
   (all on, or off when all are on). A key typed in a sync pane is sent to every live sync pane

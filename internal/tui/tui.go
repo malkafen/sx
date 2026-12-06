@@ -265,6 +265,8 @@ type model struct {
 
 	mouseDrag   *pane // the pane receiving a forwarded drag
 	mouseButton tea.MouseButton
+	border      *borderDrag // the border between panes the left button moves
+	repeatTill  time.Time   // until then a resize key needs no prefix
 
 	// restore: see restore.go; nil without Options.Restore
 	restore *resurrect.Store
@@ -532,6 +534,7 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 	case tea.KeyMsg:
+		m.border = nil // its release was lost
 		if m.drag != nil {
 			// the release was lost, e.g. over tmux's status line
 			done := m.endDrag()
@@ -561,6 +564,16 @@ func (m *model) key(k tea.KeyMsg) tea.Cmd {
 		}
 		return m.sessionKey(t, k)
 	}
+	if rs, rest := resizes(k); rs != nil && (m.prefix || time.Now().Before(m.repeatTill)) {
+		m.prefix = false
+		m.resizeKey(m.tab(), rs)
+		if rest == nil {
+			return nil
+		}
+		m.repeatTill = time.Time{}
+		return m.key(tea.KeyMsg{Type: tea.KeyRunes, Runes: rest})
+	}
+	m.repeatTill = time.Time{}
 	if m.prefix {
 		m.prefix = false
 		return m.prefixCmd(k)
@@ -1406,6 +1419,8 @@ In a session all keys go to ssh, except the prefix ctrl+\ followed by:
   % "         split: a new pane right / below, the host is chosen in the list
   i           the load (cpu, memory, disk) of the pane's host in the tab bar
   ← ↓ ↑ →     focus the pane that way, also h j k l (one pane: ← → tabs)
+  ctrl+←↓↑→   resize the pane a cell that way; alt+←↓↑→ or H J K L: 5 cells;
+              more resize keys within 0.5 s need no prefix; or drag a border
   o           the next pane
   z           zoom the pane to the whole tab and back
   x           close the pane (ends its ssh session)
