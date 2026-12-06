@@ -815,7 +815,7 @@ type target struct {
 
 func (m *model) hit(x, y int) target {
 	h := target{tab: -1, item: -1, host: -1}
-	if len(m.tabs) > 0 {
+	if m.hasTabs() {
 		if y == 0 {
 			if m.ov == nil {
 				h.tab = m.tabAt(x)

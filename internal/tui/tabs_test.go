@@ -20,7 +20,7 @@ func TestTabRenumber(t *testing.T) {
 	m := &model{renumber: true}
 	var ts []*tab
 	for range 5 {
-		tb := &tab{name: "t", root: &node{p: &pane{}}, num: m.nextTabNum()}
+		tb := &tab{name: "t", root: &node{p: &pane{}}, num: m.nextTabNum("")}
 		m.insertTab(tb)
 		ts = append(ts, tb)
 	}
@@ -36,8 +36,8 @@ func TestTabRenumber(t *testing.T) {
 		t.Fatal("prefix 4 does not reach the former tab 5")
 	}
 	m.dropTab(ts[0])
-	if ts[1].num != 1 || ts[4].num != 3 || m.nextTabNum() != 4 {
-		t.Fatalf("numbers after closing tab 1: %d %d, next %d", ts[1].num, ts[4].num, m.nextTabNum())
+	if ts[1].num != 1 || ts[4].num != 3 || m.nextTabNum("") != 4 {
+		t.Fatalf("numbers after closing tab 1: %d %d, next %d", ts[1].num, ts[4].num, m.nextTabNum(""))
 	}
 }
 
@@ -55,7 +55,7 @@ func TestSSHAsksQueued(t *testing.T) {
 	}
 
 	c2 := &connecting{label: "web2", asked: map[string]bool{}}
-	tb := &tab{name: "web2", root: &node{p: &pane{c: c2}}, num: m.nextTabNum()}
+	tb := &tab{name: "web2", root: &node{p: &pane{c: c2}}, num: m.nextTabNum("")}
 	m.insertTab(tb)
 	m.askSSH(c2, &app.Prompt{Text: "Enter PIN:", Kind: app.PromptSecret})
 	if m.ov != first {
@@ -87,7 +87,7 @@ func TestSSHAsksQueued(t *testing.T) {
 func TestTabGoneUnderOverlay(t *testing.T) {
 	m := &model{}
 	newTab := func() *tab {
-		tb := &tab{name: "t", root: &node{p: &pane{}}, num: m.nextTabNum()}
+		tb := &tab{name: "t", root: &node{p: &pane{}}, num: m.nextTabNum("")}
 		m.insertTab(tb)
 		return tb
 	}
@@ -122,7 +122,7 @@ func TestTabGoneUnderOverlay(t *testing.T) {
 func TestTabNumbersStable(t *testing.T) {
 	m := &model{}
 	newTab := func() *tab {
-		tb := &tab{name: "t", root: &node{p: &pane{}}, num: m.nextTabNum()}
+		tb := &tab{name: "t", root: &node{p: &pane{}}, num: m.nextTabNum("")}
 		m.insertTab(tb)
 		return tb
 	}
@@ -394,5 +394,127 @@ func TestBarLoad(t *testing.T) {
 	m.active = 0
 	if r := ansi.Strip(m.barRight()); !strings.Contains(r, "↑ 5h") {
 		t.Fatalf("uptime in the host list: %q", r)
+	}
+}
+
+// TestTabsPerTenant: a tab belongs to the tenant it was opened in: the tab
+// bar, tab keys and numbers see the current tenant's tabs only, entering a
+// tenant leaves a tab of another one, and showing such a tab enters its
+// tenant.
+func TestTabsPerTenant(t *testing.T) {
+	setup(t, "lab", "prod")
+	m := New(Options{Tenant: "lab"}).(*model)
+	m.w, m.h = 120, 20
+	mk := func(name, tenant string) *tab {
+		p := mkPane(name, true, 0)
+		t.Cleanup(p.scr.close)
+		tb := &tab{name: name, tenant: tenant, root: &node{p: p}, focus: p, num: m.nextTabNum(tenant)}
+		p.t = tb
+		m.insertTab(tb)
+		return tb
+	}
+	web, api, db := mk("web", "lab"), mk("api", "prod"), mk("db", "lab")
+	if web.num != 1 || db.num != 2 || api.num != 1 {
+		t.Fatalf("numbers web %d db %d api %d", web.num, db.num, api.num)
+	}
+	m.switchTab(m.tabIndex(db))
+	if bar := ansi.Strip(m.tabBar()); !strings.Contains(bar, " 1 web ") || !strings.Contains(bar, " 2 db ") || strings.Contains(bar, "api") {
+		t.Fatalf("lab bar %q", bar)
+	}
+	steps := []struct {
+		key  string
+		want *tab
+	}{{"n", nil}, {"n", web}, {"n", db}, {"p", web}, {"p", nil}, {"p", db}, {"1", web}}
+	for _, s := range steps {
+		if m.prefixCmd(digitKey(s.key)); m.tab() != s.want || m.tenant != "lab" {
+			t.Fatalf("prefix %s: tab %v tenant %s", s.key, m.tab(), m.tenant)
+		}
+	}
+	if u := m.tabMenu().(*menu); len(u.items) != 3 || u.cur != 1 {
+		t.Fatalf("tab menu %d items, cur %d", len(u.items), u.cur)
+	}
+
+	m.enterTenant("prod")
+	if m.active != 0 || m.last != 0 {
+		t.Fatalf("entering prod: active %d last %d", m.active, m.last)
+	}
+	if bar := ansi.Strip(m.tabBar()); !strings.Contains(bar, " 1 api ") || strings.Contains(bar, "web") {
+		t.Fatalf("prod bar %q", bar)
+	}
+	if m.prefixCmd(digitKey("2")); m.tab() != nil || !strings.Contains(m.status, "no tab 2") {
+		t.Fatalf("prefix 2 in prod: tab %v status %q", m.tab(), m.status)
+	}
+	m.switchTab(m.tabIndex(web)) // as a new pane does in a tab of lab
+	if m.tenant != "lab" || m.tab() != web {
+		t.Fatalf("showing web: tenant %s tab %v", m.tenant, m.tab())
+	}
+
+	var labels []string
+	for _, it := range m.tenantMenu().(*menu).items {
+		labels = append(labels, it.label)
+	}
+	if got := strings.Join(labels, ","); !strings.Contains(got, "● lab (2 tabs),  prod (1 tab),") {
+		t.Fatalf("tenant menu %q", got)
+	}
+	for _, it := range m.tenantMenu().(*menu).items {
+		if strings.HasPrefix(it.label, "delete tenant") {
+			it.run(m)
+		}
+	}
+	if _, ok := m.ov.(*confirm); ok || !strings.Contains(m.status, "tenant lab has 2 open tabs") || !app.TenantExists("lab") {
+		t.Fatalf("delete with open tabs: overlay %T status %q", m.ov, m.status)
+	}
+
+	m.switchTab(m.tabIndex(db))
+	m.switchTab(m.tabIndex(web))
+	m.dropTab(db) // the tab before db is prod's api
+	if m.prefixCmd(digitKey(";")); m.tenant != "lab" || m.tab() != nil {
+		t.Fatalf("prefix ; after closing the last tab: tenant %s tab %v", m.tenant, m.tab())
+	}
+
+	m.dropTab(api)
+	m.enterTenant("prod")
+	if m.hasTabs() || strings.Contains(m.view(), "web") {
+		t.Fatal("prod without tabs shows a tab bar")
+	}
+
+	s, err := app.Prepare(app.Request{Tenant: "prod", Local: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	web.root = &node{wide: true, a: &node{p: web.focus}, b: &node{p: &pane{s: s, t: web}}}
+	for _, it := range m.tenantMenu().(*menu).items {
+		if strings.HasPrefix(it.label, "delete tenant") {
+			it.run(m)
+		}
+	}
+	if _, ok := m.ov.(*confirm); ok || !strings.Contains(m.status, "tenant prod has an open tab") {
+		t.Fatalf("delete with a pane in a tab of lab: overlay %T status %q", m.ov, m.status)
+	}
+}
+
+// TestBackgroundSessionEnds: a session ending in a tab of another tenant
+// leaves the current tenant and its shown tab alone.
+func TestBackgroundSessionEnds(t *testing.T) {
+	setup(t, "lab", "prod")
+	m := New(Options{Tenant: "lab"}).(*model)
+	s, err := app.Prepare(app.Request{Tenant: "prod", Local: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.Result = app.Result{Authed: true}
+	p := &pane{s: s, scr: newScreen(20, 5), done: true, gone: make(chan struct{})}
+	api := &tab{name: "sh", tenant: "prod", num: 1, root: &node{p: p}, focus: p}
+	p.t = api
+	q := mkPane("web", true, 0)
+	defer q.scr.close()
+	web := &tab{name: "web", tenant: "lab", num: 1, root: &node{p: q}, focus: q}
+	q.t = web
+	m.insertTab(api)
+	m.insertTab(web)
+	m.switchTab(m.tabIndex(web))
+	m.closePane(p)
+	if m.tenant != "lab" || m.tab() != web || len(m.tabs) != 1 {
+		t.Fatalf("tenant %s tab %v tabs %d", m.tenant, m.tab(), len(m.tabs))
 	}
 }
