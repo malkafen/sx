@@ -341,7 +341,7 @@ status line. The prefix key shows the load at once. Messages are short: `X close
   `prefix`/`prefix2` sx asks tmux in the background and passes it as tmux-prefix `b`, binding a
   free `b` to `send-prefix` [`-2`], else as the prefix twice if that is bound; hints say so), then: `m`/`0` the `sx` list tab, `1`..`9` tab by its stable number (`no tab N` if none
   has it; `renumber_tabs: true` numbers the tabs 1..n again after a close and a restore), `n`/`p` next/previous, `;` or Tab last (`l` before v0.17), `,` rename (empty = host name), `x` close the
-  pane, `&` the tab (with a confirmation), `w` tab menu (a tree of all tenants' tabs), `t` the tenant menu (a choice shows that tenant's list tab), `F12` enables passthrough, `ctrl+s` saves the layout (see Restore), `?` help, the prefix again sends its byte.
+  pane, `&` the tab (with a confirmation), `w` tab menu (a tree of all tenants' tabs), `t` the tenant menu (a choice shows that tenant's list tab), `F12` enables passthrough, `ctrl+s` saves the layout (see Restore), `?` help, the prefix again or `b` sends its byte (to a tmux in the session, as tmux's `send-prefix`).
 - Tabs per tenant: `tab.tenant` is the tenant of the session that opened the tab (a pane split
   in later from another tenant does not move it). `m.tabs` keeps all tabs; the tab bar, mouse
   clicks on it, `1`..`9`, `n`/`p`/arrows and `renumber_tabs` use the tabs of
