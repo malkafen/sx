@@ -57,8 +57,10 @@ func inputView(in textinput.Model) string {
 }
 
 const (
-	noWrap = "\x1b[?7l"
-	wrapOn = "\x1b[?7h"
+	noWrap  = "\x1b[?7l"
+	wrapOn  = "\x1b[?7h"
+	syncOn  = "\x1b[?2026h"
+	syncOff = "\x1b[?2026l"
 )
 
 // cursorOut is the terminal for the program: frames go through with the
@@ -90,16 +92,22 @@ func (o *cursorOut) Write(p []byte) (int, error) {
 		// with it on): a line the terminal finds wider than sx does (widths
 		// of rare graphemes differ) is cut at the edge instead of wrapping
 		// and scrolling the whole screen, the tab bar out of sight.
-		p = append(append([]byte(noWrap), p...), o.cursor()...)
+		//
+		// The renderer draws the frame with the terminal's cursor, which
+		// would show at the end of each line drawn (the line typed into):
+		// the cursor is hidden while drawing, and the frame is one
+		// synchronized update for the terminals that support it.
+		head := noWrap + syncOn + ansi.HideCursor
+		p = append(append([]byte(head), p...), o.cursor()+syncOff...)
 	}
 	_, err := o.File.Write(p)
 	return n, err
 }
 
-// cursor places and shows the cursor, or hides it.
+// cursor places and shows the cursor; without a position it stays hidden.
 func (o *cursorOut) cursor() string {
 	if o.pos == nil {
-		return ansi.HideCursor
+		return ""
 	}
 	f := strings.Split(string(o.pos), ";")
 	y, _ := strconv.Atoi(f[0])

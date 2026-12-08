@@ -301,7 +301,9 @@ status line. The prefix key shows the load at once. Messages are short: `X close
   (`ESC _sxc;N ESC \`, N the DECSCUSR shape a pane asked for, 0 default) in the cursor cell
   (focused pane, focused text input); `View` turns the first into a position mark at the start
   of the frame, and the program's output (`cursorOut`) strips it and after each alternate-screen
-  frame (it starts with `ESC[H`) sends shape, position and show, or hide without a mark. The
+  frame (it starts with `ESC[H`) sends shape, position and show, or leaves it hidden without a
+  mark. The frame is drawn with the cursor hidden (else it flickers at the end of each redrawn
+  line, the one typed into) and as one synchronized update (`ESC[?2026h` … `ESC[?2026l`). The
   shape is reset on exit and on detach.
 - Local shell (`!` in the list or the split pick, prefix `c`): `$SHELL` (else `/bin/sh`) on its
   own pty as a session like ssh's (`Request.Local`): logged in at once, no askpass in its
