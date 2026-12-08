@@ -50,7 +50,6 @@ func (sv *saver) save(st *resurrect.Store, snap *resurrect.Snapshot, seq int) (b
 	return st.Save(snap)
 }
 
-// snapshot is the saved form of all session tabs.
 func (m *model) snapshot() *resurrect.Snapshot {
 	snap := &resurrect.Snapshot{Tabs: []resurrect.Tab{}}
 	for i, t := range m.tabs {
@@ -202,7 +201,6 @@ func (m *model) applySnapshot(snap *resurrect.Snapshot) []*pane {
 	return redo
 }
 
-// restoreAtStart brings back the newest snapshot of the store.
 func (m *model) restoreAtStart() {
 	snap, err := m.restore.Load()
 	switch {
@@ -273,7 +271,6 @@ func (m *model) layoutSig() string {
 	return string(b)
 }
 
-// saveCheck schedules a save saveDelay after the layout changed.
 func (m *model) saveCheck() tea.Cmd {
 	if m.restore == nil {
 		return nil
@@ -326,7 +323,6 @@ func (m *model) saveNow() error {
 	return err
 }
 
-// saveUpdate handles the messages of this file.
 func (m *model) saveUpdate(msg tea.Msg) (tea.Cmd, bool) {
 	switch msg := msg.(type) {
 	case saveDueMsg:

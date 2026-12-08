@@ -47,7 +47,6 @@ type rect struct{ x, y, w, h int }
 
 type paneOutputMsg struct{ p *pane }
 
-// watch waits for output of the pane's session.
 func (p *pane) watch() tea.Cmd {
 	return func() tea.Msg {
 		select {
@@ -65,7 +64,7 @@ func (p *pane) label() string { return p.s.Label() }
 // ok: the session exited successfully (login succeeded, command exit 0).
 func (p *pane) ok() bool { return p.s.Result.Authed && p.s.Result.Code == 0 }
 
-// panes lists the leaves from left to right, top to bottom.
+// panes are in order left to right, top to bottom.
 func (n *node) panes() []*pane {
 	if n == nil {
 		return nil
@@ -134,7 +133,6 @@ func chain(ps []*pane, wide bool) *node {
 	return n
 }
 
-// tile arranges the panes of t in an even grid.
 func (t *tab) tile() {
 	ps := t.root.panes()
 	if len(ps) == 0 {
@@ -193,7 +191,6 @@ func (n *node) parts(r rect) (a, sep, b rect) {
 	return rect{r.x, r.y, r.w, at}, rect{r.x, r.y + at, r.w, 1}, rect{r.x, r.y + at + 1, r.w, max(1, r.h-at-1)}
 }
 
-// splits calls f with every split node of the tree and its area inside r.
 func (n *node) splits(r rect, f func(*node, rect)) {
 	if n == nil || n.p != nil {
 		return
@@ -339,7 +336,6 @@ type borderDrag struct {
 	a, b *node
 }
 
-// borderAt finds the split of t whose border holds the cell x, y.
 func (m *model) borderAt(t *tab, x, y int) *node {
 	if !t.multi() {
 		return nil
@@ -387,10 +383,8 @@ func (m *model) areas(t *tab) map[*pane]rect {
 	return out
 }
 
-// multi: the tab shows several panes.
 func (t *tab) multi() bool { return !t.zoom && t.root != nil && t.root.p == nil }
 
-// relayout resizes the terminals of t after a change of the tree or window.
 func (m *model) relayout(t *tab) {
 	for p, c := range m.areas(t) {
 		p.scr.resize(c.w, c.h)
@@ -413,7 +407,6 @@ func (m *model) render(t *tab) []string {
 	if t.root.p != nil {
 		return m.renderPane(t, t.root.p, w, h)
 	}
-	// every cell is a pane's (its lines) or a border's
 	own := make([][]*pane, h)
 	edge := make([][]bool, h)
 	for y := range h {
@@ -451,7 +444,6 @@ func (m *model) render(t *tab) []string {
 				x += r.w
 				continue
 			}
-			// a run of border cells in one colour
 			on, run := lit(x, y), ""
 			for ; x < w && own[y][x] == nil && lit(x, y) == on; x++ {
 				run += borderRune(edge, x, y)
@@ -554,21 +546,18 @@ func (p *pane) scrollKey(k tea.KeyMsg) {
 	}
 }
 
-// doubleClick is the longest time between the two clicks of a double click.
 const doubleClick = 400 * time.Millisecond
 
 // dragScroll is how often a drag held above or below its pane scrolls it;
 // terminals report no motion while the mouse stands still.
 const dragScroll = 50 * time.Millisecond
 
-// point is a cell of the screen.
 type point struct{ x, y int }
 
 // dragTickMsg scrolls the pane of the drag once more, if gen is still the
 // current run of ticks.
 type dragTickMsg struct{ gen int }
 
-// copiedMsg reports the copy of n characters to the clipboard.
 type copiedMsg struct {
 	n     int
 	err   error
@@ -771,7 +760,6 @@ func (m *model) endDrag() tea.Cmd {
 	return cmd
 }
 
-// clearSel drops the selections of the panes of the active tab.
 func (m *model) clearSel() {
 	if t := m.tab(); t != nil {
 		for _, q := range t.root.panes() {
@@ -780,7 +768,6 @@ func (m *model) clearSel() {
 	}
 }
 
-// copySel copies the selected text of p to the clipboard.
 func copySel(p *pane) tea.Cmd {
 	s := p.scr.selText()
 	if s == "" {
@@ -940,7 +927,6 @@ func (m *model) wheel(e tea.MouseMsg) {
 	}
 }
 
-// paneAt finds the pane of t whose area holds the cell x, y.
 func (m *model) paneAt(t *tab, x, y int) *pane {
 	for p, r := range m.areas(t) {
 		if x >= r.x && x < r.x+r.w && y >= r.y && y < r.y+r.h {
@@ -950,7 +936,6 @@ func (m *model) paneAt(t *tab, x, y int) *pane {
 	return nil
 }
 
-// neighbour finds the pane next to the focused one in a direction.
 func (m *model) neighbour(t *tab, dir string) *pane {
 	ar := m.areas(t)
 	f, ok := ar[t.focus]

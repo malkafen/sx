@@ -1,4 +1,4 @@
-// Package history records sx connections and computes frecency.
+// Package history records sx connections.
 package history
 
 import (
@@ -15,7 +15,7 @@ import (
 type Record struct {
 	Time       time.Time `json:"time"`
 	Host       string    `json:"host"`
-	Op         string    `json:"op"` // ssh
+	Op         string    `json:"op"` // ssh or scp
 	DurationMs int64     `json:"duration_ms"`
 	Exit       int       `json:"exit"`
 }

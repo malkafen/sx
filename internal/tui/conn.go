@@ -13,9 +13,9 @@ import (
 	"github.com/malkafen/sx/internal/app"
 )
 
-// Connecting: ssh runs in the background on its own pty while the TUI shows
-// progress and asks ssh's questions; only after a successful login the
-// session gets its own tab.
+// ssh runs in the background on its own pty while the TUI shows progress
+// and asks ssh's questions; only after a successful login the session gets
+// its own tab.
 
 type connEventMsg struct {
 	c  *connecting
@@ -26,7 +26,6 @@ type connTickMsg struct{ c *connecting }
 
 var spinner = []string{"⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"}
 
-// connecting is the overlay shown while logging in.
 type connecting struct {
 	s       *app.Session // nil while the vault is being opened
 	label   string
@@ -97,8 +96,6 @@ func (c *connecting) wait() tea.Cmd {
 	return func() tea.Msg { return connEventMsg{c, <-s.Events()} }
 }
 
-// connect prepares a session, opens the vault if stored passwords may be
-// needed and starts ssh in the background.
 func (m *model) connect(r app.Request) tea.Cmd {
 	s, err := app.Prepare(r)
 	if err != nil {
@@ -152,7 +149,6 @@ func (m *model) startConn(c *connecting, s *app.Session) tea.Cmd {
 	return tea.Batch(c.tick(), c.wait())
 }
 
-// endConn removes the connecting overlay and any ssh question on top of it.
 func (m *model) endConn(c *connecting) {
 	if m.conn == c {
 		m.conn = nil
@@ -209,15 +205,12 @@ func (m *model) connEvent(msg connEventMsg) tea.Cmd {
 	return c.wait()
 }
 
-// sshAsk is the window of an ssh question that ssh waits on.
 type sshAsk struct {
 	c *connecting
 	p *app.Prompt
 	o overlay
 }
 
-// ask queues the window of an ssh question and shows it unless another
-// question is on screen.
 func (m *model) ask(c *connecting, p *app.Prompt, o overlay) {
 	if !m.askShown() {
 		m.ov = o
@@ -254,8 +247,6 @@ func (m *model) showAsk() {
 	}
 }
 
-// askSSH shows a question from ssh (host key, password, passphrase, code),
-// during login or later in a session tab.
 func (m *model) askSSH(c *connecting, p *app.Prompt) tea.Cmd {
 	back := func(m *model, o overlay) {
 		m.asks = slices.DeleteFunc(m.asks, func(a sshAsk) bool { return a.o == o })
@@ -333,8 +324,6 @@ func (m *model) askSSH(c *connecting, p *app.Prompt) tea.Cmd {
 // is already saved under another one.
 func existingMsg(name string) string { return "already saved as " + name }
 
-// savedMsg is the status line for a newly saved address, mentioning the
-// jump host when one was saved along with it.
 func savedMsg(name, jump string) string {
 	msg := "saved as " + name
 	if jump != "" {
@@ -343,9 +332,9 @@ func savedMsg(name, jump string) string {
 	return msg
 }
 
-// connDone reports a finished session in the status line and offers to
-// store a password typed by hand. The host list stays in the current
-// tenant: a session of another one may end in a tab not shown.
+// connDone offers to store a password typed by hand too. The host list
+// stays in the current tenant: a session of another one may end in a tab
+// not shown.
 func (m *model) connDone(s *app.Session) tea.Cmd {
 	r := s.Result
 	t := s.Tenant()

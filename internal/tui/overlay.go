@@ -35,8 +35,6 @@ func eachRune(m *model, o overlay, k tea.KeyMsg) (tea.Cmd, bool) {
 // applyMsg carries the result of background work back into Update.
 type applyMsg func(m *model) tea.Cmd
 
-// --- prompt: one line of (secret) text ---
-
 type prompt struct {
 	ttl, label, err string
 	text            []string // shown above the input
@@ -106,8 +104,6 @@ func (p *prompt) view(w, h int) []string {
 	return out
 }
 
-// --- confirm: y/n question ---
-
 type confirm struct {
 	ttl  string
 	text []string
@@ -147,8 +143,6 @@ func (c *confirm) view(w, h int) []string {
 	}
 	return out
 }
-
-// --- menu ---
 
 type menuItem struct {
 	label string
@@ -210,8 +204,6 @@ func (u *menu) view(w, h int) []string {
 	}
 	return out
 }
-
-// --- text: read-only scrollable text ---
 
 type text struct {
 	ttl   string

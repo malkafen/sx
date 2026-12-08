@@ -25,7 +25,6 @@ const (
 	uptimeTries = 12 // per pane while the load is off
 )
 
-// paneStats is the load of a pane's host.
 type paneStats struct {
 	prev  sysstat.Sample
 	use   sysstat.Usage
@@ -86,7 +85,6 @@ func (m *model) toggleStats() tea.Cmd {
 	return m.statsTick()
 }
 
-// statsUpdate handles the messages of this file.
 func (m *model) statsUpdate(msg tea.Msg) (tea.Cmd, bool) {
 	switch msg := msg.(type) {
 	case uptimeMsg:

@@ -28,9 +28,8 @@ const legacyDefaultTenant = "default"
 var (
 	tenantRe = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,31}$`)
 	hostRe   = regexp.MustCompile(`^[A-Za-z0-9_-][A-Za-z0-9._-]{0,62}$`)
-	// host/user values: no whitespace, quotes, or control chars.
-	safeRe  = regexp.MustCompile(`^[^\s"'\\#\x00-\x1f\x7f]+$`)
-	groupRe = regexp.MustCompile(`^[A-Za-z0-9_.-]{1,32}$`)
+	safeRe   = regexp.MustCompile(`^[^\s"'\\#\x00-\x1f\x7f]+$`)
+	groupRe  = regexp.MustCompile(`^[A-Za-z0-9_.-]{1,32}$`)
 
 	ErrNotFound = errors.New("not found")
 )
@@ -350,8 +349,6 @@ func ParseAddress(s string) (user, host string, port int, err error) {
 	}
 	return user, host, port, nil
 }
-
-// --- tenants ---
 
 // global is config.yaml. Keys of older versions (save, tenant_save) are
 // ignored on read and dropped on the next write.

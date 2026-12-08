@@ -63,7 +63,6 @@ func (m *model) syncFocus() {
 	}
 }
 
-// tenantTabs are the tabs of the current tenant in their order.
 func (m *model) tenantTabs() []*tab {
 	return tabsOf(m.tabs, m.tenant)
 }
@@ -89,7 +88,6 @@ func (m *model) tabsUsing(tenant string) int {
 	return n
 }
 
-// hasTabs: the current tenant has session tabs, so the tab bar is shown.
 func (m *model) hasTabs() bool { return len(m.tenantTabs()) > 0 }
 
 // stepTab shows the next (d = 1) or previous (d = -1) tab of the current
@@ -146,7 +144,6 @@ func (m *model) tabIndex(t *tab) int {
 	return -1
 }
 
-// paneOf finds the pane whose session c started.
 func (m *model) paneOf(c *connecting) *pane {
 	for _, t := range m.tabs {
 		for _, p := range t.root.panes() {
@@ -158,7 +155,6 @@ func (m *model) paneOf(c *connecting) *pane {
 	return nil
 }
 
-// allPanes lists the panes of all tabs.
 func (m *model) allPanes() []*pane {
 	var out []*pane
 	for _, t := range m.tabs {
@@ -180,7 +176,6 @@ func (m *model) switchTab(i int) {
 	m.markSeen()
 }
 
-// markSeen records the active session tab as the latest shown one.
 func (m *model) markSeen() {
 	t := m.tab()
 	if t == nil {
@@ -285,7 +280,6 @@ func (m *model) batchLabel() string {
 	return ""
 }
 
-// openPane shows a logged-in session: in a new tab or as a split.
 func (m *model) openPane(c *connecting) tea.Cmd {
 	p := &pane{s: c.s, c: c, scr: newScreen(m.sessionSize()), gone: make(chan struct{})}
 	p.scr.osc52 = !m.noOSC52
@@ -349,7 +343,6 @@ func (m *model) reconnect(p *pane) tea.Cmd {
 	return m.connect(p.s.Retry())
 }
 
-// replacePane puts p in the place of the exited pane old in node n.
 func (m *model) replacePane(old *pane, n *node, p *pane) tea.Cmd {
 	t := old.t
 	n.p, p.t, p.sync, p.passthrough = p, t, old.sync, old.passthrough
@@ -377,7 +370,6 @@ func (m *model) replacePane(old *pane, n *node, p *pane) tea.Cmd {
 	return tea.Batch(cmd, p.watch())
 }
 
-// paneOutput marks activity and keeps watching.
 func (m *model) paneOutput(p *pane) tea.Cmd {
 	i := m.tabIndex(p.t)
 	if i < 0 || p.t.root.find(p) == nil {
@@ -419,8 +411,6 @@ func (m *model) paneExited(p *pane) tea.Cmd {
 	return cp
 }
 
-// lostMsg says that the connection of a logged-in session dropped and,
-// shortly, why.
 func lostMsg(label string, r app.Result) string {
 	msg := label + ": connection lost"
 	if why := r.LostWhy(); why != "" {
@@ -526,7 +516,6 @@ func (m *model) endPane(p *pane) tea.Cmd {
 	return nil
 }
 
-// endTab ends all panes of a tab.
 func (m *model) endTab(t *tab) tea.Cmd {
 	var cmds []tea.Cmd
 	for _, p := range t.root.panes() {
@@ -535,7 +524,6 @@ func (m *model) endTab(t *tab) tea.Cmd {
 	return tea.Batch(cmds...)
 }
 
-// liveSessions counts panes with a running ssh.
 func (m *model) liveSessions() int {
 	n := 0
 	for _, p := range m.allPanes() {
@@ -546,7 +534,6 @@ func (m *model) liveSessions() int {
 	return n
 }
 
-// quit leaves sx; open sessions are closed after a confirmation.
 func (m *model) quit() tea.Cmd {
 	n := m.liveSessions()
 	if n == 0 {
@@ -613,14 +600,12 @@ func (m *model) sessionKey(t *tab, k tea.KeyMsg) tea.Cmd {
 	return nil
 }
 
-// pick shows the host list to choose the host of a new pane.
 func (m *model) pick(t *tab, wide bool) {
 	m.picking = &batch{t: t, wide: wide}
 	m.switchTab(0)
 	m.setStatus("choose the host for the new pane: enter (space marks several), ! local shell, esc back", false)
 }
 
-// cancelPick leaves the pick mode back to its tab.
 func (m *model) cancelPick() {
 	t := m.picking.t
 	m.picking = nil
@@ -630,7 +615,6 @@ func (m *model) cancelPick() {
 	}
 }
 
-// prefixCmd runs the tab or pane command after the prefix key.
 // vimDir maps prefix h j k l to the arrow they stand for; arrows map to themselves.
 var vimDir = map[string]string{
 	"h": "left", "j": "down", "k": "up", "l": "right",
@@ -886,7 +870,6 @@ func (m *model) menuTenants() []string {
 	return slices.Compact(out)
 }
 
-// tabBar is the top line when sessions are open.
 func (m *model) tabBar() string {
 	sep := stBar.Foreground(lipgloss.Color("240")).Render("│")
 	left := strings.Join(m.tabParts(), sep)
@@ -990,7 +973,7 @@ func (m *model) barRight() string {
 	// command)
 	right = stBar.Foreground(lipgloss.Color("245")).Render(" ⌨ ")
 	if t := m.tab(); t != nil && t.focus != nil && t.focus.sync && t.multi() {
-		right = stBar.Foreground(lipgloss.Color("179")).Render(" ≡") + right // the focused pane is marked
+		right = stBar.Foreground(lipgloss.Color("179")).Render(" ≡") + right
 	}
 	switch {
 	case m.prefix:

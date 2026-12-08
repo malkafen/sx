@@ -105,7 +105,7 @@ func LoadAll() (map[string]*config.HostsFile, []error) {
 	return all, errs
 }
 
-// Regenerate writes ~/.config/sx/ssh_config from all tenants.
+// Regenerate writes the generated ssh_config from all tenants.
 func Regenerate() error {
 	all, errs := LoadAll()
 	if err := fsutil.WriteAtomic(paths.GeneratedSSHConfig(), Generate(all), 0o600); err != nil {

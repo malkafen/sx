@@ -271,7 +271,7 @@ func TestFormAuthChoice(t *testing.T) {
 	})
 
 	// an unset auth is not changed by an unrelated edit.
-	tm.Type("/plain") // filter down to the "plain" host
+	tm.Type("/plain")
 	key(tm, tea.KeyEnter)
 	key(tm, tea.KeyCtrlE)
 	waitFor(t, tm, "edit plain")
@@ -1092,7 +1092,6 @@ func TestTabs(t *testing.T) {
 	key(tm, tea.KeyEnter)
 	waitFor(t, tm, "got:hello")
 
-	// rename
 	prefix(tm, ",")
 	waitFor(t, tm, "rename tab")
 	key(tm, tea.KeyCtrlU)

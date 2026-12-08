@@ -32,8 +32,6 @@ func hasCommand(args []string) bool {
 	return len(cmd) > 0
 }
 
-// runCommand runs the remote command of target in tenant t and returns its
-// exit code.
 func runCommand(t, target string, args []string, stdout, stderr io.Writer) int {
 	fail := func(err error) int {
 		fmt.Fprintln(stderr, "sx:", err)
@@ -84,7 +82,6 @@ func vaultPasswords(t string, hosts []string, interactive bool) (map[string]stri
 	return askPasswords(t, hosts)
 }
 
-// askPasswords asks the master password on the terminal.
 func askPasswords(t string, hosts []string) (map[string]string, error) {
 	tty, err := os.OpenFile("/dev/tty", os.O_RDWR, 0)
 	if err != nil {

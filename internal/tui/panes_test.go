@@ -550,7 +550,6 @@ func TestClick(t *testing.T) {
 	}
 }
 
-// stubCopy records what is copied to the clipboard.
 func stubCopy(t *testing.T) *string {
 	var got string
 	old := copyText

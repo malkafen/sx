@@ -87,8 +87,6 @@ func newHostForm(title, tenant, old string, h config.Host) *hostForm {
 	return f
 }
 
-// dirty reports whether any field differs from what the form was opened
-// with, for the esc "discard changes?" confirmation.
 func (f *hostForm) dirty() bool {
 	for i := range f.in {
 		if f.in[i].Value() != f.init[i] {
@@ -199,8 +197,7 @@ func (f *hostForm) view(w, h int) []string {
 	return out
 }
 
-// authView renders auth as a key/password choice, with the active one
-// highlighted; an empty (unset) value is shown as its default, "key".
+// authView shows an empty (unset) auth as its default, "key".
 func (f *hostForm) authView() string {
 	cur := f.in[fAuth].Value()
 	if cur == "" {

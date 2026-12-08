@@ -32,7 +32,6 @@ var hostPort = sync.OnceValue(func() uintptr {
 	return p
 })
 
-// cpuMem reads the CPU ticks and the memory of this Mac.
 func cpuMem() Sample {
 	var s Sample
 	// user, system, idle, nice (host_cpu_load_info)
