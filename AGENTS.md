@@ -10,6 +10,9 @@
  - doc comments on the package and on exported Go symbols: the API contract, so the purpose
    is clear without reading the implementation.
  Remove every other comment.
+- **Short, clear error messages.** One line that says what is wrong and, if not obvious, the
+ fix, like `sx: --json goes with -l`. No explanations or examples in the message: details
+ belong in the usage text and `README.md`.
 - **Short pull requests only.** One topic per PR, small diff, branch from `main`; no direct
   pushes to `main`. Merge after CI is green.
 - **README in the same PR.** Any user-visible change (keys, flags, behaviour, install) updates
