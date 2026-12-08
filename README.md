@@ -342,7 +342,9 @@ Remote programs can also copy to the local clipboard with OSC 52, including vim/
 For remote tmux, set `set -g set-clipboard on`. sx ignores clipboard read requests and copies
 larger than 1 MiB; set `osc52: false` in `config.yaml` to disable remote clipboard writes.
 
-When the remote shell exits its pane closes, and the last pane closes the tab. A remote command (`-- cmd`) or a failure keeps
+When the remote shell exits its pane closes, and the last pane closes the tab. When the shown
+tab closes, the tab shown before it comes back (after a restore, its neighbour); the host list
+only when the tenant has no tabs left. A remote command (`-- cmd`) or a failure keeps
 the pane with its output until Enter. So does a dropped connection (ssh exits with 255 after
 the login: the host went down, the network broke, sshd closed it): the screen stays as it was
 and the pane says `web1: connection lost (timeout) · r reconnect · enter close` with ssh's
