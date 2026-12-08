@@ -22,23 +22,25 @@ import (
 const runUsage = `usage: sx run [-t tenant] [--json] target [ssh-options] -- command
        sx run [-t tenant] [--json] [-P n] -g groups -- command
 
-Runs a command once without the TUI: on one host (as sx target -- command),
-or on every host of the groups in parallel. Group output comes line by line
-with the host name in front; --json prints, after all hosts are done, an
-array of {host, exit, stdout, stderr, duration_ms, error}. Options of sx run
-go before the target or -- : a --json after -- is an error (quote the
-command to pass it on: -- 'lsblk --json').
-
-Exit: the remote command's code for one host; for a group 0 when every host
-exited 0, else 1; 2 when sx could not run anything, 64 for usage errors.
-Without a terminal ssh questions are refused and the vault's master password
-comes from SX_MASTER.
+Runs a command without the TUI on one host or, in parallel, on the hosts of
+groups; group lines start with "host | ". Options of sx run go before the
+target or --.
 
   -t, --tenant <t>     tenant (default: last used, else global)
-  -g, --groups <g>     comma-separated groups: hosts in any of them
-  -P, --parallel <n>   hosts at a time for -g (default 10)
-      --json           JSON output for scripts and agents
-  -h, --help           this help
+  -g, --groups <g>     hosts in any of these groups, comma-separated
+  -P, --parallel <n>   hosts at a time with -g (default 10)
+      --json           when all are done: [{host, exit, stdout, stderr,
+                       duration_ms, error}]
+
+Examples:
+  sx run web1 -- uptime
+  sx run -g web,db -P 4 -- systemctl is-active nginx
+  sx run -g prod --json -- df -h /
+  sx run -g prod -- 'lsblk --json'    --json for the remote command
+
+Exit: the command's for one host; with -g 0 if all exited 0, else 1;
+2 nothing ran; 64 usage error. Without a terminal ssh questions are refused
+and the vault master password comes from SX_MASTER.
 `
 
 type runResult struct {
@@ -67,7 +69,7 @@ func runSub(args []string, stdout, stderr io.Writer) int {
 	}
 	fs.BoolVar(&asJSON, "json", false, "")
 	usageErr := func(msg string) int {
-		fmt.Fprintf(stderr, "sx run: %s\n\n%s", msg, runUsage)
+		fmt.Fprintf(stderr, "sx run: %s\n%s", msg, synopsis(runUsage))
 		return exitUsage
 	}
 	if err := fs.Parse(args); err != nil {
@@ -75,7 +77,7 @@ func runSub(args []string, stdout, stderr io.Writer) int {
 			fmt.Fprint(stdout, runUsage)
 			return 0
 		}
-		return usageErr(err.Error())
+		return usageErr(flagMsg(err))
 	}
 	rest := fs.Args()
 	if parallel < 1 {
@@ -88,7 +90,7 @@ func runSub(args []string, stdout, stderr io.Writer) int {
 	var command []string
 	if len(gs) > 0 {
 		if slices.Contains(rest[min(1, len(rest)):], "--") {
-			return usageErr("-g runs on the hosts of the groups, not on a target")
+			return usageErr("-g goes without a target")
 		}
 		command = rest
 		if len(command) > 0 && command[0] == "--" {
