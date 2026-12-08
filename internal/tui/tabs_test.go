@@ -173,11 +173,46 @@ func TestTabNumbersStable(t *testing.T) {
 	}
 }
 
-// TestCloseShowsPreviousTab covers closing the active tab: the tab shown
-// before it comes back, then a neighbour, the host list only when the
-// tenant has no tabs left; tabs of other tenants are not taken.
-func TestCloseShowsPreviousTab(t *testing.T) {
+// TestCloseShowsNeighbour covers closing the active tab by default: the
+// tab on its right comes, at the end the one on its left, the host list
+// only when the tenant has no tabs left; tabs of other tenants are not
+// taken, and ; still goes back to the tab shown before.
+func TestCloseShowsNeighbour(t *testing.T) {
 	m := &model{tenant: "dev"}
+	newTab := func(tenant string) *tab {
+		tb := &tab{name: "t", tenant: tenant, root: &node{p: &pane{}}, num: m.nextTabNum(tenant)}
+		m.insertTab(tb)
+		return tb
+	}
+	t1, t2, t3, t4 := newTab("dev"), newTab("dev"), newTab("dev"), newTab("dev")
+	newTab("prod")
+	m.switchTab(m.tabIndex(t4))
+	m.switchTab(m.tabIndex(t2))
+
+	m.dropTab(t2)
+	if m.tab() != t3 || m.last != m.tabIndex(t4) {
+		t.Fatalf("after closing t2: %v last %d, want t3, last t4", m.tab(), m.last)
+	}
+	m.dropTab(t3)
+	if m.tab() != t4 {
+		t.Fatalf("after closing t3: %v, want t4", m.tab())
+	}
+	m.dropTab(t4)
+	if m.tab() != t1 {
+		t.Fatalf("after closing t4: %v, want t1", m.tab())
+	}
+	m.dropTab(t1)
+	if m.active != 0 || m.last != 0 {
+		t.Fatalf("after closing the last dev tab: active %d last %d", m.active, m.last)
+	}
+}
+
+// TestCloseShowsPreviousTab covers closing the active tab with
+// close_to_last: the tab shown before it comes back, then a neighbour, the
+// host list only when the tenant has no tabs left; tabs of other tenants
+// are not taken.
+func TestCloseShowsPreviousTab(t *testing.T) {
+	m := &model{tenant: "dev", toLast: true}
 	newTab := func(tenant string) *tab {
 		tb := &tab{name: "t", tenant: tenant, root: &node{p: &pane{}}, num: m.nextTabNum(tenant)}
 		m.insertTab(tb)

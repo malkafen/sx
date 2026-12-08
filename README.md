@@ -349,8 +349,10 @@ For remote tmux, set `set -g set-clipboard on`. sx ignores clipboard read reques
 larger than 1 MiB; set `osc52: false` in `config.yaml` to disable remote clipboard writes.
 
 When the remote shell exits its pane closes, and the last pane closes the tab. When the shown
-tab closes, the tab shown before it comes back (after a restore, its neighbour); the host list
-only when the tenant has no tabs left. A remote command (`-- cmd`) or a failure keeps
+tab closes, its neighbour is shown, the tab on its right (the last tab: the one on its left);
+with `close_to_last: true` the tab of the tenant shown last before it (if none was shown yet, e.g. after a restore,
+its neighbour). The host
+list comes only when the tenant has no tabs left. A remote command (`-- cmd`) or a failure keeps
 the pane with its output until Enter. So does a dropped connection (ssh exits with 255 after
 the login: the host went down, the network broke, sshd closed it): the screen stays as it was
 and the pane says `web1: connection lost (timeout) · r reconnect · enter close` with ssh's
@@ -455,7 +457,7 @@ set -g focus-events on
 ## Files
 
 ```
-~/.config/sx/config.yaml             last tenant, prefix, detach, stats, osc52, renumber_tabs, restore
+~/.config/sx/config.yaml             last tenant, prefix, detach, stats, osc52, renumber_tabs, close_to_last, restore
 ~/.config/sx/ssh_config              generated; `Include` it to use `ssh lab.web1`
 ~/.config/sx/vault.age               passwords of all tenants (age, scrypt)
 ~/.config/sx/session.key             key of the saved tabs and panes
@@ -467,7 +469,8 @@ set -g focus-events on
 `config.yaml` takes `detach: false` (see Detach above), `stats: false` (see Load
 above), `osc52: false` (disable remote clipboard writes, on by default), `renumber_tabs: true`
 (closing tab 4 of 1-5 makes tab 5 the tab 4; off by default, so that a number always reaches
-the same session), `restore: false`,
+the same session), `close_to_last: true` (closing the shown tab shows the tab shown before it,
+not its neighbour), `restore: false`,
 `restore_text`, `restore_lines`, `restore_interval`, `restore_days` and `restore_max_mb`
 (see Restoring tabs above) and
 `prefix: ctrl+a` (also `C-a` or `^a`): any control key with a letter

@@ -365,6 +365,8 @@ type global struct {
 	OSC52 *bool `yaml:"osc52,omitempty"`
 	// RenumberTabs closes the gap a closed tab leaves (off: numbers stay).
 	RenumberTabs *bool `yaml:"renumber_tabs,omitempty"`
+	// CloseToLast shows the tab shown before a closed one (off: its neighbour).
+	CloseToLast *bool `yaml:"close_to_last,omitempty"`
 	// Restore* control saved tabs and panes (see RestoreSettings). Kept raw
 	// so that a value of the wrong type falls back to its default instead of
 	// becoming zero, and is written back unchanged.
@@ -488,6 +490,14 @@ func OSC52Enabled() bool {
 func RenumberTabs() bool {
 	g := loadGlobal()
 	return g.RenumberTabs != nil && *g.RenumberTabs
+}
+
+// CloseToLast reports whether closing the shown tab shows the tab shown
+// before it rather than its neighbour (config.yaml close_to_last, off by
+// default).
+func CloseToLast() bool {
+	g := loadGlobal()
+	return g.CloseToLast != nil && *g.CloseToLast
 }
 
 // Restore holds the settings of saved tabs and panes.

@@ -68,11 +68,14 @@ func TestRenumberTabs(t *testing.T) {
 	if err := SetCurrentTenant("lab"); err != nil { // creates config.yaml
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(paths.GlobalConfig(), []byte("renumber_tabs: true\n"), 0o600); err != nil {
+	if CloseToLast() {
+		t.Fatal("close_to_last should be off by default")
+	}
+	if err := os.WriteFile(paths.GlobalConfig(), []byte("renumber_tabs: true\nclose_to_last: true\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := SetCurrentTenant("lab"); err != nil || !RenumberTabs() {
-		t.Fatalf("renumber_tabs: true not kept: %v", err)
+	if err := SetCurrentTenant("lab"); err != nil || !RenumberTabs() || !CloseToLast() {
+		t.Fatalf("renumber_tabs, close_to_last: true not kept: %v", err)
 	}
 }
 

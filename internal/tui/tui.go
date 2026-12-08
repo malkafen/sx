@@ -101,7 +101,7 @@ type openMsg struct{ o Options }
 
 // New returns the TUI model (exported for tests).
 func New(o Options) tea.Model {
-	m := &model{tenant: o.Tenant, start: o, w: 80, h: 24, control: o.Control, stats: o.Stats, noOSC52: !config.OSC52Enabled(), renumber: config.RenumberTabs()}
+	m := &model{tenant: o.Tenant, start: o, w: 80, h: 24, control: o.Control, stats: o.Stats, noOSC52: !config.OSC52Enabled(), renumber: config.RenumberTabs(), toLast: config.CloseToLast()}
 	app.ShareConnection = o.Stats
 	if pfx, err := config.ParsePrefix(o.Prefix); err == nil {
 		m.pfx = pfx
@@ -223,6 +223,7 @@ type model struct {
 	conn     *connecting // login in progress
 	asks     []sshAsk    // ssh questions not answered yet, the shown one first
 	renumber bool        // tabs are numbered 1..n without gaps (renumber_tabs)
+	toLast   bool        // a closed tab gives way to the tab shown before it (close_to_last)
 	tabs     []*tab      // session tabs 1..n; tab 0 is the host list
 	active   int         // shown tab
 	last     int         // previously shown tab
