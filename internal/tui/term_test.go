@@ -233,7 +233,7 @@ func TestScreenSelection(t *testing.T) {
 	if got := s.selText(); got != want {
 		t.Fatalf("reversed: %q", got)
 	}
-	if !strings.Contains(s.lines(false)[1], "7m") {
+	if !strings.Contains(s.lines(false)[1], "48;5;238m") {
 		t.Fatalf("not highlighted: %q", s.lines(false))
 	}
 
@@ -242,14 +242,14 @@ func TestScreenSelection(t *testing.T) {
 	if got := s.selText(); got != want {
 		t.Fatalf("after output: %q", got)
 	}
-	if l := s.lines(false); strings.Contains(strings.Join(l, ""), "7m") {
+	if l := s.lines(false); strings.Contains(strings.Join(l, ""), "48;5;238m") {
 		t.Fatalf("highlight moved with the output: %q", l)
 	}
 
 	if !s.selWord(0, 1) || s.selText() != "four" {
 		t.Fatalf("word: %q", s.selText())
 	}
-	if !strings.Contains(s.lines(false)[0], "7m") {
+	if !strings.Contains(s.lines(false)[0], "48;5;238m") {
 		t.Fatalf("word not highlighted: %q", s.lines(false))
 	}
 	if s.selWord(0, 6) || s.hasSel() {
@@ -299,7 +299,7 @@ func TestSelectionShortAndWide(t *testing.T) {
 	s.scrollBy(2)
 	s.selStart(0, 10)
 	s.selTo(0, 12)
-	if l := s.lines(false)[0]; !strings.HasPrefix(l, "12        \x1b[7m") {
+	if l := s.lines(false)[0]; !strings.HasPrefix(l, "12        \x1b[48;5;238m") {
 		t.Fatalf("highlight of a short history line not at column 10: %q", l)
 	}
 	s.selStart(1, 1)

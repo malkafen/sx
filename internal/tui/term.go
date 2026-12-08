@@ -498,7 +498,10 @@ func (s *screen) wraps(cells uv.Line) bool {
 	return cont(cells, n-1) || c.Content != "" && c.Content != " "
 }
 
-// mark reverses the selected cells of line l, shown as line.
+// selBg is the background of selected cells, the grey of stSel.
+const selBg = ansi.IndexedColor(238)
+
+// mark draws the selected cells of line l, shown as line, on selBg.
 func (s *screen) mark(line uv.Line, l int) {
 	c0, c1, ok := s.selCols(l)
 	if !ok {
@@ -512,7 +515,11 @@ func (s *screen) mark(line uv.Line, l int) {
 		if c.Content == "" {
 			*c = uv.EmptyCell
 		}
-		c.Style.Attrs ^= uv.AttrReverse
+		if c.Style.Attrs&uv.AttrReverse != 0 {
+			c.Style.Fg = selBg // a reversed cell shows its foreground as the background
+		} else {
+			c.Style.Bg = selBg
+		}
 	}
 }
 

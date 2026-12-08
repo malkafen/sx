@@ -438,7 +438,8 @@ stacked ones, joined with `┼ ├ ┤ ┬ ┴` from a cell grid; border cells n
   pane's history. The selection lives in the pane's screen as anchor and head (line number,
   column) in the same numbering as the scrollback (history line i < added, screen row y is
   added+y), so it stays on its text when output arrives or the view scrolls; selected cells are
-  drawn reversed. A left press on a pane focuses it and anchors a selection at the cell (other
+  drawn on the grey background of the list selection (256-colour 238), keeping their text
+  colour. A left press on a pane focuses it and anchors a selection at the cell (other
   selections of the tab are dropped); motion with the button held moves the head, the column
   clamped into the pane. Above the pane each motion scrolls one line into the history (entering
   scroll mode; not on a remote alternate screen) with the head on the top row, below it scrolls
