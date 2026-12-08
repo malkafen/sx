@@ -21,7 +21,7 @@ import (
 // except after the prefix (config.yaml prefix, default ctrl+b) which starts
 // a tab command. A tab belongs to the tenant it was opened in: the tab bar,
 // tab keys and numbers show the tabs of the current tenant only, the others
-// keep running unseen.
+// keep running unseen; the tab menu lists the tabs of all tenants.
 
 type tab struct {
 	name     string
@@ -780,25 +780,74 @@ func (m *model) renameTab(t *tab) tea.Cmd {
 	return textinput.Blink
 }
 
+// tabMenu is a tree of the tabs of all tenants: the current tenant first,
+// then the others with tabs in the order of the tenant list. A tenant line
+// shows its host list, a tab line shows the tab, entering its tenant.
 func (m *model) tabMenu() overlay {
 	u := &menu{ttl: "tabs"}
-	u.items = append(u.items, menuItem{"sx host list", func(m *model) tea.Cmd { m.switchTab(0); return nil }})
-	for _, t := range m.tenantTabs() {
-		if t == m.tab() {
-			u.cur = len(u.items)
+	for _, tn := range m.menuTenants() {
+		tabs := tabsOf(m.tabs, tn)
+		label := "  " + tn
+		if tn == m.tenant {
+			label = "● " + tn
 		}
-		label := fmt.Sprintf("%d %s", t.num, t.name)
-		if n := len(t.root.panes()); n > 1 {
-			label += fmt.Sprintf(" (%d panes)", n)
-		}
+		label += " · host list"
 		u.items = append(u.items, menuItem{label, func(m *model) tea.Cmd {
-			if i := m.tabIndex(t); i > 0 {
-				m.switchTab(i)
+			if tn != m.tenant {
+				m.showTenant(tn)
+				m.setStatus("tenant "+tn, false)
+			} else {
+				m.switchTab(0)
 			}
 			return nil
 		}})
+		for i, t := range tabs {
+			if t == m.tab() {
+				u.cur = len(u.items)
+			}
+			branch := "├"
+			if i == len(tabs)-1 {
+				branch = "└"
+			}
+			label := fmt.Sprintf("  %s %d %s", branch, t.num, t.name)
+			if n := len(t.root.panes()); n > 1 {
+				label += fmt.Sprintf(" (%d panes)", n)
+			}
+			switch {
+			case t.done() && t.ok():
+				label += " ✓"
+			case t.done():
+				label += " ✗"
+			case t.activity:
+				label += " •"
+			}
+			u.items = append(u.items, menuItem{label, func(m *model) tea.Cmd {
+				if i := m.tabIndex(t); i > 0 {
+					m.switchTab(i)
+				}
+				return nil
+			}})
+		}
 	}
 	return u
+}
+
+// menuTenants are the tenants of the tab menu: the current one, then those
+// with tabs, known tenants in their order first.
+func (m *model) menuTenants() []string {
+	out := []string{m.tenant}
+	add := func(tn string) {
+		if !slices.Contains(out, tn) && len(tabsOf(m.tabs, tn)) > 0 {
+			out = append(out, tn)
+		}
+	}
+	for _, tn := range m.tenants {
+		add(tn)
+	}
+	for _, t := range m.tabs {
+		add(t.tenant)
+	}
+	return out
 }
 
 // tabBar is the top line when sessions are open.

@@ -159,6 +159,7 @@ type menu struct {
 	ttl   string
 	items []menuItem
 	cur   int
+	top   int // first item shown when the items do not fit
 }
 
 func (u *menu) title() string { return u.ttl }
@@ -192,7 +193,15 @@ func (u *menu) update(m *model, msg tea.Msg) tea.Cmd {
 
 func (u *menu) view(w, h int) []string {
 	out := []string{""}
+	n := max(1, h-1)
+	u.top = max(0, min(u.top, u.cur, len(u.items)-n))
+	if u.cur >= u.top+n {
+		u.top = u.cur - n + 1
+	}
 	for i, it := range u.items {
+		if i < u.top || i >= u.top+n {
+			continue
+		}
 		if i == u.cur {
 			out = append(out, stSel.Render(pad("▸ "+it.label, w)))
 		} else {
