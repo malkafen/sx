@@ -1,5 +1,5 @@
 // Package tui is the sx user interface: host list with fuzzy filter, forms,
-// tenant and vault management. Every ssh session runs in its own tab with a
+// tenant and vault management. Each ssh session runs in a pane with a
 // virtual terminal; the host list is the first tab, sx.
 package tui
 
@@ -30,7 +30,6 @@ import (
 	"github.com/malkafen/sx/internal/vault"
 )
 
-// Calm 256-colour palette: grey frame, muted steel blue accent, dark grey selection.
 var (
 	stBorder = lipgloss.NewStyle().Foreground(lipgloss.Color("240"))
 	// the borders of the focused pane, green as in tmux
@@ -61,7 +60,6 @@ func stBlock(bg lipgloss.TerminalColor) lipgloss.Style {
 	return lipgloss.NewStyle().Bold(true).Foreground(cBarText).Background(bg)
 }
 
-// keyHints colours the key of each "key action · key action" hint.
 func keyHints(s string) string {
 	parts := strings.Split(s, " · ")
 	for i, p := range parts {
@@ -316,7 +314,6 @@ func (m *model) startTarget() tea.Cmd {
 	return m.connect(app.Request{Tenant: m.tenant, Target: t, Args: o.Args, Name: o.Name, Groups: o.Groups})
 }
 
-// readControl turns open requests from the server into openMsg.
 func readControl(r io.Reader, p *tea.Program) {
 	sc := bufio.NewScanner(r)
 	sc.Buffer(make([]byte, 64*1024), 1<<20)
@@ -414,7 +411,6 @@ func (m *model) enterTenant(t string) {
 	m.reload("")
 }
 
-// reload reads the hosts again and selects name if given.
 func (m *model) reload(name string) {
 	m.tenants = app.Tenants()
 	hs, err := app.Hosts(m.tenant)
@@ -732,7 +728,6 @@ func (m *model) key(k tea.KeyMsg) tea.Cmd {
 	return nil
 }
 
-// search moves the keys to the search line (on) or back to the list.
 func (m *model) search(on bool) {
 	m.typing = on
 	if on {
@@ -776,7 +771,6 @@ func (m *model) searchKey(k tea.KeyMsg) (cmd tea.Cmd, done bool) {
 	return cmd, true
 }
 
-// formSeed prefills the add form from an address typed into the filter.
 func (m *model) formSeed() config.Host {
 	q := strings.Fields(m.filter.Value())
 	if len(q) == 0 || len(m.shown) > 0 {
@@ -901,7 +895,6 @@ func (m *model) target() *app.Request {
 	return nil
 }
 
-// toggleMark marks a host to open with the others, or unmarks it.
 func (m *model) toggleMark(name string) {
 	for i, x := range m.marked {
 		if x == name {
@@ -972,7 +965,6 @@ func (m *model) isMarked(name string) bool {
 	return false
 }
 
-// askPassword asks for a host password and stores it.
 func (m *model) askPassword(t, host string) tea.Cmd {
 	p := newPrompt("password of "+host, "password for "+host, true)
 	p.submit = func(m *model, v string) tea.Cmd {
@@ -1469,8 +1461,6 @@ const helpEnd = `Any address you log in to is saved to the current tenant.
 Passwords of all tenants are kept in one vault; its master password is
 asked once and remembered until sx exits (ctrl+t: lock vault).`
 
-// --- view ---
-
 // listHeight: rows for hosts; the rest is frame(2), search, rule, header, rule, detail, status.
 func (m *model) listHeight() int { return max(1, m.viewH()-9) }
 
@@ -1499,9 +1489,8 @@ func ago(t time.Time) string {
 	}
 }
 
-// openHostNames returns the names of hosts of the current tenant that have
-// at least one live (not yet exited) session pane in any tab, so the host
-// list can show them as in use even before any session has ended.
+// openHostNames are the hosts of the current tenant with a live (not yet
+// exited) session pane in any tab.
 func (m *model) openHostNames() map[string]bool {
 	open := map[string]bool{}
 	for _, p := range m.allPanes() {
@@ -1565,7 +1554,6 @@ func (m *model) view() string {
 	return m.tabBar() + "\n" + m.listView()
 }
 
-// listView is the framed host list or an overlay window.
 func (m *model) listView() string {
 	w := max(40, m.w)
 	inner := w - 4

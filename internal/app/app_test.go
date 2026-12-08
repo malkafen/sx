@@ -480,10 +480,9 @@ func TestAutosaveJumpAndPassword(t *testing.T) {
 		t.Fatalf("argv %s", argv)
 	}
 	// -J naming a foreign (unsaved) single address is saved as its own
-	// host and linked from the target. The target carries an explicit
-	// user so its saved name differs from the raw address (as in the
-	// real-world "pwuser@host -J pwuser@bastion" case), exercising the
-	// ad-hoc/findCompatible path on reconnect below.
+	// host and linked from the target. The explicit user makes the target's
+	// saved name differ from the raw address, exercising the
+	// findCompatible path on reconnect below.
 	_, r = e.connect("key", "pwuser@10.1.0.6", "-J", "user@other.example:2200")
 	h = hosts(t).Find("10.1.0.6")
 	jh := hosts(t).Find("other.example-2200")
@@ -497,9 +496,8 @@ func TestAutosaveJumpAndPassword(t *testing.T) {
 		t.Fatalf("foreign jump not passed to ssh: %q", e.argv())
 	}
 
-	// the exact same foreign-jump request again resolves to the already
-	// saved target (through its own saved jump), no duplicate host and
-	// no (re-)report of a jump being saved.
+	// the same foreign-jump request again resolves to the saved target
+	// (through its saved jump): no duplicate host, no new "jump saved" report.
 	before := len(hosts(t).Hosts)
 	s2, r := e.connect("key", "pwuser@10.1.0.6", "-J", "user@other.example:2200")
 	if s2.Host != h.Name || r.Saved || r.JumpSaved != "" || len(hosts(t).Hosts) != before {

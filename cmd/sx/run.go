@@ -38,7 +38,6 @@ comes from SX_MASTER.
   -h, --help           this help
 `
 
-// runResult is one host of sx run --json.
 type runResult struct {
 	Host       string `json:"host"`
 	Exit       int    `json:"exit"`
@@ -48,7 +47,6 @@ type runResult struct {
 	Error      string `json:"error,omitempty"`
 }
 
-// runSub is sx run.
 func runSub(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("sx run", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
@@ -221,7 +219,6 @@ func groupJobs(t string, gs []string, hosts []app.HostView, command []string) []
 	return jobs
 }
 
-// stdinTerminal: the master password can be asked.
 func stdinTerminal() bool { return term.IsTerminal(int(os.Stdin.Fd())) }
 
 // runAll runs the jobs, at most parallel at a time, without stdin and with

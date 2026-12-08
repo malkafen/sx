@@ -46,7 +46,6 @@ func withCursor(v string) string {
 	return pos + v
 }
 
-// inputView renders a text input; the focused one shows the cursor.
 func inputView(in textinput.Model) string {
 	if in.Focused() {
 		mark := func(s string) string { return cellMark(0) + s }
@@ -104,7 +103,6 @@ func (o *cursorOut) Write(p []byte) (int, error) {
 	return n, err
 }
 
-// cursor places and shows the cursor; without a position it stays hidden.
 func (o *cursorOut) cursor() string {
 	if o.pos == nil {
 		return ""

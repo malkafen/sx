@@ -14,10 +14,8 @@ import (
 
 const tmuxWait = time.Second
 
-// tmuxMsg carries tmuxVia's answer.
 type tmuxMsg struct{ via string }
 
-// tmuxCheck looks up tmuxVia in the background.
 func tmuxCheck(pfx config.Prefix) tea.Cmd {
 	if os.Getenv("TMUX") == "" {
 		return nil

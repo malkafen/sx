@@ -27,7 +27,6 @@ written as ./a:b. Exit: scp's code; 2 when sx could not run it.
 // remoteRe matches host:path; a host has no slash.
 var remoteRe = regexp.MustCompile(`^([^/:]+):(.*)$`)
 
-// cpSub is sx cp.
 func cpSub(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("sx cp", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)

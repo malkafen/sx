@@ -226,7 +226,6 @@ func (s *server) relayOutput() {
 	}
 }
 
-// control reads the requests of the TUI.
 func (s *server) control() {
 	sc := bufio.NewScanner(s.ctl)
 	for sc.Scan() {

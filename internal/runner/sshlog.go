@@ -42,10 +42,10 @@ func CanWatchAuth(opts []string) bool {
 	return true
 }
 
-// lines that only appear because of LogLevel=VERBOSE, i.e. ssh's logit()/
-// error() output (always printed, default LogLevel=INFO) is never hidden,
-// only its verbose()/do_log2(SYSLOG_LEVEL_VERBOSE) output is. Prefixes are
-// taken from the exact format strings in OpenSSH's own source:
+// verboseOnly lists lines that only appear because of LogLevel=VERBOSE, i.e.
+// ssh's logit()/error() output (always printed, default LogLevel=INFO) is
+// never hidden, only its verbose()/do_log2(SYSLOG_LEVEL_VERBOSE) output is.
+// Prefixes are taken from the exact format strings in OpenSSH's own source:
 //   - sshconnect2.c, sshconnect.c: "Authenticated to ", "Authenticating to "
 //   - clientloop.c: "Transferred: ", "Bytes per second: "
 //   - clientloop.c update_known_hosts() (UpdateHostKeys): "Learned new

@@ -141,7 +141,6 @@ func addGroups(have, add []string) (out, added []string) {
 	return have, added
 }
 
-// adhoc is a parsed address with the options sx saves.
 type adhoc struct {
 	user, host string
 	port       int
@@ -623,7 +622,6 @@ func (s *Session) Resize(rows, cols int) {
 	}
 }
 
-// ask forwards an askpass prompt to the TUI.
 func (s *Session) ask(p askpass.Prompt) (string, bool, bool) {
 	pr := &Prompt{Text: strings.TrimRight(p.Text, " \r\n"), reply: make(chan promptReply, 1)}
 	switch {
@@ -744,7 +742,6 @@ func (s *Session) Finish() Result {
 	return s.Result
 }
 
-// dest is the ssh destination argument.
 func (s *Session) dest() string {
 	if s.Host != "" {
 		return config.Alias(s.req.Tenant, s.Host)
@@ -752,7 +749,6 @@ func (s *Session) dest() string {
 	return s.addr.dest
 }
 
-// save adds the address to the tenant and returns the host name.
 func (s *Session) save() (string, error) {
 	var name string
 	err := locked(func() error {
@@ -1122,8 +1118,8 @@ var sshEnd = []string{
 }
 
 // reason is the last ssh message about the end of the connection in the
-// last lines of the output, "" if there is none. The bare "Connection to X closed." that
-// follows a more telling message gives way to it.
+// last lines of the output, "" if there is none. The bare "Connection to X
+// closed." that follows a more telling message gives way to it.
 func (t *tail) reason() string {
 	t.mu.Lock()
 	var lines []string

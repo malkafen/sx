@@ -12,7 +12,6 @@ import (
 	"github.com/malkafen/sx/internal/config"
 )
 
-// listedHost is a host in the output of sx -l --json.
 type listedHost struct {
 	Tenant  string `json:"tenant"`
 	Alias   string `json:"alias"` // ssh_config alias: ssh <alias> works too
@@ -21,8 +20,6 @@ type listedHost struct {
 	LastUsed *time.Time `json:"last_used,omitempty"`
 }
 
-// listHosts prints the hosts of tenant t matching filter: a table, or JSON
-// for scripts and agents.
 func listHosts(t, filter string, asJSON bool, stdout, stderr io.Writer) int {
 	if !config.TenantExists(t) && t != config.DefaultTenant {
 		fmt.Fprintf(stderr, "sx: tenant %q not found\n", t)

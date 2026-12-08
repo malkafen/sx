@@ -10,13 +10,12 @@ import (
 	"time"
 )
 
-// clipWait bounds every clipboard command.
 const clipWait = 2 * time.Second
 
-// copyText puts s on the clipboard: into tmux's buffer inside tmux (tmux
-// 3.2+ passes it on to the outer terminal with -w), else to the terminal
-// with OSC 52; also, best effort, with the system's clipboard tool. It
-// fails only when every way failed.
+// copyText puts s into tmux's buffer inside tmux (tmux 3.2+ passes it on to
+// the outer terminal with -w), else to the terminal with OSC 52; also, best
+// effort, with the system's clipboard tool. It fails only when every way
+// failed.
 var copyText = func(s string) error {
 	var err error
 	if os.Getenv("TMUX") != "" {
@@ -54,7 +53,6 @@ func clipTool() []string {
 	return nil
 }
 
-// pipeTo runs a command with s on its stdin.
 func pipeTo(s, name string, args ...string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), clipWait)
 	defer cancel()

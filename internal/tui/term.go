@@ -112,7 +112,6 @@ func newScreen(w, h int) *screen {
 	return s
 }
 
-// Write takes ssh output.
 func (s *screen) Write(p []byte) (int, error) {
 	s.mu.Lock()
 	_, _ = s.vt.Write(p)
@@ -158,7 +157,6 @@ func (s *screen) keep() {
 	}
 }
 
-// close stops the input forwarding and drops the history.
 func (s *screen) close() {
 	_ = s.vt.Close()
 	s.mu.Lock()
@@ -195,8 +193,6 @@ func (s *screen) scrollPos() (on bool, off, n, page int) {
 	return s.scroll, s.added - s.top, len(s.hist), max(1, s.vt.Height()-1)
 }
 
-// alt tells whether a full-screen program has switched to the alternate
-// screen.
 func (s *screen) alt() bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -297,7 +293,6 @@ func (s *screen) key(k tea.KeyMsg) {
 	}
 }
 
-// send writes raw bytes to ssh.
 func (s *screen) send(t string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -305,7 +300,6 @@ func (s *screen) send(t string) {
 	s.vt.SendText(t)
 }
 
-// viewLine is the line number of row r of the view.
 func (s *screen) viewLine(r int) int {
 	r = max(0, min(s.vt.Height()-1, r))
 	if s.scroll {
@@ -324,7 +318,6 @@ func (s *screen) selStart(r, col int) {
 	s.hd, s.anchored, s.sel = s.anc, true, false
 }
 
-// selTo moves the head of the selection to row r, column col of the view.
 func (s *screen) selTo(r, col int) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -340,7 +333,6 @@ func (s *screen) selClear() {
 	s.anchored, s.sel = false, false
 }
 
-// hasSel tells whether some text is selected.
 func (s *screen) hasSel() bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -369,7 +361,6 @@ func (s *screen) selWord(r, col int) bool {
 	return true
 }
 
-// selLine selects the whole line at row r of the view.
 func (s *screen) selLine(r int) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -501,7 +492,6 @@ func (s *screen) wraps(cells uv.Line) bool {
 // selBg is the background of selected cells, the grey of stSel.
 const selBg = ansi.IndexedColor(238)
 
-// mark draws the selected cells of line l, shown as line, on selBg.
 func (s *screen) mark(line uv.Line, l int) {
 	c0, c1, ok := s.selCols(l)
 	if !ok {
@@ -591,7 +581,6 @@ func (s *screen) tail(n int) []string {
 	return append(out, rows...)
 }
 
-// size is the width and height of the screen.
 func (s *screen) size() (w, h int) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
