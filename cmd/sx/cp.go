@@ -12,16 +12,21 @@ import (
 
 const cpUsage = `usage: sx cp [-t tenant] [-r] [-p] source... target
 
-Copies files with scp between this machine and a saved host, written as
-host:path (a unique part of the name works as for sx target). Jump hosts,
-keys and passwords from the vault are used as for ssh; without a terminal
-the master password comes from SX_MASTER. A local path with a colon is
-written as ./a:b. Exit: scp's code; 2 when sx could not run it.
+Copies with scp between here and one saved host, written host:path (a
+unique part of the name works). Jump hosts, keys and vault passwords work
+as for ssh.
 
   -t, --tenant <t>   tenant (default: last used, else global)
-  -r                 copy directories recursively
-  -p                 keep modification times and modes
-  -h, --help         this help
+  -r                 copy directories
+  -p                 keep times and modes
+
+Examples:
+  sx cp ./app.tar.gz web1:/tmp/
+  sx cp -r db1:/var/log/nginx ./logs
+  sx cp ./a:b web1:/tmp/             a local path with ":" starts with ./
+
+Exit: scp's; 2 sx could not run scp; 64 usage error. Vault master password
+without a terminal: SX_MASTER.
 `
 
 // remoteRe matches host:path; a host has no slash.
@@ -38,7 +43,7 @@ func cpSub(args []string, stdout, stderr io.Writer) int {
 	fs.BoolVar(&recursive, "r", false, "")
 	fs.BoolVar(&preserve, "p", false, "")
 	usageErr := func(msg string) int {
-		fmt.Fprintf(stderr, "sx cp: %s\n\n%s", msg, cpUsage)
+		fmt.Fprintf(stderr, "sx cp: %s\n%s", msg, synopsis(cpUsage))
 		return exitUsage
 	}
 	if err := fs.Parse(args); err != nil {
@@ -46,7 +51,7 @@ func cpSub(args []string, stdout, stderr io.Writer) int {
 			fmt.Fprint(stdout, cpUsage)
 			return 0
 		}
-		return usageErr(err.Error())
+		return usageErr(flagMsg(err))
 	}
 	ops := fs.Args()
 	if len(ops) < 2 {

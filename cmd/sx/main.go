@@ -22,41 +22,37 @@ import (
 
 var version = "dev"
 
-const usage = `usage: sx [-t tenant] [-f filter] [-n name] [-g groups] [target [ssh-options] [-- command]]
+const usage = `usage: sx [-t tenant] [-f filter] [-n name] [-g groups] [target [ssh-options]]
+       sx [-t tenant] target [ssh-options] -- command
        sx -l [--json] [-t tenant] [filter]
-       sx run [-t tenant] [--json] [-P n] (target [ssh-options] | -g groups) -- command
-       sx cp [-t tenant] [-r] [-p] source... target   (remote paths: host:path)
+       sx run [-t tenant] [--json] [-P n] (target | -g groups) -- command
+       sx cp [-t tenant] [-r] [-p] source... target
 
-sx is a terminal UI for SSH hosts. Without a target it opens the host list.
-With a target (saved host, the only saved host whose name contains it, or
-[user@]host[:port]) it connects right away and opens the list after ssh exits.
-Any address you log in to is saved. sx keeps running when its terminal
-closes or on the prefix key then d; sx attaches to it again, and a target,
--t or -f opens in the running sx.
+Terminal UI for SSH hosts. A target is a saved host, a unique part of its
+name, or a new [user@]host[:port], saved after the login. With -- command
+sx runs it once without the TUI and exits with its code.
 
-With a target and a command (after -- or the ssh options) sx runs the
-command once without the TUI and exits with its code; it works without a
-terminal too (then ssh questions and vault passwords are not available).
-A new address is not saved. Exit 2: sx could not run the command;
-other command-line usage errors exit 64. Hosts with a password from the
-vault need its master password: asked on the terminal, or from SX_MASTER.
-
-  -t, --tenant <t>   tenant (default: last used, else global); a new tenant
-                     is created after confirmation
-  -f, --filter <q>   initial filter text
-  -n, --name <name>  name to save a new address under (default: the address)
-  -g, --groups <g>   groups of the target, comma-separated: set on a new
-                     address, added to a saved host after the login
-  -l, --list         print the hosts of the tenant matching the filter
-                     (fuzzy: name, address, groups, note) and exit
-      --json         with -l: JSON for scripts and agents
+  -t, --tenant <t>   tenant (default: last used, else global)
+  -f, --filter <q>   initial filter of the host list
+  -n, --name <name>  name for a new address
+  -g, --groups <g>   groups for the target, comma-separated
+  -l, --list         print the matching hosts and exit
+      --json         with -l: JSON
   -v, --version      print the version
-  -h, --help         this help
 
-ssh options after the target: -l user, -p port, -i key, -J jump (a host of
-the same tenant), -o Key=Value (allowed options only); others go to ssh as is.
+ssh options go after the target: -l user, -p port, -i key, -J jump,
+-o Key=Value.
 
-Press ? in sx for the keys.
+Examples:
+  sx                                  host list
+  sx web1                             connect to a saved host
+  sx -n db1 -g prod deploy@192.0.2.5 -p 2222
+  sx web1 -- uptime                   run once, no TUI
+  sx -l --json -t lab prod            hosts of lab matching "prod"
+  sx run -h, sx cp -h                 help on run and cp
+
+Exit: 2 sx could not run the command, 64 usage error. Vault master password
+without a terminal: SX_MASTER. Keys in sx: ?.
 `
 
 const exitUsage = 64
@@ -115,11 +111,11 @@ func run(args []string, stdout, stderr io.Writer) int {
 			fmt.Fprint(stdout, usage)
 			return 0
 		}
-		fmt.Fprintf(stderr, "sx: %v\n", err)
+		msg := flagMsg(err)
 		if sshFlagError(err) {
-			fmt.Fprintln(stderr, "sx: ssh options go after the target")
+			msg += ": ssh options go after the target"
 		}
-		fmt.Fprintf(stderr, "\n%s", usage)
+		fmt.Fprintf(stderr, "sx: %s\n%s", msg, synopsis(usage))
 		return exitUsage
 	}
 	if showVersion {
@@ -165,7 +161,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return exitUsage
 	}
 	if !command && !ttyio.Interactive() {
-		fmt.Fprintln(stderr, "sx: needs a terminal (without one only `sx [-t tenant] host -- command` runs)")
+		fmt.Fprintln(stderr, "sx: needs a terminal; without one: sx host -- command")
 		return exitUsage
 	}
 	if err := secure.NoDump(); err != nil {
@@ -231,6 +227,31 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 	return 0
+}
+
+// synopsis is the "usage:" lines of the help text u.
+func synopsis(u string) string {
+	s, _, _ := strings.Cut(u, "\n\n")
+	return s + "\n"
+}
+
+// flagMsg is a short form of an error of package flag.
+func flagMsg(err error) string {
+	s := err.Error()
+	if f, ok := strings.CutPrefix(s, "flag provided but not defined: "); ok {
+		return "unknown option " + f
+	}
+	if f, ok := strings.CutPrefix(s, "flag needs an argument: "); ok {
+		return f + " needs a value"
+	}
+	for _, p := range []string{"invalid value ", "invalid boolean value "} {
+		if rest, ok := strings.CutPrefix(s, p); ok {
+			v, f, _ := strings.Cut(rest, " for ")
+			f, _, _ = strings.Cut(strings.TrimPrefix(f, "flag "), ":")
+			return fmt.Sprintf("bad value %s for %s", v, f)
+		}
+	}
+	return s
 }
 
 func sshFlagError(err error) bool {

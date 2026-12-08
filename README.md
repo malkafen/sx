@@ -65,11 +65,15 @@ Servers are reached with `sx` (never plain ssh/scp):
 ## Usage
 
 ```
-sx [-t tenant] [-f filter] [-n name] [-g groups] [target [ssh options] [-- command]]
+sx [-t tenant] [-f filter] [-n name] [-g groups] [target [ssh options]]
+sx [-t tenant] target [ssh options] -- command
 sx -l [--json] [-t tenant] [filter]
 sx run [-t tenant] [--json] [-P n] (target [ssh options] | -g groups) -- command
 sx cp [-t tenant] [-r] [-p] source... target
 ```
+
+`sx -h`, `sx run -h` and `sx cp -h` give a short help with examples. A usage error prints one
+line and the `usage:` lines, e.g. `sx run: unknown option -x`; exit 64.
 
 ```
 sx                                   open the TUI (last tenant, first start: global)

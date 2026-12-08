@@ -83,6 +83,14 @@ func TestSSHFlagOrderHint(t *testing.T) {
 	}
 }
 
+func TestUsageErrorShort(t *testing.T) {
+	var out, errOut bytes.Buffer
+	run([]string{"-J", "bastion", "web1"}, &out, &errOut)
+	if want := "sx: unknown option -J: ssh options go after the target\n" + synopsis(usage); errOut.String() != want {
+		t.Fatalf("stderr %q, want %q", errOut.String(), want)
+	}
+}
+
 func TestList(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("HOME", dir)
@@ -217,7 +225,11 @@ func TestRun(t *testing.T) {
 	}{
 		{[]string{"run", "-t", "lab", "web1"}, exitUsage, "a command is needed"},
 		{[]string{"run", "-t", "lab", "-g", "web"}, exitUsage, "a command is needed"},
-		{[]string{"run", "-t", "lab", "-g", "web", "web1", "--", "x"}, exitUsage, "not on a target"},
+		{[]string{"run", "-t", "lab", "-g", "web", "web1", "--", "x"}, exitUsage, "-g goes without a target"},
+		{[]string{"run", "-t", "lab", "-P", "x", "-g", "web", "--", "x"}, exitUsage, `sx run: bad value "x" for -P`},
+		{[]string{"run", "-t", "lab", "--json=x", "web1", "--", "x"}, exitUsage, `bad value "x" for -json`},
+		{[]string{"run", "-g"}, exitUsage, "sx run: -g needs a value"},
+		{[]string{"run", "-x"}, exitUsage, "sx run: unknown option -x"},
 		{[]string{"run", "-t", "lab", "-g", "nosuch", "--", "x"}, exitNotRun, "no hosts in the groups nosuch"},
 		{[]string{"run", "-t", "lab", "-P", "0", "-g", "web", "--", "x"}, exitUsage, "-P needs"},
 		{[]string{"run", "-t", "nosuch", "-g", "web", "--", "x"}, exitNotRun, "not found"},
@@ -276,6 +288,7 @@ func TestCp(t *testing.T) {
 	}{
 		{[]string{"cp", "-t", "lab", "a"}, exitUsage, "a source and a target"},
 		{[]string{"cp", "-t", "lab", "a", "b"}, exitUsage, "no remote path"},
+		{[]string{"cp", "-x", "a", "b"}, exitUsage, "sx cp: unknown option -x\nusage: sx cp"},
 		{[]string{"cp", "-t", "lab", "a", "web:/x"}, exitNotRun, `2 hosts match "web"`},
 		{[]string{"cp", "-t", "lab", "a", "u@192.0.2.9:/x"}, exitNotRun, "not a saved host"},
 		{[]string{"cp", "-t", "lab", "web1:/a", "db1:/b"}, exitNotRun, "one remote host per copy"},
