@@ -37,8 +37,9 @@ func TestInputView(t *testing.T) {
 	}
 }
 
-// TestCursorOut covers the cursor after each frame: placed and shown with
-// the pane's shape, hidden without a position, autowrap off with every frame,
+// TestCursorOut covers the cursor after each frame: hidden while drawing,
+// placed and shown with the pane's shape, hidden without a position,
+// synchronized frames with autowrap off,
 // other writes untouched, and autowrap and the default shape back at the end.
 func TestCursorOut(t *testing.T) {
 	f, err := os.CreateTemp(t.TempDir(), "out")
@@ -53,14 +54,16 @@ func TestCursorOut(t *testing.T) {
 		_, _ = f.Seek(0, 0)
 		return string(b)
 	}
+	// a frame: autowrap off, synchronized, the cursor hidden while drawing
+	frame := func(s string) string { return "\x1b[?7l\x1b[?2026h\x1b[?25l" + s + "\x1b[?2026l" }
 	for _, c := range []struct{ in, want string }{
 		{"\x1b[?1002h", "\x1b[?1002h"},
-		{"\x1b[H\x1b_sxp;1;4;0\x1b\\top\r\nx", "\x1b[?7l\x1b[Htop\r\nx\x1b[2;5H\x1b[?25h"},
-		{"\x1b[H\nx", "\x1b[?7l\x1b[H\nx\x1b[2;5H\x1b[?25h"}, // first line unchanged: same place
-		{"\x1b[H\x1b_sxp;0;0;6\x1b\\t", "\x1b[?7l\x1b[Ht\x1b[6 q\x1b[H\x1b[?25h"},
-		{"\x1b[H\x1b_sxp;0;1;0\x1b\\t", "\x1b[?7l\x1b[Ht\x1b[0 q\x1b[1;2H\x1b[?25h"},
-		{"\x1b[H\x1b_sxp\x1b\\t", "\x1b[?7l\x1b[Ht\x1b[?25l"},
-		{"\x1b[H\x1b_sxp;0;0;2\x1b\\t", "\x1b[?7l\x1b[Ht\x1b[2 q\x1b[H\x1b[?25h"},
+		{"\x1b[H\x1b_sxp;1;4;0\x1b\\top\r\nx", frame("\x1b[Htop\r\nx\x1b[2;5H\x1b[?25h")},
+		{"\x1b[H\nx", frame("\x1b[H\nx\x1b[2;5H\x1b[?25h")}, // first line unchanged: same place
+		{"\x1b[H\x1b_sxp;0;0;6\x1b\\t", frame("\x1b[Ht\x1b[6 q\x1b[H\x1b[?25h")},
+		{"\x1b[H\x1b_sxp;0;1;0\x1b\\t", frame("\x1b[Ht\x1b[0 q\x1b[1;2H\x1b[?25h")},
+		{"\x1b[H\x1b_sxp\x1b\\t", frame("\x1b[Ht")},
+		{"\x1b[H\x1b_sxp;0;0;2\x1b\\t", frame("\x1b[Ht\x1b[2 q\x1b[H\x1b[?25h")},
 	} {
 		if n, err := o.Write([]byte(c.in)); n != len(c.in) || err != nil {
 			t.Fatal(n, err)
