@@ -403,7 +403,7 @@ func TestBarLoad(t *testing.T) {
 // tenant leaves a tab of another one, and showing such a tab enters its
 // tenant.
 func TestTabsPerTenant(t *testing.T) {
-	setup(t, "lab", "prod")
+	setup(t, "lab", "prod", "dev")
 	m := New(Options{Tenant: "lab"}).(*model)
 	m.w, m.h = 120, 20
 	mk := func(name, tenant string) *tab {
@@ -436,27 +436,30 @@ func TestTabsPerTenant(t *testing.T) {
 	for _, it := range u.items {
 		items = append(items, it.label)
 	}
-	want := []string{"● lab · host list", "  ├ 1 web", "  └ 2 db", "  prod · host list", "  └ 1 api"}
-	if !slices.Equal(items, want) || u.cur != 1 {
-		t.Fatalf("tab menu %q cur %d, want %q cur 1", items, u.cur, want)
+	want := []string{"  dev · host list", "● lab · host list", "  ├ 1 web", "  └ 2 db", "  prod · host list", "  └ 1 api"}
+	if !slices.Equal(items, want) || u.cur != 2 {
+		t.Fatalf("tab menu %q cur %d, want %q cur 2", items, u.cur, want)
 	}
-	u.items[4].run(m)
+	u.items[5].run(m)
 	if m.tenant != "prod" || m.tab() != api {
 		t.Fatalf("menu api: tenant %s tab %v", m.tenant, m.tab())
 	}
 	u2 := m.tabMenu().(*menu)
-	if u2.items[0].label != "● prod · host list" || u2.items[2].label != "  lab · host list" || u2.cur != 1 {
-		t.Fatalf("tab menu in prod %q cur %d", u2.items[0].label, u2.cur)
+	if u2.items[1].label != "  lab · host list" || u2.items[4].label != "● prod · host list" || u2.cur != 5 {
+		t.Fatalf("tab menu in prod %q %q cur %d", u2.items[1].label, u2.items[4].label, u2.cur)
 	}
-	u2.items[3].run(m)
+	u2.items[2].run(m)
 	if m.tenant != "lab" || m.tab() != web {
 		t.Fatalf("menu web: tenant %s tab %v", m.tenant, m.tab())
 	}
-	u.items[3].run(m)
-	if m.tenant != "prod" || m.active != 0 {
-		t.Fatalf("menu prod host list: tenant %s active %d", m.tenant, m.active)
+	u.items[0].run(m)
+	if m.tenant != "dev" || m.active != 0 {
+		t.Fatalf("menu dev host list: tenant %s active %d", m.tenant, m.active)
 	}
 	m.enterTenant("lab")
+	if u := m.tabMenu().(*menu); m.active != 0 || u.cur != 1 {
+		t.Fatalf("tab menu from lab's host list: active %d cur %d", m.active, u.cur)
+	}
 	m.switchTab(m.tabIndex(web))
 
 	m.enterTenant("prod")

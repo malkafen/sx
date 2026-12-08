@@ -259,7 +259,8 @@ once every session of the tab has exited (success / failure). Tabs belong to the
 were opened in: switching to another tenant (Tab in the host list, `ctrl+t`, prefix `t`) shows
 only that tenant's tabs and numbers them on their own (`1`..`n` per tenant), while the tabs of
 the other tenants keep running unseen; the tenant menu shows how many tabs each tenant has
-(`lab (2 tabs)`), prefix `w` shows the tabs of all tenants as a tree to switch to any of them,
+(`lab (2 tabs)`), prefix `w` shows the tabs of all tenants as a tree to switch to any of them (both list the
+tenants in alphabetical order, the current one marked `●`),
 and a tenant with open tabs or panes cannot be deleted. In a session all keys go to ssh
 except the prefix (`ctrl+b` as in tmux; `prefix:` in `config.yaml` changes it; inside tmux
 `ctrl+b b`, see below) followed by:

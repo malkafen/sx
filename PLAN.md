@@ -338,8 +338,8 @@ status line. The prefix key shows the load at once. Messages are short: `X close
   in later from another tenant does not move it). `m.tabs` keeps all tabs; the tab bar, mouse
   clicks on it, `1`..`9`, `n`/`p`/arrows and `renumber_tabs` use the tabs of
   `m.tenant` only (`tenantTabs`), numbers are unique per tenant. The tab menu (`tabMenu`) is a
-  tree of all tenants' tabs: the current tenant first, then the others with tabs in the order
-  of the tenant list (`menuTenants`); a tenant line shows its host list (`showTenant`), a tab
+  tree of all tenants' tabs: every tenant in alphabetical order, as in the tenant menu, the
+  current one marked `●` (`menuTenants`); a tenant line shows its host list (`showTenant`), a tab
   line shows the tab via `switchTab`, entering its tenant; `✓`/`✗`/`•` as in the tab bar. `enterTenant` drops a shown or
   last tab of another tenant to the host list; `switchTab` to a tab of another tenant (a new
   pane, a reconnect) enters its tenant. The tab bar is shown while the current tenant has tabs.
