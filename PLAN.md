@@ -347,7 +347,10 @@ status line. The prefix key shows the load at once. Messages are short: `X close
   tenant (only a login that never got a pane enters its tenant, as before). The tenant menu
   shows the tab count per tenant; deleting a tenant with tabs, or with a pane in a tab of
   another tenant, is refused. A closed tab that `;` would go back to resets `m.last` to the
-  host list (the tab before it may be another tenant's).
+  host list (the tab before it may be another tenant's). `m.seen` keeps the session tabs in the
+  order they were last shown; closing the shown tab (`dropTab`) shows the latest seen tab of the
+  current tenant, else its neighbour in the bar (`afterClose`), the host list only when the
+  tenant has no tabs left, and `m.last` becomes the seen tab before that one.
 - After ssh exits: an interactive session that logged in closes its tab and the status says
   `back from X`; a remote command or a failure keeps the tab with `X: exit N · r reconnect ·
   enter close`. A session that logged in and then exits with 255 (ssh's own error: dropped

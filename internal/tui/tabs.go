@@ -177,9 +177,40 @@ func (m *model) switchTab(i int) {
 		m.enterTenant(m.tabs[i-1].tenant)
 	}
 	m.last, m.active = m.active, i
-	if t := m.tab(); t != nil {
-		t.activity = false
+	m.markSeen()
+}
+
+// markSeen records the active session tab as the latest shown one.
+func (m *model) markSeen() {
+	t := m.tab()
+	if t == nil {
+		return
 	}
+	t.activity = false
+	m.seen = append(slices.DeleteFunc(m.seen, func(x *tab) bool { return x == t }), t)
+}
+
+// afterClose is the tab to show when the active tab has been closed: the
+// tab of the current tenant shown before it, else its neighbour (pos is
+// where the closed tab was in m.tabs), 0 (the host list) when the tenant
+// has no tabs left.
+func (m *model) afterClose(pos int) int {
+	for _, x := range slices.Backward(m.seen) {
+		if x.tenant == m.tenant {
+			return m.tabIndex(x)
+		}
+	}
+	for i := pos - 1; i >= 0; i-- {
+		if m.tabs[i].tenant == m.tenant {
+			return i + 1
+		}
+	}
+	for i := pos; i < len(m.tabs); i++ {
+		if m.tabs[i].tenant == m.tenant {
+			return i + 1
+		}
+	}
+	return 0
 }
 
 // sessionSize is the area for sessions: the whole screen below the tab bar.
@@ -446,17 +477,26 @@ func (m *model) dropTab(t *tab) {
 		return
 	}
 	m.tabs = append(m.tabs[:i-1], m.tabs[i:]...)
-	switch {
-	case m.active == i:
-		m.active = 0
-	case m.active > i:
-		m.active--
-	}
+	m.seen = slices.DeleteFunc(m.seen, func(x *tab) bool { return x == t })
 	switch {
 	case m.last == i:
 		m.last = 0 // the tab before it may be another tenant's
 	case m.last > i:
 		m.last--
+	}
+	switch {
+	case m.active == i:
+		m.active = m.afterClose(i - 1)
+		m.markSeen()
+		m.last = 0
+		for _, x := range slices.Backward(m.seen[:max(0, len(m.seen)-1)]) {
+			if x.tenant == m.tenant {
+				m.last = m.tabIndex(x)
+				break
+			}
+		}
+	case m.active > i:
+		m.active--
 	}
 	m.renumberTabs()
 }

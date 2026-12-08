@@ -171,6 +171,7 @@ func (m *model) applySnapshot(snap *resurrect.Snapshot) []*pane {
 		m.relayout(t)
 		if t.num == snap.Active && (snap.ActiveTenant == "" || t.tenant == snap.ActiveTenant) && t.tenant == m.tenant {
 			m.active = m.tabIndex(t)
+			m.markSeen()
 		}
 	}
 	for _, t := range orphans {

@@ -226,6 +226,7 @@ type model struct {
 	tabs     []*tab      // session tabs 1..n; tab 0 is the host list
 	active   int         // shown tab
 	last     int         // previously shown tab
+	seen     []*tab      // session tabs in the order they were last shown, the latest last
 	focused  *pane       // pane last sent a focus event
 	blurred  bool        // the outer terminal is unfocused
 	prefix   bool        // the prefix key was pressed: next key is a tab command
