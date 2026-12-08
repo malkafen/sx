@@ -131,6 +131,14 @@ shown (`menu.top`, also for mouse clicks). Text overlays (help, import, doctor) 
 mode: `j` `k`, PgUp PgDn / `b` `f` / ctrl+b ctrl+f, ctrl+u ctrl+d half a page, `g` `G`;
 Esc, `q`, Enter close. Forms keep letters as text.
 
+Russian layout (`qwerty`, `layout.go`): a command key with ЙЦУКЕН letters is read as the
+QWERTY keys they are on (`ruKeys`: letters, shifted too, and `х ъ ж э б ю`; `ё` and keys that
+give ASCII in both layouts stay). It is applied where a key is a command: the list outside
+the search line, after the prefix (also the resize keys; the rest of a fast-typed key goes
+on as typed), menus, confirmations, text overlays, scroll mode and an exited pane; never to
+the search line, forms, prompts or session input. The prefix itself (ctrl+и) arrives as its
+control byte from the terminal, so it needs nothing.
+
 The USED column is "open" for a host with a live session in any tab (any pane whose ssh has
 not exited yet), even before that session ends and is written to history; otherwise it is how
 long ago the last recorded session for that host ended.

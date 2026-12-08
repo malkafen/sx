@@ -124,7 +124,7 @@ func (c *confirm) update(m *model, msg tea.Msg) tea.Cmd {
 	if !ok {
 		return nil
 	}
-	switch k.String() {
+	switch qwerty(k).String() {
 	case "y", "Y":
 		m.close(c)
 		return c.yes(m)
@@ -173,7 +173,7 @@ func (u *menu) update(m *model, msg tea.Msg) tea.Cmd {
 	if cmd, ok := eachRune(m, u, k); ok {
 		return cmd
 	}
-	switch k.String() {
+	switch qwerty(k).String() {
 	case "up", "k", "ctrl+k", "shift+tab":
 		u.cur = (u.cur + len(u.items) - 1) % len(u.items)
 	case "down", "j", "ctrl+j", "tab":
@@ -235,7 +235,7 @@ func (t *text) update(m *model, msg tea.Msg) tea.Cmd {
 		return cmd
 	}
 	page := max(1, t.h)
-	switch k.String() {
+	switch qwerty(k).String() {
 	case "up", "k", "ctrl+k":
 		t.top = max(0, t.top-1)
 	case "down", "j", "ctrl+j":

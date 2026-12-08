@@ -572,19 +572,19 @@ func (m *model) key(k tea.KeyMsg) tea.Cmd {
 		}
 		return m.sessionKey(t, k)
 	}
-	if rs, rest := resizes(k); rs != nil && (m.prefix || time.Now().Before(m.repeatTill)) {
+	if rs, rest := resizes(qwerty(k)); rs != nil && (m.prefix || time.Now().Before(m.repeatTill)) {
 		m.prefix = false
 		m.resizeKey(m.tab(), rs)
 		if rest == nil {
 			return nil
 		}
 		m.repeatTill = time.Time{}
-		return m.key(tea.KeyMsg{Type: tea.KeyRunes, Runes: rest})
+		return m.key(tea.KeyMsg{Type: tea.KeyRunes, Runes: k.Runes[len(k.Runes)-len(rest):]}) // as typed: it may be text
 	}
 	m.repeatTill = time.Time{}
 	if m.prefix {
 		m.prefix = false
-		return m.prefixCmd(k)
+		return m.prefixCmd(qwerty(k))
 	}
 	if k.String() == m.prefixKey().Key {
 		m.prefix = true
@@ -605,6 +605,8 @@ func (m *model) key(k tea.KeyMsg) tea.Cmd {
 		if cmd, done := m.searchKey(k); done {
 			return cmd
 		}
+	} else {
+		k = qwerty(k)
 	}
 	h := m.selected()
 	op := m.pending
