@@ -21,6 +21,10 @@ osc52: true
 # Off: a tab keeps its number, so prefix and a digit always reach the same session.
 renumber_tabs: false
 
+# Closing the shown tab shows the tab shown before it.
+# Off: its neighbour, the tab on its right (or on its left at the end).
+close_to_last: false
+
 # Save tabs and panes and bring them back at the next start.
 restore: true
 

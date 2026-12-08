@@ -190,22 +190,24 @@ func (m *model) markSeen() {
 	m.seen = append(slices.DeleteFunc(m.seen, func(x *tab) bool { return x == t }), t)
 }
 
-// afterClose is the tab to show when the active tab has been closed: the
-// tab of the current tenant shown before it, else its neighbour (pos is
-// where the closed tab was in m.tabs), 0 (the host list) when the tenant
-// has no tabs left.
+// afterClose is the tab to show when the active tab has been closed (pos is
+// where it was in m.tabs): its neighbour of the current tenant, the one on
+// the right first, or with close_to_last the tab of the current tenant
+// shown before it; 0 (the host list) when the tenant has no tabs left.
 func (m *model) afterClose(pos int) int {
-	for _, x := range slices.Backward(m.seen) {
-		if x.tenant == m.tenant {
-			return m.tabIndex(x)
+	if m.toLast {
+		for _, x := range slices.Backward(m.seen) {
+			if x.tenant == m.tenant {
+				return m.tabIndex(x)
+			}
 		}
 	}
-	for i := pos - 1; i >= 0; i-- {
+	for i := pos; i < len(m.tabs); i++ {
 		if m.tabs[i].tenant == m.tenant {
 			return i + 1
 		}
 	}
-	for i := pos; i < len(m.tabs); i++ {
+	for i := pos - 1; i >= 0; i-- {
 		if m.tabs[i].tenant == m.tenant {
 			return i + 1
 		}
