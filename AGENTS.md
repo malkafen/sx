@@ -1,6 +1,15 @@
 # Rules for contributors and coding agents
 
 - **English only** in the repository: code, comments, docs, commit messages, PRs, releases.
+- **Comments only for what the code cannot say.** No comments that retell the code, and no
+ history (what changed, what it replaced, why it was fixed): that is in git. Comment only:
+ - constraints and invariants the code does not show, e.g. "do not clear the screen before
+   redrawing, the terminal flickers", "the order of these escape sequences matters for tmux";
+   without one a reader takes the odd code for a mistake and "simplifies" it;
+ - behaviour of external systems: library bugs, specific terminals, links to the spec;
+ - doc comments on the package and on exported Go symbols: the API contract, so the purpose
+   is clear without reading the implementation.
+ Remove every other comment.
 - **Short pull requests only.** One topic per PR, small diff, branch from `main`; no direct
   pushes to `main`. Merge after CI is green.
 - **README in the same PR.** Any user-visible change (keys, flags, behaviour, install) updates
