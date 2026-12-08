@@ -910,6 +910,42 @@ func TestTextScroll(t *testing.T) {
 	}
 }
 
+// TestMenuScroll: a menu longer than its window keeps the chosen item in
+// sight, and a click picks the item shown on that row.
+func TestMenuScroll(t *testing.T) {
+	ran := -1
+	u := &menu{}
+	for i := range 30 {
+		u.items = append(u.items, menuItem{fmt.Sprint("item ", i), func(m *model) tea.Cmd { ran = i; return nil }})
+	}
+	shown := func() []string { return u.view(80, 10)[1:] }
+	if v := shown(); len(v) != 9 || !strings.Contains(v[0], "item 0") {
+		t.Fatalf("start %q", v)
+	}
+	u.cur = 20
+	if v := shown(); u.top != 12 || !strings.Contains(v[8], "▸ item 20") {
+		t.Fatalf("down to 20: top %d %q", u.top, v)
+	}
+	u.cur = 15
+	if shown(); u.top != 12 {
+		t.Fatalf("up to 15: top %d", u.top)
+	}
+	u.cur = 3
+	if v := shown(); u.top != 3 || !strings.Contains(v[0], "▸ item 3") {
+		t.Fatalf("up to 3: top %d %q", u.top, v)
+	}
+	u.cur = 29
+	shown()
+	m := &model{w: 80, h: 14, ov: u} // listHeight 5: the menu shows 9 items
+	if n := m.listHeight() + 4; n != 9 {
+		t.Fatalf("menu rows %d", n)
+	}
+	m.release(10, 3) // the second item row
+	if ran != u.top+1 || ran != 22 {
+		t.Fatalf("click ran item %d, top %d", ran, u.top)
+	}
+}
+
 // TestTextVimKeys covers j k, ctrl+d ctrl+u, b f, g G, fast "jj" and q in a
 // text window.
 func TestTextVimKeys(t *testing.T) {

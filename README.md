@@ -203,7 +203,8 @@ copied, and a jump host must exist in the target tenant. `dd` then `p` puts a de
 (without its history). The register lives until sx exits.
 
 Menus (ctrl+t tenants and vault, ctrl+x tools, the tab menu, the password menu) move with
-↑ ↓ / `j` `k`, `g` / `G` jump to the first / last item, Enter chooses, Esc or `q` closes.
+↑ ↓ / `j` `k`, `g` / `G` jump to the first / last item, Enter chooses, Esc or `q` closes;
+a menu longer than the window scrolls with the chosen item.
 Text windows (help, import, doctor) scroll with `j` `k`, PgUp PgDn (`b` `f`), ctrl+u ctrl+d
 and `g` `G`.
 
@@ -258,7 +259,8 @@ once every session of the tab has exited (success / failure). Tabs belong to the
 were opened in: switching to another tenant (Tab in the host list, `ctrl+t`, prefix `t`) shows
 only that tenant's tabs and numbers them on their own (`1`..`n` per tenant), while the tabs of
 the other tenants keep running unseen; the tenant menu shows how many tabs each tenant has
-(`lab (2 tabs)`), and a tenant with open tabs or panes cannot be deleted. In a session all keys go to ssh
+(`lab (2 tabs)`), prefix `w` shows the tabs of all tenants as a tree to switch to any of them,
+and a tenant with open tabs or panes cannot be deleted. In a session all keys go to ssh
 except the prefix (`ctrl+b` as in tmux; `prefix:` in `config.yaml` changes it; inside tmux
 `ctrl+b b`, see below) followed by:
 
@@ -282,7 +284,7 @@ except the prefix (`ctrl+b` as in tmux; `prefix:` in `config.yaml` changes it; i
 | `s` / `a` | multi-input: mark the pane / all panes of the tab (again: unmark) |
 | F12 | passthrough for the focused pane; plain F12 turns it off |
 | `[` / PgUp | scroll mode: the history of the pane (PgUp also goes a page up) |
-| `w` | list of tabs |
+| `w` | tabs of all tenants as a tree: choosing a tab of another tenant switches to it, a tenant line shows its host list |
 | `i` | the load of the focused pane's host in the tab bar: on / off |
 | `t` | tenants (as `ctrl+t` in the list): choosing or creating one shows its host list |
 | `ctrl+s` | save the tabs and panes now (see [Restoring tabs after a restart](#restoring-tabs-after-a-restart)) |

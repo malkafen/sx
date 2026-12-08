@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -430,9 +431,33 @@ func TestTabsPerTenant(t *testing.T) {
 			t.Fatalf("prefix %s: tab %v tenant %s", s.key, m.tab(), m.tenant)
 		}
 	}
-	if u := m.tabMenu().(*menu); len(u.items) != 3 || u.cur != 1 {
-		t.Fatalf("tab menu %d items, cur %d", len(u.items), u.cur)
+	u := m.tabMenu().(*menu)
+	var items []string
+	for _, it := range u.items {
+		items = append(items, it.label)
 	}
+	want := []string{"● lab · host list", "  ├ 1 web", "  └ 2 db", "  prod · host list", "  └ 1 api"}
+	if !slices.Equal(items, want) || u.cur != 1 {
+		t.Fatalf("tab menu %q cur %d, want %q cur 1", items, u.cur, want)
+	}
+	u.items[4].run(m)
+	if m.tenant != "prod" || m.tab() != api {
+		t.Fatalf("menu api: tenant %s tab %v", m.tenant, m.tab())
+	}
+	u2 := m.tabMenu().(*menu)
+	if u2.items[0].label != "● prod · host list" || u2.items[2].label != "  lab · host list" || u2.cur != 1 {
+		t.Fatalf("tab menu in prod %q cur %d", u2.items[0].label, u2.cur)
+	}
+	u2.items[3].run(m)
+	if m.tenant != "lab" || m.tab() != web {
+		t.Fatalf("menu web: tenant %s tab %v", m.tenant, m.tab())
+	}
+	u.items[3].run(m)
+	if m.tenant != "prod" || m.active != 0 {
+		t.Fatalf("menu prod host list: tenant %s active %d", m.tenant, m.active)
+	}
+	m.enterTenant("lab")
+	m.switchTab(m.tabIndex(web))
 
 	m.enterTenant("prod")
 	if m.active != 0 || m.last != 0 {

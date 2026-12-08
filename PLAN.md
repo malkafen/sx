@@ -126,7 +126,8 @@ Without a tty (pipe, cron) `sx` exits with code 64: the interface is interactive
 
 Every menu overlay (tenants, tools, tabs, password) uses the same keys: ↑ ↓ / `j` `k` /
 ctrl+k ctrl+j / shift+Tab Tab move (wrapping), `g` `G` / Home End first / last, Enter
-chooses, Esc / `q` closes. Text overlays (help, import, doctor) scroll like the pane scroll
+chooses, Esc / `q` closes; a longer menu than the window scrolls to keep the chosen item
+shown (`menu.top`, also for mouse clicks). Text overlays (help, import, doctor) scroll like the pane scroll
 mode: `j` `k`, PgUp PgDn / `b` `f` / ctrl+b ctrl+f, ctrl+u ctrl+d half a page, `g` `G`;
 Esc, `q`, Enter close. Forms keep letters as text.
 
@@ -332,11 +333,14 @@ status line. The prefix key shows the load at once. Messages are short: `X close
   `prefix`/`prefix2` sx asks tmux in the background and passes it as tmux-prefix `b`, binding a
   free `b` to `send-prefix` [`-2`], else as the prefix twice if that is bound; hints say so), then: `m`/`0` the `sx` list tab, `1`..`9` tab by its stable number (`no tab N` if none
   has it; `renumber_tabs: true` numbers the tabs 1..n again after a close and a restore), `n`/`p` next/previous, `;` or Tab last (`l` before v0.17), `,` rename (empty = host name), `x` close the
-  pane, `&` the tab (with a confirmation), `w` tab menu, `t` the tenant menu (a choice shows that tenant's list tab), `F12` enables passthrough, `ctrl+s` saves the layout (see Restore), `?` help, the prefix again sends its byte.
+  pane, `&` the tab (with a confirmation), `w` tab menu (a tree of all tenants' tabs), `t` the tenant menu (a choice shows that tenant's list tab), `F12` enables passthrough, `ctrl+s` saves the layout (see Restore), `?` help, the prefix again sends its byte.
 - Tabs per tenant: `tab.tenant` is the tenant of the session that opened the tab (a pane split
   in later from another tenant does not move it). `m.tabs` keeps all tabs; the tab bar, mouse
-  clicks on it, `1`..`9`, `n`/`p`/arrows, the tab menu and `renumber_tabs` use the tabs of
-  `m.tenant` only (`tenantTabs`), numbers are unique per tenant. `enterTenant` drops a shown or
+  clicks on it, `1`..`9`, `n`/`p`/arrows and `renumber_tabs` use the tabs of
+  `m.tenant` only (`tenantTabs`), numbers are unique per tenant. The tab menu (`tabMenu`) is a
+  tree of all tenants' tabs: the current tenant first, then the others with tabs in the order
+  of the tenant list (`menuTenants`); a tenant line shows its host list (`showTenant`), a tab
+  line shows the tab via `switchTab`, entering its tenant; `✓`/`✗`/`•` as in the tab bar. `enterTenant` drops a shown or
   last tab of another tenant to the host list; `switchTab` to a tab of another tenant (a new
   pane, a reconnect) enters its tenant. The tab bar is shown while the current tenant has tabs.
   A session ending in a tab of another tenant reports in the status line but does not change the

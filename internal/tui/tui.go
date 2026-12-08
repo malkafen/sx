@@ -1436,7 +1436,7 @@ In a session all keys go to ssh, except the prefix ctrl+\ followed by:
   d           detach: sx and its sessions keep running, sx attaches again
   n p         next / previous tab
   ; tab       the previously shown tab (again: back)
-  w           choose a tab from a list
+  w           tabs of all tenants as a tree: a tab enters its tenant
   t           tenants: switch (shows its host list), create; vault password
   ,           rename the tab
   % "         split: a new pane right / below, the host is chosen in the list
