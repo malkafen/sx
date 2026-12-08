@@ -780,9 +780,9 @@ func (m *model) renameTab(t *tab) tea.Cmd {
 	return textinput.Blink
 }
 
-// tabMenu is a tree of the tabs of all tenants: the current tenant first,
-// then the others with tabs in the order of the tenant list. A tenant line
-// shows its host list, a tab line shows the tab, entering its tenant.
+// tabMenu is a tree of the tabs of all tenants in alphabetical order, the
+// current one marked. A tenant line shows its host list, a tab line shows
+// the tab, entering its tenant.
 func (m *model) tabMenu() overlay {
 	u := &menu{ttl: "tabs"}
 	for _, tn := range m.menuTenants() {
@@ -790,6 +790,7 @@ func (m *model) tabMenu() overlay {
 		label := "  " + tn
 		if tn == m.tenant {
 			label = "● " + tn
+			u.cur = len(u.items)
 		}
 		label += " · host list"
 		u.items = append(u.items, menuItem{label, func(m *model) tea.Cmd {
@@ -832,22 +833,15 @@ func (m *model) tabMenu() overlay {
 	return u
 }
 
-// menuTenants are the tenants of the tab menu: the current one, then those
-// with tabs, known tenants in their order first.
+// menuTenants are the tenants of the tab menu in alphabetical order: all
+// known tenants, the current one and those of the tabs.
 func (m *model) menuTenants() []string {
-	out := []string{m.tenant}
-	add := func(tn string) {
-		if !slices.Contains(out, tn) && len(tabsOf(m.tabs, tn)) > 0 {
-			out = append(out, tn)
-		}
-	}
-	for _, tn := range m.tenants {
-		add(tn)
-	}
+	out := append([]string{m.tenant}, m.tenants...)
 	for _, t := range m.tabs {
-		add(t.tenant)
+		out = append(out, t.tenant)
 	}
-	return out
+	slices.Sort(out)
+	return slices.Compact(out)
 }
 
 // tabBar is the top line when sessions are open.
