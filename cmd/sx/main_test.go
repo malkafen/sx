@@ -205,6 +205,11 @@ func TestRun(t *testing.T) {
 	if err := json.Unmarshal(out.Bytes(), &rs); err != nil || code != 3 || len(rs) != 1 || rs[0].Host != "db1" {
 		t.Fatalf("one host json: exit %d %v %+v", code, err, rs)
 	}
+	out.Reset()
+	code = run([]string{"run", "-t", "lab", "-g", "web", "--", "lsblk --json"}, &out, &errOut)
+	if code != 0 || !strings.Contains(out.String(), "web1 | on lab.web1: lsblk --json\n") {
+		t.Fatalf("quoted --json: exit %d\n%s", code, out.String())
+	}
 	for _, c := range []struct {
 		args []string
 		code int
@@ -216,6 +221,11 @@ func TestRun(t *testing.T) {
 		{[]string{"run", "-t", "lab", "-g", "nosuch", "--", "x"}, exitNotRun, "no hosts in the groups nosuch"},
 		{[]string{"run", "-t", "lab", "-P", "0", "-g", "web", "--", "x"}, exitUsage, "-P needs"},
 		{[]string{"run", "-t", "nosuch", "-g", "web", "--", "x"}, exitNotRun, "not found"},
+		{[]string{"run", "-t", "lab", "-g", "web", "--", "cat", "/etc/passwd", "--json"}, exitUsage, "--json goes before --"},
+		{[]string{"run", "-t", "lab", "-g", "web", "cat", "--json=true"}, exitUsage, "--json=true goes before --"},
+		{[]string{"run", "-t", "lab", "web1", "--", "ls", "--json"}, exitUsage, "--json goes before --"},
+		{[]string{"run", "-t", "lab", "web1", "--json", "--", "ls"}, exitUsage, "--json goes before the target"},
+		{[]string{"run", "-t", "lab", "web1", "-p", "22", "-tenant=lab", "ls"}, exitUsage, "-tenant=lab goes before the target"},
 	} {
 		errOut.Reset()
 		if code := run(c.args, &out, &errOut); code != c.code || !strings.Contains(errOut.String(), c.err) {

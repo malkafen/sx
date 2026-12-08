@@ -143,6 +143,11 @@ sx run --json web1 -- cat /etc/os-release      # one host as JSON, exit code of 
 - Exit code: the command's for one host; for a group 0 when every host exited 0, else 1 with
   `sx: 2 of 5 hosts failed: web2 (exit 3), db1 (exit 255)` on stderr; 2 when nothing ran.
 - `--json` prints the results after all hosts are done, in the order of the names.
+- Options of `sx run` go before the target or `--`. A `--json` after `--`
+  (`sx run -g prod -- cat /etc/passwd --json`) is a usage error instead of text output; to pass
+  it to the remote command, quote the command: `sx run -g prod -- 'lsblk --json'`.
+  `--tenant`, `--groups`, `--parallel` or `--json` among the ssh options after a target are an
+  error too.
 - A saved host named `run` is reached as `sx -t tenant run`.
 
 ### Copying files

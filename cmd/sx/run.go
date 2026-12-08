@@ -16,6 +16,7 @@ import (
 
 	"github.com/malkafen/sx/internal/app"
 	"github.com/malkafen/sx/internal/config"
+	"github.com/malkafen/sx/internal/runner"
 )
 
 const runUsage = `usage: sx run [-t tenant] [--json] target [ssh-options] -- command
@@ -24,7 +25,9 @@ const runUsage = `usage: sx run [-t tenant] [--json] target [ssh-options] -- com
 Runs a command once without the TUI: on one host (as sx target -- command),
 or on every host of the groups in parallel. Group output comes line by line
 with the host name in front; --json prints, after all hosts are done, an
-array of {host, exit, stdout, stderr, duration_ms, error}.
+array of {host, exit, stdout, stderr, duration_ms, error}. Options of sx run
+go before the target or -- : a --json after -- is an error (quote the
+command to pass it on: -- 'lsblk --json').
 
 Exit: the remote command's code for one host; for a group 0 when every host
 exited 0, else 1; 2 when sx could not run anything, 64 for usage errors.
@@ -97,6 +100,17 @@ func runSub(args []string, stdout, stderr io.Writer) int {
 	if len(command) == 0 {
 		return usageErr("a command is needed after --")
 	}
+	remote := command
+	if len(gs) == 0 {
+		var opts []string
+		opts, remote = runner.SplitSSHArgs(rest[1:])
+		if f := runFlag(opts, runLongFlags, true); f != "" {
+			return usageErr(f + " goes before the target")
+		}
+	}
+	if f := runFlag(remote, []string{"json"}, false); f != "" {
+		return usageErr(f + " goes before --")
+	}
 	t, code := commandTenant(tenant, stderr)
 	if code != 0 {
 		return code
@@ -133,6 +147,24 @@ func runSub(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "sx: %d of %d hosts failed: %s\n", len(failed), len(results), strings.Join(failed, ", "))
 	}
 	return 1
+}
+
+var runLongFlags = []string{"json", "tenant", "groups", "parallel"}
+
+// runFlag returns the first of args that sets one of the flags names of
+// sx run: --name or --name=value, with single also -name.
+func runFlag(args, names []string, single bool) string {
+	for _, a := range args {
+		name, ok := strings.CutPrefix(a, "--")
+		if !ok && single {
+			name, ok = strings.CutPrefix(a, "-")
+		}
+		name, _, _ = strings.Cut(name, "=")
+		if ok && slices.Contains(names, name) {
+			return a
+		}
+	}
+	return ""
 }
 
 // commandTenant resolves the tenant of a command; it must exist (global is
