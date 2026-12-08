@@ -70,7 +70,9 @@ sx run: the first word "run" (a host named run: sx -t t run). One target: as `ta
 command`; --json collects stdout/stderr and prints [{host, exit, stdout, stderr,
 duration_ms, error}]. -g groups: the hosts in any of the groups, sorted by name, -P at a
 time (10), no stdin, ssh questions refused, one master password for all (tty or SX_MASTER);
-lines prefixed "name | "; exit 0 if all exited 0, else 1 (2: nothing ran).
+lines prefixed "name | "; exit 0 if all exited 0, else 1 (2: nothing ran). Usage error
+(64): --json as a word of the command (a quoted command passes it on), or a long sx run
+option (-json, --tenant, ...) among the ssh options of a target.
 
 sx cp: scp -F <generated ssh_config> -- <operands>, host:path (host without "/") resolved
 like a target but only to saved hosts (the alias carries user, port, key, jump); one remote
