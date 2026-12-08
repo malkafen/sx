@@ -197,6 +197,12 @@ In the TUI:
 The list has the focus: letters do not filter, they are commands; press `/` first to type or
 paste into the search line.
 
+Command keys also work in the Russian layout: a Russian letter gives the command of the QWERTY
+key it is on (`о` is `j`, prefix `т` is `n`, `ж` is `;`, `н` answers yes); keys that type an
+ASCII character in both layouts keep it (`/` is shift+`\` in the PC ЙЦУКЕН layout). This covers the host
+list, the keys after the prefix, menus, confirmations, help, scroll mode and an exited pane;
+text (the search line, forms, sessions) is kept as typed.
+
 `p` saves the yanked host at once, under its name or, if that is taken, a free one (`web1-2`);
 switch the tenant with Tab first to copy a host into another tenant. The stored password is not
 copied, and a jump host must exist in the target tenant. `dd` then `p` puts a deleted host back

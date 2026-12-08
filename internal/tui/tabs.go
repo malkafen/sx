@@ -593,7 +593,7 @@ func (m *model) sessionKey(t *tab, k tea.KeyMsg) tea.Cmd {
 		return nil
 	}
 	if on, _, _, _ := p.scr.scrollPos(); on && (!p.passthrough || p.done) {
-		p.scrollKey(k)
+		p.scrollKey(qwerty(k))
 		return nil
 	}
 	if !p.done {
@@ -602,7 +602,7 @@ func (m *model) sessionKey(t *tab, k tea.KeyMsg) tea.Cmd {
 		}
 		return nil
 	}
-	switch k.String() {
+	switch qwerty(k).String() {
 	case "enter", "esc", "q", " ":
 		return m.closePane(p)
 	case "r":
