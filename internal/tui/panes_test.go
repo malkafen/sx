@@ -178,7 +178,13 @@ func TestScrollMode(t *testing.T) {
 	press(tea.KeyMsg{Type: tea.KeyCtrlB}) // no longer the prefix: goes to ssh
 	press(tea.KeyMsg{Type: tea.KeyCtrlA})
 	press(tea.KeyMsg{Type: tea.KeyCtrlA}) // the prefix twice sends it
-	in.take(t, "\x02\x01")
+	press(tea.KeyMsg{Type: tea.KeyCtrlA})
+	press(runes("b")) // as does the prefix and b, and и in the Russian layout
+	press(tea.KeyMsg{Type: tea.KeyCtrlA})
+	press(runes("и"))
+	press(tea.KeyMsg{Type: tea.KeyCtrlA})
+	press(runes("bc")) // typed quickly: the command b, then c to ssh
+	in.take(t, "\x02\x01\x01\x01\x01c")
 	if h := m.prefixHint(); h != "^A" {
 		t.Fatalf("hint: %q", h)
 	}

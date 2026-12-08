@@ -295,7 +295,7 @@ except the prefix (`ctrl+b` as in tmux; `prefix:` in `config.yaml` changes it; i
 | `i` | the load of the focused pane's host in the tab bar: on / off |
 | `t` | tenants (as `ctrl+t` in the list): choosing or creating one shows its host list |
 | `ctrl+s` | save the tabs and panes now (see [Restoring tabs after a restart](#restoring-tabs-after-a-restart)) |
-| the prefix again | send the prefix key itself to ssh |
+| the prefix again, `b` | send the prefix key itself to ssh, e.g. to a tmux with the same prefix run there (as tmux's `send-prefix`) |
 | `?` | all keys |
 
 Panes are parted by thin borders as in tmux; the border around the focused pane is green. Marked

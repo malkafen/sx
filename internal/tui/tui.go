@@ -584,6 +584,11 @@ func (m *model) key(k tea.KeyMsg) tea.Cmd {
 	m.repeatTill = time.Time{}
 	if m.prefix {
 		m.prefix = false
+		if k.Type == tea.KeyRunes && len(k.Runes) > 1 && !k.Paste {
+			// typed quickly after the prefix: "bc" is the command b, then c
+			first := tea.KeyMsg{Type: tea.KeyRunes, Runes: k.Runes[:1], Alt: k.Alt}
+			return tea.Batch(m.prefixCmd(qwerty(first)), m.key(tea.KeyMsg{Type: tea.KeyRunes, Runes: k.Runes[1:], Alt: k.Alt}))
+		}
 		return m.prefixCmd(qwerty(k))
 	}
 	if k.String() == m.prefixKey().Key {
@@ -1456,7 +1461,7 @@ In a session all keys go to ssh, except the prefix ctrl+\ followed by:
   [ pgup      scroll mode: history of the pane (↑↓ j k, pgup pgdn,
               ctrl+u ctrl+d, g G); q esc enter leave it
   ctrl+s      save the tabs and panes now; sx brings them back at start
-  ctrl+\      send ctrl+\ to the session
+  ctrl+\ / b  send ctrl+\ to the session, e.g. to a tmux run in it
   ?           this help`
 
 const helpEnd = `Any address you log in to is saved to the current tenant.

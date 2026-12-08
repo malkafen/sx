@@ -649,7 +649,7 @@ func (m *model) prefixCmd(k tea.KeyMsg) tea.Cmd {
 			p.scr.setScroll(false)
 			m.setStatus("passthrough on: F12 back", false)
 		}
-	case m.prefixKey().Key:
+	case m.prefixKey().Key, "b":
 		if p != nil && !p.done {
 			for _, q := range t.targets() {
 				q.scr.send(string(rune(m.prefixKey().Byte)))
