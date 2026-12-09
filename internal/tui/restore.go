@@ -115,7 +115,7 @@ func savedText(lines []string, at time.Time) []byte {
 // its size, as vt does not reflow a screen that grows later.
 func (m *model) restoredPane(sp *resurrect.Pane, saved time.Time) *pane {
 	s := app.Restored(app.Request{Tenant: sp.Tenant, Target: sp.Target, Args: slices.Clone(sp.Args), Name: sp.Name, Local: sp.Local}, sp.Saved)
-	p := &pane{s: s, scr: newScreen(m.sessionSize()), done: true, sync: sp.Sync, passthrough: sp.Passthrough, gone: make(chan struct{})}
+	p := &pane{s: s, scr: newScreen(m.sessionSize()), done: true, sync: sp.Sync, passthrough: sp.Passthrough, gone: make(chan struct{}), shown: make(chan struct{}, 1)}
 	p.scr.osc52 = !m.noOSC52
 	if m.textLines > 0 && len(sp.Text) > 0 {
 		p.text, p.textAt, p.textShow = sp.Text, sp.TextAt, true

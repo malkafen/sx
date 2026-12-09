@@ -33,6 +33,7 @@ type pane struct {
 	textShow    bool      // text not shown yet: written at the first relayout with the window's size
 	st          paneStats
 	gone        chan struct{}
+	shown       chan struct{} // its tab was shown (capacity 1)
 }
 
 type node struct {
@@ -47,14 +48,27 @@ type rect struct{ x, y, w, h int }
 
 type paneOutputMsg struct{ p *pane }
 
-func (p *pane) watch() tea.Cmd {
+// Every paneOutputMsg draws the whole window, so output is taken in bursts:
+// a shown pane's every outputDelay, a hidden tab's (its mark, its clipboard
+// requests) every hiddenDelay or as soon as the tab is shown.
+const (
+	outputDelay = 10 * time.Millisecond
+	hiddenDelay = 200 * time.Millisecond
+)
+
+func (p *pane) watch() tea.Cmd { return p.watchAfter(outputDelay) }
+
+func (p *pane) watchAfter(d time.Duration) tea.Cmd {
 	return func() tea.Msg {
 		select {
 		case <-p.scr.changed:
 		case <-p.gone:
 			return nil
 		}
-		time.Sleep(10 * time.Millisecond) // draw bursts of output at once
+		select {
+		case <-time.After(d):
+		case <-p.shown:
+		}
 		return paneOutputMsg{p}
 	}
 }
@@ -773,7 +787,14 @@ func copySel(p *pane) tea.Cmd {
 	if s == "" {
 		return nil
 	}
-	return func() tea.Msg { return copiedMsg{n: utf8.RuneCountInString(s), err: copyText(s)} }
+	at := clipSeq.Add(1)
+	return func() tea.Msg {
+		ok, err := copyNewer(at, s)
+		if !ok {
+			return nil
+		}
+		return copiedMsg{n: utf8.RuneCountInString(s), err: err}
+	}
 }
 
 // scrollLine scrolls a pane a line into its history (up) or back, leaving

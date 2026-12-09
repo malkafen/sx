@@ -298,7 +298,11 @@ status line. The prefix key shows the load at once. Messages are short: `X close
 `X: exit N`, `no key ^B q · ^B ? help`.
 
 - Every tab owns a virtual terminal (`charmbracelet/x/vt`) of the window size minus the tab
-  bar. ssh writes into it and the TUI draws its cells.
+  bar. ssh writes into it and the TUI draws its cells. One emulator parses at a time, as
+  tmux's single thread does: a flood of output (`cat /dev/urandom`) in many panes takes one
+  core and the full pty makes the programs wait. Every output notification redraws the whole
+  window, so a shown pane's are taken every 10 ms, a hidden tab's (its activity mark, clipboard
+  requests) every 200 ms or as soon as the tab is shown.
 - Cursor: the terminal's real one, so its own shape and blinking stay. A view puts an APC mark
   (`ESC _sxc;N ESC \`, N the DECSCUSR shape a pane asked for, 0 default) in the cursor cell
   (focused pane, focused text input); `View` turns the first into a position mark at the start
@@ -467,7 +471,8 @@ stacked ones, joined with `┼ ├ ┤ ┬ ┴` from a cell grid; border cells n
   with a 2 s timeout. Remote OSC 52 writes use the same clipboard path: the pane emulator
   validates the selection and base64, ignores queries and clears, and caps decoded data at 1 MiB.
   The latest copy waits with the screen's output notification, never blocking its writer; the
-  status names the source pane. `osc52: false` in config.yaml disables these writes (default on).
+  status names the source pane. Copies and remote writes are numbered when made and an older one
+  never replaces a newer one (copies run as concurrent commands, a hidden tab's are taken late). `osc52: false` in config.yaml disables these writes (default on).
   Elsewhere a press on a host row moves the cursor. A release without a drag
   (motion of at most one cell along the row) switches the tab of a tab bar label (leaving a pane
   pick), runs a shown menu item, or connects on a second click on the same host within 400 ms;
