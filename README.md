@@ -329,7 +329,7 @@ pane has passthrough, and the bar shows `keys → web1 · F12 back`. It is ignor
 exited, and resumes if that pane reconnects. Enabling it leaves scroll mode; the mouse still
 scrolls and selects as usual, but keys go to ssh even if the mouse enters scroll mode again.
 
-Scrollback: every pane keeps the last 5000 lines that scrolled off its screen (not those of
+Scrollback: every pane keeps the last 1000 lines that scrolled off its screen (not those of
 full-screen programs such as vim or less). In scroll mode, unless passthrough is on, no key goes to ssh: ↑ ↓ / `k` `j` move
 a line, PgUp PgDn / `b` `f` / Space a page, `ctrl+u` `ctrl+d` half a page, `g` / Home the top,
 `G` / End the bottom; `q`, Esc, Enter or `ctrl+c` return to the live screen. New output does not
@@ -421,7 +421,7 @@ with `restore_text: true` (below).
   sx). A second sx, such as `sx` in a local shell of sx, does neither.
 
 Saved text, off by default: with `restore_text: true` every save also keeps the last
-`restore_lines` (100, at most 5000) lines of each pane, its scrollback and then its screen
+`restore_lines` (100, at most 1000) lines of each pane, its scrollback and then its screen
 (a full-screen program such as vim or a remote tmux as shown), with colours, encrypted in
 the snapshot like the rest and never written anywhere else. It is what the screen showed,
 so it can include secrets that were typed or shown there (a password echoed by mistake, a

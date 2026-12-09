@@ -15,7 +15,7 @@ import (
 )
 
 // histMax bounds the history of a screen, in lines.
-const histMax = 5000
+const histMax = 1000
 
 // screen is the virtual terminal of one ssh session: ssh output is drawn
 // into a vt emulator, and keys are encoded for its current modes (cursor

@@ -510,7 +510,7 @@ type Restore struct {
 // Upper bounds of the restore* keys, applied before converting to durations
 // and byte sizes so that they cannot overflow.
 const (
-	maxRestoreLines    = 5000
+	maxRestoreLines    = 1000
 	maxRestoreInterval = 7 * 24 * 60 // minutes
 	maxRestoreMB       = 10240
 	maxRestoreDays     = 3650
