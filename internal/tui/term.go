@@ -4,7 +4,6 @@ import (
 	"encoding/base64"
 	"io"
 	"math"
-	"slices"
 	"strings"
 	"sync"
 	"unicode"
@@ -38,7 +37,7 @@ type screen struct {
 	clipboard string        // latest remote clipboard text, guarded by mu
 	clipAt    uint64        // its clipSeq, guarded by mu
 	osc52     bool
-	hist      []uv.Line // ring, the oldest line at head once full
+	hist      []histLine // ring, the oldest line at head once full
 	head      int
 	added     int
 	scroll    bool
@@ -153,9 +152,9 @@ func (s *screen) keep() {
 	n := sb.Len()
 	for i := range n {
 		if len(s.hist) < histMax {
-			s.hist = append(s.hist, sb.Line(i))
+			s.hist = append(s.hist, packLine(sb.Line(i)))
 		} else {
-			s.hist[s.head] = sb.Line(i)
+			s.hist[s.head] = packLine(sb.Line(i))
 			s.head = (s.head + 1) % histMax
 		}
 	}
@@ -399,8 +398,8 @@ func from(cells uv.Line, c0 int) int {
 	return x
 }
 
-// cells are the cells of line l, a history line (not to be changed) or a
-// row of the screen; nil once the line has left the history.
+// cells are the cells of line l, a line of the history or a row of the
+// screen; nil once the line has left the history.
 func (s *screen) cells(l int) uv.Line {
 	if l >= s.added {
 		y := l - s.added
@@ -418,7 +417,7 @@ func (s *screen) cells(l int) uv.Line {
 	if l < s.added-len(s.hist) {
 		return nil
 	}
-	return s.hist[(s.head+l-(s.added-len(s.hist)))%len(s.hist)]
+	return s.hist[(s.head+l-(s.added-len(s.hist)))%len(s.hist)].unpack()
 }
 
 // selRange is the selection with a before b.
@@ -584,7 +583,7 @@ func (s *screen) tail(n int) []string {
 	k := min(len(s.hist), n-len(rows))
 	out := make([]string, 0, k+len(rows))
 	for l := s.added - k; l < s.added; l++ {
-		out = append(out, render(slices.Clone(s.cells(l))))
+		out = append(out, render(s.cells(l)))
 	}
 	return append(out, rows...)
 }
@@ -603,7 +602,7 @@ func (s *screen) histLines(w, h int) []string {
 		i := s.top + y
 		var src uv.Line
 		if i < s.added {
-			src = s.hist[(s.head+i-(s.added-len(s.hist)))%len(s.hist)]
+			src = s.hist[(s.head+i-(s.added-len(s.hist)))%len(s.hist)].unpack()
 		}
 		for x := range w {
 			line[x] = uv.EmptyCell

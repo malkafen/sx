@@ -428,7 +428,12 @@ stacked ones, joined with `┼ ├ ┤ ┬ ┴` from a cell grid; border cells n
   for its focused live pane and the bar shows `keys → web1 · F12 back` when active.
 - Scrollback (v0.7): after every write the lines the vt emulator moved to its main-screen
   scrollback (the alternate screen has its own, ignored) go into a ring of 5000 lines per pane,
-  numbered by a running count. Prefix `[` / PgUp enters a per-pane scroll mode whose view
+  numbered by a running count. The ring keeps each line packed in a string (`hist.go`): a
+  printable ASCII cell is one byte, a style is written only where it changes and links stay the
+  emulator's strings (a long link on many lines is not copied into each), against over
+  100 bytes per `uv.Cell` with pointers for the garbage collector to scan, about 20 times less
+  memory for a full history; lines are unpacked only for the rows scroll mode shows, the
+  selection and snapshots. Prefix `[` / PgUp enters a per-pane scroll mode whose view
   starts at a fixed line number, so new output does not move it; keys only scroll, `q`/Esc
   leaves. History lines are not re-wrapped on resize, only clipped or padded.
 - Mouse wheel and selection: sx always enables mouse reports (cell motion, SGR); without them
