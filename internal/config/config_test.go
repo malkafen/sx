@@ -95,7 +95,7 @@ func TestRestoreSettings(t *testing.T) {
 		{"restore: false\nrestore_text: true\n", func(r *Restore) { r.Layout, r.Text = false, true }},
 		{"restore_lines: 0\nrestore_text: true\n", func(r *Restore) { r.Text = true }},
 		{"restore_lines: 20\n", func(r *Restore) { r.Lines = 20 }},
-		{"restore_lines: 99999\n", func(r *Restore) { r.Lines = 5000 }},
+		{"restore_lines: 99999\n", func(r *Restore) { r.Lines = 1000 }},
 		{"restore_lines: -3\nrestore_days: -1\nrestore_max_mb: -5\nrestore_interval: -1\n", func(r *Restore) {}},
 		{"restore_interval: 0\n", func(r *Restore) { r.Interval = 0 }},
 		{"restore_interval: 5\nrestore_max_mb: 2\nrestore_days: 7\n", func(r *Restore) {

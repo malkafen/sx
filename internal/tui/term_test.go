@@ -191,11 +191,12 @@ func TestScreenHistory(t *testing.T) {
 	_, _ = s.Write([]byte("\r\n" + numbered(203, 6000))) // bounded
 	s.setScroll(true)
 	s.scrollBy(1 << 30)
-	if _, off, n, _ := s.scrollPos(); n != histMax || off != histMax || row(0) != strconv.Itoa(6000-10-histMax+1) {
+	oldest := strconv.Itoa(6000 - 10 - histMax + 1)
+	if _, off, n, _ := s.scrollPos(); n != histMax || off != histMax || row(0) != oldest {
 		t.Fatalf("bounded: %d %d %q", off, n, row(0))
 	}
 	s.resize(2, 1) // narrower and lower than the history lines
-	if got := s.lines(false); len(got) != 1 || ansi.Strip(got[0]) != "99" {
+	if got := s.lines(false); len(got) != 1 || ansi.Strip(got[0]) != oldest[:2] {
 		t.Fatalf("small: %q", got)
 	}
 }

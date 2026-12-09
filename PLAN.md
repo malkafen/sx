@@ -204,7 +204,7 @@ local shell), optionally its last lines, and brings them back at start (`interna
   beyond `restore_max_mb` in total are deleted; the newest is always kept.
 - Lock: a non-blocking flock on `resurrect/lock`, held for the life of the process. Only the
   holder restores and saves; a second sx (`detach: false`, or sx in a local shell) does neither.
-- config.yaml: `restore` (default true), `restore_text` (false), `restore_lines` (100, 1..5000),
+- config.yaml: `restore` (default true), `restore_text` (false), `restore_lines` (100, 1..1000),
   `restore_interval` (minutes, 30, at most 10080; 0 = only on exit and on demand),
   `restore_max_mb` (10, at most 10240), `restore_days` (30, at most 3650). Absent, negative,
   zero (except `restore_interval: 0`) or ill-typed values take the default, each key on its own;
@@ -427,7 +427,7 @@ stacked ones, joined with `┼ ├ ┤ ┬ ┴` from a cell grid; border cells n
   mouse, where keys still go to ssh. An exited pane ignores the flag. The tab label shows `⇣`
   for its focused live pane and the bar shows `keys → web1 · F12 back` when active.
 - Scrollback (v0.7): after every write the lines the vt emulator moved to its main-screen
-  scrollback (the alternate screen has its own, ignored) go into a ring of 5000 lines per pane,
+  scrollback (the alternate screen has its own, ignored) go into a ring of 1000 lines per pane,
   numbered by a running count. The ring keeps each line packed in a string (`hist.go`): a
   printable ASCII cell is one byte, a style is written only where it changes and links stay the
   emulator's strings (a long link on many lines is not copied into each), against over
