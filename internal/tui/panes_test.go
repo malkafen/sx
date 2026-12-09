@@ -649,6 +649,51 @@ func TestRemoteOSC52(t *testing.T) {
 	}
 }
 
+func TestHiddenOutput(t *testing.T) {
+	setup(t, "lab")
+	got := stubCopy(t)
+	m := New(Options{Tenant: "lab"}).(*model)
+	newPane := func(label string) *pane {
+		p := mkPane(label, true, 0)
+		t.Cleanup(p.scr.close)
+		p.gone, p.shown = make(chan struct{}), make(chan struct{}, 1)
+		p.t = &tab{root: &node{p: p}, focus: p}
+		return p
+	}
+	shown, hidden := newPane("web1"), newPane("web2")
+	m.tabs, m.active = []*tab{shown.t, hidden.t}, 1
+
+	for _, newerFirst := range []bool{true, false} {
+		*got = ""
+		_, _ = hidden.scr.Write([]byte("\x1b]52;c;b2xk\a"))
+		_, _ = shown.scr.Write([]byte("\x1b]52;c;bmV3\a"))
+		older, newer := m.copyRemote(hidden), m.copyRemote(shown)
+		if newerFirst {
+			run(m, newer)
+			run(m, older)
+		} else {
+			run(m, older)
+			run(m, newer)
+		}
+		if *got != "new" {
+			t.Fatalf("newer first %v: clipboard %q, want the newer copy", newerFirst, *got)
+		}
+	}
+
+	_, _ = hidden.scr.Write([]byte("x"))
+	done := make(chan tea.Msg)
+	go func() { done <- hidden.watchAfter(time.Hour)() }()
+	m.switchTab(2)
+	select {
+	case msg := <-done:
+		if msg != (paneOutputMsg{hidden}) {
+			t.Fatalf("got %v", msg)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("showing the tab did not end the wait")
+	}
+}
+
 func TestSelectDrag(t *testing.T) {
 	got := stubCopy(t)
 	s := newScreen(20, 5)

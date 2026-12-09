@@ -36,6 +36,7 @@ type screen struct {
 	q         chan []byte   // encoded input for ssh
 	changed   chan struct{} // output arrived since the last wait (capacity 1)
 	clipboard string        // latest remote clipboard text, guarded by mu
+	clipAt    uint64        // its clipSeq, guarded by mu
 	osc52     bool
 	hist      []uv.Line // ring, the oldest line at head once full
 	head      int
@@ -79,7 +80,7 @@ func newScreen(w, h int) *screen {
 		payload := parts[2] + strings.Repeat("=", (4-len(parts[2])%4)%4)
 		b, err := base64.StdEncoding.Strict().DecodeString(payload)
 		if err == nil && len(b) > 0 && len(b) <= 1<<20 {
-			s.clipboard = string(b)
+			s.clipboard, s.clipAt = string(b), clipSeq.Add(1)
 		}
 		return true
 	})
@@ -112,7 +113,14 @@ func newScreen(w, h int) *screen {
 	return s
 }
 
+// emulating lets one screen at a time parse output, as tmux does with its
+// single thread: a flood (cat /dev/urandom) in many panes takes one core,
+// not one per pane, and the full pty makes the programs wait.
+var emulating sync.Mutex
+
 func (s *screen) Write(p []byte) (int, error) {
+	emulating.Lock()
+	defer emulating.Unlock()
 	s.mu.Lock()
 	_, _ = s.vt.Write(p)
 	s.keep()

@@ -7,10 +7,31 @@ import (
 	"os/exec"
 	"runtime"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
 )
 
 const clipWait = 2 * time.Second
+
+// Clipboard requests of the panes and sx's own copies are numbered when
+// they are made: copies run as concurrent commands and a hidden tab's
+// request is taken late, so an older one must not replace a newer copy.
+var (
+	clipSeq  atomic.Uint64
+	clipMu   sync.Mutex
+	clipDone uint64 // number of the latest copy, guarded by clipMu
+)
+
+func copyNewer(at uint64, s string) (ok bool, err error) {
+	clipMu.Lock()
+	defer clipMu.Unlock()
+	if at <= clipDone {
+		return false, nil
+	}
+	clipDone = at
+	return true, copyText(s)
+}
 
 // copyText puts s into tmux's buffer inside tmux (tmux 3.2+ passes it on to
 // the outer terminal with -w), else to the terminal with OSC 52; also, best

@@ -182,6 +182,12 @@ func (m *model) markSeen() {
 		return
 	}
 	t.activity = false
+	for _, p := range t.root.panes() {
+		select {
+		case p.shown <- struct{}{}:
+		default:
+		}
+	}
 	m.seen = append(slices.DeleteFunc(m.seen, func(x *tab) bool { return x == t }), t)
 }
 
@@ -281,7 +287,7 @@ func (m *model) batchLabel() string {
 }
 
 func (m *model) openPane(c *connecting) tea.Cmd {
-	p := &pane{s: c.s, c: c, scr: newScreen(m.sessionSize()), gone: make(chan struct{})}
+	p := &pane{s: c.s, c: c, scr: newScreen(m.sessionSize()), gone: make(chan struct{}), shown: make(chan struct{}, 1)}
 	p.scr.osc52 = !m.noOSC52
 	b := m.batch
 	if b != nil && b.redo != nil && b.redo.text != nil {
@@ -375,21 +381,27 @@ func (m *model) paneOutput(p *pane) tea.Cmd {
 	if i < 0 || p.t.root.find(p) == nil {
 		return nil
 	}
+	w := p.watch()
 	if i != m.active {
 		p.t.activity = true
+		w = p.watchAfter(hiddenDelay)
 	}
-	return tea.Batch(p.watch(), m.copyRemote(p))
+	return tea.Batch(w, m.copyRemote(p))
 }
 
 func (m *model) copyRemote(p *pane) tea.Cmd {
 	p.scr.mu.Lock()
-	s := p.scr.clipboard
+	s, at := p.scr.clipboard, p.scr.clipAt
 	p.scr.clipboard = ""
 	p.scr.mu.Unlock()
 	if s != "" && !m.noOSC52 {
 		label := p.label()
 		return func() tea.Msg {
-			return copiedMsg{n: utf8.RuneCountInString(s), err: copyText(s), label: label}
+			ok, err := copyNewer(at, s)
+			if !ok {
+				return nil
+			}
+			return copiedMsg{n: utf8.RuneCountInString(s), err: err, label: label}
 		}
 	}
 	return nil
