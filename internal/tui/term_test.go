@@ -195,7 +195,7 @@ func TestScreenHistory(t *testing.T) {
 		t.Fatalf("bounded: %d %d %q", off, n, row(0))
 	}
 	s.resize(2, 1) // narrower and lower than the history lines
-	if got := s.lines(false); len(got) != 1 || ansi.Strip(got[0]) != "99" {
+	if got := s.lines(false); len(got) != 1 || ansi.Strip(got[0]) != strconv.Itoa(6000-10-histMax+1)[:2] {
 		t.Fatalf("small: %q", got)
 	}
 }

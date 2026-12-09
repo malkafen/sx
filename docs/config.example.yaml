@@ -31,7 +31,7 @@ restore: true
 # Also save the last restore_lines lines of every pane (encrypted).
 # May contain whatever the screen showed, secrets included.
 restore_text: false
-restore_lines: 100       # at most 5000
+restore_lines: 100       # at most 1000
 
 restore_interval: 30     # minutes between periodic saves; 0: off
 restore_days: 30         # delete snapshots older than this
