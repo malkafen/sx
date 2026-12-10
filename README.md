@@ -49,7 +49,8 @@ Servers are reached with `sx` (never plain ssh/scp):
 - `sx -l --json [-t tenant] [filter]` lists the hosts: name, address, groups, note, jump.
 - `sx run [-t tenant] HOST -- CMD` runs a command; the exit code is the command's.
 - `sx run [-t tenant] -g GROUP --json -- CMD` runs it on every host of a group in parallel:
-  [{host, exit, stdout, stderr, duration_ms, timed_out, truncated, error}].
+  [{host, exit, stdout, stderr, duration_ms, timed_out, truncated, error}]; `--ndjson` gives one
+  such object per line as soon as each host is done.
 - `sx run -T 60 ...` stops the command after 60 seconds (exit 124); use it for anything that
   may not end by itself (`tail -f`, a stuck package manager); `-M 64k` keeps the first
   64 KiB of stdout and of stderr of each host, so a large log does not flood the context.
@@ -71,7 +72,7 @@ Servers are reached with `sx` (never plain ssh/scp):
 sx [-t tenant] [-f filter] [-n name] [-g groups] [target [ssh options]]
 sx [-t tenant] target [ssh options] -- command
 sx -l [--json] [-t tenant] [filter]
-sx run [-t tenant] [--json] [-T time] [-M size] [-P n] (target [ssh options] | -g groups) -- command
+sx run [-t tenant] [--json|--ndjson] [-T time] [-M size] [-P n] (target [ssh options] | -g groups) -- command
 sx cp [-t tenant] [-r] [-p] source... target
 ```
 
@@ -143,6 +144,7 @@ sx run -g web,db --json -- df -h /             # [{host, exit, stdout, stderr, d
 sx run --json web1 -- cat /etc/os-release      # one host as JSON, exit code of the command
 sx run -T 30s -g web -- journalctl -fu nginx   # stop it after 30 seconds on each host
 sx run -M 64k --json -g web -- cat /var/log/syslog   # the first 64 KiB of each output
+sx run --ndjson -g prod -- apt-get -s upgrade  # a JSON line per host as it is done
 ```
 
 - `-g` takes the saved hosts in any of the groups, by name; each line of their output comes
@@ -151,7 +153,9 @@ sx run -M 64k --json -g web -- cat /var/log/syslog   # the first 64 KiB of each 
   on a terminal or taken from `SX_MASTER`.
 - Exit code: the command's for one host; for a group 0 when every host exited 0, else 1 with
   `sx: 2 of 5 hosts failed: web2 (exit 3), db1 (exit 255)` on stderr; 2 when nothing ran.
-- `--json` prints the results after all hosts are done, in the order of the names. stdout and
+- `--json` prints the results after all hosts are done, in the order of the names.
+  `--ndjson` prints each result on one line as soon as its host is done, in the order they
+  finish, so a slow host does not hold back the others; the exit code is the same. stdout and
   stderr are JSON strings: bytes that are not UTF-8 become `�`, so binary output needs the
   text form (or `base64` on the host).
 - `-T` / `--timeout` (`30` seconds, `90s`, `5m`) stops ssh on a host that is not done in time:
@@ -163,12 +167,12 @@ sx run -M 64k --json -g web -- cat /var/log/syslog   # the first 64 KiB of each 
   of each host (cut at a whole UTF-8 character) and drops the rest; the command runs to its
   end. The cut is reported as `sx: web1: stdout cut at 64 KiB` on stderr (`web1 | sx: …` for a
   group) and as `"truncated": true` in JSON.
-- Options of `sx run` go before the target or `--`. A `--json` after `--`
+- Options of `sx run` go before the target or `--`. A `--json` (or `--ndjson`) after `--`
   (`sx run -g prod -- cat /etc/passwd --json`) is a usage error instead of text output; to pass
   it to the remote command, quote the command: `sx run -g prod -- 'lsblk --json'`.
-  `--tenant`, `--groups`, `--parallel`, `--timeout`, `--max-output` or `--json` among the ssh
-  options after a target are an error too, and so are `-T 30` and `-M 64k` there (ssh's `-T`
-  would run `30` on the host).
+  `--tenant`, `--groups`, `--parallel`, `--timeout`, `--max-output`, `--json` or `--ndjson`
+  among the ssh options after a target are an error too, and so are `-T 30` and `-M 64k`
+  there (ssh's `-T` would run `30` on the host).
 - A saved host named `run` is reached as `sx -t tenant run`.
 
 ### Copying files
