@@ -33,7 +33,7 @@ func hasCommand(args []string) bool {
 	return len(cmd) > 0
 }
 
-func runCommand(t, target string, args []string, timeout time.Duration, stdout, stderr io.Writer) int {
+func runCommand(t, target string, args []string, timeout time.Duration, maxOut int64, stdout, stderr io.Writer) int {
 	fail := func(err error) int {
 		fmt.Fprintln(stderr, "sx:", err)
 		return exitNotRun
@@ -61,7 +61,11 @@ func runCommand(t, target string, args []string, timeout time.Duration, stdout, 
 		}
 	}
 	s.Timeout = timeout
-	code, err := s.Run(os.Stdin, stdout, stderr, interactive)
+	out, errOut, done := capped(maxOut, stdout, stderr)
+	code, err := s.Run(os.Stdin, out, errOut, interactive)
+	if c := done(); c != "" {
+		fmt.Fprintln(stderr, strings.Replace(c, "sx: ", "sx: "+s.Label()+": ", 1))
+	}
 	if errors.Is(err, runner.ErrTimeout) {
 		fmt.Fprintf(stderr, "sx: %s: timed out after %s\n", s.Label(), timeout)
 		return code
