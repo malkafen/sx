@@ -2,12 +2,15 @@ package runner
 
 import (
 	"bytes"
+	"context"
+	"errors"
 	"io"
 	"os"
 	"os/exec"
 	"os/signal"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -23,9 +26,21 @@ type Spec struct {
 	Creds      []askpass.Cred
 	Ask        askpass.AskFunc
 	Rows, Cols int
-	Out        *Sink // pty output; nil: discarded until Attach
-	Local      bool  // a local shell: no askpass, ssh inside it asks on its terminal
+	Out        *Sink         // pty output; nil: discarded until Attach
+	Local      bool          // a local shell: no askpass, ssh inside it asks on its terminal
+	Timeout    time.Duration // Exec: stop the program after this long; 0: no limit
 }
+
+// ErrTimeout is returned by Exec, with ExitTimeout, when Spec.Timeout ran out.
+var ErrTimeout = errors.New("timed out")
+
+// ExitTimeout is the exit code of a program stopped by Spec.Timeout, as of
+// timeout(1).
+const ExitTimeout = 124
+
+// timeoutGrace is how long Exec waits after SIGTERM on a timeout before
+// SIGKILL and closing the output pipes.
+var timeoutGrace = 2 * time.Second
 
 // killGrace is how long Kill waits after SIGHUP before SIGKILL.
 const killGrace = 500 * time.Millisecond
@@ -62,7 +77,8 @@ func sessionEnv(env []string) []string {
 // Exec runs s.Prog in the foreground on stdin, stdout and stderr with sx as
 // its askpass program and returns its exit code. The outer TERM is kept: the
 // outer terminal shows the output. SIGINT, SIGTERM and SIGHUP go to the child,
-// so sx outlives it and removes the askpass socket.
+// so sx outlives it and removes the askpass socket. With s.Timeout the program
+// gets SIGTERM when it runs out, then SIGKILL, and Exec returns ErrTimeout.
 func Exec(s Spec, stdin io.Reader, stdout, stderr io.Writer) (int, error) {
 	self, err := os.Executable()
 	if err != nil {
@@ -73,7 +89,22 @@ func Exec(s Spec, stdin io.Reader, stdout, stderr io.Writer) (int, error) {
 		return 1, err
 	}
 	defer srv.Close()
-	cmd := exec.Command(s.Prog, s.Args...)
+	ctx := context.Background()
+	if s.Timeout > 0 {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, s.Timeout)
+		defer cancel()
+	}
+	cmd := exec.CommandContext(ctx, s.Prog, s.Args...)
+	var timedOut atomic.Bool
+	if s.Timeout > 0 {
+		cmd.Cancel = func() error {
+			timedOut.Store(true)
+			return cmd.Process.Signal(syscall.SIGTERM)
+		}
+		// a ProxyJump ssh may keep the output pipes open after ssh is gone
+		cmd.WaitDelay = timeoutGrace
+	}
 	cmd.Env = append(os.Environ(), srv.Env(self)...)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = stdin, stdout, stderr
 	sig := make(chan os.Signal, 1)
@@ -94,7 +125,14 @@ func Exec(s Spec, stdin io.Reader, stdout, stderr io.Writer) (int, error) {
 			}
 		}
 	}()
-	return exitCode(cmd.Wait())
+	err = cmd.Wait()
+	if timedOut.Load() {
+		return ExitTimeout, ErrTimeout
+	}
+	if errors.Is(err, exec.ErrWaitDelay) {
+		return cmd.ProcessState.ExitCode(), nil
+	}
+	return exitCode(err)
 }
 
 // Start launches ssh on a new pty with sx as its askpass program.

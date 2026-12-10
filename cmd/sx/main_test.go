@@ -155,7 +155,7 @@ dest=$1; shift
 echo "on $dest: $*"
 printf 'warn %s\r\n' "$dest" >&2
 printf 'no newline'
-case $dest in *db*) exit 3;; esac
+case $dest in *db*) exit 3;; *slow*) exec sleep 30;; esac
 `
 
 func TestRun(t *testing.T) {
@@ -178,6 +178,7 @@ func TestRun(t *testing.T) {
 		{Name: "web1", Host: "192.0.2.1", Groups: []string{"web"}},
 		{Name: "db1", Host: "192.0.2.2", Groups: []string{"db"}},
 		{Name: "web2", Host: "192.0.2.3", Groups: []string{"web", "prod"}},
+		{Name: "slow1", Host: "192.0.2.4", Groups: []string{"slow"}},
 	} {
 		if err := app.AddHost("lab", h); err != nil {
 			t.Fatal(err)
@@ -214,6 +215,31 @@ func TestRun(t *testing.T) {
 		t.Fatalf("one host json: exit %d %v %+v", code, err, rs)
 	}
 	out.Reset()
+	errOut.Reset()
+	code = run([]string{"run", "-t", "lab", "-T", "1", "-g", "slow,web", "--json", "--", "x"}, &out, &errOut)
+	if err := json.Unmarshal(out.Bytes(), &rs); err != nil || code != 1 || len(rs) != 3 {
+		t.Fatalf("timeout json: exit %d, %v\n%s%s", code, err, out.String(), errOut.String())
+	}
+	if rs[0].Host != "slow1" || !rs[0].TimedOut || rs[0].Exit != 124 || rs[0].Error != "timed out after 1s" ||
+		rs[0].Stdout != "on lab.slow1: x\nno newline" || rs[1].TimedOut || rs[1].Exit != 0 {
+		t.Fatalf("timeout results %+v", rs)
+	}
+	out.Reset()
+	errOut.Reset()
+	code = run([]string{"run", "-t", "lab", "--timeout=500ms", "-g", "slow,web", "--", "x"}, &out, &errOut)
+	if code != 1 || !strings.Contains(errOut.String(), "slow1 | sx: timed out after 500ms\n") ||
+		!strings.HasSuffix(errOut.String(), "sx: 1 of 3 hosts failed: slow1 (timed out)\n") {
+		t.Fatalf("timeout group: exit %d\n%s", code, errOut.String())
+	}
+	if code := run([]string{"run", "-t", "lab", "web1", "-T", "--", "x"}, &out, &errOut); code != 0 {
+		t.Fatalf("ssh -T after the target: exit %d", code)
+	}
+	errOut.Reset()
+	code = run([]string{"run", "-t", "lab", "-T", "1s", "slow1", "--", "x"}, &out, &errOut)
+	if code != 124 || !strings.HasSuffix(errOut.String(), "sx: slow1: timed out after 1s\n") {
+		t.Fatalf("timeout one host: exit %d\n%s", code, errOut.String())
+	}
+	out.Reset()
 	code = run([]string{"run", "-t", "lab", "-g", "web", "--", "lsblk --json"}, &out, &errOut)
 	if code != 0 || !strings.Contains(out.String(), "web1 | on lab.web1: lsblk --json\n") {
 		t.Fatalf("quoted --json: exit %d\n%s", code, out.String())
@@ -232,6 +258,11 @@ func TestRun(t *testing.T) {
 		{[]string{"run", "-x"}, exitUsage, "sx run: unknown option -x"},
 		{[]string{"run", "-t", "lab", "-g", "nosuch", "--", "x"}, exitNotRun, "no hosts in the groups nosuch"},
 		{[]string{"run", "-t", "lab", "-P", "0", "-g", "web", "--", "x"}, exitUsage, "-P needs"},
+		{[]string{"run", "-t", "lab", "-T", "0", "-g", "web", "--", "x"}, exitUsage, `bad value "0" for -T`},
+		{[]string{"run", "-t", "lab", "-T", "soon", "web1", "--", "x"}, exitUsage, `bad value "soon" for -T`},
+		{[]string{"run", "-t", "lab", "web1", "--timeout", "5", "--", "x"}, exitUsage, "--timeout goes before the target"},
+		{[]string{"run", "-t", "lab", "web1", "-T", "1s", "--", "x"}, exitUsage, "-T goes before the target"},
+		{[]string{"run", "-t", "lab", "web1", "-T", "1s", "x"}, exitUsage, "-T goes before the target"},
 		{[]string{"run", "-t", "nosuch", "-g", "web", "--", "x"}, exitNotRun, "not found"},
 		{[]string{"run", "-t", "lab", "-g", "web", "--", "cat", "/etc/passwd", "--json"}, exitUsage, "--json goes before --"},
 		{[]string{"run", "-t", "lab", "-g", "web", "cat", "--json=true"}, exitUsage, "--json=true goes before --"},
