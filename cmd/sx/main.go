@@ -187,7 +187,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 		}
 	}
 	if command {
-		return runCommand(t, rest[0], rest[1:], 0, stdout, stderr)
+		return runCommand(t, rest[0], rest[1:], 0, 0, stdout, stderr)
 	}
 	pfx, err := config.LoadPrefix()
 	if err != nil {
