@@ -55,9 +55,6 @@ Servers are reached with `sx` (never plain ssh/scp):
   may not end by itself (`tail -f`, a stuck package manager); `-M 64k` keeps the first
   64 KiB of stdout and of stderr of each host, so a large log does not flood the context.
 - `sx cp [-t tenant] [-r] SRC HOST:PATH` / `sx cp HOST:PATH DST` copies files.
-- `sx pane ls`, `sx pane capture -n 200 PANE`, `sx pane send -e PANE CMD` read and type into
-  the sessions open in the user's sx (PANE: `lab/2.1`, `2.1`, or a host shown in one pane);
-  type there only when asked to, the user sees it live.
 - Exit 2 means sx could not run the command (unknown host, master password needed); 255 is ssh.
 ```
 
@@ -77,7 +74,6 @@ sx [-t tenant] target [ssh options] -- command
 sx -l [--json] [-t tenant] [filter]
 sx run [-t tenant] [--json|--ndjson] [-T time] [-M size] [-P n] (target [ssh options] | -g groups) -- command
 sx cp [-t tenant] [-r] [-p] source... target
-sx pane (ls | capture pane | send pane [text]) [options]
 ```
 
 `sx -h`, `sx run -h` and `sx cp -h` give a short help with examples. A usage error prints one
@@ -194,37 +190,6 @@ sx cp -t lab a.conf b.conf web:/etc/   # several sources, a unique part of the n
 One remote host per copy; a local path with a colon is written `./a:b`. `-r` copies
 directories, `-p` keeps times and modes. The exit code is scp's, 2 when sx could not run it.
 A host named `cp` is reached as `sx -t tenant cp`.
-
-### Open panes
-
-`sx pane` reads and types into the panes of the sx running in the background, as tmux's
-`capture-pane` and `send-keys` do: an agent or a script sees what is on a session's screen and
-can type into it, in the same login, directory and `sudo` the person left there. It needs the
-background sx (the default, see Detach below), attached to a terminal or not.
-
-```sh
-sx pane ls                                   # ID, host, state, tab; * the pane in front
-sx pane ls --json -t lab                     # [{id, tenant, tab, pane, host, name, state, ...}]
-sx pane capture web1                         # the text on its screen, no colours
-sx pane capture -n 200 --json lab/2.1        # {pane, lines}: the last 200 lines with history
-sx pane send -e lab/2.1 tail -n 50 /var/log/syslog   # type it, then Enter
-sx pane send -k C-c 2                        # ctrl+c in the focused pane of tab 2
-```
-
-- A pane is `tenant/tab.pane` as `sx pane ls` shows it (`lab/2.1`: tab 2 of lab, its first
-  pane, left to right, top to bottom), `2.1` or `2` (the focused pane of tab 2) in the tenant
-  shown in sx (`-t` for another), or a host shown in exactly one pane (`web1`, `lab/web1`).
-- `send` types its words joined by spaces, then the keys of `-e` (Enter) and `-k` (again for
-  more): `enter`, `tab`, `esc`, `bs`, `space`, `up`, `down`, `left`, `right`, `home`, `end`,
-  `pgup`, `pgdown`, `delete`, `C-a` … `C-z`. It goes to that pane alone (not to the other
-  multi-input panes), and the tab bar shows `sx pane send → lab/2.1 web1` for a moment.
-  A pane that has exited or is not connected refuses it; `capture` still gives its last
-  screen.
-- `capture` gives the screen as it is shown (a full-screen program as drawn); `-n` the last
-  lines of the history and the screen, at most the 1000 lines of history kept.
-- Exit 2 when no sx runs, or the pane is unknown or ambiguous, or `send` would go to a pane
-  that has exited; 64 for a usage error (`-k` with a key it does not know, and the rest). Whoever can run commands as you can do this, as with attaching: the socket is yours
-  alone (`$XDG_RUNTIME_DIR/sx/server.sock`, mode 0600).
 
 ### Listing hosts
 

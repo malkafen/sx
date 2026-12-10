@@ -6,18 +6,13 @@ package server
 
 import (
 	"bufio"
-	"bytes"
-	"cmp"
 	"encoding/binary"
-	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -48,23 +43,13 @@ const (
 	fSize     = 's' // client: rows, cols
 	fExit     = 'x' // server: the TUI exited with this code (int32); the server is gone
 	fDetached = 'D' // server: the client is detached, payload says why
-	fRequest  = 'r' // client, instead of fHello: a Request (JSON); no terminal is attached
-	fReply    = 'R' // server: the Reply (JSON) to the request; then the connection closes
 )
 
 // Control lines between the server and the TUI child.
 const (
 	CtlDetach = "detach"
-	CtlOpen   = "open "  // followed by the open request (JSON) on the same line
-	CtlReq    = "req "   // server to TUI: an id, a space, a Request (JSON)
-	CtlReply  = "reply " // TUI to server: the id, a space, the Reply (JSON)
+	CtlOpen   = "open " // followed by the open request (JSON) on the same line
 )
-
-// replyTimeout is how long the server waits for the TUI to answer a request.
-var replyTimeout = 10 * time.Second
-
-// ctlMax is the longest control line, a reply with a pane's text.
-const ctlMax = 8 << 20
 
 // SocketPath is where the server listens.
 func SocketPath() string { return filepath.Join(paths.RuntimeDir(), "server.sock") }
@@ -74,7 +59,6 @@ type frameConn struct {
 	r       *bufio.Reader
 	mu      sync.Mutex
 	timeout time.Duration // per write; 0: none
-	limit   uint32        // longest frame taken; 0: 1 MiB
 }
 
 func newFrameConn(c net.Conn) *frameConn { return &frameConn{c: c, r: bufio.NewReader(c)} }
@@ -103,7 +87,7 @@ func (f *frameConn) recv() (byte, []byte, error) {
 		return 0, nil, err
 	}
 	n := binary.BigEndian.Uint32(h[1:])
-	if limit := cmp.Or(f.limit, 1<<20); n > limit {
+	if n > 1<<20 {
 		return 0, nil, errors.New("frame too large")
 	}
 	p := make([]byte, n)
@@ -141,15 +125,6 @@ type server struct {
 	pending []byte // output before the first client
 	seen    bool   // a client has attached
 	first   chan struct{}
-	ctlMu   sync.Mutex // whole lines to ctl
-	reqs    map[uint64]chan []byte
-	reqID   uint64
-}
-
-func (s *server) ctlLine(line string) {
-	s.ctlMu.Lock()
-	defer s.ctlMu.Unlock()
-	_, _ = s.ctl.Write([]byte(line + "\n"))
 }
 
 // Serve listens on sock and runs cmd (the TUI) on a new pty with the control
@@ -185,7 +160,7 @@ func Serve(sock string, cmd *exec.Cmd) (int, error) {
 		return 1, err
 	}
 	defer ptmx.Close()
-	s := &server{pty: ptmx, cmd: cmd, ctl: ctl, first: make(chan struct{}), reqs: make(map[uint64]chan []byte)}
+	s := &server{pty: ptmx, cmd: cmd, ctl: ctl, first: make(chan struct{})}
 	outDone := make(chan struct{})
 	go func() {
 		s.relayOutput()
@@ -253,58 +228,13 @@ func (s *server) relayOutput() {
 
 func (s *server) control() {
 	sc := bufio.NewScanner(s.ctl)
-	sc.Buffer(make([]byte, 64*1024), ctlMax)
 	for sc.Scan() {
-		line := sc.Text()
-		if line == CtlDetach {
+		if sc.Text() == CtlDetach {
 			s.mu.Lock()
 			s.detachLocked("detached")
 			s.mu.Unlock()
-			continue
-		}
-		if rest, ok := strings.CutPrefix(line, CtlReply); ok {
-			id, js, _ := strings.Cut(rest, " ")
-			n, err := strconv.ParseUint(id, 10, 64)
-			if err != nil {
-				continue
-			}
-			s.mu.Lock()
-			ch := s.reqs[n]
-			delete(s.reqs, n)
-			s.mu.Unlock()
-			if ch != nil {
-				ch <- []byte(js)
-			}
 		}
 	}
-}
-
-// request passes a client's request to the TUI and its reply back.
-func (s *server) request(f *frameConn, req []byte) {
-	if !json.Valid(req) {
-		return
-	}
-	var compact bytes.Buffer
-	if json.Compact(&compact, req) != nil {
-		return
-	}
-	ch := make(chan []byte, 1)
-	s.mu.Lock()
-	s.reqID++
-	id := s.reqID
-	s.reqs[id] = ch
-	s.mu.Unlock()
-	s.ctlLine(fmt.Sprintf("%s%d %s", CtlReq, id, compact.String()))
-	var rep []byte
-	select {
-	case rep = <-ch:
-	case <-time.After(replyTimeout):
-		s.mu.Lock()
-		delete(s.reqs, id)
-		s.mu.Unlock()
-		rep, _ = json.Marshal(Reply{Error: "sx did not answer"})
-	}
-	_ = f.send(fReply, rep)
 }
 
 func (s *server) detachLocked(why string) {
@@ -318,10 +248,6 @@ func (s *server) detachLocked(why string) {
 func (s *server) serveClient(f *frameConn) {
 	defer f.c.Close()
 	t, p, err := f.recv()
-	if err == nil && t == fRequest {
-		s.request(f, p)
-		return
-	}
 	if err != nil || t != fHello {
 		return
 	}
@@ -343,7 +269,7 @@ func (s *server) serveClient(f *frameConn) {
 	s.mu.Unlock()
 	s.resize(rows, cols, true)
 	if open := p[4:]; len(open) > 0 && !strings.Contains(string(open), "\n") {
-		s.ctlLine(CtlOpen + string(open))
+		_, _ = s.ctl.Write([]byte(CtlOpen + string(open) + "\n"))
 	}
 	for {
 		t, p, err := f.recv()
