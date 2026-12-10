@@ -22,8 +22,8 @@ import (
 	"github.com/malkafen/sx/internal/runner"
 )
 
-const runUsage = `usage: sx run [-t tenant] [--json] [-T time] [-M size] target [ssh-options] -- command
-       sx run [-t tenant] [--json] [-T time] [-M size] [-P n] -g groups -- command
+const runUsage = `usage: sx run [-t tenant] [--json|--ndjson] [-T time] [-M size] target [ssh-options] -- command
+       sx run [-t tenant] [--json|--ndjson] [-T time] [-M size] [-P n] -g groups -- command
 
 Runs a command without the TUI on one host or, in parallel, on the hosts of
 groups; group lines start with "host | ". Options of sx run go before the
@@ -39,6 +39,7 @@ target or --.
                        of each host, drop the rest: 65536, 64k, 1m
       --json           when all are done: [{host, exit, stdout, stderr,
                        duration_ms, timed_out, truncated, error}]
+      --ndjson         one such object per line as each host is done
 
 Examples:
   sx run web1 -- uptime
@@ -210,7 +211,7 @@ func runSub(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("sx run", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	var tenant, groups string
-	var asJSON bool
+	var asJSON, ndjson bool
 	var timeout timeoutFlag
 	var maxOut sizeFlag
 	parallel := 10
@@ -230,6 +231,7 @@ func runSub(args []string, stdout, stderr io.Writer) int {
 		fs.Var(&maxOut, n, "")
 	}
 	fs.BoolVar(&asJSON, "json", false, "")
+	fs.BoolVar(&ndjson, "ndjson", false, "")
 	usageErr := func(msg string) int {
 		fmt.Fprintf(stderr, "sx run: %s\n%s", msg, synopsis(runUsage))
 		return exitUsage
@@ -242,6 +244,9 @@ func runSub(args []string, stdout, stderr io.Writer) int {
 		return usageErr(flagMsg(err))
 	}
 	rest := fs.Args()
+	if asJSON && ndjson {
+		return usageErr("--json or --ndjson, not both")
+	}
 	if parallel < 1 {
 		return usageErr("-P needs a number from 1")
 	}
@@ -275,21 +280,31 @@ func runSub(args []string, stdout, stderr io.Writer) int {
 			return usageErr(f + " goes before the target")
 		}
 	}
-	if f := runFlag(remote, []string{"json"}, false); f != "" {
+	if f := runFlag(remote, []string{"json", "ndjson"}, false); f != "" {
 		return usageErr(f + " goes before --")
 	}
 	t, code := commandTenant(tenant, stderr)
 	if code != 0 {
 		return code
 	}
-	if len(gs) == 0 && !asJSON {
+	if len(gs) == 0 && !asJSON && !ndjson {
 		return runCommand(t, rest[0], rest[1:], time.Duration(timeout), int64(maxOut), stdout, stderr)
 	}
 	jobs, code := runJobs(t, gs, rest, command, time.Duration(timeout), stderr)
 	if code != 0 {
 		return code
 	}
-	results := runAll(t, jobs, parallel, int64(maxOut), asJSON, len(gs) > 0, stdout, stderr)
+	var emit func(runResult)
+	if ndjson {
+		var mu sync.Mutex
+		emit = func(r runResult) {
+			b, _ := json.Marshal(r)
+			mu.Lock()
+			defer mu.Unlock()
+			stdout.Write(append(b, '\n'))
+		}
+	}
+	results := runAll(t, jobs, parallel, int64(maxOut), asJSON || ndjson, len(gs) > 0, emit, stdout, stderr)
 	if asJSON {
 		enc := json.NewEncoder(stdout)
 		enc.SetIndent("", "  ")
@@ -313,13 +328,13 @@ func runSub(args []string, stdout, stderr io.Writer) int {
 	if len(failed) == 0 {
 		return 0
 	}
-	if !asJSON {
+	if !asJSON && !ndjson {
 		fmt.Fprintf(stderr, "sx: %d of %d hosts failed: %s\n", len(failed), len(results), strings.Join(failed, ", "))
 	}
 	return 1
 }
 
-var runLongFlags = []string{"json", "tenant", "groups", "parallel", "timeout", "max-output"}
+var runLongFlags = []string{"json", "ndjson", "tenant", "groups", "parallel", "timeout", "max-output"}
 
 // runShortFlags are options of sx run that are also ssh options without a
 // value; ssh would take their value as the remote command.
@@ -446,8 +461,9 @@ func stdinTerminal() bool { return term.IsTerminal(int(os.Stdin.Fd())) }
 
 // runAll runs the jobs, at most parallel at a time, without stdin and with
 // ssh questions refused. Output is collected for JSON, else streamed line
-// by line, with the host name in front for a group.
-func runAll(t string, jobs []runJob, parallel int, maxOut int64, asJSON, prefix bool, stdout, stderr io.Writer) []runResult {
+// by line, with the host name in front for a group. emit, if set, gets each
+// result as soon as it is final.
+func runAll(t string, jobs []runJob, parallel int, maxOut int64, asJSON, prefix bool, emit func(runResult), stdout, stderr io.Writer) []runResult {
 	results := make([]runResult, len(jobs))
 	width := 0
 	for _, j := range jobs {
@@ -466,6 +482,9 @@ func runAll(t string, jobs []runJob, parallel int, maxOut int64, asJSON, prefix 
 				fmt.Fprintf(stderr, "%-*s | sx: %v\n", width, j.host, j.err)
 				mu.Unlock()
 			}
+			if emit != nil {
+				emit(*r)
+			}
 			continue
 		}
 		wg.Add(1)
@@ -482,7 +501,6 @@ func runAll(t string, jobs []runJob, parallel int, maxOut int64, asJSON, prefix 
 			case prefix:
 				p := fmt.Sprintf("%-*s | ", width, j.host)
 				po, pe = &lineWriter{mu: &mu, w: stdout, pfx: p}, &lineWriter{mu: &mu, w: stderr, pfx: p}
-				defer pe.flush()
 				out, errOut = po, pe
 			default:
 				out, errOut = stdout, stderr
@@ -510,6 +528,9 @@ func runAll(t string, jobs []runJob, parallel int, maxOut int64, asJSON, prefix 
 			}
 			if err != nil && !asJSON {
 				fmt.Fprintf(errOut, "sx: %s\n", r.Error)
+			}
+			if emit != nil {
+				emit(*r)
 			}
 		}()
 	}

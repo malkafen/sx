@@ -267,6 +267,22 @@ func TestRun(t *testing.T) {
 		t.Fatalf("max-output one host: exit %d %q %q", code, out.String(), errOut.String())
 	}
 	out.Reset()
+	errOut.Reset()
+	code = run([]string{"run", "-t", "lab", "-T", "1", "--ndjson", "-g", "slow,db,web", "--", "x"}, &out, &errOut)
+	lines := strings.Split(strings.TrimSuffix(out.String(), "\n"), "\n")
+	if code != 1 || len(lines) != 4 || errOut.Len() != 0 {
+		t.Fatalf("ndjson: exit %d\n%s%s", code, out.String(), errOut.String())
+	}
+	var last runResult
+	if err := json.Unmarshal([]byte(lines[3]), &last); err != nil || last.Host != "slow1" || !last.TimedOut {
+		t.Fatalf("ndjson: the slow host is not last: %v %+v", err, last)
+	}
+	out.Reset()
+	code = run([]string{"run", "-t", "lab", "--ndjson", "db1", "--", "x"}, &out, &errOut)
+	if err := json.Unmarshal(out.Bytes(), &last); err != nil || code != 3 || last.Host != "db1" || strings.Count(out.String(), "\n") != 1 {
+		t.Fatalf("ndjson one host: exit %d %v %q", code, err, out.String())
+	}
+	out.Reset()
 	code = run([]string{"run", "-t", "lab", "-g", "web", "--", "lsblk --json"}, &out, &errOut)
 	if code != 0 || !strings.Contains(out.String(), "web1 | on lab.web1: lsblk --json\n") {
 		t.Fatalf("quoted --json: exit %d\n%s", code, out.String())
@@ -286,6 +302,8 @@ func TestRun(t *testing.T) {
 		{[]string{"run", "-t", "lab", "-g", "nosuch", "--", "x"}, exitNotRun, "no hosts in the groups nosuch"},
 		{[]string{"run", "-t", "lab", "-P", "0", "-g", "web", "--", "x"}, exitUsage, "-P needs"},
 		{[]string{"run", "-t", "lab", "-T", "0", "-g", "web", "--", "x"}, exitUsage, `bad value "0" for -T`},
+		{[]string{"run", "-t", "lab", "--json", "--ndjson", "-g", "web", "--", "x"}, exitUsage, "--json or --ndjson, not both"},
+		{[]string{"run", "-t", "lab", "web1", "--", "ls", "--ndjson"}, exitUsage, "--ndjson goes before --"},
 		{[]string{"run", "-t", "lab", "-M", "1g", "-g", "web", "--", "x"}, exitUsage, `bad value "1g" for -M`},
 		{[]string{"run", "-t", "lab", "-M", "0", "-g", "web", "--", "x"}, exitUsage, `bad value "0" for -M`},
 		{[]string{"run", "-t", "lab", "web1", "--max-output=1k", "--", "x"}, exitUsage, "--max-output=1k goes before the target"},
