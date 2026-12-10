@@ -13,6 +13,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"golang.org/x/term"
 
@@ -21,8 +22,8 @@ import (
 	"github.com/malkafen/sx/internal/runner"
 )
 
-const runUsage = `usage: sx run [-t tenant] [--json] [-T time] target [ssh-options] -- command
-       sx run [-t tenant] [--json] [-T time] [-P n] -g groups -- command
+const runUsage = `usage: sx run [-t tenant] [--json] [-T time] [-M size] target [ssh-options] -- command
+       sx run [-t tenant] [--json] [-T time] [-M size] [-P n] -g groups -- command
 
 Runs a command without the TUI on one host or, in parallel, on the hosts of
 groups; group lines start with "host | ". Options of sx run go before the
@@ -33,14 +34,18 @@ target or --.
   -P, --parallel <n>   hosts at a time with -g (default 10)
   -T, --timeout <time> stop the command after this long on each host:
                        30 (seconds), 90s, 5m; exit 124
+  -M, --max-output <size>
+                       keep the first size bytes of stdout and of stderr
+                       of each host, drop the rest: 65536, 64k, 1m
       --json           when all are done: [{host, exit, stdout, stderr,
-                       duration_ms, timed_out, error}]
+                       duration_ms, timed_out, truncated, error}]
 
 Examples:
   sx run web1 -- uptime
   sx run -g web,db -P 4 -- systemctl is-active nginx
   sx run -g prod --json -- df -h /
   sx run -T 30s web1 -- journalctl -f
+  sx run -g web --json -M 64k -- cat /var/log/syslog
   sx run -g prod -- 'lsblk --json'    --json for the remote command
 
 Exit: the command's for one host, 124 timed out; with -g 0 if all exited 0,
@@ -55,6 +60,7 @@ type runResult struct {
 	Stderr     string `json:"stderr"`
 	DurationMs int64  `json:"duration_ms"`
 	TimedOut   bool   `json:"timed_out,omitempty"`
+	Truncated  bool   `json:"truncated,omitempty"`
 	Error      string `json:"error,omitempty"`
 }
 
@@ -79,12 +85,134 @@ func (f *timeoutFlag) Set(v string) error {
 	return nil
 }
 
+// sizeFlag is a number of bytes, with k or m for KiB or MiB.
+type sizeFlag int64
+
+func (f *sizeFlag) String() string { return sizeText(int64(*f)) }
+
+func (f *sizeFlag) Set(v string) error {
+	num, mult := strings.ToLower(v), int64(1)
+	switch {
+	case strings.HasSuffix(num, "k"):
+		num, mult = num[:len(num)-1], 1<<10
+	case strings.HasSuffix(num, "m"):
+		num, mult = num[:len(num)-1], 1<<20
+	}
+	n, err := strconv.ParseInt(num, 10, 64)
+	if err != nil || n <= 0 || n > 1<<40/mult {
+		return errors.New("bad size")
+	}
+	*f = sizeFlag(n * mult)
+	return nil
+}
+
+func sizeText(n int64) string {
+	switch {
+	case n >= 1<<20 && n%(1<<20) == 0:
+		return fmt.Sprintf("%d MiB", n>>20)
+	case n >= 1<<10 && n%(1<<10) == 0:
+		return fmt.Sprintf("%d KiB", n>>10)
+	}
+	return fmt.Sprintf("%d bytes", n)
+}
+
+// capWriter passes on the first left bytes, cut at a UTF-8 character, and
+// drops the rest without an error, so the command is not stopped. The
+// unfinished character at the end of a write waits for the next one or
+// close, so a cut never splits it.
+type capWriter struct {
+	w    io.Writer
+	left int64
+	held []byte
+	cut  bool
+	last byte // the last byte passed on
+}
+
+func (c *capWriter) Write(p []byte) (int, error) {
+	if c.cut {
+		return len(p), nil
+	}
+	q := append(c.held, p...)
+	c.held = nil
+	if int64(len(q)) <= c.left {
+		n := len(q) - partial(q)
+		c.held = append([]byte(nil), q[n:]...)
+		return len(p), c.pass(q[:n])
+	}
+	c.cut = true
+	n := int(c.left)
+	for n > 0 && !utf8.RuneStart(q[n]) {
+		n--
+	}
+	return len(p), c.pass(q[:n])
+}
+
+func (c *capWriter) pass(b []byte) error {
+	if len(b) == 0 {
+		return nil
+	}
+	c.left -= int64(len(b))
+	c.last = b[len(b)-1]
+	_, err := c.w.Write(b)
+	return err
+}
+
+func (c *capWriter) close() {
+	if !c.cut {
+		_ = c.pass(c.held)
+	}
+	c.held = nil
+}
+
+// partial is the length of an unfinished UTF-8 character at the end of b.
+func partial(b []byte) int {
+	for i := len(b) - 1; i >= max(0, len(b)-utf8.UTFMax+1); i-- {
+		if utf8.RuneStart(b[i]) {
+			if utf8.FullRune(b[i:]) {
+				return 0
+			}
+			return len(b) - i
+		}
+	}
+	return 0
+}
+
+// capped wraps stdout and stderr in capWriters of limit bytes (none for 0).
+// done passes on what they hold and tells what was cut, with a newline in
+// front when stderr did not end with one.
+func capped(limit int64, stdout, stderr io.Writer) (out, errOut io.Writer, done func() string) {
+	if limit <= 0 {
+		return stdout, stderr, func() string { return "" }
+	}
+	o, e := &capWriter{w: stdout, left: limit}, &capWriter{w: stderr, left: limit}
+	return o, e, func() string {
+		o.close()
+		e.close()
+		var which []string
+		if o.cut {
+			which = append(which, "stdout")
+		}
+		if e.cut {
+			which = append(which, "stderr")
+		}
+		if len(which) == 0 {
+			return ""
+		}
+		nl := ""
+		if e.last != 0 && e.last != '\n' {
+			nl = "\n"
+		}
+		return fmt.Sprintf("%ssx: %s cut at %s", nl, strings.Join(which, " and "), sizeText(limit))
+	}
+}
+
 func runSub(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("sx run", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	var tenant, groups string
 	var asJSON bool
 	var timeout timeoutFlag
+	var maxOut sizeFlag
 	parallel := 10
 	for _, n := range []string{"t", "tenant"} {
 		fs.StringVar(&tenant, n, "", "")
@@ -97,6 +225,9 @@ func runSub(args []string, stdout, stderr io.Writer) int {
 	}
 	for _, n := range []string{"T", "timeout"} {
 		fs.Var(&timeout, n, "")
+	}
+	for _, n := range []string{"M", "max-output"} {
+		fs.Var(&maxOut, n, "")
 	}
 	fs.BoolVar(&asJSON, "json", false, "")
 	usageErr := func(msg string) int {
@@ -152,13 +283,13 @@ func runSub(args []string, stdout, stderr io.Writer) int {
 		return code
 	}
 	if len(gs) == 0 && !asJSON {
-		return runCommand(t, rest[0], rest[1:], time.Duration(timeout), stdout, stderr)
+		return runCommand(t, rest[0], rest[1:], time.Duration(timeout), int64(maxOut), stdout, stderr)
 	}
 	jobs, code := runJobs(t, gs, rest, command, time.Duration(timeout), stderr)
 	if code != 0 {
 		return code
 	}
-	results := runAll(t, jobs, parallel, asJSON, len(gs) > 0, stdout, stderr)
+	results := runAll(t, jobs, parallel, int64(maxOut), asJSON, len(gs) > 0, stdout, stderr)
 	if asJSON {
 		enc := json.NewEncoder(stdout)
 		enc.SetIndent("", "  ")
@@ -188,11 +319,11 @@ func runSub(args []string, stdout, stderr io.Writer) int {
 	return 1
 }
 
-var runLongFlags = []string{"json", "tenant", "groups", "parallel", "timeout"}
+var runLongFlags = []string{"json", "tenant", "groups", "parallel", "timeout", "max-output"}
 
 // runShortFlags are options of sx run that are also ssh options without a
 // value; ssh would take their value as the remote command.
-var runShortFlags = []string{"-T"}
+var runShortFlags = []string{"-T", "-M"}
 
 // valueAfterTarget returns the first of runShortFlags among the ssh options
 // args that is followed by a value instead of another option or --.
@@ -316,7 +447,7 @@ func stdinTerminal() bool { return term.IsTerminal(int(os.Stdin.Fd())) }
 // runAll runs the jobs, at most parallel at a time, without stdin and with
 // ssh questions refused. Output is collected for JSON, else streamed line
 // by line, with the host name in front for a group.
-func runAll(t string, jobs []runJob, parallel int, asJSON, prefix bool, stdout, stderr io.Writer) []runResult {
+func runAll(t string, jobs []runJob, parallel int, maxOut int64, asJSON, prefix bool, stdout, stderr io.Writer) []runResult {
 	results := make([]runResult, len(jobs))
 	width := 0
 	for _, j := range jobs {
@@ -344,22 +475,34 @@ func runAll(t string, jobs []runJob, parallel int, asJSON, prefix bool, stdout, 
 			defer func() { <-sem }()
 			var out, errOut io.Writer
 			var ob, eb bytes.Buffer
+			var po, pe *lineWriter
 			switch {
 			case asJSON:
 				out, errOut = &ob, &eb
 			case prefix:
 				p := fmt.Sprintf("%-*s | ", width, j.host)
-				po, pe := &lineWriter{mu: &mu, w: stdout, pfx: p}, &lineWriter{mu: &mu, w: stderr, pfx: p}
-				defer po.flush()
+				po, pe = &lineWriter{mu: &mu, w: stdout, pfx: p}, &lineWriter{mu: &mu, w: stderr, pfx: p}
 				defer pe.flush()
 				out, errOut = po, pe
 			default:
 				out, errOut = stdout, stderr
 			}
+			cout, cerr, done := capped(maxOut, out, errOut)
 			start := time.Now()
-			code, err := j.s.Run(nil, out, errOut, false)
+			code, err := j.s.Run(nil, cout, cerr, false)
 			r.DurationMs = time.Since(start).Milliseconds()
+			c := done()
 			r.Exit, r.Stdout, r.Stderr = code, ob.String(), eb.String()
+			if po != nil {
+				po.flush()
+				pe.flush()
+			}
+			if c != "" {
+				r.Truncated = true
+				if !asJSON {
+					fmt.Fprintln(errOut, strings.TrimPrefix(c, "\n"))
+				}
+			}
 			if errors.Is(err, runner.ErrTimeout) {
 				r.TimedOut, r.Error = true, fmt.Sprintf("timed out after %s", j.s.Timeout)
 			} else if err != nil {

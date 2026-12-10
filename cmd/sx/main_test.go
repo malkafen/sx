@@ -240,6 +240,33 @@ func TestRun(t *testing.T) {
 		t.Fatalf("timeout one host: exit %d\n%s", code, errOut.String())
 	}
 	out.Reset()
+	errOut.Reset()
+	code = run([]string{"run", "-t", "lab", "-M", "10", "--json", "-g", "web,db", "--", "x"}, &out, &errOut)
+	rs = nil
+	if err := json.Unmarshal(out.Bytes(), &rs); err != nil || code != 1 || len(rs) != 3 {
+		t.Fatalf("max-output json: exit %d, %v\n%s%s", code, err, out.String(), errOut.String())
+	}
+	if rs[0].Stdout != "on lab.db1" || rs[0].Exit != 3 || !rs[0].Truncated || rs[0].Stderr != "warn lab.d" || rs[0].TimedOut {
+		t.Fatalf("max-output results %+v", rs)
+	}
+	out.Reset()
+	code = run([]string{"run", "-t", "lab", "--max-output=1k", "-g", "web", "--", "x"}, &out, &errOut)
+	if code != 0 || strings.Contains(errOut.String(), "cut") {
+		t.Fatalf("max-output not reached: exit %d\n%s%s", code, out.String(), errOut.String())
+	}
+	out.Reset()
+	code = run([]string{"run", "-t", "lab", "-M", "12", "-g", "web", "--", "x"}, &out, &errOut)
+	if code != 0 || !strings.Contains(out.String(), "web1 | on lab.web1:\n") ||
+		!strings.Contains(errOut.String(), "web1 | warn lab.web\nweb1 | sx: stdout and stderr cut at 12 bytes\n") {
+		t.Fatalf("max-output group: exit %d\n%s%s", code, out.String(), errOut.String())
+	}
+	out.Reset()
+	errOut.Reset()
+	code = run([]string{"run", "-t", "lab", "-M", "4", "web1", "--", "x"}, &out, &errOut)
+	if code != 0 || out.String() != "on l" || errOut.String() != "warn\nsx: web1: stdout and stderr cut at 4 bytes\n" {
+		t.Fatalf("max-output one host: exit %d %q %q", code, out.String(), errOut.String())
+	}
+	out.Reset()
 	code = run([]string{"run", "-t", "lab", "-g", "web", "--", "lsblk --json"}, &out, &errOut)
 	if code != 0 || !strings.Contains(out.String(), "web1 | on lab.web1: lsblk --json\n") {
 		t.Fatalf("quoted --json: exit %d\n%s", code, out.String())
@@ -259,10 +286,14 @@ func TestRun(t *testing.T) {
 		{[]string{"run", "-t", "lab", "-g", "nosuch", "--", "x"}, exitNotRun, "no hosts in the groups nosuch"},
 		{[]string{"run", "-t", "lab", "-P", "0", "-g", "web", "--", "x"}, exitUsage, "-P needs"},
 		{[]string{"run", "-t", "lab", "-T", "0", "-g", "web", "--", "x"}, exitUsage, `bad value "0" for -T`},
+		{[]string{"run", "-t", "lab", "-M", "1g", "-g", "web", "--", "x"}, exitUsage, `bad value "1g" for -M`},
+		{[]string{"run", "-t", "lab", "-M", "0", "-g", "web", "--", "x"}, exitUsage, `bad value "0" for -M`},
+		{[]string{"run", "-t", "lab", "web1", "--max-output=1k", "--", "x"}, exitUsage, "--max-output=1k goes before the target"},
 		{[]string{"run", "-t", "lab", "-T", "soon", "web1", "--", "x"}, exitUsage, `bad value "soon" for -T`},
 		{[]string{"run", "-t", "lab", "web1", "--timeout", "5", "--", "x"}, exitUsage, "--timeout goes before the target"},
 		{[]string{"run", "-t", "lab", "web1", "-T", "1s", "--", "x"}, exitUsage, "-T goes before the target"},
 		{[]string{"run", "-t", "lab", "web1", "-T", "1s", "x"}, exitUsage, "-T goes before the target"},
+		{[]string{"run", "-t", "lab", "web1", "-M", "1k", "--", "x"}, exitUsage, "-M goes before the target"},
 		{[]string{"run", "-t", "nosuch", "-g", "web", "--", "x"}, exitNotRun, "not found"},
 		{[]string{"run", "-t", "lab", "-g", "web", "--", "cat", "/etc/passwd", "--json"}, exitUsage, "--json goes before --"},
 		{[]string{"run", "-t", "lab", "-g", "web", "cat", "--json=true"}, exitUsage, "--json=true goes before --"},
@@ -327,6 +358,33 @@ func TestCp(t *testing.T) {
 		errOut.Reset()
 		if code := run(c.args, &out, &errOut); code != c.code || !strings.Contains(errOut.String(), c.err) {
 			t.Errorf("sx %v: exit %d, stderr %q; want %d, %q", c.args, code, errOut.String(), c.code, c.err)
+		}
+	}
+}
+
+func TestCapWriter(t *testing.T) {
+	for _, c := range []struct {
+		left   int64
+		writes []string
+		want   string
+		cut    bool
+	}{
+		{4, []string{"ab", "cдe", "f"}, "abc", true},
+		{3, []string{"ab\xd0", "\xafz"}, "ab", true},
+		{10, []string{"a\xd0", "\xafb"}, "aЯb", false},
+		{10, []string{"a\xd0"}, "a\xd0", false},
+		{2, []string{"\xff\xfe\xfd"}, "\xff\xfe", true},
+	} {
+		var b bytes.Buffer
+		w := &capWriter{w: &b, left: c.left}
+		for _, p := range c.writes {
+			if n, err := w.Write([]byte(p)); n != len(p) || err != nil {
+				t.Fatalf("write %q: %d %v", p, n, err)
+			}
+		}
+		w.close()
+		if b.String() != c.want || w.cut != c.cut {
+			t.Errorf("%d %q: got %q, cut %v; want %q, %v", c.left, c.writes, b.String(), w.cut, c.want, c.cut)
 		}
 	}
 }
