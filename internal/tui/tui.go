@@ -324,6 +324,14 @@ func readControl(r io.Reader, p *tea.Program) {
 				p.Send(openMsg{o})
 			}
 		}
+		if rest, ok := strings.CutPrefix(sc.Text(), server.CtlReq); ok {
+			id, js, _ := strings.Cut(rest, " ")
+			var r server.Request
+			if err := json.Unmarshal([]byte(js), &r); err != nil {
+				r.Op = ""
+			}
+			p.Send(requestMsg{id, r})
+		}
 	}
 }
 
@@ -504,6 +512,8 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 	case openMsg:
 		return m, m.openRequest(msg.o)
+	case requestMsg:
+		return m, m.answer(msg)
 	case paneOutputMsg:
 		return m, m.paneOutput(msg.p)
 	case connEventMsg:

@@ -27,6 +27,7 @@ const usage = `usage: sx [-t tenant] [-f filter] [-n name] [-g groups] [target [
        sx -l [--json] [-t tenant] [filter]
        sx run [-t tenant] [--json] [-P n] (target | -g groups) -- command
        sx cp [-t tenant] [-r] [-p] source... target
+       sx pane (ls | capture pane | send pane [text]) [options]
 
 Terminal UI for SSH hosts. A target is a saved host, a unique part of its
 name, or a new [user@]host[:port], saved after the login. With -- command
@@ -49,7 +50,7 @@ Examples:
   sx -n db1 -g prod deploy@192.0.2.5 -p 2222
   sx web1 -- uptime                   run once, no TUI
   sx -l --json -t lab prod            hosts of lab matching "prod"
-  sx run -h, sx cp -h                 help on run and cp
+  sx run -h, sx cp -h, sx pane -h     help on run, cp and pane
 
 Exit: 2 sx could not run the command, 64 usage error. Vault master password
 without a terminal: SX_MASTER. Keys in sx: ?.
@@ -73,6 +74,9 @@ func main() {
 }
 
 func run(args []string, stdout, stderr io.Writer) int {
+	if len(args) > 0 && args[0] == "pane" {
+		return paneSub(args[1:], stdout, stderr)
+	}
 	if len(args) > 0 && (args[0] == "run" || args[0] == "cp") {
 		if err := secure.NoDump(); err != nil {
 			fmt.Fprintln(stderr, "sx: warning:", err)
