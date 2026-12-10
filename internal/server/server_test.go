@@ -21,7 +21,8 @@ func (b *syncBuf) Write(p []byte) (int, error) { b.mu.Lock(); defer b.mu.Unlock(
 func (b *syncBuf) String() string              { b.mu.Lock(); defer b.mu.Unlock(); return b.b.String() }
 
 // fakeTUI echoes lines; "detach" asks the server to detach, "open" prints
-// the open request it got, "quit" exits 7.
+// the open request it got, "answer" answers the request it got, "quit"
+// exits 7.
 const fakeTUI = `#!/bin/sh
 stty -echo
 echo READY
@@ -29,6 +30,7 @@ while read -r l; do
   case "$l" in
   detach) echo detach >&3 ;;
   open) read -r o <&3; echo "GOT $o" ;;
+  answer) read -r q <&3; set -- $q; echo "REQ $3"; echo "reply $2 {\"lines\":[\"ok\"]}" >&3 ;;
   quit) exit 7 ;;
   *) echo "ECHO $l" ;;
   esac
@@ -186,4 +188,47 @@ func TestServerEarlyExit(t *testing.T) {
 		t.Fatalf("%+v %q", r, a.out.String())
 	}
 	<-done
+}
+
+func TestServerRequest(t *testing.T) {
+	old := replyTimeout
+	replyTimeout = 300 * time.Millisecond
+	t.Cleanup(func() { replyTimeout = old })
+	dir := t.TempDir()
+	prog := filepath.Join(dir, "tui")
+	if err := os.WriteFile(prog, []byte(fakeTUI), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	sock := filepath.Join(dir, "run", "server.sock")
+	if _, err := Ask(sock, Request{Op: "panes"}); err != ErrNoServer {
+		t.Fatalf("ask without server: %v", err)
+	}
+	go func() { _, _ = Serve(sock, exec.Command(prog)) }()
+	a := attach(t, sock, "")
+	a.wait(t, "READY")
+	if rep, err := Ask(sock, Request{Op: "panes"}); err != nil || rep.Error != "sx did not answer" {
+		t.Fatalf("no answer: %+v %v", rep, err)
+	}
+	io.WriteString(a.in, "answer\n") // takes the request that was not answered
+	got := make(chan Reply, 1)
+	go func() {
+		rep, err := Ask(sock, Request{Op: "capture", Pane: "1.1"})
+		if err != nil {
+			t.Error(err)
+		}
+		got <- rep
+	}()
+	time.Sleep(100 * time.Millisecond)
+	io.WriteString(a.in, "answer\n")
+	select {
+	case rep := <-got:
+		if len(rep.Lines) != 1 || rep.Lines[0] != "ok" {
+			t.Fatalf("reply %+v", rep)
+		}
+		a.wait(t, `REQ {"op":"capture","pane":"1.1"}`)
+	case <-time.After(5 * time.Second):
+		t.Fatal("no reply")
+	}
+	io.WriteString(a.in, "quit\n")
+	a.end(t)
 }

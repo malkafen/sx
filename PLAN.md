@@ -45,6 +45,7 @@ sx [-t tenant] [-f filter] [-n name] [-g groups] [target [ssh options] [-- comma
 sx -l [--json] [-t tenant] [filter]
 sx run [-t tenant] [--json|--ndjson] [-T time] [-M size] [-P n] (target [ssh options] | -g groups) -- command
 sx cp [-t tenant] [-r] [-p] source... target
+sx pane (ls | capture pane | send pane [text]) [options]
 
   -t, --tenant <t>   tenant (default: the last used one, else global);
                      a missing tenant is created after a confirmation in the TUI
@@ -80,6 +81,13 @@ option (-json, --tenant, ...) among the ssh options of a target.
 sx cp: scp -F <generated ssh_config> -- <operands>, host:path (host without "/") resolved
 like a target but only to saved hosts (the alias carries user, port, key, jump); one remote
 host per copy; vault passwords through askpass as for ssh; exit: scp's (2: sx failed).
+
+sx pane: a request frame ('r', JSON) on the server socket instead of the hello; the
+server passes it to the TUI on the control socket (`req <id> <json>`) and its answer back
+(`reply <id> <json>`, 10 s at most) as one 'R' frame, then closes. ls lists the panes of
+all tabs (tenant/tab.pane, host, state); capture is the plain text of the screen or of the
+last n lines of history and screen; send types text and named keys into one pane (no
+multi-input) and shows a brief status. No server (detach: false, sx inside sx): exit 2.
 ```
 
 Examples:
