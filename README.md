@@ -49,7 +49,9 @@ Servers are reached with `sx` (never plain ssh/scp):
 - `sx -l --json [-t tenant] [filter]` lists the hosts: name, address, groups, note, jump.
 - `sx run [-t tenant] HOST -- CMD` runs a command; the exit code is the command's.
 - `sx run [-t tenant] -g GROUP --json -- CMD` runs it on every host of a group in parallel:
-  [{host, exit, stdout, stderr, duration_ms, error}].
+  [{host, exit, stdout, stderr, duration_ms, timed_out, error}].
+- `sx run -T 60 ...` stops the command after 60 seconds (exit 124); use it for anything that
+  may not end by itself (`tail -f`, a stuck package manager).
 - `sx cp [-t tenant] [-r] SRC HOST:PATH` / `sx cp HOST:PATH DST` copies files.
 - Exit 2 means sx could not run the command (unknown host, master password needed); 255 is ssh.
 ```
@@ -68,7 +70,7 @@ Servers are reached with `sx` (never plain ssh/scp):
 sx [-t tenant] [-f filter] [-n name] [-g groups] [target [ssh options]]
 sx [-t tenant] target [ssh options] -- command
 sx -l [--json] [-t tenant] [filter]
-sx run [-t tenant] [--json] [-P n] (target [ssh options] | -g groups) -- command
+sx run [-t tenant] [--json] [-T time] [-P n] (target [ssh options] | -g groups) -- command
 sx cp [-t tenant] [-r] [-p] source... target
 ```
 
@@ -136,8 +138,9 @@ sx web1 -- 'cat > /tmp/motd' < motd.txt
 
 ```sh
 sx run -g prod -- systemctl is-active nginx    # every host in prod, 10 at a time (-P n)
-sx run -g web,db --json -- df -h /             # [{host, exit, stdout, stderr, duration_ms, error}]
+sx run -g web,db --json -- df -h /             # [{host, exit, stdout, stderr, duration_ms, timed_out, error}]
 sx run --json web1 -- cat /etc/os-release      # one host as JSON, exit code of the command
+sx run -T 30s -g web -- journalctl -fu nginx   # stop it after 30 seconds on each host
 ```
 
 - `-g` takes the saved hosts in any of the groups, by name; each line of their output comes
@@ -147,11 +150,16 @@ sx run --json web1 -- cat /etc/os-release      # one host as JSON, exit code of 
 - Exit code: the command's for one host; for a group 0 when every host exited 0, else 1 with
   `sx: 2 of 5 hosts failed: web2 (exit 3), db1 (exit 255)` on stderr; 2 when nothing ran.
 - `--json` prints the results after all hosts are done, in the order of the names.
+- `-T` / `--timeout` (`30` seconds, `90s`, `5m`) stops ssh on a host that is not done in time:
+  SIGTERM, SIGKILL 2 seconds later. Its exit is 124, `sx: web1: timed out after 30s` on stderr,
+  `"timed_out": true` in JSON, with the output it gave so far. ssh closes the connection, but
+  a remote command that neither reads nor writes may go on running on the host; to be sure,
+  also limit it there: `sx run -T 70 web1 -- timeout 60 ./job`.
 - Options of `sx run` go before the target or `--`. A `--json` after `--`
   (`sx run -g prod -- cat /etc/passwd --json`) is a usage error instead of text output; to pass
   it to the remote command, quote the command: `sx run -g prod -- 'lsblk --json'`.
-  `--tenant`, `--groups`, `--parallel` or `--json` among the ssh options after a target are an
-  error too.
+  `--tenant`, `--groups`, `--parallel`, `--timeout` or `--json` among the ssh options after a
+  target are an error too, and so is `-T 30` there (ssh's `-T` would run `30` on the host).
 - A saved host named `run` is reached as `sx -t tenant run`.
 
 ### Copying files

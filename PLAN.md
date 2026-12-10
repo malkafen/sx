@@ -43,7 +43,7 @@ Confirmed (2026-11-30):
 ```
 sx [-t tenant] [-f filter] [-n name] [-g groups] [target [ssh options] [-- command]]
 sx -l [--json] [-t tenant] [filter]
-sx run [-t tenant] [--json] [-P n] (target [ssh options] | -g groups) -- command
+sx run [-t tenant] [--json] [-T time] [-P n] (target [ssh options] | -g groups) -- command
 sx cp [-t tenant] [-r] [-p] source... target
 
   -t, --tenant <t>   tenant (default: the last used one, else global);
@@ -68,7 +68,8 @@ sx cp [-t tenant] [-r] [-p] source... target
 
 sx run: the first word "run" (a host named run: sx -t t run). One target: as `target --
 command`; --json collects stdout/stderr and prints [{host, exit, stdout, stderr,
-duration_ms, error}]. -g groups: the hosts in any of the groups, sorted by name, -P at a
+duration_ms, timed_out, error}]. -T time (30, 90s, 5m): SIGTERM to ssh when it runs out,
+SIGKILL and closed pipes 2 s later, exit 124 (`timeout(1)`), output so far kept. -g groups: the hosts in any of the groups, sorted by name, -P at a
 time (10), no stdin, ssh questions refused, one master password for all (tty or SX_MASTER);
 lines prefixed "name | "; exit 0 if all exited 0, else 1 (2: nothing ran). Usage error
 (64): --json as a word of the command (a quoted command passes it on), or a long sx run

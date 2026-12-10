@@ -252,7 +252,8 @@ type Event struct {
 // Exited event Finish ends the session.
 type Session struct {
 	req     Request
-	Host    string // saved host name, "" for a new address
+	Host    string        // saved host name, "" for a new address
+	Timeout time.Duration // Run: stop ssh after this long, see runner.Spec
 	addr    *adhoc
 	chain   []*config.Host
 	base    []string
@@ -543,7 +544,7 @@ func (s *Session) startLocal(rows, cols int) error {
 func (s *Session) Run(stdin io.Reader, stdout, stderr io.Writer, interactive bool) (int, error) {
 	dest := append(append([]string{}, s.opts...), "--", s.dest())
 	args := append(s.timeout(dest), dest...)
-	return s.exec(SSHProg, "ssh", append(args, s.command...), stdin, stdout, stderr, interactive)
+	return s.exec(SSHProg, "ssh", append(args, s.command...), stdin, stdout, stderr, interactive, s.Timeout)
 }
 
 // SCPProg is the scp binary; replaced in tests.
@@ -555,7 +556,7 @@ func (s *Session) RemotePath(path string) string { return s.dest() + ":" + path 
 // Copy runs scp with args (options, then operands made with RemotePath)
 // the way Run runs ssh: with the session's ssh_config and stored passwords.
 func (s *Session) Copy(args []string, stdout, stderr io.Writer, interactive bool) (int, error) {
-	return s.exec(SCPProg, "scp", append(s.timeout([]string{s.dest()}), args...), nil, stdout, stderr, interactive)
+	return s.exec(SCPProg, "scp", append(s.timeout([]string{s.dest()}), args...), nil, stdout, stderr, interactive, 0)
 }
 
 // timeout is the base arguments plus a ConnectTimeout unless the ssh
@@ -570,18 +571,18 @@ func (s *Session) timeout(dest []string) []string {
 
 // exec runs prog with the session's stored passwords through askpass and
 // records the use of a saved host as op.
-func (s *Session) exec(prog, op string, args []string, stdin io.Reader, stdout, stderr io.Writer, interactive bool) (int, error) {
+func (s *Session) exec(prog, op string, args []string, stdin io.Reader, stdout, stderr io.Writer, interactive bool, timeout time.Duration) (int, error) {
 	var ask askpass.AskFunc
 	if !interactive {
 		ask = func(askpass.Prompt) (string, bool, bool) { return "", false, true }
 	}
 	started := time.Now()
-	code, err := runner.Exec(runner.Spec{Prog: prog, Args: args, Creds: s.creds, Ask: ask}, stdin, stdout, stderr)
+	code, err := runner.Exec(runner.Spec{Prog: prog, Args: args, Creds: s.creds, Ask: ask, Timeout: timeout}, stdin, stdout, stderr)
 	for i := range s.creds {
 		s.creds[i].Password = ""
 	}
 	s.creds = nil
-	if err == nil && s.Host != "" {
+	if (err == nil || errors.Is(err, runner.ErrTimeout)) && s.Host != "" {
 		_ = history.Append(s.req.Tenant, history.Record{
 			Host: s.Host, Op: op, DurationMs: time.Since(started).Milliseconds(), Exit: code,
 		})

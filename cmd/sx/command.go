@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"strings"
+	"time"
 
 	"golang.org/x/term"
 
@@ -32,7 +33,7 @@ func hasCommand(args []string) bool {
 	return len(cmd) > 0
 }
 
-func runCommand(t, target string, args []string, stdout, stderr io.Writer) int {
+func runCommand(t, target string, args []string, timeout time.Duration, stdout, stderr io.Writer) int {
 	fail := func(err error) int {
 		fmt.Fprintln(stderr, "sx:", err)
 		return exitNotRun
@@ -59,7 +60,12 @@ func runCommand(t, target string, args []string, stdout, stderr io.Writer) int {
 			return fail(err)
 		}
 	}
+	s.Timeout = timeout
 	code, err := s.Run(os.Stdin, stdout, stderr, interactive)
+	if errors.Is(err, runner.ErrTimeout) {
+		fmt.Fprintf(stderr, "sx: %s: timed out after %s\n", s.Label(), timeout)
+		return code
+	}
 	if err != nil {
 		return fail(err)
 	}

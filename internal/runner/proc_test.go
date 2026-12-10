@@ -84,3 +84,26 @@ func TestKillTwice(t *testing.T) {
 	p.Kill()
 	<-p.done
 }
+
+// TestExecTimeout checks that Exec stops a program that runs too long, also
+// when a child keeps its output pipe open, and returns ErrTimeout.
+func TestExecTimeout(t *testing.T) {
+	old := timeoutGrace
+	timeoutGrace = 200 * time.Millisecond
+	t.Cleanup(func() { timeoutGrace = old })
+	for _, script := range []string{"echo started; exec sleep 30", "echo started; sleep 30 & wait"} {
+		var out bytes.Buffer
+		start := time.Now()
+		code, err := Exec(Spec{Prog: "sh", Args: []string{"-c", script}, Timeout: 300 * time.Millisecond}, nil, &out, &out)
+		if code != ExitTimeout || err != ErrTimeout || out.String() != "started\n" {
+			t.Errorf("%q: exit %d, %v, output %q", script, code, err, out.String())
+		}
+		if d := time.Since(start); d > 5*time.Second {
+			t.Errorf("%q: took %s", script, d)
+		}
+	}
+	code, err := Exec(Spec{Prog: "sh", Args: []string{"-c", "exit 3"}, Timeout: time.Minute}, nil, nil, nil)
+	if code != 3 || err != nil {
+		t.Errorf("in time: exit %d, %v", code, err)
+	}
+}

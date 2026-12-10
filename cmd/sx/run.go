@@ -3,11 +3,13 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"os"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -19,8 +21,8 @@ import (
 	"github.com/malkafen/sx/internal/runner"
 )
 
-const runUsage = `usage: sx run [-t tenant] [--json] target [ssh-options] -- command
-       sx run [-t tenant] [--json] [-P n] -g groups -- command
+const runUsage = `usage: sx run [-t tenant] [--json] [-T time] target [ssh-options] -- command
+       sx run [-t tenant] [--json] [-T time] [-P n] -g groups -- command
 
 Runs a command without the TUI on one host or, in parallel, on the hosts of
 groups; group lines start with "host | ". Options of sx run go before the
@@ -29,17 +31,20 @@ target or --.
   -t, --tenant <t>     tenant (default: last used, else global)
   -g, --groups <g>     hosts in any of these groups, comma-separated
   -P, --parallel <n>   hosts at a time with -g (default 10)
+  -T, --timeout <time> stop the command after this long on each host:
+                       30 (seconds), 90s, 5m; exit 124
       --json           when all are done: [{host, exit, stdout, stderr,
-                       duration_ms, error}]
+                       duration_ms, timed_out, error}]
 
 Examples:
   sx run web1 -- uptime
   sx run -g web,db -P 4 -- systemctl is-active nginx
   sx run -g prod --json -- df -h /
+  sx run -T 30s web1 -- journalctl -f
   sx run -g prod -- 'lsblk --json'    --json for the remote command
 
-Exit: the command's for one host; with -g 0 if all exited 0, else 1;
-2 nothing ran; 64 usage error. Without a terminal ssh questions are refused
+Exit: the command's for one host, 124 timed out; with -g 0 if all exited 0,
+else 1; 2 nothing ran; 64 usage error. Without a terminal ssh questions are refused
 and the vault master password comes from SX_MASTER.
 `
 
@@ -49,7 +54,29 @@ type runResult struct {
 	Stdout     string `json:"stdout"`
 	Stderr     string `json:"stderr"`
 	DurationMs int64  `json:"duration_ms"`
+	TimedOut   bool   `json:"timed_out,omitempty"`
 	Error      string `json:"error,omitempty"`
+}
+
+// timeoutFlag is a duration given as seconds (30) or with a unit (90s, 5m).
+type timeoutFlag time.Duration
+
+func (f *timeoutFlag) String() string { return time.Duration(*f).String() }
+
+func (f *timeoutFlag) Set(v string) error {
+	d, err := time.ParseDuration(v)
+	if err != nil {
+		n, nerr := strconv.ParseUint(v, 10, 32)
+		if nerr != nil {
+			return err
+		}
+		d = time.Duration(n) * time.Second
+	}
+	if d <= 0 {
+		return errors.New("must be positive")
+	}
+	*f = timeoutFlag(d)
+	return nil
 }
 
 func runSub(args []string, stdout, stderr io.Writer) int {
@@ -57,6 +84,7 @@ func runSub(args []string, stdout, stderr io.Writer) int {
 	fs.SetOutput(io.Discard)
 	var tenant, groups string
 	var asJSON bool
+	var timeout timeoutFlag
 	parallel := 10
 	for _, n := range []string{"t", "tenant"} {
 		fs.StringVar(&tenant, n, "", "")
@@ -66,6 +94,9 @@ func runSub(args []string, stdout, stderr io.Writer) int {
 	}
 	for _, n := range []string{"P", "parallel"} {
 		fs.IntVar(&parallel, n, 10, "")
+	}
+	for _, n := range []string{"T", "timeout"} {
+		fs.Var(&timeout, n, "")
 	}
 	fs.BoolVar(&asJSON, "json", false, "")
 	usageErr := func(msg string) int {
@@ -109,6 +140,9 @@ func runSub(args []string, stdout, stderr io.Writer) int {
 		if f := runFlag(opts, runLongFlags, true); f != "" {
 			return usageErr(f + " goes before the target")
 		}
+		if f := valueAfterTarget(rest[1:]); f != "" {
+			return usageErr(f + " goes before the target")
+		}
 	}
 	if f := runFlag(remote, []string{"json"}, false); f != "" {
 		return usageErr(f + " goes before --")
@@ -118,9 +152,9 @@ func runSub(args []string, stdout, stderr io.Writer) int {
 		return code
 	}
 	if len(gs) == 0 && !asJSON {
-		return runCommand(t, rest[0], rest[1:], stdout, stderr)
+		return runCommand(t, rest[0], rest[1:], time.Duration(timeout), stdout, stderr)
 	}
-	jobs, code := runJobs(t, gs, rest, command, stderr)
+	jobs, code := runJobs(t, gs, rest, command, time.Duration(timeout), stderr)
 	if code != 0 {
 		return code
 	}
@@ -138,7 +172,10 @@ func runSub(args []string, stdout, stderr io.Writer) int {
 	}
 	var failed []string
 	for _, r := range results {
-		if r.Exit != 0 {
+		switch {
+		case r.TimedOut:
+			failed = append(failed, r.Host+" (timed out)")
+		case r.Exit != 0:
 			failed = append(failed, fmt.Sprintf("%s (exit %d)", r.Host, r.Exit))
 		}
 	}
@@ -151,7 +188,25 @@ func runSub(args []string, stdout, stderr io.Writer) int {
 	return 1
 }
 
-var runLongFlags = []string{"json", "tenant", "groups", "parallel"}
+var runLongFlags = []string{"json", "tenant", "groups", "parallel", "timeout"}
+
+// runShortFlags are options of sx run that are also ssh options without a
+// value; ssh would take their value as the remote command.
+var runShortFlags = []string{"-T"}
+
+// valueAfterTarget returns the first of runShortFlags among the ssh options
+// args that is followed by a value instead of another option or --.
+func valueAfterTarget(args []string) string {
+	for i, a := range args {
+		if a == "--" || i+1 == len(args) {
+			break
+		}
+		if next := args[i+1]; slices.Contains(runShortFlags, a) && next != "--" && !strings.HasPrefix(next, "-") {
+			return a
+		}
+	}
+	return ""
+}
 
 // runFlag returns the first of args that sets one of the flags names of
 // sx run: --name or --name=value, with single also -name.
@@ -192,7 +247,7 @@ type runJob struct {
 
 // runJobs prepares the sessions: the hosts of groups gs, else the target
 // in rest[0] with its ssh options.
-func runJobs(t string, gs, rest, command []string, stderr io.Writer) ([]runJob, int) {
+func runJobs(t string, gs, rest, command []string, timeout time.Duration, stderr io.Writer) ([]runJob, int) {
 	fail := func(err error) ([]runJob, int) {
 		fmt.Fprintln(stderr, "sx:", err)
 		return nil, exitNotRun
@@ -219,6 +274,9 @@ func runJobs(t string, gs, rest, command []string, stderr io.Writer) ([]runJob, 
 	}
 	var need []string
 	for _, j := range jobs {
+		if j.s != nil {
+			j.s.Timeout = timeout
+		}
 		if j.err == nil && j.s.NeedsVault() {
 			need = append(need, j.s.PasswordHosts()...)
 		}
@@ -302,11 +360,13 @@ func runAll(t string, jobs []runJob, parallel int, asJSON, prefix bool, stdout, 
 			code, err := j.s.Run(nil, out, errOut, false)
 			r.DurationMs = time.Since(start).Milliseconds()
 			r.Exit, r.Stdout, r.Stderr = code, ob.String(), eb.String()
-			if err != nil {
+			if errors.Is(err, runner.ErrTimeout) {
+				r.TimedOut, r.Error = true, fmt.Sprintf("timed out after %s", j.s.Timeout)
+			} else if err != nil {
 				r.Exit, r.Error = exitNotRun, err.Error()
-				if !asJSON {
-					fmt.Fprintf(errOut, "sx: %v\n", err)
-				}
+			}
+			if err != nil && !asJSON {
+				fmt.Fprintf(errOut, "sx: %s\n", r.Error)
 			}
 		}()
 	}
