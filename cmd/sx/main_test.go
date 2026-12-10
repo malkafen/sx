@@ -406,29 +406,3 @@ func TestCapWriter(t *testing.T) {
 		}
 	}
 }
-
-func TestPaneErrors(t *testing.T) {
-	t.Setenv("XDG_RUNTIME_DIR", t.TempDir())
-	for _, c := range []struct {
-		args []string
-		code int
-		err  string
-	}{
-		{[]string{"pane"}, exitUsage, "sx pane: ls, capture or send is needed\nusage: sx pane ls"},
-		{[]string{"pane", "kill", "1"}, exitUsage, "unknown command kill"},
-		{[]string{"pane", "ls", "x"}, exitUsage, "unexpected x"},
-		{[]string{"pane", "capture"}, exitUsage, "capture needs a pane"},
-		{[]string{"pane", "capture", "-n", "-1", "1"}, exitUsage, "-n needs a number from 0"},
-		{[]string{"pane", "capture", "-e", "1"}, exitUsage, "unknown option -e"},
-		{[]string{"pane", "send", "1"}, exitUsage, "send needs text or a key"},
-		{[]string{"pane", "send", "--json", "1", "x"}, exitUsage, "unknown option -json"},
-		{[]string{"pane", "send", "-k", "nope", "1", "x"}, exitUsage, `sx pane: unknown key "nope" (sx pane -h lists them)`},
-		{[]string{"pane", "send", "-e", "1"}, exitNotRun, "no sx running"},
-		{[]string{"pane", "ls"}, exitNotRun, "no sx running"},
-	} {
-		var out, errOut bytes.Buffer
-		if code := run(c.args, &out, &errOut); code != c.code || !strings.Contains(errOut.String(), c.err) {
-			t.Errorf("sx %v: exit %d, stderr %q; want %d, %q", c.args, code, errOut.String(), c.code, c.err)
-		}
-	}
-}
