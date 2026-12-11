@@ -96,7 +96,11 @@ func TestShare(t *testing.T) {
 	if sh.LastRead().IsZero() {
 		t.Fatal("last read")
 	}
-	if code, _ := get(t, c, strings.Replace(u, sh.token, "x"+sh.token[1:], 1)+"panes"); code != 404 {
+	other := "x"
+	if sh.token[0] == 'x' {
+		other = "y"
+	}
+	if code, _ := get(t, c, strings.Replace(u, sh.token, other+sh.token[1:], 1)+"panes"); code != 404 {
 		t.Fatalf("wrong token: %d", code)
 	}
 	if code, _ := get(t, c, u+"panes", "Origin", "http://example.com"); code != 403 {
