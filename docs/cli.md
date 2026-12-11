@@ -74,7 +74,7 @@ sx web1 -- 'cat > /tmp/motd' < motd.txt
 sx run -g prod -- systemctl is-active nginx    # every host in prod, 10 at a time (-P n)
 sx run -g web,db --json -- df -h /             # [{host, exit, stdout, stderr, duration_ms, timed_out, truncated, error}]
 sx run --json web1 -- cat /etc/os-release      # one host as JSON, exit code of the command
-sx run -T 30s -g web -- journalctl -fu nginx   # stop it after 30 seconds on each host
+sx run -T 30s -g web -- journalctl -fu nginx   # close ssh after 30 seconds on each host
 sx run -M 64k --json -g web -- cat /var/log/syslog   # the first 64 KiB of each output
 sx run --ndjson -g prod -- apt-get -s upgrade  # a JSON line per host as it is done
 ```

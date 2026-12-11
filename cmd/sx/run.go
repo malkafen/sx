@@ -32,8 +32,8 @@ target or --.
   -t, --tenant <t>     tenant (default: last used, else global)
   -g, --groups <g>     hosts in any of these groups, comma-separated
   -P, --parallel <n>   hosts at a time with -g (default 10)
-  -T, --timeout <time> stop the command after this long on each host:
-                       30 (seconds), 90s, 5m; exit 124
+  -T, --timeout <time> stop ssh after this long on each host:
+                       30 (seconds), 90s, 5m; exit 124; the remote command may continue
   -M, --max-output <size>
                        keep the first size bytes of stdout and of stderr
                        of each host, drop the rest: 65536, 64k, 1m
