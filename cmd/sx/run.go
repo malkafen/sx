@@ -2,7 +2,6 @@ package main
 
 import (
 	"bytes"
-	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -63,6 +62,8 @@ type runResult struct {
 	TimedOut   bool   `json:"timed_out,omitempty"`
 	Truncated  bool   `json:"truncated,omitempty"`
 	Error      string `json:"error,omitempty"`
+	outData    *outputChunks
+	errData    *outputChunks
 }
 
 // timeoutFlag is a duration given as seconds (30) or with a unit (90s, 5m).
@@ -294,24 +295,29 @@ func runSub(args []string, stdout, stderr io.Writer) int {
 	if code != 0 {
 		return code
 	}
-	var emit func(runResult)
+	var emit func(*runResult)
+	var emitErr error
 	if ndjson {
 		var mu sync.Mutex
-		emit = func(r runResult) {
-			b, _ := json.Marshal(r)
+		emit = func(r *runResult) {
 			mu.Lock()
 			defer mu.Unlock()
-			stdout.Write(append(b, '\n'))
+			if emitErr == nil {
+				emitErr = writeJSONResult(stdout, r, false)
+				if emitErr == nil {
+					_, emitErr = io.WriteString(stdout, "\n")
+				}
+			}
+			r.outData, r.errData = nil, nil
 		}
 	}
 	results := runAll(t, jobs, parallel, int64(maxOut), asJSON || ndjson, len(gs) > 0, emit, stdout, stderr)
 	if asJSON {
-		enc := json.NewEncoder(stdout)
-		enc.SetIndent("", "  ")
-		if err := enc.Encode(results); err != nil {
-			fmt.Fprintln(stderr, "sx:", err)
-			return 1
-		}
+		emitErr = writeJSONResults(stdout, results)
+	}
+	if emitErr != nil {
+		fmt.Fprintln(stderr, "sx:", emitErr)
+		return 1
 	}
 	if len(gs) == 0 {
 		return results[0].Exit
@@ -464,7 +470,7 @@ func stdinTerminal() bool { return term.IsTerminal(int(os.Stdin.Fd())) }
 // ssh questions refused. Output is collected for JSON, else streamed line
 // by line, with the host name in front for a group. emit, if set, gets each
 // result as soon as it is final.
-func runAll(t string, jobs []runJob, parallel int, maxOut int64, asJSON, prefix bool, emit func(runResult), stdout, stderr io.Writer) []runResult {
+func runAll(t string, jobs []runJob, parallel int, maxOut int64, asJSON, prefix bool, emit func(*runResult), stdout, stderr io.Writer) []runResult {
 	results := make([]runResult, len(jobs))
 	width := 0
 	for _, j := range jobs {
@@ -484,7 +490,7 @@ func runAll(t string, jobs []runJob, parallel int, maxOut int64, asJSON, prefix 
 				mu.Unlock()
 			}
 			if emit != nil {
-				emit(*r)
+				emit(r)
 			}
 			continue
 		}
@@ -494,7 +500,7 @@ func runAll(t string, jobs []runJob, parallel int, maxOut int64, asJSON, prefix 
 			sem <- struct{}{}
 			defer func() { <-sem }()
 			var out, errOut io.Writer
-			var ob, eb bytes.Buffer
+			var ob, eb outputChunks
 			var po, pe *lineWriter
 			switch {
 			case asJSON:
@@ -511,7 +517,10 @@ func runAll(t string, jobs []runJob, parallel int, maxOut int64, asJSON, prefix 
 			code, err := j.s.Run(nil, cout, cerr, false)
 			r.DurationMs = time.Since(start).Milliseconds()
 			c := done()
-			r.Exit, r.Stdout, r.Stderr = code, ob.String(), eb.String()
+			r.Exit = code
+			if asJSON {
+				r.outData, r.errData = &ob, &eb
+			}
 			if po != nil {
 				po.flush()
 				pe.flush()
@@ -531,7 +540,7 @@ func runAll(t string, jobs []runJob, parallel int, maxOut int64, asJSON, prefix 
 				fmt.Fprintf(errOut, "sx: %s\n", r.Error)
 			}
 			if emit != nil {
-				emit(*r)
+				emit(r)
 			}
 		}()
 	}
