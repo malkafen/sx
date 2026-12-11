@@ -24,6 +24,10 @@ and the secrets in one place, and gives both a person and an agent the same shor
 `sx web1` opens a session in the TUI, `sx run web1 -- uptime` runs a command and returns its
 exit code. A failed login never waits for input, so an agent does not hang.
 
+sx is one self-contained tool for both: the host list with ready connection settings, the
+sessions, and a way to let an agent watch a session. Tabs and panes are there for working
+with hosts; sx is not meant to replace tmux.
+
 ## Install
 
 With [Homebrew](https://brew.sh) (macOS and Linux):
@@ -64,10 +68,6 @@ Servers are reached with `sx` (never plain ssh/scp):
 - Exit 2 means sx could not run the command (unknown host, master password needed); 255 is ssh.
 ```
 
-For a server where a person types every command and the agent only watches, the person
-shares the session with prefix `A` and hands the agent a read-only link (see
-[Agent access](docs/tui.md#agent-access-an-agent-watches-a-session)).
-
 - Nothing waits for an answer without a terminal: an unknown host key or a password that
   is not stored fails at once with a message on stderr.
 - Hosts with a stored password need the vault's master password: set `SX_MASTER` in the
@@ -75,6 +75,21 @@ shares the session with prefix `A` and hands the agent a read-only link (see
   to ssh only through askpass), or keep such hosts out of the agent's reach.
 - The agent and the person share the same hosts and history; `sx -l` shows what the agent
   may reach, `-t` keeps clients or environments apart.
+
+### Production servers: you type, the agent watches
+
+For production, the recommended mode is to keep the agent's hands off the server: sx does not
+limit which saved hosts `sx run` reaches, so keep production hosts out of the agent's sx (no
+`SX_MASTER`, no keys it can use, or a separate user). Open the session yourself and share it
+with prefix `A`; the agent gets a read-only link, reads the screen and the history, explains
+the output and suggests commands, and you decide what to type. There is no request that types
+into a pane; the tab bar shows `◉ AI` while a share is live, and you can pause it before
+showing a secret or stop it at any time
+(see [Agent access](docs/tui.md#agent-access-an-agent-watches-a-session)).
+
+`SX_MASTER` gives the agent every host with a stored password, and tenants (`-t`) only keep
+hosts apart, they do not restrict the agent. Let it run commands on its own only where a
+mistake is cheap: lab, staging, read-only checks.
 
 ## Usage
 
