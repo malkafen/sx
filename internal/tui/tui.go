@@ -377,7 +377,20 @@ func (m *model) openNow(o Options) tea.Cmd {
 	}
 	if o.Tenant != "" && o.Tenant != m.tenant {
 		if !app.TenantExists(o.Tenant) {
-			m.setStatus(fmt.Sprintf("tenant %q does not exist (ctrl+t creates it)", o.Tenant), true)
+			tenant := o.Tenant
+			m.ov = &confirm{
+				ttl:  "new tenant",
+				text: []string{fmt.Sprintf("Tenant %q does not exist. Create it? [y/N]", tenant)},
+				yes: func(m *model) tea.Cmd {
+					if err := app.CreateTenant(tenant); err != nil {
+						m.setStatus(err.Error(), true)
+						return nil
+					}
+					m.enterTenant(tenant)
+					m.setStatus("created tenant "+tenant, false)
+					return m.openNow(o)
+				},
+			}
 			return nil
 		}
 		m.enterTenant(o.Tenant)

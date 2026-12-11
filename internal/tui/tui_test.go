@@ -485,6 +485,29 @@ func TestPasswordRetryShowsRefusal(t *testing.T) {
 	_ = tm.Quit()
 }
 
+// TestNewTenantInOpenRequest: an sx command line with -t NEWNAME that
+// reaches a running sx offers to create the tenant, as a fresh start does,
+// instead of refusing it; declining leaves the running sx and its tenant.
+func TestNewTenantInOpenRequest(t *testing.T) {
+	setup(t, "lab")
+	tm := start(t, Options{Tenant: "lab"})
+	waitFor(t, tm, "no hosts yet")
+	tm.Send(openMsg{Options{Tenant: "ops2"}})
+	waitFor(t, tm, `Tenant "ops2" does not exist`)
+	tm.Type("n")
+	waitFor(t, tm, "cancelled")
+	if config.CurrentTenant("") != "lab" {
+		t.Fatalf("tenant %q after declining", config.CurrentTenant(""))
+	}
+	tm.Send(openMsg{Options{Tenant: "ops2"}})
+	waitFor(t, tm, `Tenant "ops2" does not exist`)
+	tm.Type("y")
+	waitFor(t, tm, "created tenant ops2")
+	if config.CurrentTenant("") != "ops2" {
+		t.Fatalf("tenant %q after creating ops2", config.CurrentTenant(""))
+	}
+}
+
 func TestStartTargetAndNewTenant(t *testing.T) {
 	setup(t)
 	tm := start(t, Options{Tenant: "ops", Target: "admin@10.9.0.1", Name: "gw"})
