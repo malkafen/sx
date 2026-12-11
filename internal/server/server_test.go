@@ -12,6 +12,10 @@ import (
 	"time"
 )
 
+// waitLimit bounds the waits of these tests; generous, as on a loaded
+// machine one GC pause can take seconds.
+const waitLimit = 30 * time.Second
+
 type syncBuf struct {
 	mu sync.Mutex
 	b  bytes.Buffer
@@ -43,7 +47,7 @@ type client struct {
 
 func attach(t *testing.T, sock string, open string) *client {
 	t.Helper()
-	c, err := DialWait(sock, 5*time.Second)
+	c, err := DialWait(sock, waitLimit)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -62,7 +66,7 @@ func attach(t *testing.T, sock string, open string) *client {
 
 func (c *client) wait(t *testing.T, s string) {
 	t.Helper()
-	for end := time.Now().Add(5 * time.Second); time.Now().Before(end); time.Sleep(10 * time.Millisecond) {
+	for end := time.Now().Add(waitLimit); time.Now().Before(end); time.Sleep(10 * time.Millisecond) {
 		if strings.Contains(c.out.String(), s) {
 			return
 		}
@@ -75,7 +79,7 @@ func (c *client) end(t *testing.T) Result {
 	select {
 	case r := <-c.res:
 		return r
-	case <-time.After(5 * time.Second):
+	case <-time.After(waitLimit):
 		t.Fatal("client did not end")
 	}
 	return Result{}
@@ -153,7 +157,7 @@ func TestServerStalledClient(t *testing.T) {
 		code, _ := Serve(sock, exec.Command("/bin/sh", "-c", "yes flood & read -r l; kill $!; exit 3"))
 		done <- code
 	}()
-	c, err := DialWait(sock, 5*time.Second)
+	c, err := DialWait(sock, waitLimit)
 	if err != nil {
 		t.Fatal(err)
 	}

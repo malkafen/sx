@@ -689,7 +689,7 @@ func TestHiddenOutput(t *testing.T) {
 		if msg != (paneOutputMsg{hidden}) {
 			t.Fatalf("got %v", msg)
 		}
-	case <-time.After(5 * time.Second):
+	case <-time.After(waitLimit):
 		t.Fatal("showing the tab did not end the wait")
 	}
 }

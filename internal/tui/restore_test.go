@@ -204,7 +204,7 @@ func TestRestoreReconnects(t *testing.T) {
 	// lowest free numbers: c.shell, d.shell, e.shell opened in this order
 	waitAll(t, tm, " 1 c.shell ", " 2 work ", " 3 d.shell ", " 4 cmds ", " 5 e.shell ")
 	_ = tm.Quit()
-	m = tm.FinalModel(t, teatest.WithFinalTimeout(5*time.Second)).(*model)
+	m = tm.FinalModel(t, finalOpt()).(*model)
 	defer m.shutdown()
 	if len(m.tabs) != 5 || len(m.opens) != 0 || m.filter.Value() != "shell" {
 		t.Fatalf("%d tabs, %d waiting, filter %q", len(m.tabs), len(m.opens), m.filter.Value())
@@ -240,7 +240,7 @@ func TestRestoreHostGone(t *testing.T) {
 	tm := start(t, Options{Tenant: "lab", Restore: newStoreAt(st)})
 	waitFor(t, tm, "restored 1 tab · 1 of 2 panes connected")
 	_ = tm.Quit()
-	m := tm.FinalModel(t, teatest.WithFinalTimeout(5*time.Second)).(*model)
+	m := tm.FinalModel(t, finalOpt()).(*model)
 	defer m.shutdown()
 	ps := m.tabs[0].root.panes()
 	if !ps[0].missing || !ps[0].s.Restored() || ps[1].done || ps[1].s.Restored() {
@@ -288,7 +288,7 @@ func TestRestoreTenantAndEsc(t *testing.T) {
 	key(tm, tea.KeyEsc)
 	waitFor(t, tm, "restored 1 tab · 0 of 3 panes connected")
 	_ = tm.Quit()
-	m := tm.FinalModel(t, teatest.WithFinalTimeout(5*time.Second)).(*model)
+	m := tm.FinalModel(t, finalOpt()).(*model)
 	defer m.shutdown()
 	if m.tenant != "lab" {
 		t.Fatalf("tenant %q", m.tenant)
@@ -550,7 +550,7 @@ func TestReconnectText(t *testing.T) {
 	tm := start(t, Options{Tenant: "lab", Restore: newStoreAt(st)})
 	waitFor(t, tm, "restored 1 tab · 1 of 1 panes connected")
 	_ = tm.Quit()
-	m := tm.FinalModel(t, teatest.WithFinalTimeout(5*time.Second)).(*model)
+	m := tm.FinalModel(t, finalOpt()).(*model)
 	defer m.shutdown()
 	p := m.tabs[0].root.p
 	if p.done || p.s.Restored() {

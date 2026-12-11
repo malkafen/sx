@@ -110,10 +110,20 @@ func start(t *testing.T, o Options) *teatest.TestModel {
 	return tm
 }
 
+// waitLimit bounds every wait of these tests. It is generous on purpose: a
+// passing test does not wait for it, and on a loaded machine (or a VM whose
+// vCPUs are descheduled) one stop-the-world GC pause can take seconds.
+const waitLimit = 30 * time.Second
+
+func waitOpts() []teatest.WaitForOption {
+	return []teatest.WaitForOption{teatest.WithDuration(waitLimit), teatest.WithCheckInterval(20 * time.Millisecond)}
+}
+
+func finalOpt() teatest.FinalOpt { return teatest.WithFinalTimeout(waitLimit) }
+
 func waitFor(t *testing.T, tm *teatest.TestModel, s string) {
 	t.Helper()
-	teatest.WaitFor(t, tm.Output(), func(b []byte) bool { return bytes.Contains(b, []byte(s)) },
-		teatest.WithDuration(5*time.Second), teatest.WithCheckInterval(20*time.Millisecond))
+	teatest.WaitFor(t, tm.Output(), func(b []byte) bool { return bytes.Contains(b, []byte(s)) }, waitOpts()...)
 }
 
 // waitAll waits until every string has been printed; use it for strings
@@ -127,7 +137,7 @@ func waitAll(t *testing.T, tm *teatest.TestModel, ss ...string) {
 			}
 		}
 		return true
-	}, teatest.WithDuration(5*time.Second), teatest.WithCheckInterval(20*time.Millisecond))
+	}, waitOpts()...)
 }
 
 func key(tm *teatest.TestModel, k tea.KeyType) { tm.Send(tea.KeyMsg{Type: k}) }
@@ -143,11 +153,10 @@ func hostsOf(t *testing.T, tn string) *config.HostsFile {
 
 func eventually(t *testing.T, what string, cond func() bool) {
 	t.Helper()
-	for i := 0; i < 250; i++ {
+	for end := time.Now().Add(waitLimit); time.Now().Before(end); time.Sleep(20 * time.Millisecond) {
 		if cond() {
 			return
 		}
-		time.Sleep(20 * time.Millisecond)
 	}
 	t.Fatal("timeout: " + what)
 }
@@ -558,7 +567,7 @@ func TestStartTargetSeveralMatches(t *testing.T) {
 	tm := start(t, Options{Tenant: "lab", Target: "web", Args: []string{"-p", "2222"}})
 	waitFor(t, tm, "web-backend")
 	tm.Quit()
-	tm.WaitFinished(t, teatest.WithFinalTimeout(3*time.Second))
+	tm.WaitFinished(t, finalOpt())
 	out := tm.FinalModel(t).(*model)
 	if out.status != `2 hosts match "web": choose one, or use user@web for a new address` || !out.isErr {
 		t.Fatalf("status %q", out.status)
@@ -573,7 +582,7 @@ func TestNewTenantDeclinedQuits(t *testing.T) {
 	tm := start(t, Options{Tenant: "nope"})
 	waitFor(t, tm, "does not exist")
 	tm.Type("n")
-	tm.WaitFinished(t, teatest.WithFinalTimeout(3*time.Second))
+	tm.WaitFinished(t, finalOpt())
 	if app.TenantExists("nope") {
 		t.Fatal("tenant created")
 	}
@@ -680,7 +689,7 @@ func TestHelpAndFilter(t *testing.T) {
 	waitFor(t, tm, "this help")
 	key(tm, tea.KeyEsc)
 	key(tm, tea.KeyEsc)
-	tm.WaitFinished(t, teatest.WithFinalTimeout(3*time.Second))
+	tm.WaitFinished(t, finalOpt())
 	out, _ := tm.FinalModel(t).(*model)
 	if out == nil || !strings.Contains(out.View(), "tenant: lab") {
 		t.Fatal("final view")
@@ -1104,7 +1113,7 @@ func TestShutdownCancelsLogin(t *testing.T) {
 		t.Fatal("no askpass socket or log while connecting")
 	}
 	_ = tm.Quit()
-	m := tm.FinalModel(t, teatest.WithFinalTimeout(5*time.Second)).(*model)
+	m := tm.FinalModel(t, finalOpt()).(*model)
 	m.shutdown()
 	if ents, _ := os.ReadDir(paths.RuntimeDir()); len(ents) != 0 {
 		t.Fatalf("left in the runtime directory: %v", ents)
@@ -1173,7 +1182,7 @@ func TestTabs(t *testing.T) {
 	key(tm, tea.KeyEsc)
 	waitFor(t, tm, "1 ssh session is open")
 	tm.Type("y")
-	tm.WaitFinished(t, teatest.WithFinalTimeout(5*time.Second))
+	tm.WaitFinished(t, finalOpt())
 }
 
 func TestPanes(t *testing.T) {
@@ -1193,7 +1202,13 @@ func TestPanes(t *testing.T) {
 	}
 	waitFor(t, tm, "2 marked")
 	key(tm, tea.KeyEnter)
-	waitAll(t, tm, " a.shell ", " b.shell ", "PROMPT$", " 1 a.shell ")
+	// "connecting to b.shell" may never be drawn: the renderer skips the
+	// states between its frames
+	two := regexp.MustCompile(`PROMPT\$[^│\n]*│PROMPT\$`)
+	teatest.WaitFor(t, tm.Output(), func(b []byte) bool {
+		s := ansi.Strip(string(b))
+		return two.MatchString(s) && strings.Contains(s, " 1 a.shell ")
+	}, waitOpts()...)
 
 	tm.Type("one") // the last opened pane has the focus
 	key(tm, tea.KeyEnter)
@@ -1211,7 +1226,7 @@ func TestPanes(t *testing.T) {
 	key(tm, tea.KeyEnter)
 	re := regexp.MustCompile(`PROMPT\$[^│\n]*│PROMPT\$[^│\n]*│[^│\n]*PROMPT\$`) // 3 panes in a row
 	teatest.WaitFor(t, tm.Output(), func(b []byte) bool { return re.MatchString(ansi.Strip(string(b))) },
-		teatest.WithDuration(5*time.Second), teatest.WithCheckInterval(20*time.Millisecond))
+		waitOpts()...)
 	prefix(tm, "x")
 	waitFor(t, tm, "Close pane c.shell")
 	tm.Type("y")
@@ -1232,7 +1247,7 @@ func TestPanes(t *testing.T) {
 	key(tm, tea.KeyEsc)
 	waitFor(t, tm, "2 ssh sessions are open")
 	tm.Type("y")
-	m, _ := tm.FinalModel(t, teatest.WithFinalTimeout(5*time.Second)).(*model)
+	m, _ := tm.FinalModel(t, finalOpt()).(*model)
 	if len(m.tabs) != 1 {
 		t.Fatalf("%d tabs", len(m.tabs))
 	}
@@ -1314,7 +1329,7 @@ func TestFilterClearedWhenConnecting(t *testing.T) {
 	key(tm, tea.KeyEsc)
 	waitFor(t, tm, "2 ssh sessions are open")
 	tm.Type("y")
-	m, _ := tm.FinalModel(t, teatest.WithFinalTimeout(5*time.Second)).(*model)
+	m, _ := tm.FinalModel(t, finalOpt()).(*model)
 	if m.filter.Value() != "" || len(m.tabs) != 2 {
 		t.Fatalf("filter %q, %d tabs", m.filter.Value(), len(m.tabs))
 	}
@@ -1345,13 +1360,13 @@ func TestFilterClearedWhenPickingAgain(t *testing.T) {
 		key(tm, tea.KeyEnter)
 		re := regexp.MustCompile(c.titles)
 		teatest.WaitFor(t, tm.Output(), func(b []byte) bool { return re.MatchString(ansi.Strip(string(b))) },
-			teatest.WithDuration(5*time.Second), teatest.WithCheckInterval(20*time.Millisecond))
+			waitOpts()...)
 	}
 	prefix(tm, "0")
 	key(tm, tea.KeyEsc)
 	waitFor(t, tm, "3 ssh sessions are open")
 	tm.Type("y")
-	m, _ := tm.FinalModel(t, teatest.WithFinalTimeout(5*time.Second)).(*model)
+	m, _ := tm.FinalModel(t, finalOpt()).(*model)
 	if m.filter.Value() != "" || len(m.tabs) != 1 || len(m.tabs[0].root.panes()) != 3 {
 		t.Fatalf("filter %q, %d tabs", m.filter.Value(), len(m.tabs))
 	}
@@ -1379,7 +1394,7 @@ func TestFailedLoginRestoresTypedAddress(t *testing.T) {
 	waitFor(t, tm, "bad.example (not saved): ")
 	tm.Type("x") // continues the restored address
 	tm.Quit()
-	tm.WaitFinished(t, teatest.WithFinalTimeout(3*time.Second))
+	tm.WaitFinished(t, finalOpt())
 	m, _ := tm.FinalModel(t).(*model)
 	if m.filter.Value() != "u@bad.examplex" || !m.typing {
 		t.Fatalf("filter %q", m.filter.Value())

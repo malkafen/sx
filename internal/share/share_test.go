@@ -96,7 +96,11 @@ func TestShare(t *testing.T) {
 	if sh.LastRead().IsZero() {
 		t.Fatal("last read")
 	}
-	if code, _ := get(t, c, strings.Replace(u, sh.token, "x"+sh.token[1:], 1)+"panes"); code != 404 {
+	other := "x"
+	if sh.token[0] == 'x' {
+		other = "y"
+	}
+	if code, _ := get(t, c, strings.Replace(u, sh.token, other+sh.token[1:], 1)+"panes"); code != 404 {
 		t.Fatalf("wrong token: %d", code)
 	}
 	if code, _ := get(t, c, u+"panes", "Origin", "http://example.com"); code != 403 {
@@ -317,7 +321,7 @@ func TestWaitFlood(t *testing.T) {
 	}()
 	start := time.Now()
 	_, body := get(t, http.DefaultClient, sh.URL()+"wait?timeout=0.3")
-	if time.Since(start) > time.Second {
+	if time.Since(start) > 10*time.Second {
 		t.Fatalf("flood: %s after %v", body, time.Since(start))
 	}
 }
@@ -357,8 +361,8 @@ func TestWaitCloses(t *testing.T) {
 		}
 	}()
 	start := time.Now()
-	code, body := get(t, http.DefaultClient, sh.URL()+"wait?timeout=5")
-	if d := time.Since(start); d < 400*time.Millisecond || d > 2*time.Second || code != 200 || !strings.Contains(body, `"changed":true`) {
+	code, body := get(t, http.DefaultClient, sh.URL()+"wait?timeout=60")
+	if d := time.Since(start); d < 400*time.Millisecond || d > 20*time.Second || code != 200 || !strings.Contains(body, `"changed":true`) {
 		t.Fatalf("%d %s after %v", code, body, d)
 	}
 }

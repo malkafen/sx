@@ -89,7 +89,7 @@ func runSignal(t *testing.T, sig syscall.Signal) {
 	}()
 	select {
 	case <-ready:
-	case <-time.After(5 * time.Second):
+	case <-time.After(waitLimit):
 		mu.Lock()
 		got := output.String()
 		mu.Unlock()
@@ -105,7 +105,7 @@ func runSignal(t *testing.T, sig syscall.Signal) {
 		if err != nil {
 			t.Fatalf("%v exit: %v", sig, err)
 		}
-	case <-time.After(5 * time.Second):
+	case <-time.After(waitLimit):
 		t.Fatalf("TUI did not exit after %v", sig)
 	}
 	<-readDone
