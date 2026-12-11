@@ -61,8 +61,10 @@ Servers are reached with `sx` (never plain ssh/scp):
 - `sx run [-t tenant] -g GROUP --json -- CMD` runs it on every host of a group in parallel:
   [{host, exit, stdout, stderr, duration_ms, timed_out, truncated, error}]; `--ndjson` gives one
   such object per line as soon as each host is done.
-- `sx run -T 60 ...` stops the command after 60 seconds (exit 124); use it for anything that
-  may not end by itself (`tail -f`, a stuck package manager); `-M 64k` keeps the first
+- `sx run -T 60 ...` stops ssh after 60 seconds (exit 124 for one host, 1 for a group); the
+  remote command may keep running, so also limit it on the host when needed, e.g.
+  `sx run -T 70 web1 -- timeout 60 ./job`.
+  `-M 64k` keeps the first
   64 KiB of stdout and of stderr of each host, so a large log does not flood the context.
 - `sx cp [-t tenant] [-r] SRC HOST:PATH` / `sx cp HOST:PATH DST` copies files.
 - Exit 2 means sx could not run the command (unknown host, master password needed); 255 is ssh.
