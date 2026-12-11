@@ -1,0 +1,137 @@
+# Command line
+
+```
+sx [-t tenant] [-f filter] [-n name] [-g groups] [target [ssh options]]
+sx [-t tenant] target [ssh options] -- command
+sx -l [--json] [-t tenant] [filter]
+sx run [-t tenant] [--json|--ndjson] [-T time] [-M size] [-P n] (target [ssh options] | -g groups) -- command
+sx cp [-t tenant] [-r] [-p] source... target
+```
+
+`sx -h`, `sx run -h` and `sx cp -h` give a short help with examples. A usage error prints one
+line and the `usage:` lines, e.g. `sx run: unknown option -x`; exit 64.
+
+```
+sx                                   open the TUI (last tenant, first start: global)
+sx -t lab                            open tenant lab (created after a confirmation)
+sx deploy@10.0.1.15 -p 2222          connect at once; saved after a successful login
+sx -t lab -n web1 deploy@10.0.1.15   save under the name web1
+sx -g prod,web deploy@10.0.1.16      save in the groups prod and web
+sx -t lab db1 -J bastion             through the saved jump host bastion
+sx -t lab web1 -- uptime             run a command once, no TUI, exit with its code
+sx web                               a saved host whose name contains "web", if it is the only one
+sx -l -t lab prod                    list the hosts of lab matching "prod"
+sx -l --json                         the same as JSON, for scripts and AI agents
+```
+
+A target that is not a saved host name connects to that saved host only if exactly one name
+contains it (case-insensitive). With several matches sx opens the list filtered by it and
+connects to none; use `user@web` for a new address.
+
+A new address is `[user@]host[:port]`, IPv6 as `[addr]:port`; sx passes the port to ssh as
+`-p`, and an explicit `-p` wins over the port in the address.
+If `@` is present, the user must be nonempty and cannot contain another `@`.
+The `-l`, `-p`, `-i`, and `-J` SSH options each require a value.
+SSH options go after the target; sx options such as `-n` go before it.
+
+Groups are set when the host is saved: `-g prod,web` on the command line, or `+prod +web`
+(also `+prod,web`) after the address in the search line, e.g.
+`deploy@10.0.1.16 -p 2222 +prod +web`; the `+` words are not passed to ssh. They apply only
+after a successful login. If the target is a saved host (by name, or the same address) the
+missing groups are added to it. `-g` cannot be used with a command (`--`).
+
+## Running a command
+
+`sx [-t tenant] target [ssh options] -- command` runs the command once and exits: no TUI,
+ssh's output goes straight to stdout and stderr, stdin is passed on, and the exit code is
+the remote command's (255 for an ssh error). It works without a terminal, so scripts and
+agents can use it:
+
+```sh
+sx -t lab web1 -- df -h /
+sx web -- systemctl is-active nginx || echo down
+sx web1 -- 'cat > /tmp/motd' < motd.txt
+```
+
+- The target resolves as above; several matches fail instead of opening the list.
+- With a terminal ssh questions (host key, password) and the master password are asked in
+  it; without one they are refused at once, so an unknown host key fails instead of waiting.
+  Hosts with keys and known host keys work.
+- A host with a password from the vault needs the master password: on a terminal it is asked,
+  without one (cron, CI, an AI agent) it is taken from `SX_MASTER`, else the command fails with
+  exit 2. sx removes `SX_MASTER` from its environment at once, so ssh, the remote side and
+  local shells never see it, and the passwords reach ssh only through askpass. Keep it out of
+  shell history and logs, e.g. `SX_MASTER=$(secret-tool lookup sx master) sx web1 -- uptime`.
+- A new address is not saved; `-n`, `-f`, and `-g` are rejected. The tenant must exist.
+- Exit code 2 (with a message on stderr): sx could not run the command, for example because
+  of those flags, several matches, an unknown tenant, or a master password needed without a
+  terminal. Other command-line usage errors exit 64.
+- Use `-t` for a full-screen program: `sx web1 -t -- htop`. The outer TERM is passed on.
+
+`sx run` is the same for one host (`sx run web1 -- uptime`) and adds a group and JSON:
+
+```sh
+sx run -g prod -- systemctl is-active nginx    # every host in prod, 10 at a time (-P n)
+sx run -g web,db --json -- df -h /             # [{host, exit, stdout, stderr, duration_ms, timed_out, truncated, error}]
+sx run --json web1 -- cat /etc/os-release      # one host as JSON, exit code of the command
+sx run -T 30s -g web -- journalctl -fu nginx   # stop it after 30 seconds on each host
+sx run -M 64k --json -g web -- cat /var/log/syslog   # the first 64 KiB of each output
+sx run --ndjson -g prod -- apt-get -s upgrade  # a JSON line per host as it is done
+```
+
+- `-g` takes the saved hosts in any of the groups, by name; each line of their output comes
+  with the host name in front (`web1 | active`), stderr to stderr. stdin is not passed on and
+  ssh questions are refused; the master password, if a host needs the vault, is asked once
+  on a terminal or taken from `SX_MASTER`.
+- Exit code: the command's for one host; for a group 0 when every host exited 0, else 1 with
+  `sx: 2 of 5 hosts failed: web2 (exit 3), db1 (exit 255)` on stderr; 2 when nothing ran.
+- `--json` prints the results after all hosts are done, in the order of the names.
+  `--ndjson` prints each result on one line as soon as its host is done, in the order they
+  finish, so a slow host does not hold back the others; the exit code is the same. stdout and
+  stderr are JSON strings: bytes that are not UTF-8 become `�`, so binary output needs the
+  text form (or `base64` on the host).
+- `-T` / `--timeout` (`30` seconds, `90s`, `5m`) stops ssh on a host that is not done in time:
+  SIGTERM, SIGKILL 2 seconds later. Its exit is 124, `sx: web1: timed out after 30s` on stderr,
+  `"timed_out": true` in JSON, with the output it gave so far. ssh closes the connection, but
+  a remote command that neither reads nor writes may go on running on the host; to be sure,
+  also limit it there: `sx run -T 70 web1 -- timeout 60 ./job`.
+- `-M` / `--max-output` (`65536`, `64k`, `1m`) keeps the first bytes of stdout and of stderr
+  of each host (cut at a whole UTF-8 character) and drops the rest; the command runs to its
+  end. The cut is reported as `sx: web1: stdout cut at 64 KiB` on stderr (`web1 | sx: …` for a
+  group) and as `"truncated": true` in JSON.
+- Options of `sx run` go before the target or `--`. A `--json` (or `--ndjson`) after `--`
+  (`sx run -g prod -- cat /etc/passwd --json`) is a usage error instead of text output; to pass
+  it to the remote command, quote the command: `sx run -g prod -- 'lsblk --json'`.
+  `--tenant`, `--groups`, `--parallel`, `--timeout`, `--max-output`, `--json` or `--ndjson`
+  among the ssh options after a target are an error too, and so are `-T 30` and `-M 64k`
+  there (ssh's `-T` would run `30` on the host).
+- A saved host named `run` is reached as `sx -t tenant run`.
+
+## Copying files
+
+`sx cp` is scp with the saved hosts: a remote path is `host:path`, where host is a saved host
+or the only one whose name contains it. Jump hosts, users, ports, keys and vault passwords
+work as for ssh; without a terminal the master password comes from `SX_MASTER`.
+
+```sh
+sx cp ./app.tar.gz web1:/tmp/          # upload
+sx cp -r db1:/var/log/nginx ./logs     # download a directory
+sx cp -t lab a.conf b.conf web:/etc/   # several sources, a unique part of the name
+```
+
+One remote host per copy; a local path with a colon is written `./a:b`. `-r` copies
+directories, `-p` keeps times and modes. The exit code is scp's, 2 when sx could not run it.
+A host named `cp` is reached as `sx -t tenant cp`.
+
+## Listing hosts
+
+`sx -l [--json] [-t tenant] [filter]` prints the hosts of a tenant and exits, no terminal
+needed. The filter is the same fuzzy match as the search line (name, address, groups, note);
+hosts are sorted by name, the best match first with a filter. The table has `NAME ADDRESS JUMP GROUPS NOTE`; `--json` gives an array
+of objects with `tenant`, `alias` (the `ssh_config` alias, so `ssh lab.web1` works too),
+`address`, `name`, `host`, `port`, `user`, `identity`, `jump`, `auth`, `groups`, `note`,
+`options` and `last_used`. Passwords are never printed.
+
+```sh
+sx -l --json -t lab | jq -r '.[] | select(.groups | index("prod")) | .name'
+```
