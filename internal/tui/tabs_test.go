@@ -622,3 +622,23 @@ func TestBackgroundSessionEnds(t *testing.T) {
 		t.Fatalf("tenant %s tab %v tabs %d", m.tenant, m.tab(), len(m.tabs))
 	}
 }
+
+// TestNoLoadWhileAway: a detached sx reads no load; attaching reads it at
+// once.
+func TestNoLoadWhileAway(t *testing.T) {
+	m := &model{w: 120, stats: true}
+	p := mkPane("web1", true, 0)
+	defer p.scr.close()
+	tb := &tab{root: &node{p: p}, focus: p}
+	p.t = tb
+	m.tabs, m.active = []*tab{tb}, 1
+
+	m.Update(awayMsg(true))
+	m.Update(statsTickMsg{m.statsGen})
+	if p.st.busy {
+		t.Fatal("the load was read while detached")
+	}
+	if _, cmd := m.Update(awayMsg(false)); cmd == nil || !p.st.busy {
+		t.Fatal("the load was not read on attach")
+	}
+}
