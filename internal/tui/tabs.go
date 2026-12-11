@@ -481,7 +481,7 @@ func (m *model) dropTab(t *tab) {
 	if i < 0 {
 		return
 	}
-	m.tabs = append(m.tabs[:i-1], m.tabs[i:]...)
+	m.tabs = slices.Delete(m.tabs, i-1, i)
 	m.seen = slices.DeleteFunc(m.seen, func(x *tab) bool { return x == t })
 	switch {
 	case m.last == i:
