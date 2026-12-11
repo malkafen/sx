@@ -64,6 +64,18 @@ var verboseOnly = []string{
 	"Fixing match (address) for ",
 }
 
+const pollBusy = 100 * time.Millisecond
+
+// pollBusyFor is how long lines are expected to keep coming after the login
+// and pollQuiet the interval after that; tests shorten them.
+var (
+	pollBusyFor = 2 * time.Second
+	pollQuiet   = time.Second
+)
+
+// pollAfter waits for the next look at the log; tests replace it.
+var pollAfter = time.After
+
 // LogWatcher follows an ssh -E log file.
 type LogWatcher struct {
 	done chan struct{}
@@ -86,6 +98,7 @@ func WatchLog(path string, w io.Writer, onAuth func(line string)) *LogWatcher {
 		r := bufio.NewReader(f)
 		var partial string
 		authed, final := false, false
+		var authedAt time.Time
 		for {
 			line, err := r.ReadString('\n')
 			partial += line
@@ -99,7 +112,7 @@ func WatchLog(path string, w io.Writer, onAuth func(line string)) *LogWatcher {
 					}
 				}
 				if strings.HasPrefix(l, "Authenticated to ") && !authed {
-					authed = true
+					authed, authedAt = true, time.Now()
 					onAuth(l)
 				}
 				if !hide {
@@ -113,10 +126,19 @@ func WatchLog(path string, w io.Writer, onAuth func(line string)) *LogWatcher {
 				}
 				return
 			}
+			// A log file cannot be waited on: ssh appends to it when it
+			// has something to say. Before the login, and for a moment
+			// after it (the known-hosts warnings), lines follow each other
+			// closely; then ssh is quiet for the whole session, and 10 polls
+			// a second per session are wasted CPU.
+			wait := pollBusy
+			if authed && time.Since(authedAt) > pollBusyFor {
+				wait = pollQuiet
+			}
 			select {
 			case <-lw.done:
 				final = true // drain what ssh wrote before exiting
-			case <-time.After(100 * time.Millisecond):
+			case <-pollAfter(wait):
 			}
 		}
 	}()

@@ -2,11 +2,14 @@ package runner
 
 import (
 	"bytes"
+	"io"
 	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 )
 
 func TestSplitSSHArgs(t *testing.T) {
@@ -88,4 +91,47 @@ func TestWatchLog(t *testing.T) {
 			t.Errorf("verbose-only line %q was forwarded:\n%s", hidden, s)
 		}
 	}
+}
+
+// TestWatchLogBacksOff: after the login the log is read once a second, not
+// ten times, so an idle session does not wake up its process all the time.
+func TestWatchLogBacksOff(t *testing.T) {
+	defer func(a func(time.Duration) <-chan time.Time, f, q time.Duration) {
+		pollAfter, pollBusyFor, pollQuiet = a, f, q
+	}(pollAfter, pollBusyFor, pollQuiet)
+	pollBusyFor, pollQuiet = 5*time.Millisecond, time.Hour
+	p := filepath.Join(t.TempDir(), "log")
+	if err := os.WriteFile(p, []byte("Authenticated to h ([192.0.2.1]:22) using \"publickey\".\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var mu sync.Mutex
+	var waits []time.Duration
+	pollAfter = func(d time.Duration) <-chan time.Time {
+		ch := make(chan time.Time, 1)
+		time.Sleep(time.Millisecond)
+		mu.Lock()
+		waits = append(waits, d)
+		n := len(waits)
+		mu.Unlock()
+		ch <- time.Now()
+		if n > 100 {
+			return make(chan time.Time)
+		}
+		return ch
+	}
+	w := WatchLog(p, io.Discard, func(string) {})
+	defer w.Stop()
+	for end := time.Now().Add(5 * time.Second); time.Now().Before(end); time.Sleep(5 * time.Millisecond) {
+		mu.Lock()
+		n := len(waits)
+		quiet := n > 0 && waits[n-1] == pollQuiet
+		mu.Unlock()
+		if quiet {
+			return
+		}
+	}
+	mu.Lock()
+	got := append([]time.Duration(nil), waits...)
+	mu.Unlock()
+	t.Fatalf("polls after the login: %v", got)
 }
