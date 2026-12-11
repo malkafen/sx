@@ -15,8 +15,8 @@
  belong in the usage text and `README.md`.
 - **Short pull requests only.** One topic per PR, small diff, branch from `main`; no direct
   pushes to `main`. Merge after CI is green.
-- **README in the same PR.** Any user-visible change (keys, flags, behaviour, install) updates
-  `README.md` in the same PR; design changes also update `PLAN.md`.
+- **Docs in the same PR.** Any user-visible change (keys, flags, behaviour, install) updates
+  `README.md` or the page in `docs/` in the same PR; design changes also update `PLAN.md`.
 - **Release after every user-visible merge.** Bump the semver tag on `main`
   (`git tag vX.Y.Z && git push origin vX.Y.Z`); the `release` workflow builds
   linux/darwin × amd64/arm64 archives with `checksums.txt`, publishes the GitHub release and

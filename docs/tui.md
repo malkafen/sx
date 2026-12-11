@@ -1,0 +1,214 @@
+# Terminal UI
+
+## Host list
+
+| Key | Action |
+|---|---|
+| ↑ ↓ / `j` `k` | move in the list |
+| ← → / `h` `l`, PgUp PgDn | a page up / down |
+| `g` / `G`, Home / End | first / last host |
+| `/` | search: filter by name, address, groups, note while you type, the best match first and selected; Enter goes back to the list with the filter, Esc clears it. A typed `[user@]host[:port] [-p ..] [-i ..] [-J ..] [-n name] [+group ..]` (or a line with no match) connects on Enter, `-n` saving a new address under that name; the search line is cleared when the connection starts and comes back if the login fails |
+| Enter | connect to the selected host |
+| `!` | a local shell (`$SHELL`, else `/bin/sh`) in a new tab; while choosing the host of a split, in the new pane |
+| Space | mark hosts; Enter then opens all marked hosts as panes of one tab |
+| ctrl+a / ctrl+e / ctrl+d | add (without connecting) / edit / delete a host |
+| `yy` / `dd` / `p` | vim-style: yank the host / delete it (confirm with `y`) and yank it / paste a copy of the yanked host into the current tenant |
+| ctrl+p | set or delete the host password |
+| Tab, shift+Tab | next / previous tenant |
+| ctrl+t | tenants and vault: switch, create, delete, change or lock the master password |
+| ctrl+x | import `~/.ssh/config`, add the Include to `~/.ssh/config`, diagnostics |
+| F1, `?` | all keys |
+| Esc | clear the filter, unmark, close a window, quit |
+
+The list has the focus: letters do not filter, they are commands; press `/` first to type or
+paste into the search line.
+
+Command keys also work in the Russian layout: a Russian letter gives the command of the QWERTY
+key it is on (`о` is `j`, prefix `т` is `n`, `ж` is `;`, `н` answers yes); keys that type an
+ASCII character in both layouts keep it (`/` is shift+`\` in the PC ЙЦУКЕН layout). This covers the host
+list, the keys after the prefix, menus, confirmations, help, scroll mode and an exited pane;
+text (the search line, forms, sessions) is kept as typed.
+
+`p` saves the yanked host at once, under its name or, if that is taken, a free one (`web1-2`);
+switch the tenant with Tab first to copy a host into another tenant. The stored password is not
+copied, and a jump host must exist in the target tenant. `dd` then `p` puts a deleted host back
+(without its history). The register lives until sx exits.
+
+Menus (ctrl+t tenants and vault, ctrl+x tools, the tab menu, the password menu) move with
+↑ ↓ / `j` `k`, `g` / `G` jump to the first / last item, Enter chooses, Esc or `q` closes;
+a menu longer than the window scrolls with the chosen item.
+Text windows (help, import, doctor) scroll with `j` `k`, PgUp PgDn (`b` `f`), ctrl+u ctrl+d
+and `g` `G`.
+
+The USED column shows "open" for a host with a live session in any tab, otherwise how long
+ago its last session ended.
+
+In the add/edit form, auth is a key/password choice (space, ←/→, k or p select
+it, no free text); Esc asks to discard changes if the form was touched.
+
+## Connecting
+
+How connecting works:
+
+- A "connecting to …" screen is shown while ssh logs in; Esc cancels. Unreachable hosts fail
+  after 15s by default; a `ConnectTimeout` in the host's options, in `~/.ssh/config` or
+  `-o ConnectTimeout=…` wins.
+- ssh questions (unknown host key `yes / no / fingerprint`, password, one-time codes) appear
+  as TUI windows, one at a time: a question of another session waits until the shown one
+  is answered, and one hidden by another window comes back. After a successful login the session opens in a new tab, and a new address
+  is saved right away, together with a `-J` foreign jump address (a single `[user@]host[:port]`,
+  not a multi-hop list) as its own host. When ssh asks the same question again (a wrong
+  password or code), the window says `the previous answer was refused, try again`.
+- A failed login keeps you in the TUI with the error in the status line, and nothing is saved.
+  Errors stay in the status line until the next message; other messages (such as `saved …`)
+  and slips of the prefix keys (`no key ^B q`, `no tab 3`) disappear after 3.5 seconds.
+  While tabs are open a message shows for 3.5 seconds at the right end of the tab bar in place
+  of the load, in plain muted text; a lasting error then stays there before the load (in the
+  host list errors stay in its status line).
+- A password typed by hand can be stored in the vault after the session with one key (`y`).
+
+## Load
+
+Load: the right end of the tab bar shows the uptime (`↑ 42m`, `↑ 5h`, from a day on `↑ 3d`) and
+the CPU, memory and disk (`/`) use of the focused pane's host, read every 5 s, only for that
+pane; the host list shows the uptime of this machine. A local shell reads `/proc` (on macOS the
+system's own counters); an ssh session runs one
+short command (`/proc/uptime`, `/proc/stat`, `/proc/meminfo`, `df -Pk /`) over its own connection: sx makes
+every ssh session a ControlMaster on a socket in its runtime directory (or uses the
+`ControlPath` of your ssh configuration), so there is no second login. Remote hosts
+without `/proc` (macOS, BSD) show the disk only. Values from 70 % are yellow, from 90 % red. Prefix `i` hides
+and shows the load; `stats: false` in `config.yaml` turns it off (and the ControlMaster with
+it). Without the load the uptime stays: the focused pane is read once, then every 5 minutes. It reads `⌨ cpu 12% mem 43% disk 71% ↑ 3d`; on a narrow terminal the load gives way. The
+`⌨` is the prefix: grey, lit while the prefix is armed (the next key is a command).
+
+Binary output (`cat /dev/urandom`, a wrong file in `less`) cannot break the screen: control
+characters in cells are shown as `�` and never reach your terminal, and sx turns the terminal's
+autowrap off while it runs, so a character your terminal draws wider than sx expects cuts the
+line at the edge instead of scrolling the tab bar away.
+
+## Tabs and panes
+
+Tabs: one sx runs many ssh sessions. The host list is the first tab, a small `sx` tab with its
+own colour; Enter on it opens every new session in its own tab. A tab bar appears at the top
+while sessions are open, in calm tmux-like colours: dark text on copper for `sx`, on grey for
+the current tab and the focused pane, on green for a message, on red for an error. Each session
+tab shows `Z` while zoomed and `✓` / `✗`
+once every session of the tab has exited (success / failure). Tabs belong to the tenant they
+were opened in: switching to another tenant (Tab in the host list, `ctrl+t`, prefix `t`) shows
+only that tenant's tabs and numbers them on their own (`1`..`n` per tenant), while the tabs of
+the other tenants keep running unseen; the tenant menu shows how many tabs each tenant has
+(`lab (2 tabs)`), prefix `w` shows the tabs of all tenants as a tree to switch to any of them (both list the
+tenants in alphabetical order, the current one marked `●`),
+and a tenant with open tabs or panes cannot be deleted. In a session all keys go to ssh
+except the prefix (`ctrl+b` as in tmux; `prefix:` in `config.yaml` changes it; inside tmux
+`ctrl+b b`, see [sx inside tmux](tmux.md#sx-inside-tmux)) followed by:
+
+| Key | Action |
+|---|---|
+| `m` / `0` | the `sx` tab: host list (sessions stay open) |
+| `1`..`9` | tab N of the current tenant; numbers stay when other tabs close (`renumber_tabs: true` closes the gaps) |
+| `c` | a new tab with a local shell |
+| `d` | detach: sx and its sessions keep running; `sx` attaches again |
+| `n` / `p` (→ / ←) | next / previous tab |
+| `;` / Tab | last used tab (again: back) |
+| `,` | rename the tab |
+| `%` / `"` | split: a new pane to the right / below; the host is chosen in the list (Space marks several) |
+| ← ↓ ↑ → / `h` `j` `k` `l` | focus the pane in that direction, as in vim (with one pane ← → / `h` `l` switch tabs) |
+| `ctrl` + ← ↓ ↑ → | resize the pane: move its border a cell that way, as in tmux |
+| `alt` + ← ↓ ↑ → / `H` `J` `K` `L` | resize the pane by 5 cells |
+| `o` | the next pane |
+| `z` | zoom the pane to the whole tab and back |
+| `x` | close the pane and its ssh session (confirm with `y`) |
+| `&` | close the tab with all its panes |
+| `s` / `a` | multi-input: mark the pane / all panes of the tab (again: unmark) |
+| F12 | passthrough for the focused pane; plain F12 turns it off |
+| `[` / PgUp | scroll mode: the history of the pane (PgUp also goes a page up) |
+| `w` | tabs of all tenants as a tree: choosing a tab of another tenant switches to it, a tenant line shows its host list |
+| `i` | the load of the focused pane's host in the tab bar: on / off |
+| `t` | tenants (as `ctrl+t` in the list): choosing or creating one shows its host list |
+| `ctrl+s` | save the tabs and panes now (see [Restoring tabs after a restart](restore.md)) |
+| the prefix again, `b` | send the prefix key itself to ssh, e.g. to a tmux with the same prefix run there (as tmux's `send-prefix`) |
+| `?` | all keys |
+
+Panes are parted by thin borders as in tmux; the border around the focused pane is green. Marked
+hosts log in one after another, so ssh questions never overlap.
+
+Resizing works as tmux's `resize-pane`: a resize key moves the nearest border of the focused
+pane that lies that way, and more resize keys within 0.5 s need no prefix (`ctrl+b`, then
+`ctrl+→` three times moves it three cells). A resize leaves the zoom. Or drag a border with the
+left mouse button. Every pane keeps at least one cell; the sizes are saved with the layout. On
+macOS `ctrl` + arrows switch Spaces by default: use `alt` + arrows or `H` `J` `K` `L` there.
+Focus changes reach remote programs that request them, such as tmux with `set -g focus-events on`.
+When sx runs inside tmux, enable `focus-events` in that tmux too.
+
+Multi-input: keys typed in a marked (`≡`) pane go to every marked pane of the tab, e.g. the same
+command on several servers. An unmarked pane still gets only its own input; the tab shows `≡`
+while it has marked panes, and the right end of the tab bar while the focused pane is marked.
+
+Passthrough: prefix F12 sends all keys, including the prefix, to the focused pane, useful for
+tmux on the remote host. Plain F12 returns to sx keys. The setting follows the pane when you
+focus another pane with the mouse; multi-input still applies. The tab shows `⇣` when its focused
+pane has passthrough, and the bar shows `keys → web1 · F12 back`. It is ignored while a pane has
+exited, and resumes if that pane reconnects. Enabling it leaves scroll mode; the mouse still
+scrolls and selects as usual, but keys go to ssh even if the mouse enters scroll mode again.
+
+## Scrollback, mouse and clipboard
+
+Scrollback: every pane keeps the last 1000 lines that scrolled off its screen (not those of
+full-screen programs such as vim or less). In scroll mode, unless passthrough is on, no key goes to ssh: ↑ ↓ / `k` `j` move
+a line, PgUp PgDn / `b` `f` / Space a page, `ctrl+u` `ctrl+d` half a page, `g` / Home the top,
+`G` / End the bottom; `q`, Esc, Enter or `ctrl+c` return to the live screen. New output does not
+move the view. The position (`scroll 120/843`) of the focused pane is shown in the tab bar. Prefix commands still work; the mode stays with its pane.
+
+sx takes the mouse in every terminal, inside tmux or not. A click on a tab in the tab bar shows it, a click on a pane
+focuses it, a drag on a border between panes resizes them, a click on a host selects it and a double click connects (or opens it in the new
+pane), and a click on a menu item (tenants, tools, tabs) chooses it. When the remote program
+requests mouse reporting (for example tmux with `mouse on`, vim or htop), sx forwards mouse
+events to it. Hold Alt while dragging or using the wheel to select text or scroll in sx instead;
+sx's scroll mode also keeps the mouse for sx. Otherwise the wheel scrolls: the pane
+under the pointer enters scroll mode and leaves it at the bottom, a full-screen program (vim,
+less) gets ↑ ↓ instead, and the host list and help windows scroll. sx selects text in a pane
+itself: drag with the left button; dragging past the top or bottom edge of the pane scrolls its
+history, so lines that scrolled off can be selected too. A long line the pane wrapped is copied
+as one line. The release copies the selection to the
+clipboard (through tmux's buffer, which tmux 3.2+ passes on to the terminal, or OSC 52 outside
+tmux, and `pbcopy` / `wl-copy` / `xclip` / `xsel` when present) and drops the highlight. A
+double click selects and copies a word, a triple click
+a line. The terminal's own selection is still there with its modifier: Shift-drag in tmux, xterm,
+GNOME Terminal, Konsole and most Linux terminals, Option-drag in iTerm2, Fn-drag in Terminal.app
+(or turn View › Allow Mouse Reporting off and on with Cmd-R).
+
+Remote programs can also copy to the local clipboard with OSC 52, including vim/neovim yanks.
+For remote tmux, set `set -g set-clipboard on`. sx ignores clipboard read requests and copies
+larger than 1 MiB; set `osc52: false` in `config.yaml` to disable remote clipboard writes.
+
+## Closing, reconnecting and detach
+
+When the remote shell exits its pane closes, and the last pane closes the tab. When the shown
+tab closes, its neighbour is shown, the tab on its right (the last tab: the one on its left);
+with `close_to_last: true` the tab of the tenant shown last before it (if none was shown yet, e.g. after a restore,
+its neighbour). The host
+list comes only when the tenant has no tabs left. A remote command (`-- cmd`) or a failure keeps
+the pane with its output until Enter. So does a dropped connection (ssh exits with 255 after
+the login: the host went down, the network broke, sshd closed it): the screen stays as it was
+and the pane says `web1: connection lost (timeout) · r reconnect · enter close` with ssh's
+reason in short (`closed by remote host`, `timeout`, `broken pipe`, …). `r` connects to the
+same host again, with the same options, in the same pane. Esc on the host list asks before closing open sessions.
+
+Detach, as in tmux or dtach: sx runs in the background (a server on
+`$XDG_RUNTIME_DIR/sx/server.sock`, the user's alone), the terminal only shows it. Prefix `d`
+detaches, and so does closing the terminal: sessions, tabs and the unlocked vault stay. `sx`
+attaches again from any terminal (another attached terminal is detached then). A terminal
+that takes no output for 10 seconds (its connection hung) is detached too, so the sessions go
+on and another terminal can attach. `sx web1`,
+`sx -t lab` or `sx -f prod` with sx already running opens that in the running sx. Quitting sx
+(Esc on the host list) ends the server and every session. sx started inside a local shell of
+sx runs on its own, without the server. `detach: false` in `config.yaml` turns this off: then
+closing the terminal (SIGHUP) closes the sessions without asking and restores the terminal; a
+login still in progress is cancelled too, so its ssh does not outlive sx.
+
+Sessions get `TERM=xterm-256color` whatever the outer terminal is (sx draws them itself), so
+remote hosts without terminfo for e.g. `xterm-ghostty` still get colours and a terminal that `tput`, `less` and `vim` know.
+The cursor in a session and in the search line is the terminal's own, as in tmux: it keeps
+the shape and blinking set in the terminal (e.g. a blinking bar), and a program in the session
+may change its shape (`vim` in insert mode); the shape is reset when sx exits or detaches.
