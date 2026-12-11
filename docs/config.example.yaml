@@ -25,6 +25,10 @@ renumber_tabs: false
 # Off: its neighbour, the tab on its right (or on its left at the end).
 close_to_last: false
 
+# Where an agent reads the panes shared with prefix A (host:port, 0 a free port).
+# Off loopback (0.0.0.0:7777) it serves HTTPS with a pinned key.
+share_listen: 127.0.0.1:0
+
 # Save tabs and panes and bring them back at the next start.
 restore: true
 

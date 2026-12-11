@@ -6,6 +6,7 @@ import (
 	"math"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"unicode"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -48,7 +49,15 @@ type screen struct {
 	wasAlt    bool // the alternate screen was shown after the last write
 	shape     int  // cursor shape asked for by DECSCUSR, 0 the default
 	mouse     map[ansi.Mode]bool
+	seq       uint64        // from seqGen at the last change, see Wait
+	clear     uint64        // from seqGen at the last full clear or screen switch
+	wake      chan struct{} // closed at the next change; nil while nobody waits
+	closed    bool
 }
+
+// seqGen numbers the changes of all screens, so a reconnected pane's new
+// screen never repeats a number its old one gave.
+var seqGen atomic.Uint64
 
 // spot is a cell of a screen's text: a line number and a column.
 type spot struct{ line, col int }
@@ -82,6 +91,12 @@ func newScreen(w, h int) *screen {
 			s.clipboard, s.clipAt = string(b), clipSeq.Add(1)
 		}
 		return true
+	})
+	s.vt.RegisterCsiHandler(ansi.Command(0, 0, 'J'), func(params ansi.Params) bool {
+		if n, _, ok := params.Param(0, 0); ok && n >= 2 {
+			s.clear = seqGen.Add(1)
+		}
+		return false // the emulator clears the screen
 	})
 	s.vt.RegisterCsiHandler(ansi.Command(0, ' ', 'q'), func(params ansi.Params) bool {
 		s.shape = 0
@@ -126,7 +141,9 @@ func (s *screen) Write(p []byte) (int, error) {
 	if alt := s.vt.IsAltScreen(); alt != s.wasAlt {
 		s.wasAlt = alt
 		s.anchored, s.sel = false, false
+		s.clear = seqGen.Add(1) // the whole screen is another one
 	}
+	s.bump()
 	s.mu.Unlock()
 	select {
 	case s.changed <- struct{}{}:
@@ -167,8 +184,18 @@ func (s *screen) keep() {
 func (s *screen) close() {
 	_ = s.vt.Close()
 	s.mu.Lock()
-	s.hist = nil
+	s.hist, s.closed = nil, true
+	s.bump()
 	s.mu.Unlock()
+}
+
+// bump records a change for Wait; s.mu is held.
+func (s *screen) bump() {
+	s.seq = seqGen.Add(1)
+	if s.wake != nil {
+		close(s.wake)
+		s.wake = nil
+	}
 }
 
 // setScroll enters the scroll mode at the bottom or leaves it.
@@ -255,6 +282,7 @@ func (s *screen) resize(w, h int) {
 	if w > 0 && h > 0 && (w != s.vt.Width() || h != s.vt.Height()) {
 		s.vt.Resize(w, h)
 		s.anchored, s.sel = false, false
+		s.bump()
 	}
 }
 

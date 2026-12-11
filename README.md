@@ -64,6 +64,10 @@ Servers are reached with `sx` (never plain ssh/scp):
 - Exit 2 means sx could not run the command (unknown host, master password needed); 255 is ssh.
 ```
 
+For a server where a person types every command and the agent only watches, the person
+shares the session with prefix `A` and hands the agent a read-only link (see Agent access
+below).
+
 - Nothing waits for an answer without a terminal: an unknown host key or a password that
   is not stored fails at once with a message on stderr.
 - Hosts with a stored password need the vault's master password: set `SX_MASTER` in the
@@ -325,6 +329,7 @@ except the prefix (`ctrl+b` as in tmux; `prefix:` in `config.yaml` changes it; i
 | `x` | close the pane and its ssh session (confirm with `y`) |
 | `&` | close the tab with all its panes |
 | `s` / `a` | multi-input: mark the pane / all panes of the tab (again: unmark) |
+| `A` | agent access: share the pane or tab read-only with an AI agent, link, pause, stop (see Agent access) |
 | F12 | passthrough for the focused pane; plain F12 turns it off |
 | `[` / PgUp | scroll mode: the history of the pane (PgUp also goes a page up) |
 | `w` | tabs of all tenants as a tree: choosing a tab of another tenant switches to it, a tenant line shows its host list |
@@ -413,6 +418,58 @@ The cursor in a session and in the search line is the terminal's own, as in tmux
 the shape and blinking set in the terminal (e.g. a blinking bar), and a program in the session
 may change its shape (`vim` in insert mode); the shape is reset when sx exits or detaches.
 
+### Agent access: an agent watches a session
+
+On an important server you may want to type every command yourself and still let an AI agent
+read what the screen shows. Prefix `A` opens the agent access menu:
+
+- **share pane web1 with an agent** or **share tab 2 … with an agent, all its panes** (a pane
+  split into that tab later joins). A window shows the command to give the agent; Enter copies
+  it:
+
+  ```
+  Read-only access to my terminal in sx (lab: pane web1 in tab 2 web1): I run the
+  commands, you see the screen. Start with:
+  curl -s http://127.0.0.1:41523/<token>/
+  ```
+
+- While anything is shared the tab bar shows a red `◉ AI` block on every tab and on the host
+  list (`◉ AI reading` for 2 s after each request of the agent, `◉ AI paused`), the shared
+  tab's label is red with `◉`, the borders of shared panes are red, and the tab menu marks it.
+- For every share: the link again, **pause** / **resume** and **stop**. Paused, the agent gets
+  423; the lines written during the pause, and the screen lines it changed or added, read
+  `[hidden: sharing was paused]` until they scroll away or the screen is cleared—what was
+  already on the screen before the pause stays. Stop, closing the pane or tab,
+  or quitting sx ends the share and its link (404); a reconnected pane stays shared. Shares do
+  not come back after a restart. Detaching does not pause or stop them.
+
+The access is read-only: there is no request that types into a pane. The agent reads with
+plain GET requests; the address of a share answers with this help:
+
+| Path | Answer |
+|---|---|
+| `…/<token>/` | help for the agent, the shared panes, the pause and the status codes |
+| `panes` | `{shared, panes: [{pane, host, tab, state, cols, rows, seq}]}` |
+| `screen?pane=N` | the screen as shown: `lines`, `cursor`, `alt` (a full-screen program), `seq` |
+| `lines?pane=N&n=200` | the last n lines of history (1000 kept per pane) and screen |
+| `lines?pane=N&from=L` | lines from number L; `next` for the next call (lines before it are final, the rest is the live screen), `skipped` (left the history unread), `reset` (the pane started again) |
+| `wait?pane=N&seq=S` | waits until the screen changes from `seq` S and stays quiet for 0.5 s (`quiet=`), 30 s at most (`timeout=`, up to 120): `{seq, changed, state}` |
+
+`pane=` may be left out while one pane is shared; `format=text` gives `screen` and `lines` as
+plain text. A request with an `Origin` header (a web page) is refused. An unknown token while
+sx runs is 404—other shares may still be live; when the last share ends sx closes the server,
+so the agent then sees a refused connection.
+
+The token is 128 random bits, one per share, never written to disk. By default sx listens on
+`127.0.0.1` on a free port, so only this machine reaches it; an agent on another machine gets
+it through a forwarded port (`ssh -R 41523:127.0.0.1:41523 agent-host`, the window shows the
+command) or `share_listen` in `config.yaml`: `share_listen: 0.0.0.0:7777` (or an address of
+one interface) makes it reachable from other machines over HTTPS with a key made when sx
+starts listening; the command handed over pins it (`curl -sk --pinnedpubkey sha256//…`), so
+nobody on the way reads the screen. Anyone with the link can read the shared panes until the
+share ends: give it to the agent only. The agent sees whatever the screen shows, secrets
+included: pause before showing one.
+
 ### Restoring tabs after a restart
 
 sx saves its tabs and panes, like tmux-resurrect with tmux-continuum, and brings them back
@@ -493,7 +550,7 @@ set -g focus-events on
 ## Files
 
 ```
-~/.config/sx/config.yaml             last tenant, prefix, detach, stats, osc52, renumber_tabs, close_to_last, restore
+~/.config/sx/config.yaml             last tenant, prefix, detach, stats, osc52, renumber_tabs, close_to_last, restore, share_listen
 ~/.config/sx/ssh_config              generated; `Include` it to use `ssh lab.web1`
 ~/.config/sx/vault.age               passwords of all tenants (age, scrypt)
 ~/.config/sx/session.key             key of the saved tabs and panes
@@ -506,7 +563,7 @@ set -g focus-events on
 above), `osc52: false` (disable remote clipboard writes, on by default), `renumber_tabs: true`
 (closing tab 4 of 1-5 makes tab 5 the tab 4; off by default, so that a number always reaches
 the same session), `close_to_last: true` (closing the shown tab shows the tab shown before it,
-not its neighbour), `restore: false`,
+not its neighbour), `share_listen` (see Agent access above), `restore: false`,
 `restore_text`, `restore_lines`, `restore_interval`, `restore_days` and `restore_max_mb`
 (see Restoring tabs above) and
 `prefix: ctrl+a` (also `C-a` or `^a`): any control key with a letter

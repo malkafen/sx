@@ -14,6 +14,35 @@ exit 2 always means sx itself failed. The v0.2 agent layer (broker, policy, appr
 not come back; later steps (driving open panes, an MCP server, per-agent limits) build on
 this surface.
 
+## Agent access (v0.35)
+
+Decided 2026-12-11, after `sx pane` (every pane readable and typed into by any process of the
+user) was reverted: the person opts in per pane or tab, sees it, and the agent only reads.
+
+- Prefix `A`: menu to share the focused pane or its tab (all panes, later splits join), and
+  per share the link window, pause / resume, stop. Explicit only: detaching, a lost terminal
+  or time change nothing; no expiry. Shares are not saved for restore.
+- Indicator: a red (`#d75f5f`, 167, 1) `◉ AI` block first at the right end of the tab bar
+  (also in the host list title without tabs): `reading` for 2 s after a request, `paused`; the
+  shared tab's label red with `◉`; border cells next to a shared pane red, over the green
+  focus; `◉ AI` in the tab menu.
+- `internal/share`: one HTTP server per sx while any share exists, on `share_listen`
+  (`127.0.0.1:0` by default). Off loopback TLS 1.3 with an ECDSA key made when it starts
+  listening; the curl command pins its SPKI hash. Route `GET /{token}/{op...}`, 128-bit token
+  per share compared in constant time, unknown token 404, paused 423, `Origin` 403, no CORS,
+  `no-store`; the http.Server logs to nowhere (the TUI owns the terminal). Ops: help, `panes`,
+  `screen`, `lines` (`n` or `from`, numbered as the scrollback: `next` is the first screen
+  row), `wait` (seq, then quiet).
+- `share.Source` is the pane's screen: `Text(from)` plain text under the screen's lock,
+  `Wait()` the change counter (global `seqGen`, so a reconnected pane's screen never repeats a
+  number) and a channel closed at the next change. The TUI hands each share its panes
+  (`syncShares`, after every Update) with ids stable for the share; a reconnect keeps the id.
+- Pause: the screen is photographed at pause and resume; a line reads as hidden while it is
+  new (below the screen at pause, or added meanwhile) or its text changed, so what was already
+  on the screen stays. Hidden until it scrolls away or the screen is cleared (a full-screen
+  program quitting). The server closes when the last share ends, so a refused connection means
+  sharing has ended; 404 only covers an unknown token while sx runs.
+
 ## Direction: TUI only (v0.3)
 
 Decided 2026-11-30: no subcommands, only the TUI. Whatever was a compromise between a CLI and

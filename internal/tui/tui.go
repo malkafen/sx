@@ -27,6 +27,7 @@ import (
 	"github.com/malkafen/sx/internal/config"
 	"github.com/malkafen/sx/internal/resurrect"
 	"github.com/malkafen/sx/internal/server"
+	"github.com/malkafen/sx/internal/share"
 	"github.com/malkafen/sx/internal/vault"
 )
 
@@ -281,6 +282,9 @@ type model struct {
 	saveGen, everyGen, saveSeq int
 	// textLines: restore_lines with restore_text, 0: no text saved or shown
 	textLines int
+
+	shares   []*agentShare // see share.go
+	shareSrv *share.Server // nil until the first share
 }
 
 type startMsg struct{}
@@ -451,6 +455,7 @@ type statusExpireMsg struct{ gen int }
 
 func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	defer m.syncFocus()
+	defer m.syncShares()
 	if e, ok := msg.(statusExpireMsg); ok {
 		m.noteDone = max(m.noteDone, e.gen)
 		if e.gen == m.statusGen && (!m.isErr || m.brief) && m.picking == nil {
@@ -526,6 +531,10 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.drag != nil && msg.gen == m.tickGen {
 			return m, m.dragStep(true)
 		}
+		return m, nil
+	case shareReadMsg:
+		return m, tea.Batch(m.watchReads(), tea.Tick(readLit, func(time.Time) tea.Msg { return shareTickMsg{} }))
+	case shareTickMsg:
 		return m, nil
 	case copiedMsg:
 		if msg.err != nil {
@@ -1450,6 +1459,8 @@ In a session all keys go to ssh, except the prefix ctrl+\ followed by:
   x           close the pane (ends its ssh session)
   &           close the tab with all its panes
   s / a       multi-input: mark the pane / all panes; keys go to all marked
+  A           agent access: share the pane or the tab read-only with an AI
+              agent (a link to give it), pause, stop; red ◉ AI while shared
   f12         passthrough for this pane: keys go to ssh; plain f12 returns
   [ pgup      scroll mode: history of the pane (↑↓ j k, pgup pgdn,
               ctrl+u ctrl+d, g G); q esc enter leave it
@@ -1558,6 +1569,9 @@ func (m *model) listView() string {
 	w := max(40, m.w)
 	inner := w - 4
 	title := stTitle.Render("sx") + stDim.Render(" · tenant: ") + stMark.Render(m.tenant)
+	if mark := m.shareMark(); mark != "" && !m.hasTabs() {
+		title += " " + mark
+	}
 	n := m.listHeight()
 	var body []string
 	if m.ov != nil {
