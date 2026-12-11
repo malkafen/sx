@@ -1116,6 +1116,7 @@ func (m *model) askMaster(title string, op func(master string) error, done func(
 		return background(func() error { return op(master) }, func(m *model, err error) tea.Cmd {
 			if errors.Is(err, vault.ErrBadPassword) || errors.Is(err, vault.ErrNoVault) {
 				m.master = ""
+				vault.Forget()
 				if app.VaultExists() {
 					return m.askMaster(title, op, done)
 				}
@@ -1197,6 +1198,7 @@ func (m *model) withMaster(title string, op func(master string) error, done func
 		return m.askMaster(title, op, done)
 	}
 	m.master = ""
+	vault.Forget()
 	return m.newMaster(title+" · new vault", op, done)
 }
 
@@ -1284,6 +1286,7 @@ func (m *model) tenantMenu() overlay {
 		if m.master != "" {
 			u.items = append(u.items, menuItem{"lock vault (forget the master password)", func(m *model) tea.Cmd {
 				m.master = ""
+				vault.Forget()
 				m.setStatus("vault locked", false)
 				return nil
 			}})
