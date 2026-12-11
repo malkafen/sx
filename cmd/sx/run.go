@@ -541,33 +541,109 @@ func runAll(t string, jobs []runJob, parallel int, maxOut int64, asJSON, prefix 
 // lineWriter writes whole lines with a prefix; lines of several writers
 // sharing mu do not mix.
 type lineWriter struct {
-	mu  *sync.Mutex
-	w   io.Writer
-	pfx string
-	buf []byte
+	mu   *sync.Mutex
+	w    io.Writer
+	pfx  string
+	buf  []byte
+	file *os.File
 }
 
 func (l *lineWriter) Write(p []byte) (int, error) {
-	l.buf = append(l.buf, p...)
-	for {
-		i := bytes.IndexByte(l.buf, '\n')
-		if i < 0 {
-			return len(p), nil
+	n := len(p)
+	for len(p) > 0 {
+		i := bytes.IndexByte(p, '\n')
+		part := p
+		if i >= 0 {
+			part = p[:i+1]
 		}
-		l.emit(l.buf[:i+1])
-		l.buf = l.buf[i+1:]
+		if err := l.append(part); err != nil {
+			l.discard()
+			return 0, err
+		}
+		p = p[len(part):]
+		if i >= 0 {
+			if err := l.emit(); err != nil {
+				l.discard()
+				return 0, err
+			}
+		}
 	}
+	return n, nil
 }
 
-func (l *lineWriter) emit(line []byte) {
+func (l *lineWriter) append(p []byte) error {
+	if l.file == nil && len(l.buf)+len(p) <= 65536 {
+		l.buf = append(l.buf, p...)
+		return nil
+	}
+	if l.file == nil {
+		f, err := os.CreateTemp("", "sx-line-*")
+		if err != nil {
+			return err
+		}
+		if err = os.Remove(f.Name()); err != nil {
+			f.Close()
+			return err
+		}
+		l.file = f
+		if _, err = f.Write(l.buf); err != nil {
+			return err
+		}
+		l.buf = nil
+	}
+	_, err := l.file.Write(p)
+	return err
+}
+
+func (l *lineWriter) emit() error {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	fmt.Fprintf(l.w, "%s%s\n", l.pfx, bytes.TrimRight(line, "\r\n"))
+	defer l.discard()
+	if _, err := io.WriteString(l.w, l.pfx); err != nil {
+		return err
+	}
+	if l.file == nil {
+		if _, err := l.w.Write(bytes.TrimRight(l.buf, "\r\n")); err != nil {
+			return err
+		}
+	} else {
+		end, err := l.file.Seek(0, io.SeekEnd)
+		if err != nil {
+			return err
+		}
+		var tail [4096]byte
+		for end > 0 {
+			n := int(min(end, int64(len(tail))))
+			if _, err := l.file.ReadAt(tail[:n], end-int64(n)); err != nil {
+				return err
+			}
+			trimmed := len(bytes.TrimRight(tail[:n], "\r\n"))
+			end -= int64(n - trimmed)
+			if trimmed > 0 {
+				break
+			}
+		}
+		if _, err := l.file.Seek(0, io.SeekStart); err != nil {
+			return err
+		}
+		if _, err := io.CopyN(l.w, l.file, end); err != nil {
+			return err
+		}
+	}
+	_, err := io.WriteString(l.w, "\n")
+	return err
+}
+
+func (l *lineWriter) discard() {
+	if l.file != nil {
+		l.file.Close()
+		l.file = nil
+	}
+	l.buf = nil
 }
 
 func (l *lineWriter) flush() {
-	if len(l.buf) > 0 {
-		l.emit(append(l.buf, '\n'))
-		l.buf = nil
+	if len(l.buf) > 0 || l.file != nil {
+		_ = l.emit()
 	}
 }
