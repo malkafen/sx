@@ -17,9 +17,11 @@ import (
 	"fmt"
 	"net"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"golang.org/x/term"
@@ -230,7 +232,7 @@ func ClientMain(args []string) int {
 	case ok && resp.Deny:
 		return 1
 	case ok && resp.Found && kind == "none":
-		select {} // notice shown; ssh kills us when done
+		return waitKilled() // the TUI shows the notice
 	case ok && resp.Found:
 		fmt.Println(resp.Answer)
 		return 0
@@ -244,7 +246,7 @@ func ClientMain(args []string) int {
 	switch kind {
 	case "none": // notification, e.g. "touch your security key"
 		fmt.Fprintln(tty, prompt)
-		select {} // ssh kills us when done
+		return waitKilled()
 	case "confirm":
 		fmt.Fprint(tty, prompt+" [y/N] ")
 		line, _ := bufio.NewReader(tty).ReadString('\n')
@@ -268,6 +270,16 @@ func ClientMain(args []string) int {
 		return 1
 	}
 	fmt.Println(string(b))
+	return 0
+}
+
+// waitKilled keeps a notice up until ssh, done with it, kills the askpass.
+// A bare select {} does not do: with no other goroutine the runtime takes it
+// for a deadlock and prints a crash to ssh's stderr.
+func waitKilled() int {
+	sig := make(chan os.Signal, 1)
+	signal.Notify(sig, syscall.SIGTERM, syscall.SIGHUP, syscall.SIGINT)
+	<-sig
 	return 0
 }
 
