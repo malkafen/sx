@@ -642,3 +642,25 @@ func TestNoLoadWhileAway(t *testing.T) {
 		t.Fatal("the load was not read on attach")
 	}
 }
+
+// TestDropTabReleasesTab: a closed tab holds a whole ssh session and its
+// terminal emulator, so no tab may stay reachable through the spare capacity
+// of m.tabs after it is dropped.
+func TestDropTabReleasesTab(t *testing.T) {
+	m := &model{tenant: "dev"}
+	var ts []*tab
+	for range 3 {
+		tb := &tab{name: "t", tenant: "dev", root: &node{p: &pane{}}, num: m.nextTabNum("dev")}
+		m.insertTab(tb)
+		ts = append(ts, tb)
+	}
+	m.switchTab(m.tabIndex(ts[2]))
+	for len(m.tabs) > 0 {
+		m.dropTab(m.tabs[len(m.tabs)-1])
+	}
+	for i, x := range m.tabs[:cap(m.tabs)] {
+		if x != nil {
+			t.Fatalf("m.tabs[%d] past len still holds tab %q", i, x.name)
+		}
+	}
+}
