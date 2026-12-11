@@ -45,6 +45,9 @@ func (st *paneStats) uptime() string {
 }
 
 type uptimeMsg struct{ s string }
+
+// awayMsg says whether sx runs detached; the load is not read meanwhile.
+type awayMsg bool
 type statsTickMsg struct{ gen int }
 type statsNowMsg struct{ p *pane }
 type statsMsg struct {
@@ -87,10 +90,16 @@ func (m *model) toggleStats() tea.Cmd {
 
 func (m *model) statsUpdate(msg tea.Msg) (tea.Cmd, bool) {
 	switch msg := msg.(type) {
+	case awayMsg:
+		m.away = bool(msg)
+		if t := m.tab(); !m.away && m.stats && t != nil && t.focus != nil {
+			return m.sample(t.focus), true
+		}
+		return nil, true
 	case uptimeMsg:
 		m.uptime = msg.s
 		var cmd tea.Cmd
-		if t := m.tab(); !m.stats && t != nil && t.focus != nil {
+		if t := m.tab(); !m.stats && !m.away && t != nil && t.focus != nil {
 			cmd = m.sample(t.focus) // the uptime alone
 		}
 		return tea.Batch(cmd, tea.Tick(uptimeEvery, func(time.Time) tea.Msg { return readUptime() })), true
@@ -99,7 +108,7 @@ func (m *model) statsUpdate(msg tea.Msg) (tea.Cmd, bool) {
 			return nil, true
 		}
 		var cmd tea.Cmd
-		if t := m.tab(); t != nil && t.focus != nil {
+		if t := m.tab(); !m.away && t != nil && t.focus != nil {
 			p := t.focus
 			switch {
 			case m.stats:
@@ -147,7 +156,7 @@ func (m *model) statsUpdate(msg tea.Msg) (tea.Cmd, bool) {
 // statsFocus samples a newly focused pane at once instead of at the next
 // tick.
 func (m *model) statsFocus() tea.Cmd {
-	if t := m.tab(); t != nil && t.focus != nil && !t.focus.st.tried {
+	if t := m.tab(); !m.away && t != nil && t.focus != nil && !t.focus.st.tried {
 		return m.sample(t.focus)
 	}
 	return nil

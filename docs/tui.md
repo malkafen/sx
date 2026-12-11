@@ -78,7 +78,7 @@ every ssh session a ControlMaster on a socket in its runtime directory (or uses 
 `ControlPath` of your ssh configuration), so there is no second login. Remote hosts
 without `/proc` (macOS, BSD) show the disk only. Values from 70 % are yellow, from 90 % red. Prefix `i` hides
 and shows the load; `stats: false` in `config.yaml` turns it off (and the ControlMaster with
-it). Without the load the uptime stays: the focused pane is read once, then every 5 minutes. It reads `⌨ cpu 12% mem 43% disk 71% ↑ 3d`; on a narrow terminal the load gives way. The
+it). While sx runs detached nothing is read; attaching reads the focused pane at once. Without the load the uptime stays: the focused pane is read once, then every 5 minutes. It reads `⌨ cpu 12% mem 43% disk 71% ↑ 3d`; on a narrow terminal the load gives way. The
 `⌨` is the prefix: grey, lit while the prefix is armed (the next key is a command).
 
 Binary output (`cat /dev/urandom`, a wrong file in `less`) cannot break the screen: control

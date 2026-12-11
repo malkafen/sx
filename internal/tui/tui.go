@@ -22,6 +22,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
+	"golang.org/x/term"
 
 	"github.com/malkafen/sx/internal/app"
 	"github.com/malkafen/sx/internal/config"
@@ -86,7 +87,8 @@ type Options struct {
 	// Stats shows the load of the focused pane's host in the tab bar.
 	Stats bool
 	// Control connects the TUI to the sx server: it reads open requests
-	// (server.CtlOpen) and writes server.CtlDetach. nil: no server.
+	// (server.CtlOpen) and whether a terminal shows it (server.CtlAttached,
+	// server.CtlAway), and writes server.CtlDetach. nil: no server.
 	Control io.ReadWriter `json:"-"`
 	// Restore saves and brings back the tabs and panes; the caller holds
 	// its lock. nil: nothing is read or written.
@@ -189,6 +191,12 @@ func Run(o Options) error {
 		}
 	}()
 	if o.Control != nil {
+		// Bubble Tea puts its terminal back in the mode it found when it
+		// lets it go (see readControl): raw, or a ctrl+c typed while a
+		// client attaches again would be a SIGINT.
+		if st, err := term.MakeRaw(int(os.Stdin.Fd())); err == nil {
+			defer func() { _ = term.Restore(int(os.Stdin.Fd()), st) }()
+		}
 		go readControl(o.Control, p)
 	}
 	final, err := p.Run()
@@ -229,6 +237,7 @@ type model struct {
 	seen     []*tab      // session tabs in the order they were last shown, the latest last
 	focused  *pane       // pane last sent a focus event
 	blurred  bool        // the outer terminal is unfocused
+	away     bool        // detached: no terminal shows sx
 	prefix   bool        // the prefix key was pressed: next key is a tab command
 	pfx      config.Prefix
 	via      string        // key after tmux's prefix that passes sx's on, see tmuxVia
@@ -321,7 +330,26 @@ func (m *model) startTarget() tea.Cmd {
 func readControl(r io.Reader, p *tea.Program) {
 	sc := bufio.NewScanner(r)
 	sc.Buffer(make([]byte, 64*1024), 1<<20)
+	away := false
 	for sc.Scan() {
+		switch sc.Text() {
+		case server.CtlAway:
+			if !away {
+				// The renderer compares its frame 60 times a second even
+				// when nothing changed; nobody sees it now.
+				away = true
+				_ = p.ReleaseTerminal()
+				p.Send(awayMsg(true))
+			}
+			continue
+		case server.CtlAttached:
+			if away {
+				away = false
+				_ = p.RestoreTerminal()
+				p.Send(awayMsg(false))
+			}
+			continue
+		}
 		if js, ok := strings.CutPrefix(sc.Text(), server.CtlOpen); ok {
 			var o Options
 			if json.Unmarshal([]byte(js), &o) == nil {

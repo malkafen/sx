@@ -47,8 +47,10 @@ const (
 
 // Control lines between the server and the TUI child.
 const (
-	CtlDetach = "detach"
-	CtlOpen   = "open " // followed by the open request (JSON) on the same line
+	CtlDetach   = "detach"
+	CtlOpen     = "open "    // followed by the open request (JSON) on the same line
+	CtlAttached = "attached" // server: a terminal shows the TUI
+	CtlAway     = "away"     // server: no terminal shows the TUI
 )
 
 // SocketPath is where the server listens.
@@ -213,7 +215,7 @@ func (s *server) relayOutput() {
 			case s.cur != nil:
 				if s.cur.send(fData, buf[:n]) != nil {
 					s.cur.c.Close()
-					s.cur = nil
+					s.setClientLocked(nil)
 				}
 			case !s.seen && len(s.pending)+n <= pendingMax:
 				s.pending = append(s.pending, buf[:n]...)
@@ -238,10 +240,27 @@ func (s *server) control() {
 }
 
 func (s *server) detachLocked(why string) {
+	s.dropLocked(why)
+	s.setClientLocked(nil)
+}
+
+func (s *server) dropLocked(why string) {
 	if s.cur != nil {
 		_ = s.cur.send(fDetached, []byte(why))
 		s.cur.c.Close()
-		s.cur = nil
+	}
+}
+
+// setClientLocked makes f the client and tells the TUI when it starts or
+// stops being shown.
+func (s *server) setClientLocked(f *frameConn) {
+	was := s.cur != nil
+	s.cur = f
+	switch {
+	case f != nil && !was:
+		_, _ = s.ctl.Write([]byte(CtlAttached + "\n"))
+	case f == nil && was:
+		_, _ = s.ctl.Write([]byte(CtlAway + "\n"))
 	}
 }
 
@@ -256,8 +275,8 @@ func (s *server) serveClient(f *frameConn) {
 		return
 	}
 	s.mu.Lock()
-	s.detachLocked("attached from another terminal")
-	s.cur = f
+	s.dropLocked("attached from another terminal")
+	s.setClientLocked(f)
 	if len(s.pending) > 0 {
 		_ = f.send(fData, s.pending)
 		s.pending = nil
@@ -293,7 +312,7 @@ func (s *server) serveClient(f *frameConn) {
 	}
 	s.mu.Lock()
 	if s.cur == f {
-		s.cur = nil
+		s.setClientLocked(nil)
 	}
 	s.mu.Unlock()
 }

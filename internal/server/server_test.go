@@ -20,15 +20,15 @@ type syncBuf struct {
 func (b *syncBuf) Write(p []byte) (int, error) { b.mu.Lock(); defer b.mu.Unlock(); return b.b.Write(p) }
 func (b *syncBuf) String() string              { b.mu.Lock(); defer b.mu.Unlock(); return b.b.String() }
 
-// fakeTUI echoes lines; "detach" asks the server to detach, "open" prints
-// the open request it got, "quit" exits 7.
+// fakeTUI echoes lines; "detach" asks the server to detach, "ctl" prints
+// the control lines it got, "quit" exits 7.
 const fakeTUI = `#!/bin/sh
 stty -echo
 echo READY
 while read -r l; do
   case "$l" in
   detach) echo detach >&3 ;;
-  open) read -r o <&3; echo "GOT $o" ;;
+  ctl) printf 'GOT %s\n' "$(timeout 0.3 cat <&3 | tr '\n' '|')" ;;
   quit) exit 7 ;;
   *) echo "ECHO $l" ;;
   esac
@@ -118,12 +118,14 @@ func TestServer(t *testing.T) {
 	}
 
 	b := attach(t, sock, `{"Target":"web1"}`)
-	io.WriteString(b.in, "open\n")
-	b.wait(t, `GOT open {"Target":"web1"}`)
+	io.WriteString(b.in, "ctl\n")
+	b.wait(t, `GOT attached|away|attached|open {"Target":"web1"}|`)
 	c := attach(t, sock, "")
 	if r := b.end(t); !strings.Contains(r.Detached, "another terminal") {
 		t.Fatalf("takeover: %+v", r)
 	}
+	io.WriteString(c.in, "ctl\n")
+	c.wait(t, "GOT \r\n") // a takeover leaves the TUI shown
 	io.WriteString(c.in, "quit\n")
 	if r := c.end(t); r.Code != 7 || r.Detached != "" {
 		t.Fatalf("exit: %+v", r)
