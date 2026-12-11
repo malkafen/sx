@@ -5,54 +5,71 @@ Set FontSize 15
 Set Width 1280
 Set Height 720
 Set Padding 14
-Set Framerate 24
-Set TypingSpeed 55ms
+Set Framerate 15
+Set TypingSpeed 40ms
 Set Theme "Builtin Dark"
 Hide
-Type "export HOME=$(mktemp -d) && sh docs/demo/setup.sh && clear && bin/sx" Enter
-Sleep 2s
-Show
+Type "export HOME=$(mktemp -d) && sh docs/demo/setup.sh && printf 'PS1=\047\044\040\047' > $HOME/.bashrc && export PATH=/vhs/bin:$PATH SHELL=/bin/bash && clear && sx" Enter
 Sleep 1.5s
-
-# mark six hosts, open them as panes of one tab
-Space@250ms 6
-Sleep 600ms
-Enter
-Sleep 2.5s
-
-# multi-input on all panes
-Ctrl+B
-Type "a"
+Show
 Sleep 1s
-Type "hostname -f; uptime -p"
+
+# six hosts as panes of one tab; one command runs in all of them
+Space@200ms 6
 Sleep 400ms
 Enter
-Sleep 3s
+Sleep 2s
 Ctrl+B
 Type "a"
-Sleep 800ms
+Sleep 600ms
+Type "hostname -f"
+Enter
+Sleep 1.8s
+Ctrl+B
+Type "a"
+Sleep 400ms
 
-# a new address from the host list: connect and save it
+# search: the list filters while you type
 Ctrl+B
 Type "m"
-Sleep 800ms
-Type "/"
-Type "deploy@"
-Type "cache1.sx.internal -n cache1"
 Sleep 500ms
-Enter
-Sleep 3s
-
-# split right with a saved host
-Ctrl+B
-Type "%"
+Type "/"
+Type "web"
 Sleep 1s
-Type "/db1"
-Sleep 400ms
 Enter
-Sleep 300ms
+Sleep 800ms
+
+# agent access: share the tab, copy the curl command
+Ctrl+B
+Type "1"
+Sleep 600ms
+Ctrl+B
+Type "A"
+Sleep 700ms
+Down
+Sleep 200ms
+Enter
+Sleep 1.8s
+Enter
+Sleep 1.2s
+
+# a command on a group, as JSON, through jq
+Ctrl+B
+Type "c"
+Sleep 1.2s
+Type "sx run -g web --json -- hostname | jq -c '.[]|{host,exit}'"
 Enter
 Sleep 2s
-Type "uptime -p"
+
+# an interactive program in a pane of the shared tab
+Ctrl+B
+Type "1"
+Sleep 700ms
+Ctrl+B
+Type "o"
+Sleep 400ms
+Type "top -d 1"
 Enter
-Sleep 3s
+Sleep 2.2s
+Type "q"
+Sleep 800ms
