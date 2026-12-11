@@ -87,7 +87,8 @@ sx run --ndjson -g prod -- apt-get -s upgrade  # a JSON line per host as it is d
   `sx: 2 of 5 hosts failed: web2 (exit 3), db1 (exit 255)` on stderr; 2 when nothing ran.
 - `--json` prints the results after all hosts are done, in the order of the names.
   `--ndjson` prints each result on one line as soon as its host is done, in the order they
-  finish, so a slow host does not hold back the others; the exit code is the same. stdout and
+  finish, so a slow host does not hold back the others; the exit code is the same. JSON
+  whitespace and field order may vary. stdout and
   stderr are JSON strings: bytes that are not UTF-8 become `�`, so binary output needs the
   text form (or `base64` on the host).
 - `-T` / `--timeout` (`30` seconds, `90s`, `5m`) stops ssh on a host that is not done in time:

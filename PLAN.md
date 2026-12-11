@@ -98,7 +98,8 @@ sx cp [-t tenant] [-r] [-p] source... target
 sx run: the first word "run" (a host named run: sx -t t run). One target: as `target --
 command`; --json collects stdout/stderr and prints [{host, exit, stdout, stderr,
 duration_ms, timed_out, truncated, error}]; --ndjson prints each object on a line when its
-host is done. -T time (30, 90s, 5m): SIGTERM to ssh when it runs out,
+host is done. Output is held in fixed-size blocks and encoded incrementally; --ndjson
+releases a host's blocks after writing it. -T time (30, 90s, 5m): SIGTERM to ssh when it runs out,
 SIGKILL and closed pipes 2 s later, exit 124 (`timeout(1)`), output so far kept. -M size (65536, 64k, 1m): the first bytes of stdout and of stderr of a
 host, cut at a UTF-8 character, the rest dropped while the command runs on. -g groups: the hosts in any of the groups, sorted by name, -P at a
 time (10), no stdin, ssh questions refused, one master password for all (tty or SX_MASTER);
