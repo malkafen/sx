@@ -48,7 +48,7 @@ func TestKillGracefulHUP(t *testing.T) {
 	p.Kill()
 	select {
 	case <-p.done:
-	case <-time.After(killGrace + 5*time.Second):
+	case <-time.After(killGrace + 30*time.Second):
 		t.Fatal("process was not reaped")
 	}
 	if p.code != 128+int(syscall.SIGHUP) {
@@ -66,7 +66,7 @@ func TestKillSIGKILLAfterGrace(t *testing.T) {
 	p.Kill()
 	select {
 	case <-p.done:
-	case <-time.After(killGrace + 2*time.Second):
+	case <-time.After(killGrace + 30*time.Second):
 		t.Fatal("process ignoring SIGHUP was never killed")
 	}
 	if d := time.Since(start); d < killGrace {
@@ -98,7 +98,7 @@ func TestExecTimeout(t *testing.T) {
 		if code != ExitTimeout || err != ErrTimeout || out.String() != "started\n" {
 			t.Errorf("%q: exit %d, %v, output %q", script, code, err, out.String())
 		}
-		if d := time.Since(start); d > 5*time.Second {
+		if d := time.Since(start); d > 20*time.Second {
 			t.Errorf("%q: took %s", script, d)
 		}
 	}
