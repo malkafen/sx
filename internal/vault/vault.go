@@ -9,7 +9,10 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"runtime/debug"
 	"sort"
+	"sync"
+	"time"
 
 	"filippo.io/age"
 
@@ -90,8 +93,96 @@ func Exists() bool {
 	return err == nil
 }
 
-// Open decrypts the vault.
+// opened is the last vault decrypted: scrypt costs about half a second of
+// CPU and 256 MiB of memory per call, and the master password is kept for
+// the life of the TUI, so every connection would pay it again.
+var opened struct {
+	mu       sync.Mutex
+	gen      uint64 // bumped by Forget, see cache
+	master   string
+	mod      time.Time
+	size     int64
+	data     *Data
+	decrypts int // tests count the slow path here
+}
+
+func (d *Data) clone() *Data {
+	c := &Data{Version: d.Version, Tenants: make(map[string]map[string]string, len(d.Tenants))}
+	for t, m := range d.Tenants {
+		cm := make(map[string]string, len(m))
+		for h, pw := range m {
+			cm[h] = pw
+		}
+		c.Tenants[t] = cm
+	}
+	return c
+}
+
+// Forget drops the decrypted vault: the next Open decrypts again. sx calls
+// it when the master password is forgotten, so that locking the vault does
+// not leave the passwords in memory.
+func Forget() {
+	opened.mu.Lock()
+	opened.gen++
+	opened.master, opened.mod, opened.size, opened.data = "", time.Time{}, 0, nil
+	opened.mu.Unlock()
+}
+
+// The test seams run between the slow work and the cache update, so that a
+// test can put a Forget in the window where a stale write would refill the
+// cache.
+var (
+	afterDecrypt func()
+	afterWrite   func()
+)
+
+// cache stores d for later Opens unless Forget ran since gen was read: a
+// decrypt or a save that started before the lock must not outlive it.
+func cache(gen uint64, master string, fi os.FileInfo, d *Data) {
+	opened.mu.Lock()
+	if opened.gen == gen {
+		opened.master, opened.mod, opened.size, opened.data = master, fi.ModTime(), fi.Size(), d.clone()
+	}
+	opened.mu.Unlock()
+}
+
+// Open decrypts the vault. The decrypted vault is kept for as long as the
+// file and the master password are unchanged; callers get their own copy.
 func Open(master string) (*Data, error) {
+	fi, err := os.Stat(paths.VaultFile())
+	if os.IsNotExist(err) {
+		return nil, ErrNoVault
+	}
+	if err != nil {
+		return nil, err
+	}
+	opened.mu.Lock()
+	gen := opened.gen
+	if c := opened.data; c != nil && opened.master == master && opened.mod.Equal(fi.ModTime()) && opened.size == fi.Size() {
+		d := c.clone()
+		opened.mu.Unlock()
+		return d, nil
+	}
+	opened.mu.Unlock()
+	d, err := decrypt(master)
+	if err != nil {
+		return nil, err
+	}
+	// scrypt's workspace (128 * N * r bytes, 256 MiB at WorkFactor 18) is
+	// garbage now and Go gives its pages back only after minutes of idling:
+	// the process would sit on them.
+	debug.FreeOSMemory()
+	if afterDecrypt != nil {
+		afterDecrypt()
+	}
+	cache(gen, master, fi, d)
+	opened.mu.Lock()
+	opened.decrypts++
+	opened.mu.Unlock()
+	return d, nil
+}
+
+func decrypt(master string) (*Data, error) {
 	b, err := os.ReadFile(paths.VaultFile())
 	if os.IsNotExist(err) {
 		return nil, ErrNoVault
@@ -125,6 +216,9 @@ func Open(master string) (*Data, error) {
 
 // Save encrypts and atomically writes the vault.
 func Save(master string, d *Data) error {
+	opened.mu.Lock()
+	gen := opened.gen
+	opened.mu.Unlock()
 	d.normalize()
 	rcp, err := age.NewScryptRecipient(master)
 	if err != nil {
@@ -146,5 +240,14 @@ func Save(master string, d *Data) error {
 	if err := w.Close(); err != nil {
 		return err
 	}
-	return fsutil.WriteAtomic(paths.VaultFile(), buf.Bytes(), 0o600)
+	if err := fsutil.WriteAtomic(paths.VaultFile(), buf.Bytes(), 0o600); err != nil {
+		return err
+	}
+	if fi, err := os.Stat(paths.VaultFile()); err == nil {
+		if afterWrite != nil {
+			afterWrite()
+		}
+		cache(gen, master, fi, d)
+	}
+	return nil
 }

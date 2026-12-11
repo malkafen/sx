@@ -608,7 +608,13 @@ example states the defaults, so a new or renamed key has to be added there.
   `{"version":1,"tenants":{"<t>":{"<host>":"<pw>"}}}`. Created with the first stored password
   (or ctrl+t -> create vault). The master password has at least 12 characters, 3 attempts, is
   entered in a TUI window once and kept in memory until sx exits (ctrl+t -> lock vault forgets
-  it). Decrypted passwords are kept only for the duration of a connection; `PR_SET_DUMPABLE=0`.
+  it). The decrypted vault is cached for as long as the master password and the file (mtime,
+  size) are unchanged, one scrypt run per process instead of one per connection (~0.5 s CPU and
+  256 MiB each); callers get a copy, a save replaces the cache, and every path that forgets the
+  master password (lock vault, a refused master, a new vault) calls `vault.Forget`, so nothing
+  decrypted outlives it: a decrypt or a save still in flight when `Forget` runs sees the
+  changed generation and does not refill the cache. The scrypt workspace is given back to the OS right after the
+  derivation, `PR_SET_DUMPABLE=0`.
   Passwords of deleted tenants/hosts are purged on the next vault write.
 - askpass: `ssh` runs with `SSH_ASKPASS=<sx>`, `SSH_ASKPASS_REQUIRE=force`, `SX_ASKPASS_SOCK`,
   `SX_ASKPASS_TOKEN`. The `sx` binary started by ssh with these variables acts as the askpass
