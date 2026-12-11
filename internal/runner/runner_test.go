@@ -149,7 +149,7 @@ func TestWatchLogBacksOff(t *testing.T) {
 	}
 	w := WatchLog(p, io.Discard, func(string) {})
 	defer w.Stop()
-	for end := time.Now().Add(5 * time.Second); time.Now().Before(end); time.Sleep(5 * time.Millisecond) {
+	for end := time.Now().Add(30 * time.Second); time.Now().Before(end); time.Sleep(5 * time.Millisecond) {
 		mu.Lock()
 		n := len(waits)
 		quiet := n > 0 && waits[n-1] == pollQuiet

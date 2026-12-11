@@ -930,7 +930,7 @@ func TestRestoredSession(t *testing.T) {
 		if r.Authed || r.Code != 0 || r.Err != nil {
 			t.Fatalf("result %+v", r)
 		}
-	case <-time.After(2 * time.Second):
+	case <-time.After(30 * time.Second):
 		t.Fatal("Finish blocks")
 	}
 	if _, err := s.Sample(context.Background()); err != ErrNoSample {

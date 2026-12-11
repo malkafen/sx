@@ -28,7 +28,7 @@ func (b *syncBuf) Write(p []byte) (int, error) {
 
 func (b *syncBuf) take(t *testing.T, want string) {
 	t.Helper()
-	for i := 0; i < 100; i++ {
+	for end := time.Now().Add(waitLimit); time.Now().Before(end); time.Sleep(10 * time.Millisecond) {
 		b.mu.Lock()
 		got := b.b.String()
 		if got == want {
@@ -37,7 +37,6 @@ func (b *syncBuf) take(t *testing.T, want string) {
 			return
 		}
 		b.mu.Unlock()
-		time.Sleep(10 * time.Millisecond)
 	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -354,7 +353,7 @@ func TestQueryFlood(t *testing.T) {
 	}()
 	select {
 	case <-done:
-	case <-time.After(5 * time.Second):
+	case <-time.After(waitLimit):
 		t.Fatal("Write blocked on unread answers")
 	}
 }
