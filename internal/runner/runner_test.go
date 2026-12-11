@@ -89,3 +89,22 @@ func TestWatchLog(t *testing.T) {
 		}
 	}
 }
+
+func TestBaseArgsRejectsStaleConfig(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("HOME", dir)
+	t.Setenv("XDG_CONFIG_HOME", dir)
+	root := filepath.Join(dir, "sx")
+	if err := os.MkdirAll(filepath.Join(root, "tenants", "broken"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "ssh_config"), []byte("Host old\n HostName 192.0.2.1\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "tenants", "broken", "hosts.yaml"), []byte("hosts: [\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := BaseArgs(); err == nil {
+		t.Fatal("accepted stale ssh_config after a tenant failed to parse")
+	}
+}
