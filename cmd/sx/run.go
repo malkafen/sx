@@ -542,28 +542,52 @@ func runAll(t string, jobs []runJob, parallel int, maxOut int64, asJSON, prefix 
 // lineWriter writes whole lines with a prefix; lines of several writers
 // sharing mu do not mix.
 type lineWriter struct {
-	mu  *sync.Mutex
-	w   io.Writer
-	pfx string
-	buf []byte
+	mu    *sync.Mutex
+	w     io.Writer
+	pfx   string
+	buf   []byte
+	split bool
 }
 
 func (l *lineWriter) Write(p []byte) (int, error) {
-	l.buf = append(l.buf, p...)
-	for {
-		i := bytes.IndexByte(l.buf, '\n')
-		if i < 0 {
-			return len(p), nil
-		}
-		l.emit(l.buf[:i+1])
-		l.buf = l.buf[i+1:]
+	n := len(p)
+	if l.buf == nil {
+		l.buf = make([]byte, 0, 65536)
 	}
+	for len(p) > 0 {
+		space := 65536 - len(l.buf)
+		part := p[:min(len(p), space)]
+		if i := bytes.IndexByte(part, '\n'); i >= 0 {
+			l.buf = append(l.buf, part[:i+1]...)
+			if !l.split || len(bytes.TrimRight(l.buf, "\r\n")) > 0 {
+				l.emit(l.buf)
+			}
+			l.buf = l.buf[:0]
+			l.split = false
+			p = p[i+1:]
+			continue
+		}
+		l.buf = append(l.buf, part...)
+		p = p[len(part):]
+		if len(l.buf) == 65536 {
+			end := len(l.buf) - partial(l.buf)
+			l.emitChunk(l.buf[:end])
+			copy(l.buf, l.buf[end:])
+			l.buf = l.buf[:len(l.buf)-end]
+			l.split = true
+		}
+	}
+	return n, nil
 }
 
 func (l *lineWriter) emit(line []byte) {
+	l.emitChunk(bytes.TrimRight(line, "\r\n"))
+}
+
+func (l *lineWriter) emitChunk(line []byte) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	fmt.Fprintf(l.w, "%s%s\n", l.pfx, bytes.TrimRight(line, "\r\n"))
+	fmt.Fprintf(l.w, "%s%s\n", l.pfx, line)
 }
 
 func (l *lineWriter) flush() {

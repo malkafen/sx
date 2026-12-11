@@ -82,7 +82,7 @@ sx run --ndjson -g prod -- apt-get -s upgrade  # a JSON line per host as it is d
 - `-g` takes the saved hosts in any of the groups, by name; each line of their output comes
   with the host name in front (`web1 | active`), stderr to stderr. stdin is not passed on and
   ssh questions are refused; the master password, if a host needs the vault, is asked once
-  on a terminal or taken from `SX_MASTER`.
+  on a terminal or taken from `SX_MASTER`. Lines longer than 64 KiB are split.
 - Exit code: the command's for one host; for a group 0 when every host exited 0, else 1 with
   `sx: 2 of 5 hosts failed: web2 (exit 3), db1 (exit 255)` on stderr; 2 when nothing ran.
 - `--json` prints the results after all hosts are done, in the order of the names.
