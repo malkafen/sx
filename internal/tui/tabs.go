@@ -352,6 +352,7 @@ func (m *model) reconnect(p *pane) tea.Cmd {
 func (m *model) replacePane(old *pane, n *node, p *pane) tea.Cmd {
 	t := old.t
 	n.p, p.t, p.sync, p.passthrough = p, t, old.sync, old.passthrough
+	m.shareReplace(old, p)
 	if t.focus == old {
 		t.focus = p
 	}
@@ -565,6 +566,9 @@ func (m *model) quit() tea.Cmd {
 // cancelled, so its ssh does not outlive sx and its askpass socket and log
 // are removed.
 func (m *model) shutdown() {
+	if m.shareSrv != nil {
+		m.shareSrv.Close()
+	}
 	var ss []*app.Session
 	for _, p := range m.allPanes() {
 		p.s.Close()
@@ -773,6 +777,8 @@ func (m *model) prefixCmd(k tea.KeyMsg) tea.Cmd {
 		}
 		m.ov = &confirm{ttl: "close tab", text: []string{fmt.Sprintf("Close tab %s and %s? [y/N]", t.name, what)},
 			yes: func(m *model) tea.Cmd { return m.endTab(t) }}
+	case "A":
+		return m.shareMenu()
 	case "i":
 		return m.toggleStats()
 	case "w":
@@ -859,6 +865,9 @@ func (m *model) tabMenu() overlay {
 				label += " ✗"
 			case t.activity:
 				label += " •"
+			}
+			if m.tabShared(t) {
+				label += " ◉ AI"
 			}
 			u.items = append(u.items, menuItem{label, func(m *model) tea.Cmd {
 				if i := m.tabIndex(t); i > 0 {
@@ -955,7 +964,11 @@ func (m *model) tabParts() []string {
 				mark = "✓"
 			}
 		}
-		parts = append(parts, tabLabel(strconv.Itoa(t.num), name, t == m.tab(), mark, t.activity))
+		label := tabLabel(strconv.Itoa(t.num), name, t == m.tab(), mark, t.activity)
+		if m.tabShared(t) {
+			label = shareLabel(label, t == m.tab())
+		}
+		parts = append(parts, label)
 	}
 	return parts
 }
@@ -1003,6 +1016,7 @@ func (m *model) barRight() string {
 	case status != "":
 		right += status
 	}
+	right = m.shareMark() + right
 	if note {
 		return right
 	}

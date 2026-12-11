@@ -449,6 +449,16 @@ func (m *model) render(t *tab) []string {
 	lit := func(x, y int) bool {
 		return focused && x >= f.x-1 && x <= f.x+f.w && y >= f.y-1 && y <= f.y+f.h
 	}
+	shared := m.sharedArea(t, ar)
+	kind := func(x, y int) int {
+		switch {
+		case shared(x, y):
+			return 2
+		case lit(x, y):
+			return 1
+		}
+		return 0
+	}
 	for y := range h {
 		b.Reset()
 		for x := 0; x < w; {
@@ -458,13 +468,16 @@ func (m *model) render(t *tab) []string {
 				x += r.w
 				continue
 			}
-			on, run := lit(x, y), ""
-			for ; x < w && own[y][x] == nil && lit(x, y) == on; x++ {
+			k, run := kind(x, y), ""
+			for ; x < w && own[y][x] == nil && kind(x, y) == k; x++ {
 				run += borderRune(edge, x, y)
 			}
-			if on {
+			switch k {
+			case 2:
+				b.WriteString(stBorderShare.Render(run))
+			case 1:
 				b.WriteString(stBorderOn.Render(run))
-			} else {
+			default:
 				b.WriteString(stBorder.Render(run))
 			}
 		}
