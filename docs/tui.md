@@ -121,6 +121,7 @@ except the prefix (`ctrl+b` as in tmux; `prefix:` in `config.yaml` changes it; i
 | `x` | close the pane and its ssh session (confirm with `y`) |
 | `&` | close the tab with all its panes |
 | `s` / `a` | multi-input: mark the pane / all panes of the tab (again: unmark) |
+| `A` | agent access: share the pane or tab read-only with an AI agent, link, pause, stop (see [Agent access](#agent-access-an-agent-watches-a-session)) |
 | F12 | passthrough for the focused pane; plain F12 turns it off |
 | `[` / PgUp | scroll mode: the history of the pane (PgUp also goes a page up) |
 | `w` | tabs of all tenants as a tree: choosing a tab of another tenant switches to it, a tenant line shows its host list |
@@ -212,3 +213,55 @@ remote hosts without terminfo for e.g. `xterm-ghostty` still get colours and a t
 The cursor in a session and in the search line is the terminal's own, as in tmux: it keeps
 the shape and blinking set in the terminal (e.g. a blinking bar), and a program in the session
 may change its shape (`vim` in insert mode); the shape is reset when sx exits or detaches.
+
+## Agent access: an agent watches a session
+
+On an important server you may want to type every command yourself and still let an AI agent
+read what the screen shows. Prefix `A` opens the agent access menu:
+
+- **share pane web1 with an agent** or **share tab 2 … with an agent, all its panes** (a pane
+  split into that tab later joins). A window shows the command to give the agent; Enter copies
+  it:
+
+  ```
+  Read-only access to my terminal in sx (lab: pane web1 in tab 2 web1): I run the
+  commands, you see the screen. Start with:
+  curl -s http://127.0.0.1:41523/<token>/
+  ```
+
+- While anything is shared the tab bar shows a red `◉ AI` block on every tab and on the host
+  list (`◉ AI reading` for 2 s after each request of the agent, `◉ AI paused`), the shared
+  tab's label is red with `◉`, the borders of shared panes are red, and the tab menu marks it.
+- For every share: the link again, **pause** / **resume** and **stop**. Paused, the agent gets
+  423; the lines written during the pause, and the screen lines it changed or added, read
+  `[hidden: sharing was paused]` until they scroll away or the screen is cleared—what was
+  already on the screen before the pause stays. Stop, closing the pane or tab,
+  or quitting sx ends the share and its link (404); a reconnected pane stays shared. Shares do
+  not come back after a restart. Detaching does not pause or stop them.
+
+The access is read-only: there is no request that types into a pane. The agent reads with
+plain GET requests; the address of a share answers with this help:
+
+| Path | Answer |
+|---|---|
+| `…/<token>/` | help for the agent, the shared panes, the pause and the status codes |
+| `panes` | `{shared, panes: [{pane, host, tab, state, cols, rows, seq}]}` |
+| `screen?pane=N` | the screen as shown: `lines`, `cursor`, `alt` (a full-screen program), `seq` |
+| `lines?pane=N&n=200` | the last n lines of history (1000 kept per pane) and screen |
+| `lines?pane=N&from=L` | lines from number L; `next` for the next call (lines before it are final, the rest is the live screen), `skipped` (left the history unread), `reset` (the pane started again) |
+| `wait?pane=N&seq=S` | waits until the screen changes from `seq` S and stays quiet for 0.5 s (`quiet=`), 30 s at most (`timeout=`, up to 120): `{seq, changed, state}` |
+
+`pane=` may be left out while one pane is shared; `format=text` gives `screen` and `lines` as
+plain text. A request with an `Origin` header (a web page) is refused. An unknown token while
+sx runs is 404—other shares may still be live; when the last share ends sx closes the server,
+so the agent then sees a refused connection.
+
+The token is 128 random bits, one per share, never written to disk. By default sx listens on
+`127.0.0.1` on a free port, so only this machine reaches it; an agent on another machine gets
+it through a forwarded port (`ssh -R 41523:127.0.0.1:41523 agent-host`, the window shows the
+command) or `share_listen` in `config.yaml`: `share_listen: 0.0.0.0:7777` (or an address of
+one interface) makes it reachable from other machines over HTTPS with a key made when sx
+starts listening; the command handed over pins it (`curl -sk --pinnedpubkey sha256//…`), so
+nobody on the way reads the screen. Anyone with the link can read the shared panes until the
+share ends: give it to the agent only. The agent sees whatever the screen shows, secrets
+included: pause before showing one.

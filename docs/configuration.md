@@ -1,7 +1,7 @@
 # Files and configuration
 
 ```
-~/.config/sx/config.yaml             last tenant, prefix, detach, stats, osc52, renumber_tabs, close_to_last, restore
+~/.config/sx/config.yaml             last tenant, prefix, detach, stats, osc52, renumber_tabs, close_to_last, restore, share_listen
 ~/.config/sx/ssh_config              generated; `Include` it to use `ssh lab.web1`
 ~/.config/sx/vault.age               passwords of all tenants (age, scrypt)
 ~/.config/sx/session.key             key of the saved tabs and panes
@@ -18,7 +18,8 @@ not its neighbour), `restore: false`,
 `restore_text`, `restore_lines`, `restore_interval`, `restore_days` and `restore_max_mb`
 (see [Restoring tabs](restore.md)) and
 `prefix: ctrl+a` (also `C-a` or `^a`): any control key with a letter
-except h, i and m, or with `\` `]` `^` `_` `@` or space.
+except h, i and m, or with `\` `]` `^` `_` `@` or space. `share_listen: 127.0.0.1:0` sets
+the address the agent's read-only link listens on (see [Agent access](tui.md#agent-access-an-agent-watches-a-session)).
 
 A `config.yaml` that does not parse is reported at start and never written over: sx runs
 with the defaults (and does not remember the last tenant) until it is fixed.

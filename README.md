@@ -64,6 +64,10 @@ Servers are reached with `sx` (never plain ssh/scp):
 - Exit 2 means sx could not run the command (unknown host, master password needed); 255 is ssh.
 ```
 
+For a server where a person types every command and the agent only watches, the person
+shares the session with prefix `A` and hands the agent a read-only link (see
+[Agent access](docs/tui.md#agent-access-an-agent-watches-a-session)).
+
 - Nothing waits for an answer without a terminal: an unknown host key or a password that
   is not stored fails at once with a message on stderr.
 - Hosts with a stored password need the vault's master password: set `SX_MASTER` in the
