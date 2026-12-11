@@ -452,6 +452,12 @@ func readGlobal() (global, error) {
 	return g, nil
 }
 
+// GlobalConfigError reports an unreadable or malformed global configuration.
+func GlobalConfigError() error {
+	_, err := readGlobal()
+	return err
+}
+
 // CurrentTenant resolves flag > last used tenant (config.yaml) > global.
 // A last used tenant that no longer exists falls back to global.
 func CurrentTenant(flag string) string {

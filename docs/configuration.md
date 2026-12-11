@@ -21,7 +21,7 @@ not its neighbour), `restore: false`,
 except h, i and m, or with `\` `]` `^` `_` `@` or space. `share_listen: 127.0.0.1:0` sets
 the address the agent's read-only link listens on (see [Agent access](tui.md#agent-access-an-agent-watches-a-session)).
 
-A `config.yaml` that does not parse is reported at start and never written over: sx runs
+A `config.yaml` that does not parse is reported on stderr in the TUI and console modes and never written over: sx runs
 with the defaults (and does not remember the last tenant) until it is fixed.
 
 Commented examples: [config.example.yaml](config.example.yaml) (every key with
