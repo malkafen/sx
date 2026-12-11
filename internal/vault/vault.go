@@ -98,9 +98,13 @@ func Exists() bool {
 // CPU and 256 MiB of memory per call, and the master password is kept for
 // the life of the TUI, so every connection would pay it again.
 var opened struct {
-	mu       sync.Mutex
-	gen      uint64 // bumped by Forget, see cache
-	master   string
+	mu     sync.Mutex
+	gen    uint64 // bumped by Forget, see cache
+	master string
+	// file, mod and size tell the file the data came from: a save by
+	// another sx process replaces the file, and within the resolution of
+	// the file times the new one may have the same time and size
+	file     os.FileInfo
 	mod      time.Time
 	size     int64
 	data     *Data
@@ -125,7 +129,7 @@ func (d *Data) clone() *Data {
 func Forget() {
 	opened.mu.Lock()
 	opened.gen++
-	opened.master, opened.mod, opened.size, opened.data = "", time.Time{}, 0, nil
+	opened.master, opened.file, opened.mod, opened.size, opened.data = "", nil, time.Time{}, 0, nil
 	opened.mu.Unlock()
 }
 
@@ -142,7 +146,7 @@ var (
 func cache(gen uint64, master string, fi os.FileInfo, d *Data) {
 	opened.mu.Lock()
 	if opened.gen == gen {
-		opened.master, opened.mod, opened.size, opened.data = master, fi.ModTime(), fi.Size(), d.clone()
+		opened.master, opened.file, opened.mod, opened.size, opened.data = master, fi, fi.ModTime(), fi.Size(), d.clone()
 	}
 	opened.mu.Unlock()
 }
@@ -159,7 +163,8 @@ func Open(master string) (*Data, error) {
 	}
 	opened.mu.Lock()
 	gen := opened.gen
-	if c := opened.data; c != nil && opened.master == master && opened.mod.Equal(fi.ModTime()) && opened.size == fi.Size() {
+	if c := opened.data; c != nil && opened.master == master && os.SameFile(opened.file, fi) &&
+		opened.mod.Equal(fi.ModTime()) && opened.size == fi.Size() {
 		d := c.clone()
 		opened.mu.Unlock()
 		return d, nil
@@ -203,9 +208,11 @@ func decrypt(master string) (*Data, error) {
 		}
 		return nil, fmt.Errorf("decrypt vault: %w", err)
 	}
+	// the header is authenticated with the master password: past it, an
+	// error is a damaged file, not a wrong password
 	plain, err := io.ReadAll(r)
 	if err != nil {
-		return nil, ErrBadPassword
+		return nil, fmt.Errorf("decrypt vault: %w", err)
 	}
 	var d Data
 	if err := json.Unmarshal(plain, &d); err != nil {
