@@ -10,6 +10,8 @@ import (
 	"io"
 	"os"
 	"sort"
+	"sync"
+	"time"
 
 	"filippo.io/age"
 
@@ -90,8 +92,59 @@ func Exists() bool {
 	return err == nil
 }
 
-// Open decrypts the vault.
+// opened is the last vault decrypted: scrypt costs about half a second of
+// CPU and 256 MiB of memory per call, and the master password is kept for
+// the life of the TUI, so every connection would pay it again.
+var opened struct {
+	mu       sync.Mutex
+	master   string
+	mod      time.Time
+	size     int64
+	data     *Data
+	decrypts int // tests count the slow path here
+}
+
+func (d *Data) clone() *Data {
+	c := &Data{Version: d.Version, Tenants: make(map[string]map[string]string, len(d.Tenants))}
+	for t, m := range d.Tenants {
+		cm := make(map[string]string, len(m))
+		for h, pw := range m {
+			cm[h] = pw
+		}
+		c.Tenants[t] = cm
+	}
+	return c
+}
+
+// Open decrypts the vault. The decrypted vault is kept for as long as the
+// file and the master password are unchanged; callers get their own copy.
 func Open(master string) (*Data, error) {
+	fi, err := os.Stat(paths.VaultFile())
+	if os.IsNotExist(err) {
+		return nil, ErrNoVault
+	}
+	if err != nil {
+		return nil, err
+	}
+	opened.mu.Lock()
+	if c := opened.data; c != nil && opened.master == master && opened.mod.Equal(fi.ModTime()) && opened.size == fi.Size() {
+		d := c.clone()
+		opened.mu.Unlock()
+		return d, nil
+	}
+	opened.mu.Unlock()
+	d, err := decrypt(master)
+	if err != nil {
+		return nil, err
+	}
+	opened.mu.Lock()
+	opened.master, opened.mod, opened.size, opened.data = master, fi.ModTime(), fi.Size(), d.clone()
+	opened.decrypts++
+	opened.mu.Unlock()
+	return d, nil
+}
+
+func decrypt(master string) (*Data, error) {
 	b, err := os.ReadFile(paths.VaultFile())
 	if os.IsNotExist(err) {
 		return nil, ErrNoVault
@@ -146,5 +199,13 @@ func Save(master string, d *Data) error {
 	if err := w.Close(); err != nil {
 		return err
 	}
-	return fsutil.WriteAtomic(paths.VaultFile(), buf.Bytes(), 0o600)
+	if err := fsutil.WriteAtomic(paths.VaultFile(), buf.Bytes(), 0o600); err != nil {
+		return err
+	}
+	if fi, err := os.Stat(paths.VaultFile()); err == nil {
+		opened.mu.Lock()
+		opened.master, opened.mod, opened.size, opened.data = master, fi.ModTime(), fi.Size(), d.clone()
+		opened.mu.Unlock()
+	}
+	return nil
 }
