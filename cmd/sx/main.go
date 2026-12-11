@@ -132,6 +132,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 			fmt.Fprintln(stderr, "sx: -n and -g are not for -l")
 			return exitUsage
 		}
+		warnGlobalConfig(stderr)
 		t := config.CurrentTenant(tenant)
 		if err := config.ValidateTenant(t); err != nil {
 			fmt.Fprintln(stderr, "sx:", err)
@@ -174,6 +175,9 @@ func run(args []string, stdout, stderr io.Writer) int {
 		_ = sshconfig.Regenerate()
 	} else {
 		_ = sshconfig.Sync()
+	}
+	if command {
+		warnGlobalConfig(stderr)
 	}
 	t := config.CurrentTenant(tenant)
 	if err := config.ValidateTenant(t); err != nil {
@@ -227,6 +231,12 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 	return 0
+}
+
+func warnGlobalConfig(stderr io.Writer) {
+	if err := config.GlobalConfigError(); err != nil {
+		fmt.Fprintln(stderr, "sx:", err)
+	}
 }
 
 // synopsis is the "usage:" lines of the help text u.

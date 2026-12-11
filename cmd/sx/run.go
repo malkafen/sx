@@ -373,6 +373,7 @@ func runFlag(args, names []string, single bool) string {
 // commandTenant resolves the tenant of a command; it must exist (global is
 // created when missing).
 func commandTenant(flagT string, stderr io.Writer) (string, int) {
+	warnGlobalConfig(stderr)
 	t := config.CurrentTenant(flagT)
 	if err := config.ValidateTenant(t); err != nil {
 		fmt.Fprintln(stderr, "sx:", err)
