@@ -1,6 +1,7 @@
 package sshconfig
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -93,12 +94,33 @@ func TestSync(t *testing.T) {
 	if out, _ := os.ReadFile(gen); !strings.Contains(string(out), "Host lab.web2") {
 		t.Fatalf("hand-added host missing:\n%s", out)
 	}
-	_ = os.WriteFile(hosts, []byte("hosts: [broken\n"), 0o600)
-	if err := Sync(); err == nil {
-		t.Error("broken tenant must be reported")
+	if err := config.CreateTenant("other"); err != nil {
+		t.Fatal(err)
 	}
-	if out, _ := os.ReadFile(gen); !strings.Contains(string(out), "Host lab.web2") {
-		t.Fatalf("broken tenant must keep the old file:\n%s", out)
+	if err := config.SaveHosts("other", &config.HostsFile{Version: 1, Hosts: []config.Host{{Name: "db", Host: "192.0.2.43"}}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := Sync(); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := os.ReadFile(gen); err != nil || !strings.Contains(string(out), "Host other.db") {
+		t.Fatalf("missing other tenant: %s, %v", out, err)
+	}
+	other := filepath.Join(home, ".config", "sx", "tenants", "other", "hosts.yaml")
+	if err := os.WriteFile(other, []byte("hosts: [broken\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(hosts, []byte("version: 1\nhosts:\n  - name: web1\n    host: 192.0.2.42\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if err := Sync(); !errors.Is(err, ErrBrokenTenants) {
+			t.Fatalf("broken tenant: %v", err)
+		}
+		out, err := os.ReadFile(gen)
+		if err != nil || !strings.Contains(string(out), "HostName 192.0.2.42") || strings.Contains(string(out), "lab.web2") || strings.Contains(string(out), "tenant other") {
+			t.Fatalf("stale or broken tenant config: %s, %v", out, err)
+		}
 	}
 }
 

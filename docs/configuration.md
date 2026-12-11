@@ -28,7 +28,8 @@ Commented examples: [config.example.yaml](config.example.yaml) (every key with
 its default) and [hosts.example.yaml](hosts.example.yaml).
 
 hosts.yaml can be edited by hand: sx rewrites ssh_config from it at start and before every
-connection. While a hosts.yaml does not parse, the previous ssh_config is kept.
+connection. A tenant whose hosts.yaml does not parse is omitted until fixed; other tenants
+remain available with their current configuration.
 Adding the `Include` (ctrl+x) backs up `~/.ssh/config` first; when it is a symlink (e.g.
 into a dotfiles repository) the file it points to is changed and the link stays.
 

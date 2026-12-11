@@ -146,6 +146,26 @@ func TestList(t *testing.T) {
 	}
 }
 
+func TestBrokenTenantCommand(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("HOME", dir)
+	t.Setenv("XDG_CONFIG_HOME", dir)
+	t.Setenv("XDG_STATE_HOME", dir)
+	if err := config.CreateTenant("lab"); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "sx", "tenants", "lab", "hosts.yaml")
+	if err := os.WriteFile(path, []byte("hosts: [\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{{"-t", "lab", "web", "--", "true"}, {"run", "-t", "lab", "web", "--", "true"}} {
+		var out, errOut bytes.Buffer
+		if code := run(args, &out, &errOut); code != 2 || !strings.Contains(errOut.String(), "hosts.yaml") || !strings.Contains(errOut.String(), "yaml:") {
+			t.Errorf("%v: exit %d, stderr %q", args, code, errOut.String())
+		}
+	}
+}
+
 // fakeSSH prints the destination and the command; hosts named db* exit 3.
 const fakeSSH = `#!/bin/sh
 for a in "$@"; do [ "$a" = -G ] && exit 0; done

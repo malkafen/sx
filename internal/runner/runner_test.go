@@ -12,6 +12,34 @@ import (
 	"time"
 )
 
+func TestBaseArgsSyncError(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("HOME", dir)
+	t.Setenv("XDG_CONFIG_HOME", dir)
+	if err := os.MkdirAll(filepath.Join(dir, "sx", "ssh_config"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := BaseArgs(); err == nil {
+		t.Fatal("accepted an unwritable generated config")
+	}
+}
+
+func TestBaseArgsWithBrokenTenant(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("HOME", dir)
+	t.Setenv("XDG_CONFIG_HOME", dir)
+	broken := filepath.Join(dir, "sx", "tenants", "broken", "hosts.yaml")
+	if err := os.MkdirAll(filepath.Dir(broken), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(broken, []byte("hosts: [\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := BaseArgs(); err != nil {
+		t.Fatalf("healthy tenants must remain reachable: %v", err)
+	}
+}
+
 func TestSplitSSHArgs(t *testing.T) {
 	cases := []struct {
 		in, opts, cmd []string

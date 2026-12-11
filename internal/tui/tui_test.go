@@ -152,6 +152,16 @@ func eventually(t *testing.T, what string, cond func() bool) {
 	t.Fatal("timeout: " + what)
 }
 
+func TestBrokenTenantShowsError(t *testing.T) {
+	setup(t, "lab")
+	file := filepath.Join(os.Getenv("XDG_CONFIG_HOME"), "sx", "tenants", "lab", "hosts.yaml")
+	if err := os.WriteFile(file, []byte("hosts: [\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	tm := start(t, Options{Tenant: "lab"})
+	waitAll(t, tm, "hosts.yaml", "yaml:")
+}
+
 func TestAddWithoutConnecting(t *testing.T) {
 	setup(t, "lab")
 	tm := start(t, Options{Tenant: "lab"})
