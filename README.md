@@ -14,7 +14,7 @@ Codex, Cursor, Aider, or any script). One static Go binary on top of the system 
   in parallel on a group (`sx run -g prod --json -- df -h`), copy files (`sx cp`). Jump hosts
   (bastions), keys and vault passwords are applied by sx; the agent never sees a password.
 
-![sx: six hosts in panes with multi-input, a new address saved, a split](docs/demo.gif)
+![sx: the search line leaving the prod hosts, one command in all their panes, a group command as JSON through jq, codex reading a shared pane](docs/demo.gif)
 
 ## Why
 
