@@ -1,58 +1,40 @@
-# Records docs/demo.gif: run docs/demo/record.sh from the repo root after `make`.
-Output docs/demo.gif
+# Records the TUI part of docs/demo.gif: the search line and multi-input; see
+# docs/demo/record.sh.
+Output docs/demo-tui.mp4
 Set Shell bash
 Set FontSize 15
 Set Width 1280
 Set Height 720
 Set Padding 14
-Set Framerate 24
-Set TypingSpeed 55ms
+Set Framerate 15
+Set TypingSpeed 40ms
 Set Theme "Builtin Dark"
 Hide
-Type "export HOME=$(mktemp -d) && sh docs/demo/setup.sh && clear && bin/sx" Enter
-Sleep 2s
-Show
+Type "export HOME=$(mktemp -d) && sh docs/demo/setup.sh && export PATH=/vhs/bin:$PATH && clear && sx" Enter
 Sleep 1.5s
-
-# mark six hosts, open them as panes of one tab
-Space@250ms 6
+Show
 Sleep 600ms
-Enter
-Sleep 2.5s
 
-# multi-input on all panes
-Ctrl+B
-Type "a"
-Sleep 1s
-Type "hostname -f; uptime -p"
-Sleep 400ms
-Enter
-Sleep 3s
-Ctrl+B
-Type "a"
-Sleep 800ms
-
-# a new address from the host list: connect and save it
-Ctrl+B
-Type "m"
-Sleep 800ms
+# the search line keeps the prod hosts only
 Type "/"
-Type "deploy@"
-Type "cache1.sx.internal -n cache1"
-Sleep 500ms
+Type "prod"
+Sleep 1.2s
 Enter
-Sleep 3s
+Sleep 700ms
 
-# split right with a saved host
-Ctrl+B
-Type "%"
-Sleep 1s
-Type "/db1"
-Sleep 400ms
-Enter
+# mark them and open them as panes of one tab
+Space@200ms 3
 Sleep 300ms
 Enter
-Sleep 2s
-Type "uptime -p"
+Sleep 1.4s
+
+# one command runs in all the panes
+Ctrl+B
+Type "a"
+Sleep 600ms
+Type "hostname ; uptime -p"
 Enter
-Sleep 3s
+Sleep 2s
+Ctrl+B
+Type "a"
+Sleep 400ms

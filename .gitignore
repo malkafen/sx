@@ -81,3 +81,7 @@ authorized_keys
 # ...but never hide source or docs that only mention these words
 !*.go
 !*.md
+
+# VHS segments, joined into docs/demo.gif
+/docs/demo-*.gif
+/docs/demo-*.mp4
