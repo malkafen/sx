@@ -26,7 +26,13 @@ exit code. A failed login never waits for input, so an agent does not hang.
 
 ## Install
 
-Download a binary from the [latest release](https://github.com/malkafen/sx/releases/latest)
+With [Homebrew](https://brew.sh) (macOS and Linux):
+
+```sh
+brew install malkafen/tap/sx
+```
+
+Or download a binary from the [latest release](https://github.com/malkafen/sx/releases/latest)
 (linux and darwin, amd64 and arm64):
 
 ```sh

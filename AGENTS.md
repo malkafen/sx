@@ -19,7 +19,8 @@
   `README.md` in the same PR; design changes also update `PLAN.md`.
 - **Release after every user-visible merge.** Bump the semver tag on `main`
   (`git tag vX.Y.Z && git push origin vX.Y.Z`); the `release` workflow builds
-  linux/darwin × amd64/arm64 archives with `checksums.txt` and publishes the GitHub release.
+  linux/darwin × amd64/arm64 archives with `checksums.txt`, publishes the GitHub release and
+  updates the formula in `malkafen/homebrew-tap` (deploy key in secret `HOMEBREW_TAP_KEY`).
   Check that the assets are downloadable.
 - **Checks before a PR:** `gofmt -l .` is empty, `go vet ./...`, `go test ./...`; for changes
   in connecting, askpass or the TUI also `make it` (Docker).
