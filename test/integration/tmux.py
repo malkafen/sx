@@ -133,6 +133,9 @@ def host(h):
     t.send("\x03printf '\\033[?1004l'" + ENTER)
 
     t.send("tmux kill-server" + ENTER)
+    # until the tmux client has gone, what is typed goes to it and is lost
+    ok(t.expect(r"\[(server exited|lost server)\]"), tag + "remote tmux ended")
+    t.drain(0.5)
     t.send("exit" + ENTER)
     ok(t.expect(r"enter connect"), tag + "back to the list")
     t.send("\x1b", 0.5)
