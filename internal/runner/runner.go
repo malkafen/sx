@@ -57,7 +57,7 @@ func TakesArg(a string) bool {
 // otherwise the generated file directly via -F.
 func BaseArgs() ([]string, error) {
 	if err := sshconfig.Sync(); err != nil {
-		if _, serr := os.Stat(paths.GeneratedSSHConfig()); serr != nil {
+		if !errors.Is(err, sshconfig.ErrBrokenTenants) {
 			return nil, err
 		}
 	}
