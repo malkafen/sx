@@ -25,7 +25,8 @@ var version = "dev"
 const usage = `usage: sx [-t tenant] [-f filter] [-n name] [-g groups] [target [ssh-options]]
        sx [-t tenant] target [ssh-options] -- command
        sx -l [--json] [-t tenant] [filter]
-       sx run [-t tenant] [--json] [-P n] (target | -g groups) -- command
+       sx run [-t tenant] [--json|--ndjson] [-T time] [-M size] [-P n]
+              (target | -g groups) -- command
        sx cp [-t tenant] [-r] [-p] source... target
 
 Terminal UI for SSH hosts. A target is a saved host, a unique part of its

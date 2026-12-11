@@ -121,7 +121,7 @@ except the prefix (`ctrl+b` as in tmux; `prefix:` in `config.yaml` changes it; i
 | `x` | close the pane and its ssh session (confirm with `y`) |
 | `&` | close the tab with all its panes |
 | `s` / `a` | multi-input: mark the pane / all panes of the tab (again: unmark) |
-| `A` | agent access: share the pane or tab read-only with an AI agent, link, pause, stop (see [Agent access](#agent-access-an-agent-watches-a-session)) |
+| `A` | agent access: share the pane or tab read-only with an AI agent, link, pause, stop (see [Unison](#unison-you-type-the-agent-watches)) |
 | F12 | passthrough for the focused pane; plain F12 turns it off |
 | `[` / PgUp | scroll mode: the history of the pane (PgUp also goes a page up) |
 | `w` | tabs of all tenants as a tree: choosing a tab of another tenant switches to it, a tenant line shows its host list |
@@ -214,10 +214,12 @@ The cursor in a session and in the search line is the terminal's own, as in tmux
 the shape and blinking set in the terminal (e.g. a blinking bar), and a program in the session
 may change its shape (`vim` in insert mode); the shape is reset when sx exits or detaches.
 
-## Agent access: an agent watches a session
+## Unison: you type, the agent watches
 
-On an important server you may want to type every command yourself and still let an AI agent
-read what the screen shows. Prefix `A` opens the agent access menu:
+In Unison you and an AI agent work on the same session: you type the commands, the agent reads
+what the screen shows, explains the output and suggests the next step. Every command is in
+plain sight before it runs, which suits servers where a mistake is costly. Prefix `A` opens
+the agent access menu:
 
 - **share pane web1 with an agent** or **share tab 2 … with an agent, all its panes** (a pane
   split into that tab later joins). A window shows the command to give the agent; Enter copies

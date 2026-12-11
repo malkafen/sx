@@ -1,5 +1,6 @@
 // Package vault stores host passwords of all tenants in one file encrypted
-// with age (scrypt) under a master password that is typed only into the sx TUI.
+// with age (scrypt) under one master password: typed in the TUI or on the terminal,
+// or taken from SX_MASTER without one.
 package vault
 
 import (

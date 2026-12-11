@@ -1,23 +1,60 @@
-# sx - design and plan
+# sx - design
 
-A TUI manager for SSH sessions on Linux and macOS: a single Go binary `sx`. It keeps hosts,
-passwords and history; every successful connection is remembered automatically. The actual
-connection is made by the system OpenSSH.
+A terminal UI and command line for SSH on Linux and macOS: one Go binary `sx` over the
+system OpenSSH. It keeps hosts grouped into tenants, passwords in an encrypted vault and the
+connection history; every successful login is saved. A person works in the TUI: a host list
+with fuzzy search, sessions in tabs and panes. An AI agent or a script uses the same hosts
+from the command line (`sx -l`, `sx run`, `sx cp`) and can read a session the person shares.
 
-## Direction: humans and AI agents (v0.25)
+User documentation is `README.md` and `docs/`; this file is the idea of sx and how it works.
 
-Decided 2026-12-04: sx is a tool for a person and for an AI agent alike. The TUI stays the
-main interface for people; a small command-line surface over the same hosts serves agents
-and scripts: `sx -l [--json]`, `sx run` (one host or a group, `--json`), `sx cp`, and
-`SX_MASTER` for the vault without a terminal. Nothing in it asks or waits without a terminal,
-exit 2 always means sx itself failed. The v0.2 agent layer (broker, policy, approval) does
-not come back; later steps (driving open panes, an MCP server, per-agent limits) build on
-this surface.
+## Idea
 
-## Agent access (v0.35)
+sx is an SSH tool that a person and an AI agent use together: the same hosts, the same way to
+reach each of them, the same sessions. Administrators still work on servers over ssh, and
+agents are good at reading output, finding causes and suggesting the next step. On some
+servers a mistake is very expensive, and there it matters to see every command before it
+runs; on others an agent can just do the job. sx covers both without changing tools.
 
-Decided 2026-12-11, after `sx pane` (every pane readable and typed into by any process of the
-user) was reverted: the person opts in per pane or tab, sees it, and the agent only reads.
+Plain tools do not fit this: tmux has sessions but no hosts, `~/.ssh/config` has hosts but no
+search, groups or passwords, and an agent stops at the first ssh prompt.
+
+sx works in three modes, chosen per host:
+
+1. **The person works.** A host list with fuzzy search over names, addresses, groups and
+   notes; Enter opens a session in a tab or a pane. Every successful login is saved, so the
+   list builds itself; passwords stay in the vault.
+2. **Unison: the person types, the agent watches.** The person shares a pane or a tab; the
+   agent reads the screen and the history through a read-only link, explains the output and
+   suggests commands, and the person runs them. Every command is visible on the screen
+   before and while it runs. Sharing is explicit, shown in the tab bar, can be paused before
+   a secret appears and stopped at any time. The mode for servers where a mistake is costly.
+3. **The agent acts.** `sx run`, `sx cp` and `sx -l --json` give it the same hosts without a
+   terminal, with jump hosts, keys and vault passwords applied for it; it never sees a
+   password and nothing waits for input.
+
+The person decides which hosts and secrets the agent's environment can reach, and so which
+mode each host is in.
+
+### What sx is not
+
+- Not a tmux replacement: tabs, panes and detach are there to work with hosts.
+- Not an SSH implementation: the system OpenSSH does the connecting, so `~/.ssh/config`,
+  agents, keys and `ProxyJump` behave as usual.
+- Not a security boundary between a person and an agent of the same user account: an agent
+  with `SX_MASTER` can reach every host with a stored password, and tenants only keep hosts
+  apart. Real limits are a separate user, no keys, no `SX_MASTER`.
+- Not a team secret store or a bastion: one user, one machine.
+
+### State
+
+The features are complete for this idea and frozen. Work goes into reliability, correctness,
+documentation and polish of what exists; a new feature needs a reason in terms of the three
+modes above.
+
+## Unison (agent access)
+
+The person opts in per pane or tab, sees it, and the agent only reads.
 
 - Prefix `A`: menu to share the focused pane or its tab (all panes, later splits join), and
   per share the link window, pause / resume, stop. Explicit only: detaching, a lost terminal
@@ -42,30 +79,6 @@ user) was reverted: the person opts in per pane or tab, sees it, and the agent o
   on the screen stays. Hidden until it scrolls away or the screen is cleared (a full-screen
   program quitting). The server closes when the last share ends, so a refused connection means
   sharing has ended; 404 only covers an unknown token while sx runs.
-
-## Direction: TUI only (v0.3)
-
-Decided 2026-11-30: no subcommands, only the TUI. Whatever was a compromise between a CLI and
-the TUI is now decided in favour of the TUI. Obsolete code is removed, not hidden.
-
-| Was (v0.2) | Now (v0.3) |
-|---|---|
-| two binaries `sx` (commands) and `sx-tui` (commands + TUI), build tag `tui` | one binary `sx` = TUI |
-| ~30 cobra subcommands (`add`, `ls`, `secret`, `tenant`, `save-mode`, ...) | no subcommands; all actions are keys and forms in the TUI |
-| `save-mode auto/manual`, `--save/--no-save/--as`, `SX_SAVE` | always auto-save, no settings |
-| manual save = `sx add` in a shell | "add host" form in the TUI (`ctrl+a`) - saves without connecting |
-| `-T/--tenant`, `SX_TENANT`, `sx tenant use`, tenant `default` | `sx -t <tenant>` at start + switch/create in the TUI, default tenant `global` |
-| `$EDITOR` to edit a host | a form in the TUI |
-| agents: broker, policy, approval, audit, `--json`, `--agent` | removed (sx is a tool for humans) |
-
-Confirmed (2026-11-30):
-- The application is just `sx` (formerly `sx-tui`). The tenant is chosen with `-t` at start and
-  switched inside the TUI (Tab, ctrl+t). Tenants (isolated hosts and history) stay.
-- The default tenant is `global` (instead of `default`).
-- The agent layer (broker/policy/approve/audit) is removed entirely.
-- "Always saved" = saved on every successful login. A failed login (typo in the IP, access
-  denied) does not create a host.
-- After ssh exits, sx returns to the TUI (Esc quits).
 
 ## Start
 
@@ -112,19 +125,8 @@ like a target but only to saved hosts (the alias carries user, port, key, jump);
 host per copy; vault passwords through askpass as for ssh; exit: scp's (2: sx failed).
 ```
 
-Examples:
-
-```
-sx                                   TUI, last tenant (first start: global)
-sx -t lab                            TUI in tenant lab
-sx -t lab -f web                     filter by "web" right away
-sx user@192.0.2.41                   connect and save as 192.0.2.41
-sx -t lab -n lab1 user@192.0.2.41 -i ~/.ssh/id_ed25519
-sx -t lab user@10.0.0.7 -J lab1      through the saved jump host lab1
-sx -t lab web1 -- uptime             run a command on a saved host, then back to the TUI
-```
-
-Without a tty (pipe, cron) `sx` exits with code 64: the interface is interactive only.
+Without a tty (pipe, cron) the TUI exits with code 64; `-l`, `run`, `cp` and `-- command`
+work without one.
 
 ## TUI
 
@@ -196,7 +198,7 @@ once (no waiting screen) if the user passed `-v/-q/-E/-y/LogLevel` or a live Con
 When sx stops (quit, SIGHUP, SIGTERM) while a login is in progress, the login is cancelled like
 Esc, so its ssh does not outlive sx and its askpass socket and `-E` log are removed.
 
-### Detach (v0.16)
+### Detach
 
 dtach-style, so the TUI itself does not change: `sx` (TUI mode, `detach` not false in
 config.yaml, not inside sx) is a client of a server on `RuntimeDir()/server.sock` (dir 0700,
@@ -225,7 +227,7 @@ shell runs without the server instead of attaching to itself.
 - The server writes to the client under its lock, each write with a 10 s deadline: a client
   whose terminal hangs is dropped instead of stopping the TUI's output and every attach.
 
-### Restore (v0.31)
+### Restore
 
 Like tmux-resurrect + tmux-continuum: sx saves the tabs (tenant, number, name, zoom), the pane tree of
 each tab (splits, ratios, focus) and every pane's connect request (tenant, target, ssh args,
@@ -308,7 +310,7 @@ local shell), optionally its last lines, and brings them back at start (`interna
   snapshots with text go by the usual pruning. The text exists only in the encrypted
   snapshot, never in logs or the status line.
 
-### Tabs (v0.4) and panes (v0.5)
+### Tabs and panes
 
 One sx process holds many ssh sessions, like tmux windows. The first tab is always the host
 list (a short `sx` label on its own copper background); Enter there opens a new tab. Bar
@@ -327,8 +329,7 @@ set unless a newer one replaced it (a generation counter; the pane-pick hint sta
 picking); an error stays until the next message, except a slip of a prefix key (unknown
 command, no such tab, nothing to split or rename, multi-input without panes: `setSlip`), which
 goes like an informational one. While tabs exist a message takes the right end of the tab
-bar for those 3.5 s in place of the load (v0.22; before, it pushed the other tabs aside on a
-green/red block): plain text on the bar, 187 for a message, 174 for an error, up to all but
+bar for those 3.5 s in place of the load: plain text on the bar, 187 for a message, 174 for an error, up to all but
 12 columns; nothing covers the terminal or changes its size. A session tab's lasting error
 then stays there before the load; in the host list errors and the pick hint stay in its
 status line. The prefix key shows the load at once. Messages are short: `X closed`,
@@ -354,7 +355,7 @@ status line. The prefix key shows the load at once. Messages are short: `X close
   `local`. It ends like an interactive ssh session: exit closes the pane.
 - ssh runs with `TERM=xterm-256color` (what the emulator understands), not the outer TERM.
 - Load in the tab bar (`internal/sysstat`, `tui/stats.go`): the uptime of the focused pane's
-  host (v0.21; of this machine before, still so in the host list) comes with every sample and
+  host (in the host list: of this machine) comes with every sample and
   is extrapolated between them; with `stats` off or hidden the focused pane is sampled only
   for it: until it is known (at most 12 tries, 5 s apart: a new session's ControlMaster may
   not be up yet), then every 5 minutes. With `stats` on (config.yaml, default on; prefix `i` toggles) the focused pane is
@@ -366,8 +367,8 @@ status line. The prefix key shows the load at once. Messages are short: `X close
   /dev/null -o ControlMaster=no -o ControlPath=… -o BatchMode=yes -T` with a fixed `sh -c`
   command that reads `/proc` (uptime, stat, meminfo) and `df`, only while the socket exists (no new connection, no
   login, 4 s timeout). CPU use is the difference of two samples (a second one follows the
-  first after 1 s). Text only: `cpu N% mem N% disk N% ↑ U`; the tab bar always
-  shows a grey `⌨` in place of the old `^B ? keys` hint, lit while the prefix is armed.
+  first after 1 s). Text only: `cpu N% mem N% disk N% ↑ U`; the tab bar
+  shows a grey `⌨`, lit while the prefix is armed.
 - Robustness: cell content with non-graphic runes (C1 controls glued to a grapheme) becomes
   `\ufffd` before rendering, links with control characters are dropped; the emulator's query
   answers go to the pty through a bounded queue and are dropped when it is full, so a flood
@@ -382,10 +383,10 @@ status line. The prefix key shows the load at once. Messages are short: `X close
   the list or an overlay is shown, or another pane takes focus. The emulator sends events only
   when the remote program enabled DECSET 1004; a closed pane needs no blur.
 - Prefix (`prefix:` in config.yaml: `ctrl+`/`C-`/`^` with a letter except h i m, or `\ ] ^ _ @`
-  space; default `ctrl+b` as in tmux, `ctrl+\` before v0.16; inside a tmux with the same
+  space; default `ctrl+b` as in tmux; inside a tmux with the same
   `prefix`/`prefix2` sx asks tmux in the background and passes it as tmux-prefix `b`, binding a
   free `b` to `send-prefix` [`-2`], else as the prefix twice if that is bound; hints say so), then: `m`/`0` the `sx` list tab, `1`..`9` tab by its stable number (`no tab N` if none
-  has it; `renumber_tabs: true` numbers the tabs 1..n again after a close and a restore), `n`/`p` next/previous, `;` or Tab last (`l` before v0.17), `,` rename (empty = host name), `x` close the
+  has it; `renumber_tabs: true` numbers the tabs 1..n again after a close and a restore), `n`/`p` next/previous, `;` or Tab last, `,` rename (empty = host name), `x` close the
   pane, `&` the tab (with a confirmation), `w` tab menu (a tree of all tenants' tabs), `t` the tenant menu (a choice shows that tenant's list tab), `F12` enables passthrough, `ctrl+s` saves the layout (see Restore), `?` help, the prefix again or `b` sends its byte (to a tmux in the session, as tmux's `send-prefix`).
 - Tabs per tenant: `tab.tenant` is the tenant of the session that opened the tab (a pane split
   in later from another tenant does not move it). `m.tabs` keeps all tabs; the tab bar, mouse
@@ -427,7 +428,7 @@ status line. The prefix key shows the load at once. Messages are short: `X close
 
 Panes, like tmux: a tab is a binary tree; a split node holds two subtrees side by side or one
 above the other with a share (`ratio`) for the first. Panes are parted by tmux-like
-borders (v0.21; title lines before): a column between side-by-side panes, a row between
+borders: a column between side-by-side panes, a row between
 stacked ones, joined with `┼ ├ ┤ ┬ ┴` from a cell grid; border cells next to the focused pane
 (diagonals included) are green (114). Exit marks stay in the tab bar and the pane's last line. Every pane's virtual terminal and pty get the size of its area.
 
@@ -442,7 +443,7 @@ stacked ones, joined with `┼ ├ ┤ ┬ ┴` from a cell grid; border cells n
 - Prefix arrows or vim `h` `j` `k` `l` move the focus to the neighbouring pane (with one pane
   ← → / `h` `l` switch tabs), `o` the
   next pane, `z` zoom, `x` closes the pane, `&` the tab with all panes.
-- Resizing (v0.34) as tmux's `resize-pane`: prefix `ctrl`+arrow moves the border of the nearest
+- Resizing as tmux's `resize-pane`: prefix `ctrl`+arrow moves the border of the nearest
   ancestor split of the focused pane that parts panes across that direction by a cell,
   `alt`+arrow and `H` `J` `K` `L` by 5; it changes that split's `ratio` and leaves the zoom.
   Like tmux's `bind -r` every resize key in a tab with panes (even with no split that way)
@@ -453,7 +454,7 @@ stacked ones, joined with `┼ ├ ┤ ┬ ┴` from a cell grid; border cells n
   that replaced the split's children stops it. Layout keeps every side at least `least` cells
   (a cell per pane and border that way) when the area has them.
 - When a pane's ssh exits the same rules as for tabs apply; the last pane closes the tab.
-- Multi-input (v0.6): prefix `s` toggles the focused pane's sync flag, `a` all panes of the tab
+- Multi-input: prefix `s` toggles the focused pane's sync flag, `a` all panes of the tab
   (all on, or off when all are on). A key typed in a sync pane is sent to every live sync pane
   of the same tab, each encoding it for its own terminal mode; a key in a pane without the flag
   goes only there. Only within one tab. The tab shows `≡` in the bar, and the bar's right end while the
@@ -463,7 +464,7 @@ stacked ones, joined with `┼ ├ ┤ ┬ ┴` from a cell grid; border cells n
   disables it. Mouse focus and scrolling stay unchanged, including scroll mode entered by the
   mouse, where keys still go to ssh. An exited pane ignores the flag. The tab label shows `⇣`
   for its focused live pane and the bar shows `keys → web1 · F12 back` when active.
-- Scrollback (v0.7): after every write the lines the vt emulator moved to its main-screen
+- Scrollback: after every write the lines the vt emulator moved to its main-screen
   scrollback (the alternate screen has its own, ignored) go into a ring of 1000 lines per pane,
   numbered by a running count. The ring keeps each line packed in a string (`hist.go`): a
   printable ASCII cell is one byte, a style is written only where it changes and links stay the
@@ -540,19 +541,28 @@ stacked ones, joined with `┼ ├ ┤ ┬ ┴` from a cell grid; border cells n
   adds nothing. Not applied to a ProxyJump's own hop (its sub-ssh doesn't inherit `-o`).
 - A password typed by hand at login is not saved right away; after ssh exits the TUI offers to
   store it in the vault (`y` stores the same password, no need to type it again).
+- The host form has an `options` field (`K=V; K2=V2`, same whitelist).
+- `-J` with a tenant host name is replaced with its alias; a foreign single address is saved
+  as its own host (reusing a compatible one) and linked as `jump`; a multi-hop list (`a,b`) is
+  passed through but not saved, with a warning in the status line; an ad-hoc address without
+  a tenant jump runs without `-F` (the user's `~/.ssh/config` applies).
 
 ## Principles
 
 1. **No SSH implementation.** `ssh` runs as a child process with an argv array.
 2. **`~/.ssh/config` is not broken.** One `Include` line (with a backup and a TUI confirmation).
-3. **No plaintext secrets on disk**, nor in argv/env/logs.
-4. **No network** except the ssh that sx starts.
+3. **No plaintext secrets on disk**, nor in argv, logs or the environment of ssh and its
+   children (`SX_MASTER` is read and removed at start).
+4. **No network** except the ssh that sx starts and the share server, which listens
+   (on loopback by default) only while a share exists.
 5. **No shell** on the local side.
 6. Atomic writes (temp + fsync + rename), files 0600, directories 0700. Every
    read-modify-write of a hosts.yaml or the vault holds an exclusive `flock` on
    `~/.config/sx/.lock`, so several sx processes (a TUI, `sx run`, `sx cp`) never lose
    each other's changes.
-7. The master password is entered only in the TUI, never from env/arguments/stdin.
+7. The master password is typed in the TUI or, for `run`, `cp` and `-- command`, on the
+   terminal; without one only `SX_MASTER`, removed from sx's environment at start. Never
+   from arguments or stdin.
 
 ## Tenants
 
@@ -607,7 +617,7 @@ example states the defaults, so a new or renamed key has to be added there.
 - Vault: one shared `age` file (scrypt) `~/.config/sx/vault.age`, JSON
   `{"version":1,"tenants":{"<t>":{"<host>":"<pw>"}}}`. Created with the first stored password
   (or ctrl+t -> create vault). The master password has at least 12 characters, 3 attempts, is
-  entered in a TUI window once and kept in memory until sx exits (ctrl+t -> lock vault forgets
+  entered once (see principle 7) and kept in memory until sx exits (ctrl+t -> lock vault forgets
   it). The decrypted vault is cached for as long as the master password and the file (mtime,
   size) are unchanged, one scrypt run per process instead of one per connection (~0.5 s CPU and
   256 MiB each); callers get a copy, a save replaces the cache, and every path that forgets the
@@ -619,94 +629,42 @@ example states the defaults, so a new or renamed key has to be added there.
 - askpass: `ssh` runs with `SSH_ASKPASS=<sx>`, `SSH_ASKPASS_REQUIRE=force`, `SX_ASKPASS_SOCK`,
   `SX_ASKPASS_TOKEN`. The `sx` binary started by ssh with these variables acts as the askpass
   client (not a subcommand). A stored password is given only to a password prompt that exactly
-  matches `user@hostname`, once; other questions go to the TUI before login and to the
-  terminal (`/dev/tty`) after login.
+  matches `user@hostname`, once; other questions go to the TUI, or to `/dev/tty` for
+  `run`, `cp` and `-- command`; without a terminal they are refused at once.
 
 ## Code layout
 
 ```
-cmd/sx/main.go      start flags (stdlib flag), askpass mode by env, TUI start
-internal/app        scenarios: connect (saved/address + auto-save), add/edit/rm, tenants, vault
-internal/tui        bubbletea: list, filter, forms, tenant menu, password and ssh prompts,
-                    tabs (tabs.go), panes (panes.go), a virtual terminal per session (term.go)
-internal/config     tenants, host model, validation, FreeName/HasAddress, atomic writes
+cmd/sx              start flags, askpass mode by env, TUI start; run.go, cp.go, -l and JSON
+internal/app        connect (saved host or address, auto-save), add/edit/rm, tenants, vault
+internal/tui        bubbletea: list, search, forms, menus, ssh prompts, tabs, panes, a
+                    virtual terminal and scrollback per pane, shares, restore, load
+internal/server     detach: the background server and the attaching client
+internal/share      read-only HTTP access of an agent to shared panes
+internal/resurrect  encrypted snapshots of tabs and panes
+internal/config     tenants, host model, validation, atomic writes, locking
 internal/sshconfig  ssh_config generation, Include, import
 internal/vault      age storage
 internal/askpass    askpass server and client
 internal/runner     ssh on a pty, ssh option parsing, log watch (Authenticated to)
+internal/sysstat    load of the local machine and of a host through the ControlMaster
 internal/history    connection log
 internal/paths, fsutil, secure, ttyio
 ```
 
-## Milestones
+## Not planned now
 
-### v0.2 (done)
-- [x] tenants, hosts, ssh_config + Include, vault, askpass, history
-- [x] CLI + TUI, broker/policy for agents, Docker integration test
-- [x] ad-hoc connect by address, `Authenticated to` detection, auto/manual
+Features are frozen; these are ideas, not commitments:
 
-### v0.3 - TUI only (done)
-- [x] default tenant `global`, migration `default` -> `global`
-- [x] `cmd/sx`: flags `-t -f -n`, target + ssh options, askpass by env, refuse without a tty
-- [x] `internal/app`: logic moved from `internal/cli`
-- [x] TUI: add/edit forms (no $EDITOR), tenant menu (ctrl+t), ctrl+x menu, help `?`
-- [x] TUI: always auto-save, offer to store a password typed by hand
-- [x] removed cli, broker, policy, approve/audit, save-mode, sx-tui, cobra
-- [x] tests: unit (app, config, runner), TUI via teatest, Docker integration through a pty
-- [x] E2E on VMs: address -> saved, ctrl+a without connecting, jump, password,
-      access denied -> not saved, `-t`
-
-Implementation notes:
-- the host form has an `options` field (`K=V; K2=V2`, same whitelist);
-- after a remote command (`-- cmd`) or a failure without the waiting screen sx waits for Enter
-  so the ssh output stays visible (since v0.4 the tab stays open until Enter); then the error
-  goes to the status line with `(not saved)`;
-- `-J` with a tenant host name is replaced with its alias; a foreign single address is saved
-  as its own host (reusing a compatible one) and linked as `jump`; a multi-hop list (`a,b`) is
-  passed through but not saved, with a warning in the status line; an ad-hoc address without
-  a tenant jump runs without `-F` (the user's `~/.ssh/config` applies).
-
-### v0.3.1 - shared vault, connecting screen (done)
-- [x] one vault and master password for all tenants, master kept until exit, lock
-- [x] "connecting…" screen, ssh questions (host key, password, kbd-int) in TUI windows, Esc cancels
-- [x] the terminal goes to ssh only after `Authenticated to`; `-v`/ControlMaster at once
-- [x] a password typed by hand is stored without typing it again
-- [x] layout: search line, column header, details; calm 256-colour palette
-
-### v0.4 - tabs (done)
-- [x] sessions in tabs inside one sx, host list = tab 0, prefix `ctrl+\`
-- [x] rename, close, switch by number / next / previous / last, tab menu
-- [x] address saved at login; quit asks while sessions are open
-
-### v0.5 - panes (done)
-- [x] split a tab right / below, host chosen in the list; focus by arrows, `o`; zoom; close
-- [x] mark hosts with Space, open them together as a grid of panes
-
-### v0.6 - multi-input (done)
-- [x] keys into several marked panes of a tab at once (`s` pane, `a` all)
-
-### v0.7 - scrollback
-- [x] 5000 lines of history per pane, scroll mode (prefix `[` / PgUp)
-
-### v0.16 - without tmux
-- [x] configurable prefix, `ctrl+b` by default
-- [x] local shell in a tab or pane (`!`, prefix `c`)
-- [x] detach and attach again (prefix `d`, closing the terminal; `sx` attaches)
-
-### v0.20 - load in the tab bar
-- [x] uptime, CPU, memory, disk of the focused pane's host (prefix `i`)
-
-### Next
-- [ ] keys in the vault + built-in ssh-agent; host key pinning
-- [x] run a command on a group (`sx run -g`), scp from the command line (`sx cp`)
-- [ ] scp/sftp from the TUI, tunnels
-- [ ] tenant sync (git), Homebrew
+- keys in the vault and a built-in ssh-agent; host key pinning
+- scp/sftp from the TUI, tunnels
+- tenant sync (git)
 
 ## Build and test
 
 ```
 make                 # bin/sx (CGO_ENABLED=0, static)
-make test vet cross  # unit tests, vet, linux/darwin amd64/arm64
+make test vet cross  # unit tests, vet, linux/darwin amd64/arm64 (CI also: -race)
 make it              # Docker integration: bastion (key) -> target (password), pty, TUI;
                      # tmux.py: a remote tmux (TMUX_VERSIONS, default "apt 3.7c 3.8":
                      # Debian's package and releases built from source) with prefix
@@ -722,7 +680,7 @@ Without a local Go: `make GO="docker run --rm -u $(id -u) -v $PWD:/src -w /src
 | Risk | Mitigation |
 |---|---|
 | Auto-save clutters the list | saved only after login; no duplicates by address; ctrl+d |
-| Scripts and agents | `sx host -- cmd` runs once without a tty (keys only: no vault without a terminal); `ssh lab.web1` through the Include |
+| An agent reaches too much | `SX_MASTER` gives every stored password and tenants do not restrict; keep production out of the agent's sx and share sessions read-only |
 | sx binary replaced | root-owned install, checked by diagnostics |
 | Master password brute force on vault.age | scrypt, at least 12 characters |
 | OpenSSH < 8.4 | diagnostics; password hosts are not supported |

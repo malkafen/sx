@@ -19,7 +19,7 @@ not its neighbour), `restore: false`,
 (see [Restoring tabs](restore.md)) and
 `prefix: ctrl+a` (also `C-a` or `^a`): any control key with a letter
 except h, i and m, or with `\` `]` `^` `_` `@` or space. `share_listen: 127.0.0.1:0` sets
-the address the agent's read-only link listens on (see [Agent access](tui.md#agent-access-an-agent-watches-a-session)).
+the address the agent's read-only link listens on (see [Unison](tui.md#unison-you-type-the-agent-watches)).
 
 A `config.yaml` that does not parse is reported on stderr in the TUI and console modes and never written over: sx runs
 with the defaults (and does not remember the last tenant) until it is fixed.
@@ -35,7 +35,8 @@ into a dotfiles repository) the file it points to is changed and the link stays.
 
 The vault has one master password for all tenants (at least 12 characters). It is asked once
 and kept in memory until sx exits; ctrl+t → "lock vault" forgets it and the decrypted
-passwords with it. Secrets never go to
-argv, environment or plain files: ssh gets the stored password through askpass.
+passwords with it. Without a terminal (`sx run`, `sx cp`, `-- command`) the master password
+comes from `SX_MASTER`, which sx removes from its environment at start. Secrets never go to
+argv, plain files or the environment of ssh: ssh gets the stored password through askpass.
 Askpass uses a private runtime directory, falling back to the system temporary directory
 when the socket path is too long.
