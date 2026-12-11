@@ -618,8 +618,9 @@ example states the defaults, so a new or renamed key has to be added there.
   `{"version":1,"tenants":{"<t>":{"<host>":"<pw>"}}}`. Created with the first stored password
   (or ctrl+t -> create vault). The master password has at least 12 characters, 3 attempts, is
   entered once (see principle 7) and kept in memory until sx exits (ctrl+t -> lock vault forgets
-  it). The decrypted vault is cached for as long as the master password and the file (mtime,
-  size) are unchanged, one scrypt run per process instead of one per connection (~0.5 s CPU and
+  it). The decrypted vault is cached for as long as the master password and the file (the same
+  inode, mtime and size: another sx saving with rename may leave mtime and size as they were)
+  are unchanged, one scrypt run per process instead of one per connection (~0.5 s CPU and
   256 MiB each); callers get a copy, a save replaces the cache, and every path that forgets the
   master password (lock vault, a refused master, a new vault) calls `vault.Forget`, so nothing
   decrypted outlives it: a decrypt or a save still in flight when `Forget` runs sees the
