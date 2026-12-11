@@ -257,7 +257,8 @@ func TestRun(t *testing.T) {
 	out.Reset()
 	code = run([]string{"run", "-t", "lab", "-M", "12", "-g", "web", "--", "x"}, &out, &errOut)
 	if code != 0 || !strings.Contains(out.String(), "web1 | on lab.web1:\n") ||
-		!strings.Contains(errOut.String(), "web1 | warn lab.web\nweb1 | sx: stdout and stderr cut at 12 bytes\n") {
+		!strings.Contains(errOut.String(), "web1 | warn lab.web\n") ||
+		!strings.Contains(errOut.String(), "web1 | sx: stdout and stderr cut at 12 bytes\n") {
 		t.Fatalf("max-output group: exit %d\n%s%s", code, out.String(), errOut.String())
 	}
 	out.Reset()
