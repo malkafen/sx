@@ -13,6 +13,8 @@ Codex, Cursor, Aider, or any script). One static Go binary on top of the system 
   or JSON output, no terminal needed: list hosts (`sx -l --json`), run a command on a host or
   in parallel on a group (`sx run -g prod --json -- df -h`), copy files (`sx cp`). Jump hosts
   (bastions), keys and vault passwords are applied by sx; the agent never sees a password.
+- **Together, in Unison:** share a session with an agent read-only; you type, it reads the
+  screen, explains and suggests, and every command stays in plain sight.
 
 ![sx: the search line leaving the prod hosts, one command in all their panes, a group command as JSON through jq, codex reading a shared pane](docs/demo.gif)
 
@@ -78,20 +80,20 @@ Servers are reached with `sx` (never plain ssh/scp):
 - The agent and the person share the same hosts and history; `sx -l` shows what the agent
   may reach, `-t` keeps clients or environments apart.
 
-### Production servers: you type, the agent watches
+### Unison: you type, the agent watches
 
-For production, the recommended mode is to keep the agent's hands off the server: sx does not
-limit which saved hosts `sx run` reaches, so keep production hosts out of the agent's sx (no
-`SX_MASTER`, no keys it can use, or a separate user). Open the session yourself and share it
-with prefix `A`; the agent gets a read-only link, reads the screen and the history, explains
-the output and suggests commands, and you decide what to type. There is no request that types
-into a pane; the tab bar shows `◉ AI` while a share is live, and you can pause it before
-showing a secret or stop it at any time
-(see [Agent access](docs/tui.md#agent-access-an-agent-watches-a-session)).
+sx lets you and an agent work on the same session. Open it yourself and share the pane or
+tab with prefix `A`: the agent gets a read-only link, reads the screen and the history,
+explains the output and suggests commands, and you run them. Every command is in plain sight,
+which suits servers where a mistake is costly. Nothing lets the agent type into a pane; the
+tab bar shows `◉ AI` while a share is live, and you can pause it before a secret appears or
+stop it at any time (see [Unison](docs/tui.md#unison-you-type-the-agent-watches)).
 
-`SX_MASTER` gives the agent every host with a stored password, and tenants (`-t`) only keep
-hosts apart, they do not restrict the agent. Let it run commands on its own only where a
-mistake is cheap: lab, staging, read-only checks.
+Choose per host what the agent may do: `sx run` reaches every saved host the agent's
+environment can log in to. `SX_MASTER` gives it every host with a stored password, and
+tenants (`-t`) keep hosts apart but do not restrict the agent. For hosts that should stay in
+Unison only, keep them out of the agent's reach: no `SX_MASTER`, no keys it can use, or a
+separate user.
 
 ## Usage
 
