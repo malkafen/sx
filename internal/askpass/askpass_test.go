@@ -38,14 +38,15 @@ func TestMatchPrompt(t *testing.T) {
 }
 
 func TestIsPasswordPrompt(t *testing.T) {
+	const hostKey = "Are you sure you want to continue connecting (yes/no/[fingerprint])? "
 	for p, want := range map[string]bool{
-		"deploy@10.0.0.1's password: ":                                          true,
-		"(deploy@10.0.0.1) Password:":                                           true,
-		"  user@example.com's password:":                                        true,
-		"Enter passphrase for key '/k':":                                        false,
-		"Verification code:":                                                    false,
-		"(user@example.com) Password":                                           false,
-		"Are you sure you want to continue connecting (yes/no/[fingerprint])? ": false,
+		"deploy@10.0.0.1's password: ":   true,
+		"(deploy@10.0.0.1) Password:":    true,
+		"  user@example.com's password:": true,
+		"Enter passphrase for key '/k':": false,
+		"Verification code:":             false,
+		"(user@example.com) Password":    false,
+		hostKey:                          false,
 	} {
 		if got := IsPasswordPrompt(p); got != want {
 			t.Errorf("IsPasswordPrompt(%q) = %v, want %v", p, got, want)
