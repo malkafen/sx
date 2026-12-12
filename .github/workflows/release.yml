@@ -15,6 +15,12 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
+      - name: Release notes
+        run: |
+          case $GITHUB_REF_NAME in
+            *-*) echo PRERELEASE=1 >> "$GITHUB_ENV" ;;
+            *) scripts/changelog-notes.sh "${GITHUB_REF_NAME#v}" > "$RUNNER_TEMP/notes.md" ;;
+          esac
       - run: go test ./...
       - name: Build
         env:
@@ -34,8 +40,14 @@ jobs:
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" dist/* --title "$GITHUB_REF_NAME" --generate-notes --verify-tag
+        run: |
+          if [ -n "${PRERELEASE:-}" ]; then
+            gh release create "$GITHUB_REF_NAME" dist/* --title "$GITHUB_REF_NAME" --generate-notes --prerelease --verify-tag
+          else
+            gh release create "$GITHUB_REF_NAME" dist/* --title "$GITHUB_REF_NAME" --notes-file "$RUNNER_TEMP/notes.md" --verify-tag
+          fi
       - name: Update Homebrew tap
+        if: env.PRERELEASE != '1'
         env:
           TAP_KEY: ${{ secrets.HOMEBREW_TAP_KEY }}
         run: |
