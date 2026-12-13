@@ -798,7 +798,7 @@ func (m *model) searchKey(k tea.KeyMsg) (cmd tea.Cmd, done bool) {
 	switch k.String() {
 	case "enter":
 		q := strings.TrimSpace(m.filter.Value())
-		if len(m.marked) == 0 && q != "" && (len(m.shown) == 0 || strings.ContainsAny(q, "@ ")) {
+		if len(m.marked) == 0 && q != "" && !app.ExactQuery(q) && (len(m.shown) == 0 || strings.ContainsAny(q, "@ ")) {
 			return m.enter(), true
 		}
 		m.search(false)
@@ -823,7 +823,7 @@ func (m *model) searchKey(k tea.KeyMsg) (cmd tea.Cmd, done bool) {
 
 func (m *model) formSeed() config.Host {
 	q := strings.Fields(m.filter.Value())
-	if len(q) == 0 || len(m.shown) > 0 {
+	if len(q) == 0 || len(m.shown) > 0 || app.ExactQuery(m.filter.Value()) {
 		return config.Host{}
 	}
 	u, h, p, err := config.ParseAddress(q[0])
@@ -1449,6 +1449,7 @@ const helpHosts = `↑↓ j k        move in the list
 g G           first / last host (also home end)
 /             search: fuzzy filter by name, address, groups, note, shown
               while typing; enter back to the list with the filter, esc clears it.
+              'word matches exactly: 'prod web is "prod" as is and web fuzzily.
               An address ([user@]host[:port] [-p port] [-i key] [-J jump])
               and enter connects to it and saves it; +prod +web after it
               set its groups (added to a saved host)
@@ -1669,6 +1670,8 @@ func (m *model) listView() string {
 	}
 	if len(m.all) == 0 {
 		body[list] = stDim.Render("  no hosts yet: press /, type user@host and enter, or ctrl+a")
+	} else if len(m.shown) == 0 && app.ExactQuery(m.filter.Value()) {
+		body[list] = stDim.Render("  no match")
 	} else if len(m.shown) == 0 {
 		body[list] = stDim.Render("  no match: enter connects to \"" + strings.TrimSpace(m.filter.Value()) + "\" as an address")
 	}
