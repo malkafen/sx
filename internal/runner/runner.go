@@ -109,11 +109,18 @@ func Creds(base []string, tenant string, chain []*config.Host, passwords map[str
 // host fails quickly instead of waiting for the OS TCP timeout.
 const DefaultConnectTimeout = 15
 
+// DefaultServerAliveInterval is added to a TUI session's ssh command line
+// when ssh -G reports no ServerAliveInterval, so a host that drops off the
+// network ends the session after ServerAliveCountMax (3 by default) missed
+// replies instead of after the OS TCP timeout.
+const DefaultServerAliveInterval = 10
+
 // GInfo is the parts of `ssh -G`'s effective configuration sx needs before
 // starting a connection.
 type GInfo struct {
 	MuxActive      bool   // a live ControlMaster socket would be reused (no auth is logged)
 	ConnectTimeout bool   // a ConnectTimeout is already in effect
+	ServerAlive    bool   // a ServerAliveInterval is already in effect
 	ControlPath    string // the ControlPath set in the ssh configuration, "" for none
 }
 
@@ -139,6 +146,8 @@ func ProbeG(prog string, args []string) (info GInfo, ok bool) {
 			}
 		case "connecttimeout":
 			info.ConnectTimeout = v != "none"
+		case "serveraliveinterval":
+			info.ServerAlive = v != "0"
 		}
 	}
 	return info, true

@@ -539,6 +539,16 @@ stacked ones, joined with `┼ ├ ┤ ┬ ┴` from a cell grid; border cells n
   ControlMaster) and adds `-o ConnectTimeout=15` only if that shows none is in effect, so a
   host's own option, the user's `-o`/`~/.ssh/config` always win; a failing `ssh -G` (old ssh)
   adds nothing. Not applied to a ProxyJump's own hop (its sub-ssh doesn't inherit `-o`).
+- Default `ServerAliveInterval`: the same `ssh -G` decides whether a TUI session gets
+  `-o ServerAliveInterval=10`, so a host gone from the network ends the session in about 30s
+  (ssh's `ServerAliveCountMax` 3) with "connection lost (timeout)" instead of a frozen pane
+  until the OS TCP timeout. `sx run` and `sx cp` do not get it.
+- A live ControlMaster (socket from `ssh -G`'s `controlpath`) logs no "Authenticated to": an
+  interactive session over it opens at its first output instead of at once, and one silent
+  for `ConnectTimeout` (15s) is killed and reported as not logged in, since a master on a
+  dead connection makes ssh wait forever. A session with a remote command still opens at once.
+- A batch of several hosts collects the failures and reports them at its end: one in the
+  status line, more in a `not connected` text window; a restore keeps its own summary.
 - A password typed by hand at login is not saved right away; after ssh exits the TUI offers to
   store it in the vault (`y` stores the same password, no need to type it again).
 - The host form has an `options` field (`K=V; K2=V2`, same whitelist).

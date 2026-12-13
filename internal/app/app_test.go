@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"io"
+	"net"
 	"os"
 	"path/filepath"
 	"slices"
@@ -26,6 +27,7 @@ for a in "$@"; do
   [ -n "$FAKE_G_FAIL" ] && exit 1
   echo "controlpath ${FAKE_CONTROLPATH:-none}"
   echo "connecttimeout ${FAKE_CONNECTTIMEOUT:-none}"
+  echo "serveraliveinterval ${FAKE_SERVERALIVE:-0}"
   exit 0
 done
 printf '%s\n' "$@" > "$FAKE_ARGS"
@@ -51,6 +53,7 @@ Are you sure you want to continue connecting (yes/no/[fingerprint])? ")
             [ "$ans" = yes ] || { echo 'Host key verification failed.' >> "$log"; exit 255; }
             echo 'Authenticated to h ([10.0.0.1]:22) using "publickey".' >> "$log"; exit 0 ;;
   hang)     sleep 30; exit 0 ;;
+  output)   echo SHELL-OUTPUT; sleep 1; exit 0 ;;
   run)      echo "OUT:$(cat)"; echo ERR >&2; exit 7 ;;
 esac
 exit 1
@@ -336,6 +339,74 @@ func TestConnectTimeout(t *testing.T) {
 	}
 	if hasOpt(e.argv(), "ConnectTimeout", "15") {
 		t.Fatalf("default ConnectTimeout added although ssh -G failed: %q", e.argv())
+	}
+}
+
+// liveMux makes ssh -G report a ControlPath with a socket on it, as of a
+// running ControlMaster.
+func liveMux(t *testing.T) {
+	t.Helper()
+	dir, err := os.MkdirTemp("", "sxmux")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(dir) })
+	p := filepath.Join(dir, "cm")
+	l, err := net.Listen("unix", p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { l.Close() })
+	t.Setenv("FAKE_CONTROLPATH", p)
+}
+
+// TestMuxAttachesAtOutput: over a live ControlMaster the login is reported
+// at the first output, and a silent session is stopped after muxWait and
+// reported as not logged in.
+func TestMuxAttachesAtOutput(t *testing.T) {
+	e := setup(t)
+	liveMux(t)
+	old := muxWait
+	muxWait = 300 * time.Millisecond
+	t.Cleanup(func() { muxWait = old })
+
+	_, r := e.connect("output", "root@10.0.0.1")
+	if !r.Authed || !strings.Contains(e.out.String(), "SHELL-OUTPUT") {
+		t.Fatalf("output session: %+v, screen %q", r, e.out.String())
+	}
+
+	start := time.Now()
+	_, r = e.connect("hang", "root@10.0.0.1")
+	if r.Authed || !strings.Contains(r.LastLine, "no answer over the ControlMaster connection") {
+		t.Fatalf("silent session: %+v", r)
+	}
+	if time.Since(start) > 10*time.Second {
+		t.Fatalf("silent session stopped after %v", time.Since(start))
+	}
+}
+
+// TestServerAliveInterval checks the default ServerAliveInterval=10 sx adds
+// via -o: present when ssh -G reports none in effect, absent when one
+// already is, and never added if ssh -G fails.
+func TestServerAliveInterval(t *testing.T) {
+	e := setup(t)
+
+	e.connect("refused", "root@10.0.0.1")
+	if !hasOpt(e.argv(), "ServerAliveInterval", "10") {
+		t.Fatalf("default ServerAliveInterval not added: %q", e.argv())
+	}
+
+	t.Setenv("FAKE_SERVERALIVE", "30")
+	e.connect("refused", "root@10.0.0.1")
+	if hasOpt(e.argv(), "ServerAliveInterval", "10") {
+		t.Fatalf("default ServerAliveInterval added although already set: %q", e.argv())
+	}
+	t.Setenv("FAKE_SERVERALIVE", "")
+
+	t.Setenv("FAKE_G_FAIL", "1")
+	e.connect("refused", "root@10.0.0.1")
+	if hasOpt(e.argv(), "ServerAliveInterval", "10") {
+		t.Fatalf("default ServerAliveInterval added although ssh -G failed: %q", e.argv())
 	}
 }
 

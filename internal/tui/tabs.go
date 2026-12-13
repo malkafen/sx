@@ -223,14 +223,41 @@ func (m *model) sessionSize() (w, h int) { return m.w, max(1, m.h-1) }
 // or reconnects exited panes one after another.
 type batch struct {
 	reqs  []app.Request
-	n     int     // number of hosts
-	t     *tab    // target tab; nil: a new tab for the first one
-	wide  bool    // split direction for a single host into t
-	redo  *pane   // reconnect: the new session takes the place of this pane
-	queue []*pane // panes to reconnect after redo
-	keep  bool    // a restore: reconnects do not change the shown tab
-	ok    int     // keep: panes connected so far
-	what  string  // keep: "restored 2 tabs", the start of the final status
+	n     int      // number of hosts
+	t     *tab     // target tab; nil: a new tab for the first one
+	wide  bool     // split direction for a single host into t
+	redo  *pane    // reconnect: the new session takes the place of this pane
+	queue []*pane  // panes to reconnect after redo
+	keep  bool     // a restore: reconnects do not change the shown tab
+	ok    int      // keep: panes connected so far
+	what  string   // keep: "restored 2 tabs", the start of the final status
+	fails []string // "host: reason" of the hosts that did not connect
+}
+
+// failed reports a host that did not connect; a batch of several hosts
+// keeps the message for its end, as the next host replaces the status.
+func (m *model) failed(msg string) {
+	m.setStatus(msg, true)
+	if b := m.batch; b != nil && b.n > 1 && !b.keep {
+		b.fails = append(b.fails, msg)
+	}
+}
+
+// reportFails shows what did not connect in a batch of several hosts: one
+// failure in the status line, more also in a window, one line each.
+func (m *model) reportFails(b *batch) {
+	switch n := len(b.fails); {
+	case n == 0:
+		return
+	case n == 1:
+		m.setStatus(b.fails[0], true)
+		return
+	default:
+		m.setStatus(fmt.Sprintf("%d of %d hosts not connected", n, b.n), true)
+	}
+	if m.ov == nil {
+		m.ov = &text{ttl: "not connected", lines: b.fails}
+	}
 }
 
 // open connects to the hosts; into tab t (split of its focused pane) or,
@@ -275,6 +302,7 @@ func (m *model) connEnded(c *connecting) tea.Cmd {
 		m.setStatus(fmt.Sprintf("%s · %d of %d panes connected", b.what, b.ok, b.n), b.ok < b.n)
 	}
 	m.batch = nil
+	m.reportFails(b)
 	return m.nextOpen()
 }
 

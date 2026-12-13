@@ -52,7 +52,13 @@ How connecting works:
 
 - A "connecting to …" screen is shown while ssh logs in; Esc cancels. Unreachable hosts fail
   after 15s by default; a `ConnectTimeout` in the host's options, in `~/.ssh/config` or
-  `-o ConnectTimeout=…` wins.
+  `-o ConnectTimeout=…` wins. A session whose host drops off the network ends after about 30s
+  (`ServerAliveInterval=10` by default, overridden the same way) and its pane offers
+  `r reconnect · enter close`.
+- Over a live ControlMaster of your ssh configuration ssh logs no login, so the session opens
+  at its first output; one silent for 15s is stopped with
+  `no answer over the ControlMaster connection`: the master holds a connection to a host that
+  is gone. `ssh -O exit <host>` closes that master.
 - ssh questions (unknown host key `yes / no / fingerprint`, password, one-time codes) appear
   as TUI windows, one at a time: a question of another session waits until the shown one
   is answered, and one hidden by another window comes back. After a successful login the session opens in a new tab, and a new address
@@ -60,6 +66,8 @@ How connecting works:
   not a multi-hop list) as its own host. When ssh asks the same question again (a wrong
   password or code), the window says `the previous answer was refused, try again`.
 - A failed login keeps you in the TUI with the error in the status line, and nothing is saved.
+  When several marked hosts are opened, the failures are reported once all are tried: one in
+  the status line, more in a `not connected` window with a line per host.
   Errors stay in the status line until the next message; other messages (such as `saved …`)
   and slips of the prefix keys (`no key ^B q`, `no tab 3`) disappear after 3.5 seconds.
   While tabs are open a message shows for 3.5 seconds at the right end of the tab bar in place
