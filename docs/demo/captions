@@ -1,0 +1,26 @@
+# Captions of docs/demo.gif, drawn by record.sh: start and end in seconds of the
+# GIF, key (a pressed key) or note (what it does), text. The times follow the
+# cuts in record.sh.
+0.20 1.35 note a server above, an AI agent below
+1.40 2.95 key Ctrl+B A  ·  share with an agent
+3.00 4.60 key Enter  ·  this pane
+4.60 7.45 note read-only: the agent cannot type
+7.50 8.55 key Enter  ·  copy the link
+8.60 9.35 key Ctrl+B o  ·  next pane
+9.40 11.00 key Ctrl+Shift+V  ·  paste the link
+11.10 12.70 key Enter  ·  ask the agent
+12.70 14.45 note the agent opens the link
+14.45 19.70 note AI reading: the agent reads your pane now
+19.70 26.70 note you type, the agent watches and advises
+27.30 28.90 key Ctrl+B c  ·  new tab
+28.90 31.80 note sx -l: the hosts an agent can reach
+31.80 35.80 note sx run -g: one command on a group, in parallel
+35.85 36.45 key Ctrl+B m  ·  host list
+36.50 37.65 key /  ·  search
+37.70 38.05 key Enter  ·  keep the filter
+38.10 39.15 key Space ×3  ·  mark hosts
+39.20 40.75 key Enter  ·  open them as panes
+40.80 42.40 key Ctrl+B a  ·  type into all panes
+42.40 43.55 note one command, three servers
+43.60 43.95 key Ctrl+B a  ·  multi-input off
+44.00 45.60 key Ctrl+B 1  ·  back to tab 1

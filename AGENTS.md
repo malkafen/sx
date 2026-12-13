@@ -33,5 +33,6 @@
   `192.0.2.x` / `198.51.100.x` / `203.0.113.x` / `10.x`, `example.com`, users `user`, `deploy`.
   CI runs `scripts/check-private.sh`; run it locally too.
 - Merges are rebase merges (one commit per short PR). `gh` reads its token from `GH_TOKEN`; never commit or print it.
-- Demo: `docs/demo.gif` from `docs/demo/demo.tape` (VHS), recorded by `docs/demo/record.sh`
+- Demo: `docs/demo.gif` from `docs/demo/unison.tape` and `docs/demo/console.tape` (VHS), with
+ the captions of `docs/demo/captions`, recorded by `docs/demo/record.sh`
  against throwaway sshd containers (`*.sx.internal`); regenerate it when the main screens change.
