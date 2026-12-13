@@ -6,6 +6,8 @@ history.
 
 ## [Unreleased]
 
+## [0.45.3] - 2026-12-13
+
 ### Fixed
 
 - A pane whose host dropped off the network no longer stays frozen: sx adds
@@ -17,4 +19,5 @@ history.
 - Opening several marked hosts reports every host that did not connect, not only the last one:
   more than one failure shows in a `not connected` window.
 
-[Unreleased]: https://github.com/malkafen/sx/compare/v0.45.2...HEAD
+[Unreleased]: https://github.com/malkafen/sx/compare/v0.45.3...HEAD
+[0.45.3]: https://github.com/malkafen/sx/compare/v0.45.2...v0.45.3
