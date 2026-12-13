@@ -1408,6 +1408,28 @@ func TestInitialFilterKept(t *testing.T) {
 	}
 }
 
+func TestExactFilterDoesNotConnect(t *testing.T) {
+	setup(t, "lab")
+	for _, h := range []config.Host{{Name: "web1", Host: "10.0.1.15", Groups: []string{"prod"}}, {Name: "w-pr-od", Host: "10.0.2.1"}} {
+		if err := app.AddHost("lab", h); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, c := range []struct {
+		q     string
+		shown int
+	}{{"'prod web", 1}, {"'nothing", 0}} {
+		m := New(Options{Tenant: "lab", Filter: c.q}).(*model)
+		if len(m.shown) != c.shown {
+			t.Fatalf("%q: %d shown", c.q, len(m.shown))
+		}
+		m.search(true)
+		if cmd, _ := m.searchKey(tea.KeyMsg{Type: tea.KeyEnter}); cmd != nil || m.typing || m.filter.Value() != c.q {
+			t.Fatalf("%q: enter connected or cleared the filter %q", c.q, m.filter.Value())
+		}
+	}
+}
+
 func TestFailedLoginRestoresTypedAddress(t *testing.T) {
 	setup(t, "lab")
 	tm := start(t, Options{Tenant: "lab"})

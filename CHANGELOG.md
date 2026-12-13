@@ -6,6 +6,11 @@ history.
 
 ## [Unreleased]
 
+### Added
+
+- Exact words in the search line and in `sx -l`: `'prod` matches only hosts that contain
+  "prod" as is; `'prod web` also matches `web` fuzzily.
+
 ## [0.45.3] - 2026-12-13
 
 ### Fixed

@@ -59,8 +59,11 @@ func Hosts(t string) ([]HostView, error) {
 	return out, nil
 }
 
-// Filter returns the hosts matching q fuzzily by name, address, groups and
-// note, the best match first; all hosts for an empty q.
+// Filter returns the hosts matching q by name, address, groups and note, the
+// best match first; all hosts for an empty q. q matches fuzzily; if it has a
+// word starting with ' (see ExactQuery), its words are matched separately and
+// all of them must match: 'word as a case-insensitive substring, the others
+// fuzzily.
 func Filter(q string, hosts []HostView) []HostView {
 	if q = strings.TrimSpace(q); q == "" {
 		return hosts
@@ -69,13 +72,54 @@ func Filter(q string, hosts []HostView) []HostView {
 	for i, h := range hosts {
 		src[i] = h.Name + " " + Addr(&h.Host) + " " + strings.Join(h.Groups, " ") + " " + h.Note
 	}
-	ms := fuzzy.Find(q, src)
+	var ms fuzzy.Matches
+	if ExactQuery(q) {
+		ms = findWords(strings.Fields(q), src)
+	} else {
+		ms = fuzzy.Find(q, src)
+	}
 	sort.SliceStable(ms, func(i, j int) bool { return ms[i].Score > ms[j].Score })
 	out := []HostView{}
 	for _, x := range ms {
 		out = append(out, hosts[x.Index])
 	}
 	return out
+}
+
+// ExactQuery reports whether the filter q has a word starting with ', an
+// exact word for Filter; such a line is never an address.
+func ExactQuery(q string) bool {
+	for _, w := range strings.Fields(q) {
+		if strings.HasPrefix(w, "'") {
+			return true
+		}
+	}
+	return false
+}
+
+func findWords(words []string, src []string) fuzzy.Matches {
+	ms := fuzzy.Matches{}
+	for i, s := range src {
+		low := strings.ToLower(s)
+		m := fuzzy.Match{Str: s, Index: i}
+		ok := true
+		for _, w := range words {
+			if exact, found := strings.CutPrefix(w, "'"); found {
+				ok = strings.Contains(low, strings.ToLower(exact))
+			} else if f := fuzzy.Find(w, []string{s}); len(f) > 0 {
+				m.Score += f[0].Score
+			} else {
+				ok = false
+			}
+			if !ok {
+				break
+			}
+		}
+		if ok {
+			ms = append(ms, m)
+		}
+	}
+	return ms
 }
 
 // Addr formats [user@]host[:port] (port only if not 22).

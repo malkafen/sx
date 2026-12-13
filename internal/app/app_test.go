@@ -1021,3 +1021,29 @@ func TestRestoredSession(t *testing.T) {
 		t.Fatal("a prepared session is not restored")
 	}
 }
+
+func TestFilterExactWords(t *testing.T) {
+	hosts := []HostView{
+		{Host: config.Host{Name: "web1", Host: "10.0.1.15", Groups: []string{"prod"}}},
+		{Host: config.Host{Name: "w-pr-od", Host: "10.0.1.16"}},
+		{Host: config.Host{Name: "db1", Host: "10.0.2.1", Note: "Production DB"}},
+	}
+	for _, c := range []struct{ q, want string }{
+		{"'prod", "web1,db1"},
+		{"'PROD web", "web1"},
+		{"'prod 'db", "db1"},
+		{"'nothing", ""},
+		{"'", "web1,w-pr-od,db1"},
+	} {
+		var got []string
+		for _, h := range Filter(c.q, hosts) {
+			got = append(got, h.Name)
+		}
+		if g := strings.Join(got, ","); g != c.want {
+			t.Errorf("%q: got %s, want %s", c.q, g, c.want)
+		}
+	}
+	if ExactQuery("u@web1 -p 22") || !ExactQuery("web 'prod") {
+		t.Error("ExactQuery")
+	}
+}
