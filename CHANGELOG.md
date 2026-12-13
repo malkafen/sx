@@ -6,4 +6,15 @@ history.
 
 ## [Unreleased]
 
+### Fixed
+
+- A pane whose host dropped off the network no longer stays frozen: sx adds
+  `ServerAliveInterval=10` unless one is set, so after about 30s the pane shows
+  "connection lost (timeout)" with reconnect and close.
+- A host reached over a live ControlMaster connection that went dead no longer opens a black
+  pane that ignores keys: the session waits for the first output and after 15s of silence
+  reports "no answer over the ControlMaster connection".
+- Opening several marked hosts reports every host that did not connect, not only the last one:
+  more than one failure shows in a `not connected` window.
+
 [Unreleased]: https://github.com/malkafen/sx/compare/v0.45.2...HEAD

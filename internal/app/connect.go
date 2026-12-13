@@ -271,6 +271,8 @@ type Session struct {
 	sink      *runner.Sink
 	cancelled atomic.Bool
 	immediate bool // authentication cannot be observed: attach at once
+	muxed     bool // over a live ControlMaster: attach at the first output, see awaitOutput
+	stalled   atomic.Bool
 	saved     bool // SaveAddress created Host
 	grouped   bool // the requested groups were applied
 	started   time.Time
@@ -432,16 +434,18 @@ func (s *Session) Start(rows, cols int) error {
 	s.stop = make(chan struct{})
 	s.exited = make(chan struct{})
 	s.output = &lastLine{w: io.Discard}
-	s.sink = runner.NewSink(s.output)
+	first := make(chan struct{})
+	s.sink = runner.NewSink(&notifyWriter{w: s.output, ch: first})
 	if s.req.Local {
 		return s.startLocal(rows, cols)
 	}
 
 	dest := append(append([]string{}, s.opts...), "--", s.dest())
 	args := append([]string{}, s.base...)
-	// One ssh -G covers both: whether a ControlMaster would be reused (so
-	// login cannot be observed) and whether some ConnectTimeout already
-	// applies, so sx adds its default only when nothing else set one.
+	// One ssh -G covers all: whether a ControlMaster would be reused (so
+	// login cannot be observed) and whether some ConnectTimeout or
+	// ServerAliveInterval already applies, so sx adds its defaults only when
+	// nothing else set them.
 	info, ok := runner.ProbeG(SSHProg, append(append([]string{}, s.base...), dest...))
 	var logPath string
 	if s.watch {
@@ -452,11 +456,15 @@ func (s *Session) Start(rows, cols int) error {
 		logPath = p
 		args = append(args, runner.AuthLogArgs(logPath)...)
 		s.immediate = ok && info.MuxActive
+		s.muxed = s.immediate && !s.HasCommand()
 	} else {
 		s.immediate = true
 	}
 	if ok && !info.ConnectTimeout {
 		args = append(args, "-o", fmt.Sprintf("ConnectTimeout=%d", runner.DefaultConnectTimeout))
+	}
+	if ok && !info.ServerAlive {
+		args = append(args, "-o", fmt.Sprintf("ServerAliveInterval=%d", runner.DefaultServerAliveInterval))
 	}
 	if ok && ShareConnection {
 		if info.ControlPath != "" {
@@ -497,12 +505,20 @@ func (s *Session) Start(rows, cols int) error {
 	}
 	s.proc = proc
 	s.started = time.Now()
-	if s.immediate {
+	decided := make(chan struct{})
+	switch {
+	case s.muxed:
+		go s.awaitOutput(first, decided)
+	case s.immediate:
 		s.events <- Event{Authed: true}
+		close(decided)
+	default:
+		close(decided)
 	}
 	go func() {
 		<-proc.Done()
 		close(s.stop)
+		<-decided // Authed, if any, goes before Exited
 		if lw != nil {
 			lw.Stop()
 			os.Remove(logPath)
@@ -514,6 +530,47 @@ func (s *Session) Start(rows, cols int) error {
 		s.events <- Event{Exited: true}
 	}()
 	return nil
+}
+
+// muxWait is how long a session over a live ControlMaster may stay silent
+// before it is stopped as stalled: the master may hold a connection to a
+// host that is gone, and then ssh waits for it without a timeout.
+var muxWait = time.Duration(runner.DefaultConnectTimeout) * time.Second
+
+// awaitOutput reports the login of a session over a live ControlMaster at
+// its first output and stops a session that stays silent for muxWait.
+func (s *Session) awaitOutput(first, decided chan struct{}) {
+	defer close(decided)
+	t := time.NewTimer(muxWait)
+	defer t.Stop()
+	select {
+	case <-first:
+	case <-s.stop:
+		select {
+		case <-first:
+		default:
+			return
+		}
+	case <-t.C:
+		s.stalled.Store(true)
+		s.proc.Kill()
+		return
+	}
+	s.events <- Event{Authed: true}
+}
+
+// notifyWriter closes ch at the first write.
+type notifyWriter struct {
+	w    io.Writer
+	ch   chan struct{}
+	once sync.Once
+}
+
+func (n *notifyWriter) Write(p []byte) (int, error) {
+	if len(p) > 0 {
+		n.once.Do(func() { close(n.ch) })
+	}
+	return n.w.Write(p)
 }
 
 // startLocal launches the user's shell; it is "logged in" at once.
@@ -708,6 +765,8 @@ func (s *Session) Finish() Result {
 			res.Reason = tl.reason()
 		}
 		switch {
+		case s.stalled.Load():
+			res.LastLine = fmt.Sprintf("no answer over the ControlMaster connection in %ds", int(muxWait/time.Second))
 		case authLine != "":
 			res.Authed = true
 			res.ManualPassword = answered == 0 && byPassword(authLine)

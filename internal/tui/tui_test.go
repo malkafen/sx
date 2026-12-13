@@ -1185,6 +1185,29 @@ func TestTabs(t *testing.T) {
 	tm.WaitFinished(t, finalOpt())
 }
 
+// TestBatchFailsKept: every host of a batch that did not connect is
+// reported at its end, not only the last one.
+func TestBatchFailsKept(t *testing.T) {
+	setup(t, "lab")
+	for _, n := range []string{"x.bad.example", "a.shell", "y.bad.example"} {
+		if err := app.AddHost("lab", config.Host{Name: n, Host: n}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tm := start(t, Options{Tenant: "lab"})
+	waitFor(t, tm, "3 hosts")
+	for _, n := range []string{"x.bad.example", "a.shell", "y.bad.example"} {
+		tm.Type("/" + n)
+		key(tm, tea.KeyEnter)
+		tm.Type(" ")
+		key(tm, tea.KeyEsc)
+	}
+	waitFor(t, tm, "3 marked")
+	key(tm, tea.KeyEnter)
+	waitAll(t, tm, "not connected", "x.bad.example: ssh: Could not resolve hostname",
+		"y.bad.example: ssh: Could not resolve hostname", "2 of 3 hosts not connected")
+}
+
 func TestPanes(t *testing.T) {
 	setup(t, "lab")
 	for _, n := range []string{"a.shell", "b.shell", "c.shell"} {

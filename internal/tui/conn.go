@@ -129,7 +129,11 @@ func (m *model) connect(r app.Request) tea.Cmd {
 			return m.startConn(c, s)
 		}
 		m.endConn(c)
-		m.setStatus("not connected: "+err.Error(), true)
+		if c.aborted {
+			m.setStatus("not connected: "+err.Error(), true)
+		} else {
+			m.failed("not connected: " + err.Error())
+		}
 		m.restoreFilter()
 		return m.connEnded(c)
 	}))
@@ -140,7 +144,7 @@ func (m *model) startConn(c *connecting, s *app.Session) tea.Cmd {
 	w, h := m.sessionSize()
 	if err := s.Start(h, w); err != nil {
 		m.endConn(c)
-		m.setStatus("ssh: "+err.Error(), true)
+		m.failed(c.label + ": ssh: " + err.Error())
 		m.restoreFilter()
 		return m.connEnded(c)
 	}
@@ -348,6 +352,8 @@ func (m *model) connDone(s *app.Session) tea.Cmd {
 	}
 	label := s.Label()
 	switch {
+	case r.Err != nil && !app.IsWarning(r.Err) && !r.Authed:
+		m.failed(label + ": " + r.Err.Error())
 	case r.Err != nil && !app.IsWarning(r.Err):
 		m.setStatus(r.Err.Error(), true)
 	case r.Cancelled && !r.Authed:
@@ -360,7 +366,7 @@ func (m *model) connDone(s *app.Session) tea.Cmd {
 		if r.Host == "" {
 			label += " (not saved)" // before the reason: a long line gets cut
 		}
-		m.setStatus(label+": "+line, true)
+		m.failed(label + ": " + line)
 	case r.Lost():
 		m.setStatus(lostMsg(label, r), true)
 	case r.Saved:
