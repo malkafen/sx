@@ -22,7 +22,8 @@ with `restore_text: true` (below).
   tenant deleted since join the current tenant (its saved hosts there say `host not found`).
   A failed login leaves its pane that way and goes on with the next; Esc, also at the master password, stops the rest.
   Local shells start again. At the end the status line says how it went:
-  `restored 2 tabs · 3 of 3 panes connected`.
+  `restored 2 tabs · 3 of 3 panes connected`; it goes away after a few seconds, also when some
+  panes did not connect.
 - A saved host deleted or renamed since is not tried as an address: its pane says
   `web1: host not found · r reconnect · enter close`.
 - A pane that ran a remote command (`sx web1 -- reboot`) is never run again by itself: `r`

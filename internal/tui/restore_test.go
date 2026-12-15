@@ -249,6 +249,10 @@ func TestRestoreHostGone(t *testing.T) {
 	if m.status != "restored 1 tab · 1 of 2 panes connected" || !m.isErr {
 		t.Fatalf("status %q", m.status)
 	}
+	m.Update(statusExpireMsg{m.statusGen})
+	if m.status != "" {
+		t.Fatalf("the restore error stays: %q", m.status)
+	}
 	if last := ansi.Strip(m.renderPane(m.tabs[0], ps[0], 60, 3)[2]); !strings.Contains(last, "gone.shell: host not found · r reconnect · enter close") {
 		t.Fatalf("hint %q", last)
 	}
