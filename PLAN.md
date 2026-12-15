@@ -279,10 +279,10 @@ local shell), optionally its last lines, and brings them back at start (`interna
   saved host, `Session.NamedHost`) whose tenant has no such host any more is not tried as an
   address, also not by `r` until the host is back: `name: host not found · r reconnect ·
   enter close`. At the end the status says
-  `restored N tabs · C of Q panes connected` (an error when C < Q; command panes are not
-  queued). The start target and open requests that arrive meanwhile are queued (`m.opens`) and
-  opened afterwards, the start target first in its own tenant; after every finished login,
-  and after a request that connects nothing (an ambiguous target), the next one goes while
+  `restored N tabs · C of Q panes connected` (an error when C < Q, cleared after `statusTTL`
+  as a slip; command panes are not queued). The start target and open requests that arrive
+  meanwhile are queued (`m.opens`) and opened afterwards, the start target first in its own
+  tenant; after every finished login, and after a request that connects nothing (an ambiguous target), the next one goes while
   no batch and no login runs. Requests arriving while the queue is not empty join it.
 - Saving (all in `Update`, the write in a `tea.Cmd`, ordered by a sequence number so a late
   older write is dropped): 2 s after an update that changed the layout's signature (JSON of the
