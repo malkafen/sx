@@ -237,17 +237,26 @@ func (m *model) askShown() bool {
 // an answer forever.
 func (m *model) showAsk() {
 	live := m.asks[:0]
+	removedShown := false
 	for _, a := range m.asks {
-		if m.conn == a.c || m.paneOf(a.c) != nil {
+		p := m.paneOf(a.c)
+		if m.conn == a.c || p != nil && !p.done {
 			live = append(live, a)
 		} else {
 			a.p.Refuse()
+			if m.ov == a.o {
+				m.ov = nil
+				removedShown = true
+			}
 		}
 	}
 	clear(m.asks[len(live):])
 	m.asks = live
 	if len(m.asks) > 0 && !m.askShown() && (m.ov == nil || (m.conn != nil && m.ov == m.conn)) {
 		m.ov = m.asks[0].o
+	}
+	if removedShown && m.ov == nil && m.conn != nil {
+		m.ov = m.conn
 	}
 }
 
