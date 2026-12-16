@@ -8,8 +8,8 @@ history.
 
 ### Added
 
-- Guest panes can be pinned: prefix `G` shows the focused pane in every session tab, also in
-  tabs opened later, until unpinned with prefix `G` again.
+- Guest panes can be pinned: prefix `G` opens the guest list to pin the chosen pane in every
+  session tab, also in tabs opened later, until it is chosen again in the `G` list.
 
 ### Fixed
 

@@ -243,6 +243,7 @@ type batch struct {
 	what    string   // keep: "restored 2 tabs", the start of the final status
 	fails   []string // "host: reason" of the hosts that did not connect
 	guestOf *tab     // the new tab's pane is shown as a guest in this tab
+	pin     bool     // the new tab's pane is pinned in every tab
 }
 
 // failed reports a host that did not connect; a batch of several hosts
@@ -376,6 +377,9 @@ func (m *model) openPane(c *connecting) tea.Cmd {
 	if g := b.guestTab(); g != nil && g != t && m.tabIndex(g) > 0 && len(g.own()) > 0 {
 		m.switchTab(m.tabIndex(g))
 		m.addGuest(g, p)
+	}
+	if b != nil && b.pin {
+		m.pinGuest(p)
 	}
 	return p.watch()
 }
@@ -845,7 +849,7 @@ func (m *model) prefixCmd(k tea.KeyMsg) tea.Cmd {
 		}
 		if t.isGuest(p) {
 			if m.isPinned(p) {
-				m.setSlip(guestName(p) + " is pinned in every tab · " + m.prefixHint() + " G unpins")
+				m.setSlip(guestName(p) + " is pinned in every tab · " + m.prefixHint() + " G to unpin")
 				return nil
 			}
 			m.hideGuest(t, p)
@@ -874,17 +878,9 @@ func (m *model) prefixCmd(k tea.KeyMsg) tea.Cmd {
 	case "A":
 		return m.shareMenu()
 	case "g":
-		m.guestKey()
+		m.guestKey(false)
 	case "G":
-		if t == nil || p == nil {
-			m.setSlip("pin a pane: open a host first")
-			return nil
-		}
-		if m.isPinned(p) {
-			m.unpinGuest(p)
-		} else {
-			m.pinGuest(p)
-		}
+		m.guestKey(true)
 	case "i":
 		return m.toggleStats()
 	case "w":

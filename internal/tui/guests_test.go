@@ -465,8 +465,9 @@ func menuItemIndex(t *testing.T, u *menu, s string) int {
 	return -1
 }
 
-// TestGuestPin: prefix G on an open guest pins it in every session tab,
-// also in new ones; x and Enter leave a pinned guest, prefix G unpins it.
+// TestGuestPin: prefix G opens the guest list and pins the chosen pane in
+// every session tab, also in new ones; x and Enter leave a pinned guest,
+// choosing it in the G list again unpins it.
 func TestGuestPin(t *testing.T) {
 	m, mk := guestModel(t)
 	home, web, db := mk("agent", "global"), mk("web", "app1"), mk("db", "app2")
@@ -478,6 +479,12 @@ func TestGuestPin(t *testing.T) {
 	}
 
 	m.prefixCmd(digitKey("G"))
+	u, ok := m.ov.(*menu)
+	if !ok || u.ttl != "pin a pane in every tab" {
+		t.Fatalf("prefix G opened %T, want the pin menu", m.ov)
+	}
+	u.cur = menuItemIndex(t, u, "agent")
+	u.update(m, tea.KeyMsg{Type: tea.KeyEnter})
 	if !m.isPinned(agent) {
 		t.Fatalf("prefix G did not pin: status %q", m.status)
 	}
@@ -495,7 +502,7 @@ func TestGuestPin(t *testing.T) {
 	}
 
 	m.prefixCmd(digitKey("g"))
-	u := m.ov.(*menu)
+	u = m.ov.(*menu)
 	if !strings.Contains(u.items[menuItemIndex(t, u, "agent")].label, pinMark) {
 		t.Fatalf("the pinned item is %q", u.items[menuItemIndex(t, u, "agent")].label)
 	}
@@ -555,6 +562,9 @@ func TestGuestPin(t *testing.T) {
 	}
 
 	m.prefixCmd(digitKey("G"))
+	u = m.ov.(*menu)
+	u.cur = menuItemIndex(t, u, "agent")
+	u.update(m, tea.KeyMsg{Type: tea.KeyEnter})
 	if m.isPinned(agent) || web.root.find(agent) != nil || db.root.find(agent) != nil {
 		t.Fatal("unpin left the guest in the tabs")
 	}
