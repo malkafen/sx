@@ -53,6 +53,9 @@ const (
 	CtlAway     = "away"     // server: no terminal shows the TUI
 )
 
+// CtlLineMax is the longest control line with its newline that the TUI reads.
+const CtlLineMax = 1 << 20
+
 // SocketPath is where the server listens.
 func SocketPath() string { return filepath.Join(paths.RuntimeDir(), "server.sock") }
 
@@ -274,6 +277,10 @@ func (s *server) serveClient(f *frameConn) {
 	if !ok {
 		return
 	}
+	open := p[4:]
+	if len(CtlOpen)+len(open)+1 > CtlLineMax {
+		return
+	}
 	s.mu.Lock()
 	s.dropLocked("attached from another terminal")
 	s.setClientLocked(f)
@@ -287,7 +294,7 @@ func (s *server) serveClient(f *frameConn) {
 	}
 	s.mu.Unlock()
 	s.resize(rows, cols, true)
-	if open := p[4:]; len(open) > 0 && !strings.Contains(string(open), "\n") {
+	if len(open) > 0 && !strings.Contains(string(open), "\n") {
 		_, _ = s.ctl.Write([]byte(CtlOpen + string(open) + "\n"))
 	}
 	for {

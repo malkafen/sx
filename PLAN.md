@@ -217,8 +217,9 @@ shell runs without the server instead of attaching to itself.
   it), except before the first client: kept (up to 1 MiB) so that an early error and the exit
   code (the server waits 5 s for a first client) still reach it.
 - Control lines: TUI -> server `detach` (prefix `d`); server -> TUI `open <json>` (tui.Options),
-  shown like the start options unless a window is open, and `attached` / `away` when the first
-  client comes or the last one goes. While away the TUI stops Bubble Tea's renderer
+  shown like the start options unless a window is open; an attach whose `open` line exceeds
+  `CtlLineMax` (1 MiB, what the TUI reads) is refused before it replaces the client. `attached`
+  / `away` tell the TUI when the first client comes or the last one goes. While away the TUI stops Bubble Tea's renderer
   (`ReleaseTerminal`, its 60 fps ticker compares the frame even when nothing changed) and
   reads no load; `attached` restarts both (`RestoreTerminal` repaints). The TUI makes its pty
   raw before Bubble Tea starts, so the release leaves it raw.

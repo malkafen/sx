@@ -1,8 +1,10 @@
 package server
 
 import (
+	"bufio"
 	"bytes"
 	"io"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -192,4 +194,48 @@ func TestServerEarlyExit(t *testing.T) {
 		t.Fatalf("%+v %q", r, a.out.String())
 	}
 	<-done
+}
+
+func TestOversizedOpenKeepsControlReader(t *testing.T) {
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	defer w.Close()
+	type scanResult struct {
+		err    error
+		opened bool
+	}
+	scanDone := make(chan scanResult, 1)
+	go func() {
+		sc := bufio.NewScanner(r)
+		sc.Buffer(make([]byte, 64*1024), CtlLineMax)
+		opened := false
+		for sc.Scan() {
+			if sc.Text() == `open {"Filter":"web"}` {
+				opened = true
+			}
+		}
+		scanDone <- scanResult{sc.Err(), opened}
+	}()
+	s := &server{ctl: w, first: make(chan struct{})}
+	for _, open := range [][]byte{bytes.Repeat([]byte("x"), (1<<20)-4), []byte(`{"Filter":"web"}`)} {
+		client, serverConn := net.Pipe()
+		done := make(chan struct{})
+		go func() { s.serveClient(newFrameConn(serverConn)); close(done) }()
+		if err := newFrameConn(client).send(fHello, append(sizeBytes(0, 0), open...)); err != nil {
+			t.Fatal(err)
+		}
+		client.Close()
+		select {
+		case <-done:
+		case <-time.After(waitLimit):
+			t.Fatal("server did not finish")
+		}
+	}
+	w.Close()
+	if got := <-scanDone; got.err != nil || !got.opened {
+		t.Fatalf("TUI control reader: error %v, normal request received %v", got.err, got.opened)
+	}
 }
