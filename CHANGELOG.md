@@ -27,6 +27,8 @@ history.
 
 - `sx` command lines given while panes are restored wait for a question of an earlier one
   (such as creating a tenant) instead of opening over it.
+- An ssh question of a session that ended closes with it instead of staying open and holding
+  back the questions of other sessions.
 - Keys typed right after a key that opens a window (prefix `,` and the new name, `?` and `q`)
   go to that window instead of the session or the host list.
 - `sx run -g web -- grep -- -x` is no longer a usage error: after `-g`, a `--` inside the
