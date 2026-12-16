@@ -30,6 +30,8 @@ history.
 - `-J` naming a host of the tenant works also when the target is a saved host: sx passes
   the tenant's alias, so the jump resolves even when another tenant has a host of the same
   name (its short name is then not in ssh_config).
+- A read of a shared pane that overlaps a pause gets 423 instead of text written during the
+  pause.
 
 ## [0.45.3] - 2026-12-13
 

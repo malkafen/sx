@@ -9,7 +9,9 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -194,6 +196,50 @@ func TestShare(t *testing.T) {
 	s.Stop(sh2)
 	if _, err := c.Get(sh2.URL()); err == nil {
 		t.Fatal("still listening without shares")
+	}
+}
+
+type blockingSource struct {
+	started chan struct{}
+	release chan struct{}
+}
+
+func (s *blockingSource) Text(int) Text {
+	close(s.started)
+	<-s.release
+	return Text{Lines: []string{"secret"}, Rows: 1}
+}
+
+func (s *blockingSource) Wait() (uint64, <-chan struct{}) { return 0, nil }
+
+func TestPauseDuringRead(t *testing.T) {
+	for _, path := range []string{"screen", "lines"} {
+		for _, resume := range []bool{false, true} {
+			t.Run(path+"/resume="+strconv.FormatBool(resume), func(t *testing.T) {
+				s := NewServer()
+				sh := &Share{srv: s, token: "test"}
+				s.shares = []*Share{sh}
+				src := &blockingSource{started: make(chan struct{}), release: make(chan struct{})}
+				sh.SetPanes("pane", []Pane{{ID: 1, Src: src}})
+				r := httptest.NewRequest("GET", "/test/"+path, nil)
+				r.SetPathValue("token", "test")
+				r.SetPathValue("op", path)
+				w := httptest.NewRecorder()
+				done := make(chan struct{})
+				go func() { s.handle(w, r); close(done) }()
+				<-src.started
+				sh.SetPaused(true)
+				if resume {
+					sh.SetPanes("pane", []Pane{{ID: 1, Src: src, Pauses: []Pause{{Rows: 1}}}})
+					sh.SetPaused(false)
+				}
+				close(src.release)
+				<-done
+				if w.Code != http.StatusLocked || strings.Contains(w.Body.String(), "secret") {
+					t.Fatalf("read crossed a pause: status %d, body %q", w.Code, w.Body.String())
+				}
+			})
+		}
 	}
 }
 
