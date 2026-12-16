@@ -295,6 +295,8 @@ type model struct {
 	saveGen, everyGen, saveSeq int
 	// textLines: restore_lines with restore_text, 0: no text saved or shown
 	textLines int
+	// openWait: queued requests wait for a window to close, see nextOpen
+	openWait bool
 
 	shares   []*agentShare // see share.go
 	shareSrv *share.Server // nil until the first share
@@ -367,7 +369,7 @@ func readControl(r io.Reader, p *tea.Program) {
 // filter and target, as at the start. During a restore and while earlier
 // requests wait it waits in line, see nextOpen.
 func (m *model) openRequest(o Options) tea.Cmd {
-	if m.restoring() || len(m.opens) > 0 {
+	if m.restoring() || m.openWait || len(m.opens) > 0 {
 		m.opens = append(m.opens, o)
 		return m.nextOpen()
 	}
@@ -523,6 +525,9 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		cmd = tea.Batch(cmd, c)
 	}
 	m.showAsk()
+	if m.openWait && m.ov == nil {
+		cmd = tea.Batch(cmd, m.nextOpen())
+	}
 	if !hadOv && m.ov != nil {
 		m.ovGen = gen
 	}
