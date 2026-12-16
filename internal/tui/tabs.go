@@ -355,6 +355,7 @@ func (m *model) openPane(c *connecting) tea.Cmd {
 		t = &tab{name: p.label(), tenant: tn, root: &node{p: p}, num: m.nextTabNum(tn)}
 		p.t = t
 		m.insertTab(t)
+		m.addPinnedGuests(t)
 		if b != nil {
 			b.t = t
 		}
@@ -418,6 +419,11 @@ func (m *model) replacePane(old *pane, n *node, p *pane) tea.Cmd {
 	}
 	if m.guest == old {
 		m.guest = p
+	}
+	for i, x := range m.pinned {
+		if x == old {
+			m.pinned[i] = p
+		}
 	}
 	close(old.gone)
 	old.scr.close()
@@ -512,6 +518,7 @@ func (m *model) closePane(p *pane) tea.Cmd {
 	for _, g := range m.guestTabs(p) {
 		m.dropGuest(g, p)
 	}
+	m.pinned = slices.DeleteFunc(m.pinned, func(x *pane) bool { return x == p })
 	ps := t.root.panes()
 	next := -1
 	for i, x := range ps {
@@ -837,6 +844,10 @@ func (m *model) prefixCmd(k tea.KeyMsg) tea.Cmd {
 			return nil
 		}
 		if t.isGuest(p) {
+			if m.isPinned(p) {
+				m.setSlip(guestName(p) + " is pinned in every tab · " + m.prefixHint() + " G unpins")
+				return nil
+			}
 			m.hideGuest(t, p)
 			return nil
 		}
@@ -864,6 +875,16 @@ func (m *model) prefixCmd(k tea.KeyMsg) tea.Cmd {
 		return m.shareMenu()
 	case "g":
 		m.guestKey()
+	case "G":
+		if t == nil || p == nil {
+			m.setSlip("pin a pane: open a host first")
+			return nil
+		}
+		if m.isPinned(p) {
+			m.unpinGuest(p)
+		} else {
+			m.pinGuest(p)
+		}
 	case "i":
 		return m.toggleStats()
 	case "w":
@@ -1040,7 +1061,7 @@ func (m *model) tabParts() []string {
 			name = "≡" + name
 		}
 		if m.twofold(t) {
-			name = "⧉" + name
+			name = "⧉ " + name
 		}
 		if t.focus != nil && t.focus.passthrough && !t.focus.done {
 			name = "⇣" + name

@@ -413,7 +413,11 @@ status line. The prefix key shows the load at once. Messages are short: `X close
   panes of the other tabs of all tenants as a tree (headings are menu items without `run`,
   the cursor skips them), the cursor at the focused guest, else `m.guest`; a `✓` item
   hides the guest, the last item opens a local shell in a new tab (`batch.guestOf`) and shows
-  it as a guest. `addGuest`: the first guest is a wide split of the root with 40 % on the right,
+  it as a guest. Prefix `G` (`m.pinned`) pins the focused pane in every session tab
+  (`pinGuest`, also in new tabs via `addPinnedGuests`) and unpins it (`unpinGuest`); a pinned
+  guest is marked `⚑`, is not hidden by `x`, and shows its own section in the `g` list of its
+  home tab. `addGuest`:
+  the first guest is a wide split of the root with 40 % on the right,
   the next ones split the last guest below; `tile` lays out the own panes and keeps that
   column. One pty, one size: `relayout` of a tab leaves a pane
   shown in the active tab alone; `switchTab` and the tab shown after a close relayout a tab
