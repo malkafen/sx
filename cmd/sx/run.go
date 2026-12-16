@@ -245,6 +245,10 @@ func runSub(args []string, stdout, stderr io.Writer) int {
 		return usageErr(flagMsg(err))
 	}
 	rest := fs.Args()
+	// flag takes the -- that ends its arguments out of rest, so rest is a
+	// tail of args and the token before it is that --; a -- left in rest was
+	// written after a target or inside the command.
+	sep := len(rest) < len(args) && args[len(args)-len(rest)-1] == "--"
 	if asJSON && ndjson {
 		return usageErr("--json or --ndjson, not both")
 	}
@@ -257,7 +261,7 @@ func runSub(args []string, stdout, stderr io.Writer) int {
 	}
 	var command []string
 	if len(gs) > 0 {
-		if slices.Contains(rest[min(1, len(rest)):], "--") {
+		if !sep && slices.Contains(rest, "--") {
 			return usageErr("-g goes without a target")
 		}
 		command = rest

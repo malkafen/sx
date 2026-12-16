@@ -23,6 +23,11 @@ history.
 - Prefix `;` goes back to the last tab also when it is in another tenant: after prefix `w` to
   a tab of `app1`, `;` returns to the tab of `global` and `;` again to `app1`.
 
+### Fixed
+
+- `sx run -g web -- grep -- -x` is no longer a usage error: after `-g`, a `--` inside the
+  command is not taken for a target separator.
+
 ## [0.45.3] - 2026-12-13
 
 ### Fixed
