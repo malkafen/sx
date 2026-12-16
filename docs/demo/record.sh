@@ -10,9 +10,11 @@ keys= cap=
 
 # Cuts of the Unison recording in seconds; they depend on the model, so check
 # them in docs/demo-unison.mp4 after each recording: the question is sent, the
-# tab bar starts to show "AI reading", the answer appears. The times in
-# docs/demo/captions and the overlays below follow from them.
-ask=11.5 read=41 answer=51.5
+# tab bar starts to show "AI reading", the answer appears. The wait for the
+# model is sped up to last d_open and d_read seconds in the GIF whatever it
+# took, so the times in docs/demo/captions only depend on ask.
+ask=11.5 read=25 answer=39.5
+d_open=2.95 d_read=5.25
 
 cleanup() {
   for h in $hosts; do docker rm -f "sx-demo-$h" >/dev/null 2>&1 || true; done
@@ -70,8 +72,10 @@ EOF
 # fast until it reads the pane, slower while it reads, then its answer and the
 # console part
 end=$(awk -v a="$answer" 'BEGIN { print a + 7 }')
-t_read=$(awk -v s="$ask" -v r="$read" 'BEGIN { print s + (r - s) / 10 }')
-t_answer=$(awk -v t="$t_read" -v r="$read" -v a="$answer" 'BEGIN { print t + (a - r) / 2 }')
+t_read=$(awk -v s="$ask" -v d="$d_open" 'BEGIN { print s + d }')
+t_answer=$(awk -v t="$t_read" -v d="$d_read" 'BEGIN { print t + d }')
+k_open=$(awk -v s="$ask" -v r="$read" -v d="$d_open" 'BEGIN { print (r - s) / d }')
+k_read=$(awk -v r="$read" -v a="$answer" -v d="$d_read" 'BEGIN { print (a - r) / d }')
 t_console=$(awk -v t="$t_answer" 'BEGIN { print t + 7 }')
 
 cap=$(mktemp -d)
@@ -92,8 +96,8 @@ docker run --rm -v "$PWD:/vhs" -v "$cap:/cap:ro" -w /vhs --entrypoint ffmpeg sx-
   -loop 1 -i "$here/overlay/link.png" -loop 1 -i "$here/overlay/wait.png" -loop 1 -i "$here/overlay/answer.png" \
   -filter_complex "[0:v]fps=25,split=4[a0][a1][a2][a3];\
 [a0]trim=0:$ask,setpts=PTS-STARTPTS[s0];\
-[a1]trim=$ask:$read,setpts=(PTS-STARTPTS)/10[s1];\
-[a2]trim=$read:$answer,setpts=(PTS-STARTPTS)/2[s2];\
+[a1]trim=$ask:$read,setpts=(PTS-STARTPTS)/$k_open[s1];\
+[a2]trim=$read:$answer,setpts=(PTS-STARTPTS)/$k_read[s2];\
 [a3]trim=$answer:$end,setpts=PTS-STARTPTS[s3];\
 [1:v]fps=25,setpts=PTS-STARTPTS[s4];\
 [s0][s1][s2][s3][s4]concat=n=5:v=1:a=0,scale=1024:-1:flags=lanczos[v];\
