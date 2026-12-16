@@ -483,7 +483,7 @@ func (m *model) render(t *tab) []string {
 	lit := func(x, y int) bool {
 		return focused && x >= f.x-1 && x <= f.x+f.w && y >= f.y-1 && y <= f.y+f.h
 	}
-	shared := m.sharedArea(t, ar)
+	shared := m.sharedArea(ar)
 	kind := func(x, y int) int {
 		switch {
 		case shared(x, y):

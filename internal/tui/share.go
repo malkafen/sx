@@ -289,10 +289,10 @@ func shareLabel(label string, active bool) string {
 }
 
 // sharedArea tells whether border cell x, y touches a shared pane.
-func (m *model) sharedArea(t *tab, ar map[*pane]rect) func(x, y int) bool {
+func (m *model) sharedArea(ar map[*pane]rect) func(x, y int) bool {
 	var rs []rect
 	for p, r := range ar {
-		if a := m.shareOf(p); a != nil && (a.t == t || a.p == p) {
+		if m.shareOf(p) != nil {
 			rs = append(rs, r)
 		}
 	}
