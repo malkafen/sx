@@ -1047,3 +1047,34 @@ func TestFilterExactWords(t *testing.T) {
 		t.Error("ExactQuery")
 	}
 }
+
+// TestSavedHostJumpAlias: -J naming a host of the tenant reaches ssh as its
+// alias also when the target is a saved host, so a name that another tenant
+// has too (no short alias in ssh_config) still resolves.
+func TestSavedHostJumpAlias(t *testing.T) {
+	e := setup(t)
+	if err := config.CreateTenant("other"); err != nil {
+		t.Fatal(err)
+	}
+	for _, tn := range []string{"lab", "other"} {
+		if err := AddHost(tn, config.Host{Name: "bastion", Host: "192.0.2.9"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := AddHost("lab", config.Host{Name: "web1", Host: "192.0.2.5"}); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"-J", "bastion"}, "-J lab.bastion -- lab.web1"},
+		{[]string{"-Jbastion"}, "-Jlab.bastion -- lab.web1"},
+		{[]string{"-J", "user@other.example:2200"}, "-J user@other.example:2200 -- lab.web1"},
+	} {
+		e.connect("key", "web1", c.args...)
+		if argv := strings.Join(e.argv(), " "); !strings.HasSuffix(argv, c.want) {
+			t.Errorf("%q: argv %s, want it to end with %q", c.args, argv, c.want)
+		}
+	}
+}

@@ -313,6 +313,7 @@ func Prepare(r Request) (*Session, error) {
 
 	if h := f.Find(r.Target); h != nil {
 		s.Host, s.named = h.Name, true
+		opts = resolveJumps(f, r.Tenant, opts)
 	} else {
 		a, rest, err := parseAdhoc(f, r.Tenant, r.Target, opts)
 		if err != nil {
@@ -956,12 +957,8 @@ func parseAdhoc(f *config.HostsFile, t, target string, opts []string) (*adhoc, [
 		case "-i":
 			a.identity = val
 		case "-J":
-			if f.Find(val) != nil {
-				a.jump = val
-				val = config.Alias(t, val)
-			} else if jh := resolveJumpHost(f, val); jh != nil {
-				a.jump = jh.Name
-				val = config.Alias(t, jh.Name)
+			if alias, name := jumpAlias(f, t, val); name != "" {
+				a.jump, val = name, alias
 			} else {
 				a.foreignJmp = val
 			}
@@ -1003,6 +1000,44 @@ func findCompatible(f *config.HostsFile, a *adhoc) *config.Host {
 		return h
 	}
 	return nil
+}
+
+// jumpAlias returns the -J value to pass to ssh for a tenant host or a saved
+// host at that address, and the name of that host ("" if val names neither).
+func jumpAlias(f *config.HostsFile, t, val string) (alias, name string) {
+	if f.Find(val) != nil {
+		return config.Alias(t, val), val
+	}
+	if jh := resolveJumpHost(f, val); jh != nil {
+		return config.Alias(t, jh.Name), jh.Name
+	}
+	return val, ""
+}
+
+// resolveJumps rewrites the -J values of opts that name a host of the tenant
+// to its alias: the short name is in sx's ssh_config only when it is unique
+// across tenants.
+func resolveJumps(f *config.HostsFile, t string, opts []string) []string {
+	out := slices.Clone(opts)
+	for i := 0; i < len(out); i++ {
+		o := out[i]
+		if len(o) < 2 || o[0] != '-' || o[1:2] != "J" {
+			continue
+		}
+		val := o[2:]
+		if val == "" && i+1 < len(out) {
+			i++
+			val = out[i]
+		}
+		if alias, name := jumpAlias(f, t, val); name != "" {
+			if o == "-J" {
+				out[i] = alias
+			} else {
+				out[i] = "-J" + alias
+			}
+		}
+	}
+	return out
 }
 
 // resolveJumpHost returns a saved host at the same address as raw, a

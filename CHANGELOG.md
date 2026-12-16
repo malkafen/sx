@@ -27,6 +27,9 @@ history.
 
 - `sx run -g web -- grep -- -x` is no longer a usage error: after `-g`, a `--` inside the
   command is not taken for a target separator.
+- `-J` naming a host of the tenant works also when the target is a saved host: sx passes
+  the tenant's alias, so the jump resolves even when another tenant has a host of the same
+  name (its short name is then not in ssh_config).
 
 ## [0.45.3] - 2026-12-13
 
