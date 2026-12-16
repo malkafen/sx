@@ -95,7 +95,7 @@ func TestGuestPane(t *testing.T) {
 	if w, _ := size(web.root.panes()[0]); w != 59 {
 		t.Fatalf("web width %d, want 59", w)
 	}
-	if bar := ansi.Strip(m.tabBar()); !strings.Contains(bar, "⧉web") || !strings.Contains(bar, "⧉ from global 1 agent") {
+	if bar := ansi.Strip(m.tabBar()); !strings.Contains(bar, "⧉ web") || !strings.Contains(bar, "⧉ from global 1 agent") {
 		t.Fatalf("web bar %q", bar)
 	}
 	m.relayout(home)
@@ -130,7 +130,7 @@ func TestGuestPane(t *testing.T) {
 	if w, h := size(agent); w != 100 || h != 20 {
 		t.Fatalf("agent at home %dx%d, want 100x20", w, h)
 	}
-	if bar := ansi.Strip(m.tabBar()); !strings.Contains(bar, "⧉agent") || !strings.Contains(bar, "⧉ also in 2 tabs") {
+	if bar := ansi.Strip(m.tabBar()); !strings.Contains(bar, "⧉ agent") || !strings.Contains(bar, "⧉ also in 2 tabs") {
 		t.Fatalf("home bar %q", bar)
 	}
 	if home.done() || len(home.own()) != 1 || len(db.own()) != 1 || len(m.allPanes()) != 3 {
@@ -450,5 +450,196 @@ func BenchmarkTabPartsWithoutGuests(b *testing.B) {
 				m.tabParts()
 			}
 		})
+	}
+}
+
+// menuItemIndex finds the menu item whose label holds s.
+func menuItemIndex(t *testing.T, u *menu, s string) int {
+	t.Helper()
+	for i, it := range u.items {
+		if it.run != nil && strings.Contains(it.label, s) {
+			return i
+		}
+	}
+	t.Fatalf("no %q in the menu %v", s, u.items)
+	return -1
+}
+
+// TestGuestPin: prefix G on an open guest pins it in every session tab,
+// also in new ones; x and Enter leave a pinned guest, prefix G unpins it.
+func TestGuestPin(t *testing.T) {
+	m, mk := guestModel(t)
+	home, web, db := mk("agent", "global"), mk("web", "app1"), mk("db", "app2")
+	agent, dbp := home.root.p, db.root.p
+	m.switchTab(m.tabIndex(web))
+	pickGuest(t, m, "agent")
+	if web.focus != agent {
+		t.Fatal("the guest is not focused")
+	}
+
+	m.prefixCmd(digitKey("G"))
+	if !m.isPinned(agent) {
+		t.Fatalf("prefix G did not pin: status %q", m.status)
+	}
+	if home.root.p != agent || home.root.find(agent) == nil || web.root.find(agent) == nil || db.root.find(agent) == nil {
+		t.Fatal("the pinned pane is not in every tab")
+	}
+	if web.focus != agent || db.focus != dbp {
+		t.Fatalf("focus after pin: web %v db %v", web.focus, db.focus)
+	}
+	if w, h := size(agent); w != 40 || h != 20 {
+		t.Fatalf("pinned guest in web %dx%d, want 40x20", w, h)
+	}
+	if bar := ansi.Strip(m.tabBar()); !strings.Contains(bar, "⧉ pinned · from global 1 agent") {
+		t.Fatalf("web bar %q", bar)
+	}
+
+	m.prefixCmd(digitKey("g"))
+	u := m.ov.(*menu)
+	if !strings.Contains(u.items[menuItemIndex(t, u, "agent")].label, pinMark) {
+		t.Fatalf("the pinned item is %q", u.items[menuItemIndex(t, u, "agent")].label)
+	}
+	m.close(u)
+
+	m.switchTab(m.tabIndex(db))
+	if w, _ := size(agent); w != 40 {
+		t.Fatalf("pinned guest in db %d, want 40", w)
+	}
+	m.switchTab(m.tabIndex(home))
+	if w, _ := size(agent); w != 100 {
+		t.Fatalf("pinned guest at home %d, want 100", w)
+	}
+	if bar := ansi.Strip(m.tabBar()); !strings.Contains(bar, "⧉ pinned in every tab") {
+		t.Fatalf("home bar %q", bar)
+	}
+
+	m.prefixCmd(digitKey("g"))
+	u = m.ov.(*menu)
+	hasPin := false
+	for _, it := range u.items {
+		hasPin = hasPin || it.label == "pinned in every tab"
+	}
+	if !hasPin {
+		t.Fatalf("the home tab menu %v lacks the pinned section", u.items)
+	}
+	if idx := menuItemIndex(t, u, "agent"); !strings.Contains(u.items[idx].label, pinMark) {
+		t.Fatalf("the home tab pinned item is %q", u.items[idx].label)
+	}
+	m.close(u)
+
+	// a new tab gets the pinned guest too
+	nt := &tab{name: "new", tenant: "app1", num: m.nextTabNum("app1")}
+	np := mkSession(t, "new", "app1")
+	nt.root, nt.focus = &node{p: np}, np
+	np.t = nt
+	m.insertTab(nt)
+	m.addPinnedGuests(nt)
+	m.relayout(nt)
+	if nt.root.find(agent) == nil || nt.focus != np || len(nt.guests()) != 1 {
+		t.Fatalf("new tab panes %v focus %v", nt.root.panes(), nt.focus)
+	}
+	m.dropTab(nt)
+
+	m.switchTab(m.tabIndex(web))
+	m.prefixCmd(digitKey("x"))
+	if m.ov != nil || web.root.find(agent) == nil || !strings.Contains(m.status, "pinned") {
+		t.Fatalf("x on a pinned guest: overlay %T, still %v, status %q", m.ov, web.root.find(agent) != nil, m.status)
+	}
+	web.focus = web.own()[0]
+	m.prefixCmd(digitKey("g"))
+	u = m.ov.(*menu)
+	u.cur = menuItemIndex(t, u, "agent")
+	u.update(m, tea.KeyMsg{Type: tea.KeyEnter})
+	if web.root.find(agent) == nil || web.focus != agent || !strings.Contains(m.status, "pinned") {
+		t.Fatalf("enter on a pinned guest: still %v, focus %v, status %q", web.root.find(agent) != nil, web.focus, m.status)
+	}
+
+	m.prefixCmd(digitKey("G"))
+	if m.isPinned(agent) || web.root.find(agent) != nil || db.root.find(agent) != nil {
+		t.Fatal("unpin left the guest in the tabs")
+	}
+	if home.root.p != agent || !strings.Contains(m.status, "unpinned") {
+		t.Fatalf("unpin touched the home tab or status %q", m.status)
+	}
+}
+
+// TestGuestPinCloseAndReconnect: closing a pinned pane unpins it, and a
+// reconnect takes its pinned place in every tab.
+func TestGuestPinCloseAndReconnect(t *testing.T) {
+	m, mk := guestModel(t)
+	home, web, db := mk("agent", "global"), mk("web", "app1"), mk("db", "app2")
+	old := home.root.p
+	m.switchTab(m.tabIndex(web))
+	m.pinGuest(old)
+	if !m.isPinned(old) || web.root.find(old) == nil || db.root.find(old) == nil {
+		t.Fatal("pinGuest did not pin in every tab")
+	}
+
+	old.done = true
+	s, err := app.Prepare(app.Request{Tenant: "global", Local: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := &pane{s: s, scr: newScreen(20, 5), gone: make(chan struct{}), shown: make(chan struct{}, 1)}
+	defer p.scr.close()
+	m.replacePane(old, home.root.find(old), p)
+	if !m.isPinned(p) || m.isPinned(old) || web.root.find(p) == nil || db.root.find(p) == nil {
+		t.Fatal("the reconnected pane did not stay pinned")
+	}
+
+	m.closePane(p)
+	if m.isPinned(p) || web.root.find(p) != nil || db.root.find(p) != nil {
+		t.Fatal("a closed pinned pane stays a guest")
+	}
+}
+
+// TestGuestPinMenuZoom: choosing a pinned guest in the g menu of a zoomed
+// tab focuses it and resizes it to the whole tab.
+func TestGuestPinMenuZoom(t *testing.T) {
+	m, mk := guestModel(t)
+	home, web := mk("agent", "global"), mk("web", "app1")
+	agent := home.root.p
+	m.switchTab(m.tabIndex(web))
+	m.addGuest(web, agent)
+	m.pinGuest(agent)
+	web.zoom = true
+	web.focus = web.own()[0]
+	m.relayout(web)
+
+	m.prefixCmd(digitKey("g"))
+	u := m.ov.(*menu)
+	u.cur = menuItemIndex(t, u, "agent")
+	u.update(m, tea.KeyMsg{Type: tea.KeyEnter})
+	if web.focus != agent {
+		t.Fatal("the pinned guest is not focused")
+	}
+	if w, h := size(agent); w != 100 || h != 20 {
+		t.Fatalf("the focused pinned guest is %dx%d, want 100x20", w, h)
+	}
+}
+
+// TestGuestPinMenuStaleHomeItem: a pinned pane that closes while the g menu
+// of its home tab is open does not take focus when its stale item is chosen.
+func TestGuestPinMenuStaleHomeItem(t *testing.T) {
+	m, mk := guestModel(t)
+	home := mk("agent", "global")
+	agent := home.root.p
+	other := mkSession(t, "other", "global")
+	home.split(agent, other, true)
+	other.t = home
+	m.switchTab(m.tabIndex(home))
+	m.pinGuest(agent)
+	m.prefixCmd(digitKey("g"))
+	u := m.ov.(*menu)
+	idx := menuItemIndex(t, u, "agent")
+	agent.done = true
+	m.closePane(agent)
+	if home.root.find(agent) != nil || home.root.find(other) == nil {
+		t.Fatal("close setup")
+	}
+	u.cur = idx
+	u.update(m, tea.KeyMsg{Type: tea.KeyEnter})
+	if home.focus != other || home.root.find(home.focus) == nil {
+		t.Fatalf("stale item set focus to %v", home.focus)
 	}
 }

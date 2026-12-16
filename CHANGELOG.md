@@ -6,6 +6,15 @@ history.
 
 ## [Unreleased]
 
+### Added
+
+- Guest panes can be pinned: prefix `G` shows the focused pane in every session tab, also in
+  tabs opened later, until unpinned with prefix `G` again.
+
+### Fixed
+
+- The `⧉` guest mark in a tab label no longer touches the first letter of the tab name.
+
 ## [0.46.0] - 2026-12-16
 
 ### Added

@@ -2,6 +2,7 @@ package tui
 
 import (
 	"fmt"
+	"slices"
 
 	tea "github.com/charmbracelet/bubbletea"
 
@@ -10,13 +11,17 @@ import (
 
 // Guests: prefix g shows a pane of another tab in the current tab too, as a
 // guest on its right. The pane stays in its home tab (p.t) and keeps
-// working there; it may be a guest of several tabs at once. It is one
-// session with one screen, so it takes the size of the tab on screen.
+// working there; it may be a guest of several tabs at once. A pinned guest
+// is shown in every session tab, also in new ones, until unpinned. It is
+// one session with one screen, so it takes the size of the tab on screen.
 // Multi-input, closing the tab, the saved layout and agent access see the
 // panes of a tab's own only.
 
 // guestShare is the part of the width the first guest of a tab takes.
 const guestShare = 0.4
+
+// pinMark marks a pinned pane in the menu of prefix g.
+const pinMark = "⚑"
 
 // isGuest: p is shown in t but lives in another tab.
 func (t *tab) isGuest(p *pane) bool { return p.t != nil && p.t != t }
@@ -127,9 +132,10 @@ func (m *model) alive(p *pane) bool {
 	return p != nil && m.tabIndex(p.t) > 0 && p.t.root.find(p) != nil
 }
 
-// addGuest shows p in t: the first guest on the right of the tab, the next
-// ones below the last guest.
-func (m *model) addGuest(t *tab, p *pane) {
+// insertGuest puts p into the tree of t: the first guest on the right of
+// the tab, the next ones below the last guest. It leaves focus and layout
+// to the caller.
+func (m *model) insertGuest(t *tab, p *pane) {
 	n := &node{p: p}
 	if gs := t.guests(); len(gs) > 0 {
 		leaf := t.root.find(gs[len(gs)-1])
@@ -143,8 +149,16 @@ func (m *model) addGuest(t *tab, p *pane) {
 		t.root = r
 	}
 	t.zoom = false
-	t.focus = p
 	p.roams = true
+}
+
+// addGuest shows p in t and focuses it.
+func (m *model) addGuest(t *tab, p *pane) {
+	if t == nil || p == nil || t == p.t || t.root == nil || t.root.find(p) != nil {
+		return
+	}
+	m.insertGuest(t, p)
+	t.focus = p
 	m.guest = p
 	m.relayout(t)
 	select {
@@ -152,6 +166,81 @@ func (m *model) addGuest(t *tab, p *pane) {
 	default:
 	}
 	m.setStatus(guestName(p)+" shown here · "+m.prefixHint()+" x hides it", false)
+}
+
+// isPinned reports whether p is pinned in every session tab.
+func (m *model) isPinned(p *pane) bool { return slices.Contains(m.pinned, p) }
+
+// pinGuest shows p in every session tab but its home one and keeps it there
+// in new tabs until unpinGuest.
+func (m *model) pinGuest(p *pane) {
+	if p == nil || m.isPinned(p) {
+		return
+	}
+	m.pinned = append(m.pinned, p)
+	cur := m.tab()
+	addedHere := false
+	var changed []*tab
+	for _, t := range m.tabs {
+		if t == p.t || t.root == nil {
+			continue
+		}
+		added := t.root.find(p) == nil
+		if added {
+			m.insertGuest(t, p)
+			changed = append(changed, t)
+		} else if t.zoom {
+			t.zoom = false
+			changed = append(changed, t)
+		}
+		if t == cur && added {
+			addedHere = true
+		}
+	}
+	if cur != nil && cur != p.t && cur.root != nil && cur.root.find(p) != nil {
+		if addedHere {
+			cur.focus = p
+		}
+		m.guest = p
+		select {
+		case p.shown <- struct{}{}:
+		default:
+		}
+		m.relayout(cur)
+	} else {
+		for _, t := range changed {
+			m.relayout(t)
+		}
+		changed = nil
+	}
+	for _, t := range changed {
+		if t != cur {
+			m.relayout(t)
+		}
+	}
+	m.setStatus(guestName(p)+" pinned in every tab · "+m.prefixHint()+" G unpins", false)
+}
+
+// addPinnedGuests shows the pinned panes in t, a new tab, without focusing
+// them.
+func (m *model) addPinnedGuests(t *tab) {
+	for _, pin := range m.pinned {
+		if pin.t != t && t.root != nil && t.root.find(pin) == nil {
+			m.insertGuest(t, pin)
+		}
+	}
+}
+
+// unpinGuest takes p out of every tab but its home one.
+func (m *model) unpinGuest(p *pane) {
+	if !m.isPinned(p) {
+		return
+	}
+	m.pinned = slices.DeleteFunc(m.pinned, func(x *pane) bool { return x == p })
+	for _, t := range m.guestTabs(p) {
+		m.dropGuest(t, p)
+	}
+	m.setStatus(guestName(p)+" unpinned", false)
 }
 
 // dropGuest takes the guest p out of t; the pane lives on in its home tab.
@@ -208,15 +297,19 @@ func guestName(p *pane) string {
 func tabName(t *tab) string { return fmt.Sprintf("%s %d %s", t.tenant, t.num, t.name) }
 
 // guestMenu lists the panes of the other tabs of all tenants as a tree;
-// choosing one shows it in t, or hides it when it is a guest there. The
-// last item opens a local shell in a new tab and shows it in t. The cursor
-// starts at the focused guest, else at the pane last shown as a guest.
+// choosing one shows it in t, or hides it when it is a guest there. Pinned
+// panes of t itself are listed in their own section. The last item opens a
+// local shell in a new tab and shows it in t. The cursor starts at the
+// focused guest, else at the pane last shown as a guest.
 func (m *model) guestMenu(t *tab) *menu {
 	u := &menu{ttl: "show a pane here"}
 	cur, last := -1, -1
 	item := func(label string, p *pane) menuItem {
 		if t.root.find(p) != nil {
 			label += " ✓"
+		}
+		if m.isPinned(p) {
+			label += " " + pinMark
 		}
 		switch {
 		case p == t.focus:
@@ -228,7 +321,15 @@ func (m *model) guestMenu(t *tab) *menu {
 			switch {
 			case m.tab() != t || !m.alive(p):
 			case t.root.find(p) != nil:
-				m.hideGuest(t, p)
+				if m.isPinned(p) {
+					t.focus = p
+					if t.zoom {
+						m.relayout(t)
+					}
+					m.setSlip(guestName(p) + " is pinned in every tab · " + m.prefixHint() + " G unpins")
+				} else {
+					m.hideGuest(t, p)
+				}
 			default:
 				m.addGuest(t, p)
 			}
@@ -270,6 +371,32 @@ func (m *model) guestMenu(t *tab) *menu {
 			}
 		}
 	}
+	var ownPinned []*pane
+	for _, p := range m.pinned {
+		if p.t == t && m.alive(p) {
+			ownPinned = append(ownPinned, p)
+		}
+	}
+	if len(ownPinned) > 0 {
+		u.items = append(u.items, menuItem{label: "pinned in every tab"})
+		for i, p := range ownPinned {
+			b := "├"
+			if i == len(ownPinned)-1 {
+				b = "└"
+			}
+			u.items = append(u.items, menuItem{fmt.Sprintf("%s %s %s", b, p.label(), pinMark), func(m *model) tea.Cmd {
+				if m.tab() != t || !m.alive(p) {
+					return nil
+				}
+				t.focus = p
+				if t.zoom {
+					m.relayout(t)
+				}
+				m.setSlip(guestName(p) + " is pinned in every tab · " + m.prefixHint() + " G unpins")
+				return nil
+			}})
+		}
+	}
 	u.items = append(u.items, menuItem{"+ a local shell in a new tab", func(m *model) tea.Cmd {
 		if m.tab() != t {
 			return nil
@@ -299,7 +426,13 @@ func (m *model) guestMark() string {
 	}
 	p := t.focus
 	if t.isGuest(p) {
+		if m.isPinned(p) {
+			return "⧉ pinned · from " + tabName(p.t)
+		}
 		return "⧉ from " + tabName(p.t)
+	}
+	if m.isPinned(p) {
+		return "⧉ pinned in every tab"
 	}
 	switch gs := m.guestTabs(p); len(gs) {
 	case 0:
