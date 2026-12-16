@@ -308,6 +308,12 @@ func TestRun(t *testing.T) {
 	if code != 0 || !strings.Contains(out.String(), "web1 | on lab.web1: lsblk --json\n") {
 		t.Fatalf("quoted --json: exit %d\n%s", code, out.String())
 	}
+	out.Reset()
+	errOut.Reset()
+	code = run([]string{"run", "-t", "lab", "-g", "web", "--", "grep", "--", "-x", "f"}, &out, &errOut)
+	if code != 0 || !strings.Contains(out.String(), "web1 | on lab.web1: grep -- -x f\n") {
+		t.Fatalf("-- in the remote command: exit %d\n%s%s", code, out.String(), errOut.String())
+	}
 	for _, c := range []struct {
 		args []string
 		code int
