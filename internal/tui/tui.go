@@ -333,7 +333,7 @@ func (m *model) startTarget() tea.Cmd {
 
 func readControl(r io.Reader, p *tea.Program) {
 	sc := bufio.NewScanner(r)
-	sc.Buffer(make([]byte, 64*1024), 1<<20)
+	sc.Buffer(make([]byte, 64*1024), server.CtlLineMax)
 	away := false
 	for sc.Scan() {
 		switch sc.Text() {
