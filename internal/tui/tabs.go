@@ -81,7 +81,7 @@ func tabsOf(tabs []*tab, tenant string) []*tab {
 func (m *model) tabsUsing(tenant string) int {
 	n := 0
 	for _, t := range m.tabs {
-		if t.tenant == tenant || slices.ContainsFunc(t.root.panes(), func(p *pane) bool { return p.s.Tenant() == tenant }) {
+		if t.tenant == tenant || slices.ContainsFunc(t.own(), func(p *pane) bool { return p.s.Tenant() == tenant }) {
 			n++
 		}
 	}
@@ -158,7 +158,7 @@ func (m *model) paneOf(c *connecting) *pane {
 func (m *model) allPanes() []*pane {
 	var out []*pane
 	for _, t := range m.tabs {
-		out = append(out, t.root.panes()...)
+		out = append(out, t.own()...)
 	}
 	return out
 }
@@ -173,6 +173,9 @@ func (m *model) switchTab(i int) {
 		m.enterTenant(m.tabs[i-1].tenant)
 	}
 	m.last, m.active = m.active, i
+	if t := m.tab(); t != nil && t.roams() {
+		m.relayout(t)
+	}
 	m.markSeen()
 }
 
@@ -222,16 +225,17 @@ func (m *model) sessionSize() (w, h int) { return m.w, max(1, m.h-1) }
 // batch opens several hosts one after another into the panes of one tab,
 // or reconnects exited panes one after another.
 type batch struct {
-	reqs  []app.Request
-	n     int      // number of hosts
-	t     *tab     // target tab; nil: a new tab for the first one
-	wide  bool     // split direction for a single host into t
-	redo  *pane    // reconnect: the new session takes the place of this pane
-	queue []*pane  // panes to reconnect after redo
-	keep  bool     // a restore: reconnects do not change the shown tab
-	ok    int      // keep: panes connected so far
-	what  string   // keep: "restored 2 tabs", the start of the final status
-	fails []string // "host: reason" of the hosts that did not connect
+	reqs    []app.Request
+	n       int      // number of hosts
+	t       *tab     // target tab; nil: a new tab for the first one
+	wide    bool     // split direction for a single host into t
+	redo    *pane    // reconnect: the new session takes the place of this pane
+	queue   []*pane  // panes to reconnect after redo
+	keep    bool     // a restore: reconnects do not change the shown tab
+	ok      int      // keep: panes connected so far
+	what    string   // keep: "restored 2 tabs", the start of the final status
+	fails   []string // "host: reason" of the hosts that did not connect
+	guestOf *tab     // the new tab's pane is shown as a guest in this tab
 }
 
 // failed reports a host that did not connect; a batch of several hosts
@@ -352,7 +356,7 @@ func (m *model) openPane(c *connecting) tea.Cmd {
 			ps := t.root.panes()
 			t.focus = ps[len(ps)-1]
 		}
-		t.split(t.focus, p, b.wide)
+		t.split(t.splitAt(), p, b.wide)
 		if b.n > 1 {
 			t.tile()
 		}
@@ -361,7 +365,18 @@ func (m *model) openPane(c *connecting) tea.Cmd {
 	t.focus = p
 	m.switchTab(m.tabIndex(t))
 	m.relayout(t)
+	if g := b.guestTab(); g != nil && g != t && m.tabIndex(g) > 0 && len(g.own()) > 0 {
+		m.switchTab(m.tabIndex(g))
+		m.addGuest(g, p)
+	}
 	return p.watch()
+}
+
+func (b *batch) guestTab() *tab {
+	if b == nil {
+		return nil
+	}
+	return b.guestOf
 }
 
 // reconnect connects again to the host of a pane whose ssh has exited;
@@ -380,10 +395,22 @@ func (m *model) reconnect(p *pane) tea.Cmd {
 
 func (m *model) replacePane(old *pane, n *node, p *pane) tea.Cmd {
 	t := old.t
-	n.p, p.t, p.sync, p.passthrough = p, t, old.sync, old.passthrough
+	here := m.tab() != nil && m.tab().root.find(old) != nil
+	n.p, p.t, p.sync, p.passthrough, p.roams = p, t, old.sync, old.passthrough, old.roams
 	m.shareReplace(old, p)
 	if t.focus == old {
 		t.focus = p
+	}
+	for _, g := range m.tabs {
+		if x := g.root.find(old); g != t && x != nil {
+			x.p = p
+			if g.focus == old {
+				g.focus = p
+			}
+		}
+	}
+	if m.guest == old {
+		m.guest = p
 	}
 	close(old.gone)
 	old.scr.close()
@@ -399,10 +426,15 @@ func (m *model) replacePane(old *pane, n *node, p *pane) tea.Cmd {
 		if status == "" {
 			status, isErr = p.label()+" reconnected", false
 		}
-		m.switchTab(m.tabIndex(t))
+		if !here {
+			m.switchTab(m.tabIndex(t))
+		}
 	}
 	m.setStatus(status, isErr)
 	m.relayout(t)
+	if cur := m.tab(); cur != nil && cur != t {
+		m.relayout(cur)
+	}
 	return tea.Batch(cmd, p.watch())
 }
 
@@ -412,8 +444,10 @@ func (m *model) paneOutput(p *pane) tea.Cmd {
 		return nil
 	}
 	w := p.watch()
-	if i != m.active {
-		p.t.activity = true
+	if !m.onScreen(p) {
+		if m.tab() != p.t {
+			p.t.activity = true
+		}
 		w = p.watchAfter(hiddenDelay)
 	}
 	return tea.Batch(w, m.copyRemote(p))
@@ -468,6 +502,9 @@ func (m *model) closePane(p *pane) tea.Cmd {
 	if t.root.find(p) == nil {
 		return nil
 	}
+	for _, g := range m.guestTabs(p) {
+		m.dropGuest(g, p)
+	}
 	ps := t.root.panes()
 	next := -1
 	for i, x := range ps {
@@ -478,7 +515,8 @@ func (m *model) closePane(p *pane) tea.Cmd {
 	t.remove(p)
 	close(p.gone)
 	p.scr.close()
-	if t.root == nil {
+	empty := len(t.own()) == 0
+	if empty {
 		m.dropTab(t)
 	} else {
 		if t.focus == p {
@@ -497,7 +535,7 @@ func (m *model) closePane(p *pane) tea.Cmd {
 	}
 	if p.closing {
 		name := p.label()
-		if t.root == nil {
+		if empty {
 			name = t.name
 		}
 		m.setStatus(name+" closed", false)
@@ -521,6 +559,9 @@ func (m *model) dropTab(t *tab) {
 	switch {
 	case m.active == i:
 		m.active = m.afterClose(i - 1)
+		if x := m.tab(); x != nil && x.roams() {
+			m.relayout(x)
+		}
 		m.markSeen()
 		m.last = 0
 		for _, x := range slices.Backward(m.seen[:max(0, len(m.seen)-1)]) {
@@ -560,7 +601,7 @@ func (m *model) endPane(p *pane) tea.Cmd {
 
 func (m *model) endTab(t *tab) tea.Cmd {
 	var cmds []tea.Cmd
-	for _, p := range t.root.panes() {
+	for _, p := range t.own() {
 		cmds = append(cmds, m.endPane(p))
 	}
 	return tea.Batch(cmds...)
@@ -696,14 +737,18 @@ func (m *model) prefixCmd(k tea.KeyMsg) tea.Cmd {
 			}
 		}
 	case "s", "a":
-		if !panes {
+		if t == nil || len(t.own()) < 2 {
 			m.setSlip("multi-input needs panes: split with " + m.prefixHint() + " % or " + m.prefixHint() + " \"")
+			return nil
+		}
+		if s == "s" && t.isGuest(p) {
+			m.setSlip("multi-input: " + p.label() + " is a guest here")
 			return nil
 		}
 		on := !p.sync
 		if s == "a" {
-			on = t.syncCount() < len(t.root.panes())
-			for _, q := range t.root.panes() {
+			on = t.syncCount() < len(t.own())
+			for _, q := range t.own() {
 				q.sync = on
 			}
 		} else {
@@ -786,6 +831,10 @@ func (m *model) prefixCmd(k tea.KeyMsg) tea.Cmd {
 		if p == nil {
 			return nil
 		}
+		if t.isGuest(p) {
+			m.hideGuest(t, p)
+			return nil
+		}
 		if p.done {
 			return m.closePane(p)
 		}
@@ -799,7 +848,7 @@ func (m *model) prefixCmd(k tea.KeyMsg) tea.Cmd {
 		if t == nil {
 			return nil
 		}
-		n := len(t.root.panes())
+		n := len(t.own())
 		what := "its ssh session"
 		if n > 1 {
 			what = fmt.Sprintf("its %d ssh sessions", n)
@@ -808,6 +857,8 @@ func (m *model) prefixCmd(k tea.KeyMsg) tea.Cmd {
 			yes: func(m *model) tea.Cmd { return m.endTab(t) }}
 	case "A":
 		return m.shareMenu()
+	case "g":
+		m.guestKey()
 	case "i":
 		return m.toggleStats()
 	case "w":
@@ -843,7 +894,7 @@ func (m *model) renameTab(t *tab) tea.Cmd {
 			return nil
 		}
 		if v = strings.TrimSpace(v); v == "" {
-			v = t.root.panes()[0].label()
+			v = t.own()[0].label()
 		}
 		t.name = v
 		m.setStatus("tab renamed to "+v, false)
@@ -884,7 +935,7 @@ func (m *model) tabMenu() overlay {
 				branch = "└"
 			}
 			label := fmt.Sprintf("  %s %d %s", branch, t.num, t.name)
-			if n := len(t.root.panes()); n > 1 {
+			if n := len(t.own()); n > 1 {
 				label += fmt.Sprintf(" (%d panes)", n)
 			}
 			switch {
@@ -983,6 +1034,9 @@ func (m *model) tabParts() []string {
 		if t.syncCount() > 0 {
 			name = "≡" + name
 		}
+		if m.twofold(t) {
+			name = "⧉" + name
+		}
 		if t.focus != nil && t.focus.passthrough && !t.focus.done {
 			name = "⇣" + name
 		}
@@ -1026,8 +1080,11 @@ func (m *model) barRight() string {
 	// the prefix icon, lit while the prefix is armed (the next key is a
 	// command)
 	right = stBar.Foreground(lipgloss.Color("245")).Render(" ⌨ ")
-	if t := m.tab(); t != nil && t.focus != nil && t.focus.sync && t.multi() {
+	if t := m.tab(); t != nil && t.focus != nil && t.focus.sync && t.multi() && !t.isGuest(t.focus) {
 		right = stBar.Foreground(lipgloss.Color("179")).Render(" ≡") + right
+	}
+	if g := m.guestMark(); g != "" {
+		right = stBar.Foreground(lipgloss.Color("110")).Render(" "+g) + right
 	}
 	switch {
 	case m.prefix:
@@ -1088,11 +1145,11 @@ func tabLabel(n, name string, active bool, mark string, activity bool) string {
 
 // targets are the live panes that get the keys typed in the focused pane.
 func (t *tab) targets() []*pane {
-	if !t.focus.sync {
+	if !t.focus.sync || t.isGuest(t.focus) {
 		return []*pane{t.focus}
 	}
 	var out []*pane
-	for _, q := range t.root.panes() {
+	for _, q := range t.own() {
 		if q.sync && !q.done {
 			out = append(out, q)
 		}
@@ -1102,7 +1159,7 @@ func (t *tab) targets() []*pane {
 
 func (t *tab) syncCount() int {
 	n := 0
-	for _, q := range t.root.panes() {
+	for _, q := range t.own() {
 		if q.sync {
 			n++
 		}
@@ -1113,14 +1170,14 @@ func (t *tab) syncCount() int {
 // clearStaleSync drops a leftover multi-input mark once a tab is down to a
 // single pane; multi-input needs at least two.
 func (t *tab) clearStaleSync() {
-	if t.root != nil && t.root.p != nil {
-		t.root.p.sync = false
+	if own := t.own(); len(own) == 1 {
+		own[0].sync = false
 	}
 }
 
 // done: every session of the tab has exited.
 func (t *tab) done() bool {
-	for _, p := range t.root.panes() {
+	for _, p := range t.own() {
 		if !p.done {
 			return false
 		}
@@ -1130,7 +1187,7 @@ func (t *tab) done() bool {
 
 // ok: every exited session of the tab ended successfully (t.done() first).
 func (t *tab) ok() bool {
-	for _, p := range t.root.panes() {
+	for _, p := range t.own() {
 		if !p.ok() {
 			return false
 		}

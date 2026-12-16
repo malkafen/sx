@@ -85,7 +85,8 @@ func TestRussianLayoutKeys(t *testing.T) {
 	if m.ov.update(m, digitKey("н")); !yes || m.ov != nil {
 		t.Fatalf("н in a confirmation: yes %v overlay %v", yes, m.ov)
 	}
-	u := &menu{items: make([]menuItem, 3)}
+	nop := func(*model) tea.Cmd { return nil }
+	u := &menu{items: []menuItem{{run: nop}, {run: nop}, {run: nop}}}
 	m.ov = u
 	if u.update(m, digitKey("о")); u.cur != 1 {
 		t.Fatalf("о in a menu: cur %d", u.cur)

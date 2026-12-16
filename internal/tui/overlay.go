@@ -144,6 +144,8 @@ func (c *confirm) view(w, h int) []string {
 	return out
 }
 
+// menuItem is a line of a menu; one without run is a heading the cursor
+// skips.
 type menuItem struct {
 	label string
 	run   func(m *model) tea.Cmd
@@ -169,20 +171,36 @@ func (u *menu) update(m *model, msg tea.Msg) tea.Cmd {
 	}
 	switch qwerty(k).String() {
 	case "up", "k", "ctrl+k", "shift+tab":
-		u.cur = (u.cur + len(u.items) - 1) % len(u.items)
+		u.cur = u.next(u.cur, -1)
 	case "down", "j", "ctrl+j", "tab":
-		u.cur = (u.cur + 1) % len(u.items)
+		u.cur = u.next(u.cur, 1)
 	case "home", "g":
-		u.cur = 0
+		u.cur = u.next(-1, 1)
 	case "end", "G":
-		u.cur = len(u.items) - 1
+		u.cur = u.next(len(u.items), -1)
 	case "enter":
+		if u.items[u.cur].run == nil {
+			return nil
+		}
 		m.close(u)
 		return u.items[u.cur].run(m)
 	case "esc", "q", "ctrl+c", "ctrl+t", "ctrl+x":
 		m.close(u)
 	}
 	return nil
+}
+
+// next is the first item from i in the direction d (1 or -1) that is not a
+// heading, going round the ends; i itself when all others are headings.
+func (u *menu) next(i, d int) int {
+	n := len(u.items)
+	for j := 1; j <= n; j++ {
+		x := ((i+d*j)%n + n) % n
+		if u.items[x].run != nil {
+			return x
+		}
+	}
+	return max(0, min(i, n-1))
 }
 
 func (u *menu) view(w, h int) []string {

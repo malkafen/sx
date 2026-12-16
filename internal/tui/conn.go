@@ -199,8 +199,8 @@ func (m *model) connEvent(msg connEventMsg) tea.Cmd {
 	case ev.Exited:
 		m.endConn(c)
 		c.s.Finish()
-		if t := c.s.Tenant(); t != m.tenant && (m.batch == nil || !m.batch.keep) {
-			m.enterTenant(t) // not for the reconnects of a restore: they span tenants
+		if t := c.s.Tenant(); t != m.tenant && (m.batch == nil || !m.batch.keep && m.batch.redo == nil) {
+			m.enterTenant(t) // not for reconnects: a restore spans tenants, a pane stays in its tab
 		}
 		return tea.Batch(m.connDone(c.s), m.connEnded(c))
 	case ev.Prompt != nil:

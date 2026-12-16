@@ -236,6 +236,10 @@ type model struct {
 	last     int         // previously shown tab
 	seen     []*tab      // session tabs in the order they were last shown, the latest last
 	focused  *pane       // pane last sent a focus event
+	guest    *pane       // the pane last shown as a guest, first in the menu of prefix g
+	frame    string      // the last frame drawn
+	hold     *hold       // keeps frame on screen while resized panes redraw
+	holdTick bool        // a holdTickMsg is on its way
 	blurred  bool        // the outer terminal is unfocused
 	away     bool        // detached: no terminal shows sx
 	prefix   bool        // the prefix key was pressed: next key is a tab command
@@ -522,6 +526,10 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if !hadOv && m.ov != nil {
 		m.ovGen = gen
 	}
+	if m.hold != nil && !m.holdTick {
+		m.holdTick = true
+		cmd = tea.Batch(cmd, tea.Tick(holdStep, func(time.Time) tea.Msg { return holdTickMsg{} }))
+	}
 	if m.status != "" && m.statusGen != m.statusTimed {
 		gen := m.statusGen
 		m.statusTimed = gen
@@ -540,12 +548,19 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 	case tea.WindowSizeMsg:
 		m.w, m.h, m.sized = msg.Width, msg.Height, true
+		m.hold = nil // the held frame has the old geometry
 		w, h := m.sessionSize()
 		if m.conn != nil && m.conn.s != nil {
 			m.conn.s.Resize(h, w)
 		}
 		for _, t := range m.tabs {
-			m.relayout(t)
+			m.resizePanes(t)
+		}
+		return m, nil
+	case holdTickMsg:
+		m.holdTick = false
+		if m.hold != nil && m.hold.done(time.Now()) {
+			m.hold = nil
 		}
 		return m, nil
 	case openMsg:
@@ -1504,6 +1519,8 @@ In a session all keys go to ssh, except the prefix ctrl+\ followed by:
   x           close the pane (ends its ssh session)
   &           close the tab with all its panes
   s / a       multi-input: mark the pane / all panes; keys go to all marked
+  g           guest: show a pane of another tab (any tenant) here on the right,
+              it keeps running in its tab too (⧉); x on a guest hides it here
   A           agent access: share the pane or the tab read-only with an AI
               agent (a link to give it), pause, stop; red ◉ AI while shared
   f12         passthrough for this pane: keys go to ssh; plain f12 returns
@@ -1597,7 +1614,11 @@ func frame(w int, title, right string, body []string, hints string) string {
 }
 
 func (m *model) View() string {
-	return withCursor(m.view())
+	if m.hold != nil {
+		return m.hold.frame
+	}
+	m.frame = withCursor(m.view())
+	return m.frame
 }
 
 func (m *model) view() string {

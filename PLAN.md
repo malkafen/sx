@@ -387,7 +387,7 @@ status line. The prefix key shows the load at once. Messages are short: `X close
   `prefix`/`prefix2` sx asks tmux in the background and passes it as tmux-prefix `b`, binding a
   free `b` to `send-prefix` [`-2`], else as the prefix twice if that is bound; hints say so), then: `m`/`0` the `sx` list tab, `1`..`9` tab by its stable number (`no tab N` if none
   has it; `renumber_tabs: true` numbers the tabs 1..n again after a close and a restore), `n`/`p` next/previous, `;` or Tab last, `,` rename (empty = host name), `x` close the
-  pane, `&` the tab (with a confirmation), `w` tab menu (a tree of all tenants' tabs), `t` the tenant menu (a choice shows that tenant's list tab), `F12` enables passthrough, `ctrl+s` saves the layout (see Restore), `?` help, the prefix again or `b` sends its byte (to a tmux in the session, as tmux's `send-prefix`).
+  pane, `&` the tab (with a confirmation), `w` tab menu (a tree of all tenants' tabs), `g` guest panes (see below), `t` the tenant menu (a choice shows that tenant's list tab), `F12` enables passthrough, `ctrl+s` saves the layout (see Restore), `?` help, the prefix again or `b` sends its byte (to a tmux in the session, as tmux's `send-prefix`).
 - Tabs per tenant: `tab.tenant` is the tenant of the session that opened the tab (a pane split
   in later from another tenant does not move it). `m.tabs` keeps all tabs; the tab bar, mouse
   clicks on it, `1`..`9`, `n`/`p`/arrows and `renumber_tabs` use the tabs of
@@ -406,6 +406,30 @@ status line. The prefix key shows the load at once. Messages are short: `X close
   current tenant in the bar, the right one first (`afterClose`), with `close_to_last: true`
   (`m.toLast`) the latest seen tab of the current tenant, else the neighbour; the host list only
   when the tenant has no tabs left, and `m.last` becomes the seen tab before the new one.
+- Guest panes (`internal/tui/guests.go`): a pane may be a leaf of the trees of other tabs too;
+  `p.t` stays its home tab, `t.isGuest(p)` tells the others. Prefix `g` (`guestMenu`): the
+  panes of the other tabs of all tenants as a tree (headings are menu items without `run`,
+  the cursor skips them), the cursor at the focused guest, else `m.guest`; a `✓` item
+  hides the guest, the last item opens a local shell in a new tab (`batch.guestOf`) and shows
+  it as a guest. `addGuest`: the first guest is a wide split of the root with 40 % on the right,
+  the next ones split the last guest below; `tile` lays out the own panes and keeps that
+  column. One pty, one size: `relayout` of a tab leaves a pane
+  shown in the active tab alone; `switchTab` and the tab shown after a close relayout a tab
+  with a pane that has been a guest (`p.roams`). A guest is on screen (`onScreen`) only when
+  the active tab's areas hold it, not behind a zoom; its share's red border shows in every tab.
+  A failed reconnect (`batch.redo`) does not enter the pane's tenant.
+  `t.own()` is what multi-input (`targets`, `syncCount`, `s`/`a`, two own panes needed), `&`, `done`/`ok`,
+  `allPanes`, tab shares and the snapshot (`ownTree`) see. `closePane` drops the pane from its
+  guest tabs first, a tab without own panes goes; `replacePane` puts the new session in the
+  guest leaves too and stays in a guest tab that showed it; `x` on a guest only hides it
+  (`hideGuest`); its output on screen marks no tab. `⧉` in the tab label and `guestMark` at the
+  right of the bar.
+- Hold (`internal/tui/hold.go`): a program redraws after SIGWINCH, usually clearing first, so
+  the frames in between blink. `relayout` of the active tab that resizes live panes keeps the
+  last frame (`m.frame`, `m.hold`) until each of them has written since the resize and been
+  quiet 15 ms, or wrote nothing for 50 ms (a shell), at most 200 ms; `holdTickMsg` checks every
+  5 ms. Border drags, resize keys and window resizes use `resizePanes` without a hold, which
+  would make them lag; a window resize ends a hold that runs, its frame has the old geometry.
 - After ssh exits: an interactive session that logged in closes its tab and the status says
   `back from X`; a remote command or a failure keeps the tab with `X: exit N · r reconnect ·
   enter close`. A session that logged in and then exits with 255 (ssh's own error: dropped

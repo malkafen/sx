@@ -129,6 +129,7 @@ except the prefix (`ctrl+b` as in tmux; `prefix:` in `config.yaml` changes it; i
 | `x` | close the pane and its ssh session (confirm with `y`) |
 | `&` | close the tab with all its panes |
 | `s` / `a` | multi-input: mark the pane / all panes of the tab (again: unmark) |
+| `g` | guest: show a pane of another tab, of any tenant, here on the right too (see [Guest panes](#guest-panes)) |
 | `A` | agent access: share the pane or tab read-only with an AI agent, link, pause, stop (see [Unison](#unison-you-type-the-agent-watches)) |
 | F12 | passthrough for the focused pane; plain F12 turns it off |
 | `[` / PgUp | scroll mode: the history of the pane (PgUp also goes a page up) |
@@ -153,6 +154,23 @@ When sx runs inside tmux, enable `focus-events` in that tmux too.
 Multi-input: keys typed in a marked (`≡`) pane go to every marked pane of the tab, e.g. the same
 command on several servers. An unmarked pane still gets only its own input; the tab shows `≡`
 while it has marked panes, and the right end of the tab bar while the focused pane is marked.
+
+### Guest panes
+
+A pane can be shown in several tabs at once, e.g. an AI agent of tenant `global` next to the
+servers of `app1` and `app3`: copy its instructions and paste them without switching tabs.
+Prefix `g` lists the panes of the other tabs of all tenants as a tree in tenant and tab
+order, the cursor at the focused guest, else at the pane shown last as a guest; Enter
+shows the chosen one on the right of the tab (40 % of its width, the next guests below it).
+The last item opens a local shell in a new tab and shows it here, e.g. to start a
+new agent. The pane stays in its own tab and keeps working there; it is the same session, so it
+takes the size of the tab on screen: a program redraws after a resize, and sx keeps the last
+picture until it has (at most 0.2 s), so a switch does not blink. Tabs with such a pane are marked `⧉`, and the tab bar shows
+where else the focused pane is (`⧉ from global 1 agent`, `⧉ also in 2 tabs`). `x` on a guest
+hides it from this tab only, as does Enter on a `✓` item in the `g` list; closing the pane in
+its own tab removes it everywhere. Multi-input, `&`, agent access to a tab and the saved layout
+(see [Restore](restore.md)) take a tab's own panes only: a restart brings the panes back in
+their own tabs, without guests.
 
 Passthrough: prefix F12 sends all keys, including the prefix, to the focused pane, useful for
 tmux on the remote host. Plain F12 returns to sx keys. The setting follows the pane when you
