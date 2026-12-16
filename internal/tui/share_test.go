@@ -189,7 +189,7 @@ func TestShareTab(t *testing.T) {
 	// the borders of a shared tab are red, whichever pane has the focus
 	ar := m.areas(web)
 	r := ar[web.root.panes()[0]]
-	if red := m.sharedArea(web, ar); !red(r.x+r.w, r.y) || red(r.x+r.w+3, r.y+r.h+50) {
+	if red := m.sharedArea(ar); !red(r.x+r.w, r.y) || red(r.x+r.w+3, r.y+r.h+50) {
 		t.Fatalf("red borders around %+v", r)
 	}
 

@@ -259,7 +259,8 @@ the agent access menu:
 
 - While anything is shared the tab bar shows a red `◉ AI` block on every tab and on the host
   list (`◉ AI reading` for 2 s after each request of the agent, `◉ AI paused`), the shared
-  tab's label is red with `◉`, the borders of shared panes are red, and the tab menu marks it.
+  tab's label is red with `◉`, the borders of shared panes are red also where they appear as
+  guests, and the tab menu marks it.
 - For every share: the link again, **pause** / **resume** and **stop**. Paused, the agent gets
   423; the lines written during the pause, and the screen lines it changed or added, read
   `[hidden: sharing was paused]` until they scroll away or the screen is cleared—what was

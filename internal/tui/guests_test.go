@@ -400,3 +400,18 @@ func TestShareGuest(t *testing.T) {
 		t.Fatalf("tab item %q", u.items[1].label)
 	}
 }
+
+func TestGuestBorderForSharedHomeTab(t *testing.T) {
+	m, mk := guestModel(t)
+	home, web := mk("agent", "global"), mk("web", "app1")
+	agent := home.root.p
+	m.switchTab(m.tabIndex(web))
+	m.addGuest(web, agent)
+	m.shares = []*agentShare{{t: home, ids: map[*pane]int{agent: 1}}}
+
+	ar := m.areas(web)
+	r := ar[agent]
+	if !m.sharedArea(ar)(r.x-1, r.y) {
+		t.Fatal("guest of a shared tab has no shared border")
+	}
+}
