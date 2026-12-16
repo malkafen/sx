@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"time"
 	"unicode"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -52,6 +53,7 @@ type screen struct {
 	seq       uint64        // from seqGen at the last change, see Wait
 	clear     uint64        // from seqGen at the last full clear or screen switch
 	wake      chan struct{} // closed at the next change; nil while nobody waits
+	outAt     time.Time     // when output last arrived
 	closed    bool
 }
 
@@ -137,6 +139,7 @@ func (s *screen) Write(p []byte) (int, error) {
 	defer emulating.Unlock()
 	s.mu.Lock()
 	_, _ = s.vt.Write(p)
+	s.outAt = time.Now()
 	s.keep()
 	if alt := s.vt.IsAltScreen(); alt != s.wasAlt {
 		s.wasAlt = alt
@@ -614,6 +617,12 @@ func (s *screen) tail(n int) []string {
 		out = append(out, render(s.cells(l)))
 	}
 	return append(out, rows...)
+}
+
+func (s *screen) lastOutput() time.Time {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.outAt
 }
 
 func (s *screen) size() (w, h int) {

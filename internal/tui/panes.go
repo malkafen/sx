@@ -27,6 +27,7 @@ type pane struct {
 	closing     bool      // closed by the user or on quit
 	sync        bool      // receives the keys typed in any sync pane of its tab
 	passthrough bool      // sends the prefix to this pane
+	roams       bool      // has been a guest: its size may be another tab's
 	missing     bool      // a restored pane whose saved host is gone, see hostGone
 	text        []string  // a restored pane's saved lines, saved again as they are
 	textAt      time.Time // when they were captured
@@ -147,17 +148,26 @@ func chain(ps []*pane, wide bool) *node {
 	return n
 }
 
+// tile arranges the own panes of t in a grid, the guests as the right
+// column.
 func (t *tab) tile() {
-	ps := t.root.panes()
-	if len(ps) == 0 {
+	own, gs := t.own(), t.guests()
+	if len(own) == 0 {
 		return
 	}
-	cols := int(math.Ceil(math.Sqrt(float64(len(ps)))))
+	cols := int(math.Ceil(math.Sqrt(float64(len(own)))))
 	var rows []*node
-	for i := 0; i < len(ps); i += cols {
-		rows = append(rows, chain(ps[i:min(i+cols, len(ps))], true))
+	for i := 0; i < len(own); i += cols {
+		rows = append(rows, chain(own[i:min(i+cols, len(own))], true))
 	}
 	t.root = chainNodes(rows)
+	if len(gs) == 0 {
+		return
+	}
+	g := chain(gs, false)
+	r := &node{wide: true, ratio: 1 - guestShare, a: t.root, b: g}
+	t.root.parent, g.parent = r, r
+	t.root = r
 }
 
 func chainNodes(ns []*node) *node {
@@ -338,7 +348,7 @@ func (m *model) resizePane(t *tab, rz resize) bool {
 	if r, ok := m.splitArea(t, sp); ok {
 		sp.moveBorder(r, sp.border(r)+n)
 	}
-	m.relayout(t)
+	m.resizePanes(t)
 	return true
 }
 
@@ -382,7 +392,7 @@ func (m *model) dragBorder(d *borderDrag, x, y int) {
 		return
 	}
 	d.n.moveBorder(r, at)
-	m.relayout(d.t)
+	m.resizePanes(d.t)
 }
 
 // areas maps the visible panes of t to their areas below the tab bar.
@@ -399,8 +409,31 @@ func (m *model) areas(t *tab) map[*pane]rect {
 
 func (t *tab) multi() bool { return !t.zoom && t.root != nil && t.root.p == nil }
 
+// relayout sizes the panes of t to their areas and, when that resizes live
+// panes on screen, holds the frame until they have redrawn (see hold).
 func (m *model) relayout(t *tab) {
+	if rs := m.resizePanes(t); len(rs) > 0 && t == m.tab() {
+		m.holdFrame(rs)
+	}
+}
+
+// resizePanes sizes the panes of t to their areas and returns the live ones
+// whose size changed; a pane on screen in another tab keeps the size it has
+// there. Dragging a border and resizing the window call it directly: a held
+// frame would make them lag.
+func (m *model) resizePanes(t *tab) []*pane {
+	var resized []*pane
+	var shown map[*pane]rect
+	if cur := m.tab(); cur != nil && cur != t {
+		shown = m.areas(cur)
+	}
 	for p, c := range m.areas(t) {
+		if _, ok := shown[p]; ok {
+			continue
+		}
+		if w, h := p.scr.size(); !p.done && (w != c.w || h != c.h) {
+			resized = append(resized, p)
+		}
 		p.scr.resize(c.w, c.h)
 		if p.textShow && m.sized {
 			p.textShow = false
@@ -410,6 +443,7 @@ func (m *model) relayout(t *tab) {
 			p.s.Resize(c.h, c.w)
 		}
 	}
+	return resized
 }
 
 // render draws the tree of t into exactly w×h cells.
@@ -891,6 +925,9 @@ func (m *model) release(x, y int) tea.Cmd {
 		m.switchTab(h.tab)
 	case h.item >= 0:
 		u := m.ov.(*menu)
+		if u.items[h.item].run == nil {
+			return nil
+		}
 		u.cur = h.item
 		m.close(u)
 		return u.items[h.item].run(m)

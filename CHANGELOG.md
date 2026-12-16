@@ -10,9 +10,14 @@ history.
 
 - Exact words in the search line and in `sx -l`: `'prod` matches only hosts that contain
   "prod" as is; `'prod web` also matches `web` fuzzily.
+- Guest panes: prefix `g` shows a pane of another tab, also of another tenant, on the right of
+  the current tab, e.g. an AI agent next to the servers it gives instructions for. The pane
+  keeps working in its own tab and can be a guest of several tabs (`⧉`); `x` hides it again.
 
 ### Changed
 
+- Showing a tab, splitting, zooming or closing a pane no longer blinks: when that resizes
+  running programs, sx keeps the last picture until they have redrawn (at most 0.2 s).
 - The status `restored N tabs · C of Q panes connected` goes away after a few seconds also when
   some panes did not connect, instead of staying until the next status.
 

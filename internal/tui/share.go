@@ -132,7 +132,7 @@ func (m *model) syncShares() {
 		switch {
 		case m.tabIndex(a.t) < 0 || a.t.root == nil:
 		case a.p == nil:
-			ps = a.t.root.panes()
+			ps = a.t.own()
 		case a.t.root.find(a.p) != nil:
 			ps = []*pane{a.p}
 		}
@@ -233,13 +233,16 @@ func (m *model) shareMenu() tea.Cmd {
 		return tea.DisableMouse // the link is to be selected and copied
 	}
 	p := t.focus
-	if len(t.root.panes()) == 1 {
+	switch {
+	case t.isGuest(p):
+		return m.startShare(p.t, p)
+	case len(t.own()) == 1:
 		return m.startShare(t, p)
 	}
 	u := &menu{ttl: "share with an agent, read-only"}
 	u.items = append(u.items, menuItem{"this pane: " + p.label(), func(m *model) tea.Cmd {
 		return m.startShare(t, p)
-	}}, menuItem{fmt.Sprintf("the tab %d %s: all %d panes", t.num, t.name, len(t.root.panes())),
+	}}, menuItem{fmt.Sprintf("the tab %d %s: all %d panes", t.num, t.name, len(t.own())),
 		func(m *model) tea.Cmd {
 			for _, a := range slices.Clone(m.shares) {
 				if a.t == t {
@@ -289,7 +292,7 @@ func shareLabel(label string, active bool) string {
 func (m *model) sharedArea(t *tab, ar map[*pane]rect) func(x, y int) bool {
 	var rs []rect
 	for p, r := range ar {
-		if a := m.shareOf(p); a != nil && a.t == t {
+		if a := m.shareOf(p); a != nil && (a.t == t || a.p == p) {
 			rs = append(rs, r)
 		}
 	}

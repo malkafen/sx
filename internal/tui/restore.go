@@ -53,13 +53,15 @@ func (sv *saver) save(st *resurrect.Store, snap *resurrect.Snapshot, seq int) (b
 func (m *model) snapshot() *resurrect.Snapshot {
 	snap := &resurrect.Snapshot{Tabs: []resurrect.Tab{}}
 	for i, t := range m.tabs {
-		if t.root == nil {
+		root := t.root.ownTree(t, nil)
+		if root == nil {
 			continue
 		}
 		if i+1 == m.active {
 			snap.Active, snap.ActiveTenant = t.num, t.tenant
 		}
-		snap.Tabs = append(snap.Tabs, resurrect.Tab{Num: t.num, Name: t.name, Tenant: t.tenant, Zoom: t.zoom, Root: t.root.snap(t.focus)})
+		zoom := t.zoom && t.focus != nil && !t.isGuest(t.focus)
+		snap.Tabs = append(snap.Tabs, resurrect.Tab{Num: t.num, Name: t.name, Tenant: t.tenant, Zoom: zoom, Root: root.snap(t.focus)})
 	}
 	return snap
 }
@@ -88,11 +90,12 @@ func (m *model) snapshotText() *resurrect.Snapshot {
 	}
 	i := 0
 	for _, t := range m.tabs {
-		if t.root == nil {
+		own := t.own()
+		if len(own) == 0 {
 			continue
 		}
 		sps := snap.Tabs[i].Root.Panes()
-		for j, p := range t.root.panes() {
+		for j, p := range own {
 			if p.s.Restored() {
 				sps[j].Text, sps[j].TextAt = p.text, p.textAt
 			} else {
