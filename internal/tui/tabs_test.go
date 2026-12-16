@@ -364,16 +364,16 @@ func TestPassthroughBar(t *testing.T) {
 	}
 }
 
-// TestSxTab covers the host list tab: always first, labelled sx, reached
-// with the prefix and m or 0.
+// TestSxTab covers the host list tab: always first, labelled with the
+// tenant, reached with the prefix and m or 0.
 func TestSxTab(t *testing.T) {
-	m := &model{w: 120}
+	m := &model{w: 120, tenant: "lab"}
 	p := mkPane("db1", false, 0)
 	defer p.scr.close()
-	m.tabs = []*tab{{name: "db1", num: 1, root: &node{p: p}, focus: p}}
+	m.tabs = []*tab{{name: "db1", tenant: "lab", num: 1, root: &node{p: p}, focus: p}}
 	for _, k := range []string{"m", "0"} {
 		m.switchTab(1)
-		if bar := ansi.Strip(m.tabBar()); !strings.HasPrefix(bar, " sx │ 1 db1 ") {
+		if bar := ansi.Strip(m.tabBar()); !strings.HasPrefix(bar, " lab │ 1 db1 ") {
 			t.Fatalf("bar %q", bar)
 		}
 		m.prefixCmd(digitKey(k))
@@ -408,10 +408,10 @@ func TestClearStaleSync(t *testing.T) {
 // place of the load, the tabs staying clickable, and the bar after it.
 func TestNoteBar(t *testing.T) {
 	p := &pane{}
-	m := &model{w: 60, uptime: "5h", tabs: []*tab{{num: 1, name: "web1"}, {num: 2, name: "db1", root: &node{p: p}}}, active: 2}
+	m := &model{w: 60, tenant: "lab", uptime: "5h", tabs: []*tab{{num: 1, name: "web1", tenant: "lab"}, {num: 2, name: "db1", tenant: "lab", root: &node{p: p}}}, active: 2}
 	m.setStatus("multi-input: 2 panes", false)
 	bar := ansi.Strip(m.tabBar())
-	if !strings.HasPrefix(bar, " sx │ 1 web1 ✓ │ 2 db1 ") || !strings.HasSuffix(bar, " ⌨ multi-input: 2 panes ") || len([]rune(bar)) != 60 {
+	if !strings.HasPrefix(bar, " lab │ 1 web1 ✓ │ 2 db1 ") || !strings.HasSuffix(bar, " ⌨ multi-input: 2 panes ") || len([]rune(bar)) != 60 {
 		t.Fatalf("note bar %q", bar)
 	}
 	for x, want := range map[int]int{1: 0, 6: 1, 17: 2, 30: -1} {

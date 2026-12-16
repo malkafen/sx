@@ -16,6 +16,7 @@ history.
 
 ### Changed
 
+- The first label of the tab bar, the host list, shows the current tenant instead of `sx`.
 - Showing a tab, splitting, zooming or closing a pane no longer blinks: when that resizes
   running programs, sx keeps the last picture until they have redrawn (at most 0.2 s).
 - The status `restored N tabs · C of Q panes connected` goes away after a few seconds also when

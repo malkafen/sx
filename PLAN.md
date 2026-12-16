@@ -315,10 +315,10 @@ local shell), optionally its last lines, and brings them back at start (`interna
 
 One sx process holds many ssh sessions, like tmux windows. The first tab is always the host
 list (a short `sx` label on its own copper background); Enter there opens a new tab. Bar
-blocks are bold `#111111` text, as in a tmux status line, on `#b07040` for `sx`, `#888888` for
+blocks are bold `#111111` text, as in a tmux status line, on `#b07040` for the host list (named after the tenant), `#888888` for
 the current tab and the prefix; each with an explicit 256-/16-colour fallback (copper is 173, the nearest match would
 be a dull red). The
-top line is the tab bar (`sx │ 1 web1 │
+top line is the tab bar (`global │ 1 web1 │
 2 db1 Z •`, no pane count, `Z` = zoomed, `•` = new output, `✓`/`✗` = every session of the
 tab exited, success/failure, a timed-out error on the right); it is shown only while tabs exist,
 so the host list looks as before. Every tab keeps the number it was given (lowest free ≥ 1)
