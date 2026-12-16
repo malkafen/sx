@@ -61,8 +61,9 @@ How connecting works:
   is gone. `ssh -O exit <host>` closes that master.
 - ssh questions (unknown host key `yes / no / fingerprint`, password, one-time codes) appear
   as TUI windows, one at a time: a question of another session waits until the shown one
-  is answered, and one hidden by another window comes back. A question closes if its session
-  ends. After a successful login the session opens in a new tab, and a new address
+  is answered, and a question that comes while another window is open (a form, the master
+  password) waits until it closes. A question closes if its session ends. After a successful
+  login the session opens in a new tab, and a new address
   is saved right away, together with a `-J` foreign jump address (a single `[user@]host[:port]`,
   not a multi-hop list) as its own host. When ssh asks the same question again (a wrong
   password or code), the window says `the previous answer was refused, try again`.

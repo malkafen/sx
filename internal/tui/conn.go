@@ -216,7 +216,7 @@ type sshAsk struct {
 }
 
 func (m *model) ask(c *connecting, p *app.Prompt, o overlay) {
-	if !m.askShown() {
+	if !m.askShown() && (m.ov == nil || m.conn != nil && m.ov == m.conn) {
 		m.ov = o
 	}
 	m.asks = append(m.asks, sshAsk{c, p, o})
