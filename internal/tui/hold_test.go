@@ -150,3 +150,36 @@ func TestHoldMaxAcrossRepeatedSwitches(t *testing.T) {
 		}
 	}
 }
+
+func TestSwitchWithoutResizeEndsHold(t *testing.T) {
+	for _, destination := range []string{"tab", "roamed", "list", "close"} {
+		t.Run(destination, func(t *testing.T) {
+			m, mk := guestModel(t)
+			home, web, other := mk("agent", "app1"), mk("web", "app1"), mk("other", "app1")
+			m.switchTab(m.tabIndex(web))
+			if destination == "roamed" {
+				m.addGuest(web, other.root.p)
+				m.hideGuest(web, other.root.p)
+				m.resizePanes(other)
+			}
+			m.addGuest(web, home.root.p)
+			m.hold = nil
+			before := m.View()
+			m.switchTab(m.tabIndex(home))
+			if m.hold == nil {
+				t.Fatal("switch to the guest's home did not hold a frame")
+			}
+			switch destination {
+			case "tab", "roamed":
+				m.switchTab(m.tabIndex(other))
+			case "list":
+				m.switchTab(0)
+			case "close":
+				m.closePane(home.root.p)
+			}
+			if m.View() == before {
+				t.Fatal("switch without a resize left the old tab visible")
+			}
+		})
+	}
+}

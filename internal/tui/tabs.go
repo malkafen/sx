@@ -175,10 +175,15 @@ func (m *model) switchTab(i int) {
 		m.enterTenant(m.tabs[i-1].tenant)
 	}
 	m.last, m.active = prev, i
-	if t := m.tab(); t != nil && t.roams() {
-		m.relayout(t)
-	}
+	m.relayoutShown()
 	m.markSeen()
+}
+
+func (m *model) relayoutShown() {
+	if t := m.tab(); t != nil && t.roams() && m.relayout(t) {
+		return
+	}
+	m.hold = nil
 }
 
 func (m *model) markSeen() {
@@ -561,9 +566,7 @@ func (m *model) dropTab(t *tab) {
 	switch {
 	case m.active == i:
 		m.active = m.afterClose(i - 1)
-		if x := m.tab(); x != nil && x.roams() {
-			m.relayout(x)
-		}
+		m.relayoutShown()
 		m.markSeen()
 		m.last = 0
 		for _, x := range slices.Backward(m.seen[:max(0, len(m.seen)-1)]) {
