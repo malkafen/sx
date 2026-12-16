@@ -413,10 +413,12 @@ func (t *tab) multi() bool { return !t.zoom && t.root != nil && t.root.p == nil 
 
 // relayout sizes the panes of t to their areas and, when that resizes live
 // panes on screen, holds the frame until they have redrawn (see hold).
-func (m *model) relayout(t *tab) {
+func (m *model) relayout(t *tab) bool {
 	if rs := m.resizePanes(t); len(rs) > 0 && t == m.tab() {
 		m.holdFrame(rs)
+		return true
 	}
+	return false
 }
 
 // resizePanes sizes the panes of t to their areas and returns the live ones

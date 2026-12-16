@@ -431,7 +431,7 @@ status line. The prefix key shows the load at once. Messages are short: `X close
   quiet 15 ms, or wrote nothing for 50 ms (a shell), at most 200 ms; `holdTickMsg` checks every
   5 ms; repeated resizes keep the deadline of the first. Border drags, resize keys and window
   resizes use `resizePanes` without a hold and end an existing hold, so they do not lag behind a
-  frame with the old geometry.
+  frame with the old geometry. Switching to a tab or list that needs no pane resized ends a hold.
 - After ssh exits: an interactive session that logged in closes its tab and the status says
   `back from X`; a remote command or a failure keeps the tab with `X: exit N · r reconnect ·
   enter close`. A session that logged in and then exits with 255 (ssh's own error: dropped
