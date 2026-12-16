@@ -164,15 +164,17 @@ func (m *model) allPanes() []*pane {
 }
 
 // switchTab makes tab i (0 = host list) active; a tab of another tenant
-// enters that tenant first.
+// enters that tenant first. The tab it leaves becomes the last one, also
+// when it belongs to the tenant left.
 func (m *model) switchTab(i int) {
 	if i < 0 || i > len(m.tabs) || i == m.active {
 		return
 	}
+	prev := m.active
 	if i > 0 && m.tabs[i-1].tenant != m.tenant {
 		m.enterTenant(m.tabs[i-1].tenant)
 	}
-	m.last, m.active = m.active, i
+	m.last, m.active = prev, i
 	if t := m.tab(); t != nil && t.roams() {
 		m.relayout(t)
 	}

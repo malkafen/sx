@@ -20,6 +20,8 @@ history.
   running programs, sx keeps the last picture until they have redrawn (at most 0.2 s).
 - The status `restored N tabs · C of Q panes connected` goes away after a few seconds also when
   some panes did not connect, instead of staying until the next status.
+- Prefix `;` goes back to the last tab also when it is in another tenant: after prefix `w` to
+  a tab of `app1`, `;` returns to the tab of `global` and `;` again to `app1`.
 
 ## [0.45.3] - 2026-12-13
 
