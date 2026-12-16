@@ -950,7 +950,7 @@ func (m *model) target() *app.Request {
 		}
 	}
 	switch {
-	case q != "" && !exact && (h == nil || strings.ContainsAny(q, "@ ")):
+	case q != "" && !exact && !app.ExactQuery(q) && (h == nil || strings.ContainsAny(q, "@ ")):
 		return &app.Request{Tenant: m.tenant, Target: fields[0], Args: fields[1:]}
 	case exact:
 		return &app.Request{Tenant: m.tenant, Target: q}

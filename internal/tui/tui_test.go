@@ -1430,6 +1430,29 @@ func TestExactFilterDoesNotConnect(t *testing.T) {
 	}
 }
 
+func TestExactFilterNoMatchIsNotAnAddress(t *testing.T) {
+	setup(t, "lab")
+	for _, h := range []config.Host{{Name: "web1", Host: "10.0.1.15", Groups: []string{"prod"}}} {
+		if err := app.AddHost("lab", h); err != nil {
+			t.Fatal(err)
+		}
+	}
+	m := New(Options{Tenant: "lab", Filter: "'nothing"}).(*model)
+	if len(m.shown) != 0 {
+		t.Fatalf("%d shown", len(m.shown))
+	}
+	if r := m.target(); r != nil {
+		t.Fatalf("enter targets %q, want nothing: an exact word is no address", r.Target)
+	}
+	if cmd := m.enter(); cmd != nil {
+		t.Fatal("enter in the list connects the exact-word line")
+	}
+	m = New(Options{Tenant: "lab", Filter: "'prod web"}).(*model)
+	if r := m.target(); r == nil || r.Target != "web1" || len(r.Args) > 0 {
+		t.Fatalf("enter targets %+v, want the host web1", r)
+	}
+}
+
 func TestFailedLoginRestoresTypedAddress(t *testing.T) {
 	setup(t, "lab")
 	tm := start(t, Options{Tenant: "lab"})
