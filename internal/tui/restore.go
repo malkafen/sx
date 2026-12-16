@@ -249,6 +249,11 @@ func hostGone(p *pane) bool {
 // request that connects nothing (an ambiguous target) lets the next one go.
 func (m *model) nextOpen() tea.Cmd {
 	for m.redo == nil && m.batch == nil && m.conn == nil {
+		if m.ov != nil {
+			m.openWait = m.openWait || m.start.Target != "" || len(m.opens) > 0
+			return nil
+		}
+		m.openWait = false
 		if m.start.Target != "" {
 			if cmd := m.startTarget(); cmd != nil {
 				return cmd
@@ -260,7 +265,11 @@ func (m *model) nextOpen() tea.Cmd {
 		}
 		o := m.opens[0]
 		m.opens = m.opens[1:]
-		if cmd := m.openNow(o); cmd != nil {
+		cmd := m.openNow(o)
+		if m.ov != nil && m.conn == nil {
+			m.openWait = true
+		}
+		if cmd != nil || m.openWait {
 			return cmd
 		}
 	}

@@ -29,7 +29,8 @@ with `restore_text: true` (below).
 - A pane that ran a remote command (`sx web1 -- reboot`) is never run again by itself: `r`
   runs it on purpose.
 - A target on the command line that starts sx (`sx web1`), and `sx` command lines given
-  while the panes log in, open after the restored panes, one after another.
+  while the panes log in, open after the restored panes, one after another. If a window needs
+  an answer, later requests wait until it closes.
 - Only one sx saves and restores: the one with the sessions (with detach, the background
   sx). A second sx, such as `sx` in a local shell of sx, does neither.
 

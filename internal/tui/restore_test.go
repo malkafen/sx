@@ -225,6 +225,65 @@ func TestRestoreReconnects(t *testing.T) {
 	}
 }
 
+func TestRestoreOpenQueueWaitsForTenantConfirmation(t *testing.T) {
+	for _, answer := range []string{"y", "n"} {
+		t.Run(answer, func(t *testing.T) {
+			setup(t, "lab")
+			m := New(Options{Tenant: "lab"}).(*model)
+			m.redo = &batch{keep: true}
+			m.openRequest(Options{Tenant: "new"})
+			m.openRequest(Options{Tenant: "lab", Filter: "web"})
+			m.begin()
+			if _, ok := m.ov.(*confirm); !ok || len(m.opens) != 1 {
+				t.Fatalf("overlay %T, queued %d", m.ov, len(m.opens))
+			}
+			m.openRequest(Options{Tenant: "lab", Filter: "db"})
+			if len(m.opens) != 2 {
+				t.Fatalf("queued %d, want 2", len(m.opens))
+			}
+			m.Update(digitKey(answer))
+			if len(m.opens) != 0 || m.ov != nil || m.tenant != "lab" || m.filter.Value() != "db" {
+				t.Fatalf("queued %d, overlay %T, tenant %q, filter %q", len(m.opens), m.ov, m.tenant, m.filter.Value())
+			}
+			if app.TenantExists("new") != (answer == "y") {
+				t.Fatalf("tenant creation did not follow %q", answer)
+			}
+		})
+	}
+}
+
+func TestRestoreOpenQueueWaitsForOtherWindow(t *testing.T) {
+	setup(t, "lab")
+	m := New(Options{Tenant: "lab"}).(*model)
+	m.redo = &batch{keep: true}
+	m.openRequest(Options{Tenant: "lab", Filter: "web"})
+	m.ov = &text{ttl: "help"}
+	m.begin()
+	if len(m.opens) != 1 {
+		t.Fatalf("queued %d, want 1", len(m.opens))
+	}
+	m.Update(digitKey("q"))
+	if len(m.opens) != 0 || m.ov != nil || m.filter.Value() != "web" {
+		t.Fatalf("queued %d, overlay %T, filter %q", len(m.opens), m.ov, m.filter.Value())
+	}
+}
+
+func TestRestoreOpenQueueAcceptsRequestsDuringConfirmation(t *testing.T) {
+	setup(t, "lab")
+	m := New(Options{Tenant: "lab"}).(*model)
+	m.redo = &batch{keep: true}
+	m.openRequest(Options{Tenant: "new"})
+	m.begin()
+	m.openRequest(Options{Tenant: "lab", Filter: "web"})
+	if len(m.opens) != 1 {
+		t.Fatalf("queued %d, want 1", len(m.opens))
+	}
+	m.Update(digitKey("n"))
+	if len(m.opens) != 0 || m.filter.Value() != "web" {
+		t.Fatalf("queued %d, filter %q", len(m.opens), m.filter.Value())
+	}
+}
+
 // TestRestoreHostGone: a restored pane of a saved host deleted since stays
 // with a hint instead of trying its name as an address; an address saved
 // as such connects; the final status counts the connected panes.
