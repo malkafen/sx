@@ -597,6 +597,33 @@ func TestTabsPerTenant(t *testing.T) {
 	}
 }
 
+// TestLastTabAcrossTenants: prefix ; goes back and forth between the last two
+// tabs also when they belong to different tenants.
+func TestLastTabAcrossTenants(t *testing.T) {
+	setup(t, "global", "app1")
+	m := New(Options{Tenant: "global"}).(*model)
+	mk := func(name, tenant string) *tab {
+		p := mkPane(name, true, 0)
+		t.Cleanup(p.scr.close)
+		tb := &tab{name: name, tenant: tenant, root: &node{p: p}, focus: p, num: m.nextTabNum(tenant)}
+		p.t = tb
+		m.insertTab(tb)
+		return tb
+	}
+	agent, web := mk("agent", "global"), mk("web", "app1")
+	m.switchTab(m.tabIndex(agent))
+	m.switchTab(m.tabIndex(web))
+	steps := []struct {
+		tenant string
+		want   *tab
+	}{{"global", agent}, {"app1", web}, {"global", agent}}
+	for i, s := range steps {
+		if m.prefixCmd(digitKey(";")); m.tenant != s.tenant || m.tab() != s.want {
+			t.Fatalf("prefix ; #%d: tenant %s tab %v, want %s %v", i+1, m.tenant, m.tab(), s.tenant, s.want)
+		}
+	}
+}
+
 // TestBackgroundSessionEnds: a session ending in a tab of another tenant
 // leaves the current tenant and its shown tab alone.
 func TestBackgroundSessionEnds(t *testing.T) {
