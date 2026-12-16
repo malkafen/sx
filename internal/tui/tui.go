@@ -1530,7 +1530,8 @@ In a session all keys go to ssh, except the prefix ctrl+\ followed by:
   s / a       multi-input: mark the pane / all panes; keys go to all marked
   g           guest: show a pane of another tab (any tenant) here on the right,
               it keeps running in its tab too (⧉); x on a guest hides it here
-  G           pin the focused pane in every tab (also new ones); again unpins
+  G           the same list: pin the chosen pane in every tab (also new ones);
+              choose a pinned pane again to unpin it
   A           agent access: share the pane or the tab read-only with an AI
               agent (a link to give it), pause, stop; red ◉ AI while shared
   f12         passthrough for this pane: keys go to ssh; plain f12 returns
