@@ -20,9 +20,10 @@ const (
 type holdTickMsg struct{}
 
 type hold struct {
-	frame string
-	at    time.Time
-	panes []*pane
+	frame   string
+	started time.Time
+	at      time.Time
+	panes   []*pane
 }
 
 // holdFrame keeps the frame on screen until the panes ps have redrawn; a
@@ -35,13 +36,14 @@ func (m *model) holdFrame(ps []*pane) {
 		m.hold.at, m.hold.panes = time.Now(), append(m.hold.panes, ps...)
 		return
 	}
-	m.hold = &hold{frame: m.frame, at: time.Now(), panes: ps}
+	now := time.Now()
+	m.hold = &hold{frame: m.frame, started: now, at: now, panes: ps}
 }
 
 // done: every pane has written since the resize and then been quiet for
 // holdQuiet, or has not written for holdIdle, or holdMax has passed.
 func (h *hold) done(now time.Time) bool {
-	if now.Sub(h.at) >= holdMax {
+	if now.Sub(h.started) >= holdMax {
 		return true
 	}
 	for _, p := range h.panes {
