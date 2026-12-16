@@ -1024,13 +1024,13 @@ func (m *model) partAt(x int) int {
 	return -1
 }
 
-// tabParts are the labels of the tab bar, the host list (sx) first.
+// tabParts are the labels of the tab bar, the host list (the tenant) first.
 func (m *model) tabParts() []string {
-	sx := stTabSx.Render(" sx ")
+	list := stTabSx.Render(" " + m.tenant + " ")
 	if m.active == 0 {
-		sx = stTabOn.Render(" sx ")
+		list = stTabOn.Render(" " + m.tenant + " ")
 	}
-	parts := []string{sx}
+	parts := []string{list}
 	for _, t := range m.tenantTabs() {
 		name := t.name
 		if t.zoom {
