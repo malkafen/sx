@@ -649,7 +649,9 @@ func (m *model) key(k tea.KeyMsg) tea.Cmd {
 		if k.Type == tea.KeyRunes && len(k.Runes) > 1 && !k.Paste {
 			// typed quickly after the prefix: "bc" is the command b, then c
 			first := tea.KeyMsg{Type: tea.KeyRunes, Runes: k.Runes[:1], Alt: k.Alt}
-			return tea.Batch(m.prefixCmd(qwerty(first)), m.key(tea.KeyMsg{Type: tea.KeyRunes, Runes: k.Runes[1:], Alt: k.Alt}))
+			cmd := m.prefixCmd(qwerty(first))
+			_, rest := m.update(tea.KeyMsg{Type: tea.KeyRunes, Runes: k.Runes[1:], Alt: k.Alt})
+			return tea.Batch(cmd, rest)
 		}
 		return m.prefixCmd(qwerty(k))
 	}
@@ -664,7 +666,8 @@ func (m *model) key(k tea.KeyMsg) tea.Cmd {
 		// fast typing arrives as one key: "/web" opens the search with "web"
 		var cmds []tea.Cmd
 		for _, r := range k.Runes {
-			cmds = append(cmds, m.key(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}, Alt: k.Alt}))
+			_, cmd := m.update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}, Alt: k.Alt})
+			cmds = append(cmds, cmd)
 		}
 		return tea.Batch(cmds...)
 	}
