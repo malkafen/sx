@@ -110,6 +110,9 @@ func (t *tab) roams() bool {
 // elsewhere.
 func (m *model) twofold(t *tab) bool {
 	for _, p := range t.root.panes() {
+		if m.isPinned(p) {
+			continue
+		}
 		if t.isGuest(p) || p.roams && len(m.guestTabs(p)) > 0 {
 			return true
 		}
@@ -315,7 +318,7 @@ func (m *model) guestMenu(t *tab, pin bool) *menu {
 			label += " ✓"
 		}
 		if m.isPinned(p) {
-			label += " " + pinMark
+			label += "  " + pinMark
 		}
 		switch {
 		case p == t.focus:
@@ -400,7 +403,7 @@ func (m *model) guestMenu(t *tab, pin bool) *menu {
 			if i == len(ownPinned)-1 {
 				b = "└"
 			}
-			u.items = append(u.items, menuItem{fmt.Sprintf("%s %s %s", b, p.label(), pinMark), func(m *model) tea.Cmd {
+			u.items = append(u.items, menuItem{fmt.Sprintf("%s %s  %s", b, p.label(), pinMark), func(m *model) tea.Cmd {
 				if m.tab() != t || !m.alive(p) {
 					return nil
 				}
@@ -448,12 +451,12 @@ func (m *model) guestMark() string {
 	p := t.focus
 	if t.isGuest(p) {
 		if m.isPinned(p) {
-			return "⧉ pinned · from " + tabName(p.t)
+			return " ⧉ pinned · from " + tabName(p.t)
 		}
 		return "⧉ from " + tabName(p.t)
 	}
 	if m.isPinned(p) {
-		return "⧉ pinned in every tab"
+		return " ⧉ pinned in every tab"
 	}
 	switch gs := m.guestTabs(p); len(gs) {
 	case 0:

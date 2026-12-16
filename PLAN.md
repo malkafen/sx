@@ -428,8 +428,8 @@ status line. The prefix key shows the load at once. Messages are short: `X close
   `allPanes`, tab shares and the snapshot (`ownTree`) see. `closePane` drops the pane from its
   guest tabs first, a tab without own panes goes; `replacePane` puts the new session in the
   guest leaves too and stays in a guest tab that showed it; `x` on a guest only hides it
-  (`hideGuest`); its output on screen marks no tab. `⧉` in the tab label and `guestMark` at the
-  right of the bar.
+  (`hideGuest`); its output on screen marks no tab. `⧉` in the tab label (not for a pinned
+  pane) and `guestMark` at the right of the bar.
 - Hold (`internal/tui/hold.go`): a program redraws after SIGWINCH, usually clearing first, so
   the frames in between blink. `relayout` of the active tab that resizes live panes keeps the
   last frame (`m.frame`, `m.hold`) until each of them has written since the resize and been

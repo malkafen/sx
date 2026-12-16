@@ -13,7 +13,8 @@ history.
 
 ### Fixed
 
-- The `⧉` guest mark in a tab label no longer touches the first letter of the tab name.
+- The `⧉` guest mark in a tab label no longer touches the first letter of the tab name; a
+  pane pinned in every tab no longer marks every tab with `⧉`.
 
 ## [0.46.0] - 2026-12-16
 

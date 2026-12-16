@@ -172,8 +172,9 @@ its home tab); choosing a pinned pane again unpins it and takes it out of every 
 The list marks pinned panes with `⚑`. The pane stays in its own tab and keeps working there; it is the same session, so it
 takes the size of the tab on screen: a program redraws after a resize, and sx keeps the last
 picture until it has (at most 0.2 s, also across quick switches), so a switch does not blink.
-Tabs with such a pane are marked `⧉`, and the tab bar shows
-where else the focused pane is (`⧉ from global 1 agent`, `⧉ also in 2 tabs`). `x` on a guest
+Tabs with an unpinned guest are marked `⧉` (a pane pinned in every tab does not mark every
+tab), and the tab bar shows where else the focused pane is (`⧉ from global 1 agent`,
+`⧉ also in 2 tabs`). `x` on a guest
 hides it from this tab only, as does Enter on a `✓` item in the `g` list; a pinned guest is
 not hidden that way, unpin it by choosing it in the `G` list. Closing the pane in its own tab
 removes it everywhere.

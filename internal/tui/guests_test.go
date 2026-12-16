@@ -497,6 +497,14 @@ func TestGuestPin(t *testing.T) {
 	if w, h := size(agent); w != 40 || h != 20 {
 		t.Fatalf("pinned guest in web %dx%d, want 40x20", w, h)
 	}
+	noTabMark := func() {
+		for _, part := range m.tabParts()[1:] {
+			if strings.Contains(ansi.Strip(part), "⧉") {
+				t.Fatalf("tab %q is marked for a pinned pane", ansi.Strip(part))
+			}
+		}
+	}
+	noTabMark()
 	if bar := ansi.Strip(m.tabBar()); !strings.Contains(bar, "⧉ pinned · from global 1 agent") {
 		t.Fatalf("web bar %q", bar)
 	}
@@ -512,10 +520,12 @@ func TestGuestPin(t *testing.T) {
 	if w, _ := size(agent); w != 40 {
 		t.Fatalf("pinned guest in db %d, want 40", w)
 	}
+	noTabMark()
 	m.switchTab(m.tabIndex(home))
 	if w, _ := size(agent); w != 100 {
 		t.Fatalf("pinned guest at home %d, want 100", w)
 	}
+	noTabMark()
 	if bar := ansi.Strip(m.tabBar()); !strings.Contains(bar, "⧉ pinned in every tab") {
 		t.Fatalf("home bar %q", bar)
 	}
