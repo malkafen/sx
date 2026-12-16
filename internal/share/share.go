@@ -92,13 +92,14 @@ type Server struct {
 
 // Share is the access to some panes one token gives.
 type Share struct {
-	srv    *Server
-	token  string
-	mu     sync.Mutex
-	what   string
-	panes  []Pane
-	paused bool
-	read   time.Time
+	srv      *Server
+	token    string
+	mu       sync.Mutex
+	what     string
+	panes    []Pane
+	paused   bool
+	pauseGen uint64
+	read     time.Time
 }
 
 // NewServer returns a server that listens once the first share starts.
@@ -297,6 +298,9 @@ func (sh *Share) SetPanes(what string, ps []Pane) {
 func (sh *Share) SetPaused(on bool) {
 	sh.mu.Lock()
 	defer sh.mu.Unlock()
+	if sh.paused != on {
+		sh.pauseGen++
+	}
 	sh.paused = on
 }
 
@@ -307,14 +311,14 @@ func (sh *Share) LastRead() time.Time {
 	return sh.read
 }
 
-func (sh *Share) state() (string, []Pane, bool) {
+func (sh *Share) state() (string, []Pane, bool, uint64) {
 	sh.mu.Lock()
 	defer sh.mu.Unlock()
-	return sh.what, sh.panes, sh.paused
+	return sh.what, sh.panes, sh.paused, sh.pauseGen
 }
 
 func (sh *Share) pane(id int) (Pane, bool) {
-	_, ps, _ := sh.state()
+	_, ps, _, _ := sh.state()
 	for _, p := range ps {
 		if p.ID == id {
 			return p, true

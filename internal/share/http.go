@@ -37,7 +37,7 @@ func (s *Server) handle(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	sh.touch()
-	what, ps, paused := sh.state()
+	what, ps, paused, pauseGen := sh.state()
 	if paused {
 		http.Error(w, "sx: the user paused sharing; try again later", http.StatusLocked)
 		return
@@ -68,9 +68,9 @@ func (s *Server) handle(w http.ResponseWriter, r *http.Request) {
 	}
 	switch op {
 	case "screen":
-		screen(w, r, p)
+		sh.screen(w, r, p, pauseGen)
 	case "lines":
-		lines(w, r, p)
+		sh.lines(w, r, p, pauseGen)
 	case "wait":
 		sh.wait(w, r, p)
 	}
@@ -128,8 +128,21 @@ func hidden(ps []Pause, clear uint64, n int, l string) bool {
 	return false
 }
 
-func screen(w http.ResponseWriter, r *http.Request, p Pane) {
+func (sh *Share) unchanged(w http.ResponseWriter, gen uint64) bool {
+	sh.mu.Lock()
+	ok := !sh.paused && sh.pauseGen == gen
+	sh.mu.Unlock()
+	if !ok {
+		http.Error(w, "sx: the user paused sharing; try again later", http.StatusLocked)
+	}
+	return ok
+}
+
+func (sh *Share) screen(w http.ResponseWriter, r *http.Request, p Pane, gen uint64) {
 	t := p.Src.Text(math.MaxInt)
+	if !sh.unchanged(w, gen) {
+		return
+	}
 	hide(p, &t)
 	if r.URL.Query().Get("format") == "text" {
 		writeText(w, t.Lines)
@@ -143,7 +156,7 @@ func screen(w http.ResponseWriter, r *http.Request, p Pane) {
 		"cursor": cur, "alt": t.Alt, "seq": t.Seq, "lines": t.Lines})
 }
 
-func lines(w http.ResponseWriter, r *http.Request, p Pane) {
+func (sh *Share) lines(w http.ResponseWriter, r *http.Request, p Pane, gen uint64) {
 	q := r.URL.Query()
 	n := defLines
 	if v := q.Get("n"); v != "" {
@@ -174,6 +187,9 @@ func lines(w http.ResponseWriter, r *http.Request, p Pane) {
 		if k := len(t.Lines) - n; k > 0 {
 			t.Lines, t.First = t.Lines[k:], t.First+k
 		}
+	}
+	if !sh.unchanged(w, gen) {
+		return
 	}
 	hide(p, &t)
 	if q.Get("format") == "text" {
@@ -238,7 +254,7 @@ func (sh *Share) wait(w http.ResponseWriter, r *http.Request, p Pane) {
 		break
 	}
 	cur, _ = p.Src.Wait()
-	_, ps, paused := sh.state()
+	_, ps, paused, _ := sh.state()
 	if paused {
 		http.Error(w, "sx: the user paused sharing; try again later", http.StatusLocked)
 		return
