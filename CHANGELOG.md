@@ -6,6 +6,8 @@ history.
 
 ## [Unreleased]
 
+## [0.46.0] - 2026-12-16
+
 ### Added
 
 - Exact words in the search line and in `sx -l`: `'prod` matches only hosts that contain
@@ -55,5 +57,6 @@ history.
 - Opening several marked hosts reports every host that did not connect, not only the last one:
   more than one failure shows in a `not connected` window.
 
-[Unreleased]: https://github.com/malkafen/sx/compare/v0.45.3...HEAD
+[Unreleased]: https://github.com/malkafen/sx/compare/v0.46.0...HEAD
+[0.46.0]: https://github.com/malkafen/sx/compare/v0.45.3...v0.46.0
 [0.45.3]: https://github.com/malkafen/sx/compare/v0.45.2...v0.45.3
