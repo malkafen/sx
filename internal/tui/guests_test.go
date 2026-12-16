@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -413,5 +414,41 @@ func TestGuestBorderForSharedHomeTab(t *testing.T) {
 	r := ar[agent]
 	if !m.sharedArea(ar)(r.x-1, r.y) {
 		t.Fatal("guest of a shared tab has no shared border")
+	}
+}
+
+func TestGuestIndicatorTracksVisibility(t *testing.T) {
+	m, mk := guestModel(t)
+	home, web := mk("agent", "global"), mk("web", "app1")
+	p := home.root.p
+	if m.twofold(home) || m.twofold(web) {
+		t.Fatal("tabs without guests are marked")
+	}
+	m.switchTab(m.tabIndex(web))
+	m.addGuest(web, p)
+	if !m.twofold(home) || !m.twofold(web) {
+		t.Fatal("home or guest tab is not marked")
+	}
+	m.hideGuest(web, p)
+	if m.twofold(home) || m.twofold(web) {
+		t.Fatal("tabs remain marked after the guest is hidden")
+	}
+}
+
+func BenchmarkTabPartsWithoutGuests(b *testing.B) {
+	for _, n := range []int{10, 100, 500} {
+		b.Run(fmt.Sprint(n), func(b *testing.B) {
+			m := &model{tenant: "global"}
+			for i := range n {
+				p := &pane{}
+				t := &tab{tenant: "global", num: i + 1, name: "host", root: &node{p: p}, focus: p}
+				p.t = t
+				m.tabs = append(m.tabs, t)
+			}
+			b.ResetTimer()
+			for range b.N {
+				m.tabParts()
+			}
+		})
 	}
 }

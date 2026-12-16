@@ -105,7 +105,7 @@ func (t *tab) roams() bool {
 // elsewhere.
 func (m *model) twofold(t *tab) bool {
 	for _, p := range t.root.panes() {
-		if t.isGuest(p) || len(m.guestTabs(p)) > 0 {
+		if t.isGuest(p) || p.roams && len(m.guestTabs(p)) > 0 {
 			return true
 		}
 	}
