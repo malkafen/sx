@@ -25,6 +25,8 @@ history.
 
 ### Fixed
 
+- Keys typed right after a key that opens a window (prefix `,` and the new name, `?` and `q`)
+  go to that window instead of the session or the host list.
 - `sx run -g web -- grep -- -x` is no longer a usage error: after `-g`, a `--` inside the
   command is not taken for a target separator.
 - `-J` naming a host of the tenant works also when the target is a saved host: sx passes

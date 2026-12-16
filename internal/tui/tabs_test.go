@@ -15,6 +15,28 @@ import (
 
 func digitKey(s string) tea.KeyMsg { return tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(s)} }
 
+func TestFastKeysEnterModal(t *testing.T) {
+	m, mk := guestModel(t)
+	tb := mk("web", "app1")
+	m.switchTab(m.tabIndex(tb))
+	m.Update(tea.KeyMsg{Type: tea.KeyCtrlB})
+	m.Update(digitKey(",-new"))
+	p, ok := m.ov.(*prompt)
+	if !ok {
+		t.Fatalf("rename overlay %T", m.ov)
+	}
+	if p.in.Value() != "web-new" {
+		t.Fatalf("rename input %q, want web-new", p.in.Value())
+	}
+
+	m.ov = nil
+	m.switchTab(0)
+	m.Update(digitKey("?q"))
+	if m.ov != nil {
+		t.Fatalf("help did not receive q: overlay %T", m.ov)
+	}
+}
+
 // TestTabRenumber: with renumber_tabs the tabs after a closed one move down
 // a number, and a new tab comes last.
 func TestTabRenumber(t *testing.T) {
