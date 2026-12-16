@@ -10,6 +10,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/malkafen/sx/internal/app"
+	"github.com/malkafen/sx/internal/config"
 	"github.com/malkafen/sx/internal/sysstat"
 )
 
@@ -34,6 +35,33 @@ func TestFastKeysEnterModal(t *testing.T) {
 	m.Update(digitKey("?q"))
 	if m.ov != nil {
 		t.Fatalf("help did not receive q: overlay %T", m.ov)
+	}
+}
+
+func TestSSHQuestionWaitsForOpenWindow(t *testing.T) {
+	for _, window := range []string{"form", "master"} {
+		t.Run(window, func(t *testing.T) {
+			m, mk := guestModel(t)
+			tb := mk("web", "app1")
+			c := &connecting{label: "web", asked: map[string]bool{}}
+			tb.focus.c = c
+			if window == "form" {
+				m.ov = newHostForm("new host", "app1", "", config.Host{Name: "draft"})
+			} else {
+				m.conn = &connecting{label: "other"}
+				m.ov = newPrompt("master password", "password", true)
+			}
+			old := m.ov
+			m.Update(connEventMsg{c, app.Event{Prompt: &app.Prompt{Text: "PIN:", Kind: app.PromptSecret}}})
+			if m.ov != old || len(m.asks) != 1 {
+				t.Fatalf("window replaced by %T; %d questions waiting", m.ov, len(m.asks))
+			}
+			m.close(old)
+			m.showAsk()
+			if p, ok := m.ov.(*prompt); !ok || p.label != "PIN" {
+				t.Fatalf("waiting question: %T", m.ov)
+			}
+		})
 	}
 }
 
