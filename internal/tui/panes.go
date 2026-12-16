@@ -344,6 +344,7 @@ func (m *model) resizePane(t *tab, rz resize) bool {
 	if sp == nil {
 		return false
 	}
+	m.hold = nil
 	t.zoom = false
 	if r, ok := m.splitArea(t, sp); ok {
 		sp.moveBorder(r, sp.border(r)+n)
@@ -391,6 +392,7 @@ func (m *model) dragBorder(d *borderDrag, x, y int) {
 	if at == d.n.border(r) {
 		return
 	}
+	m.hold = nil
 	d.n.moveBorder(r, at)
 	m.resizePanes(d.t)
 }

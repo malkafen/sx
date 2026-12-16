@@ -429,8 +429,8 @@ status line. The prefix key shows the load at once. Messages are short: `X close
   the frames in between blink. `relayout` of the active tab that resizes live panes keeps the
   last frame (`m.frame`, `m.hold`) until each of them has written since the resize and been
   quiet 15 ms, or wrote nothing for 50 ms (a shell), at most 200 ms; `holdTickMsg` checks every
-  5 ms. Border drags, resize keys and window resizes use `resizePanes` without a hold, which
-  would make them lag; a window resize ends a hold that runs, its frame has the old geometry.
+  5 ms. Border drags, resize keys and window resizes use `resizePanes` without a hold and end
+  an existing hold, so they do not lag behind a frame with the old geometry.
 - After ssh exits: an interactive session that logged in closes its tab and the status says
   `back from X`; a remote command or a failure keeps the tab with `X: exit N · r reconnect ·
   enter close`. A session that logged in and then exits with 255 (ssh's own error: dropped

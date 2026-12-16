@@ -96,3 +96,28 @@ func TestHoldWindowResize(t *testing.T) {
 		t.Fatal("View still returns the frame of the old geometry")
 	}
 }
+
+func TestManualResizeEndsHold(t *testing.T) {
+	for _, mode := range []string{"key", "drag"} {
+		t.Run(mode, func(t *testing.T) {
+			m, mk := guestModel(t)
+			home, web := mk("agent", "global"), mk("web", "app1")
+			m.switchTab(m.tabIndex(web))
+			before := m.View()
+			m.addGuest(web, home.root.p)
+			if m.hold == nil || m.View() != before {
+				t.Fatal("adding a guest did not hold the previous frame")
+			}
+
+			if mode == "key" {
+				m.prefixCmd(tea.KeyMsg{Type: tea.KeyCtrlLeft})
+			} else {
+				n := web.root
+				m.dragBorder(&borderDrag{web, n, n.a, n.b}, 50, 0)
+			}
+			if m.View() == before {
+				t.Fatal("manual resize left the old frame on screen")
+			}
+		})
+	}
+}
