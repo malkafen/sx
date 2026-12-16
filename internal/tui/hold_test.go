@@ -14,7 +14,7 @@ func TestHoldDone(t *testing.T) {
 	p := mkPane("agent", true, 0)
 	defer p.scr.close()
 	at := time.Now()
-	h := &hold{at: at, panes: []*pane{p}}
+	h := &hold{started: at, at: at, panes: []*pane{p}}
 	set := func(d time.Duration) {
 		p.scr.mu.Lock()
 		p.scr.outAt = at.Add(d)
@@ -58,7 +58,7 @@ func TestHoldOnSwitch(t *testing.T) {
 	if m.View() != before {
 		t.Fatal("a second switch changed the held frame")
 	}
-	m.hold.at = time.Now().Add(-holdMax)
+	m.hold.started = time.Now().Add(-holdMax)
 	m.Update(holdTickMsg{})
 	if m.hold != nil {
 		t.Fatal("the hold did not end")
@@ -119,5 +119,34 @@ func TestManualResizeEndsHold(t *testing.T) {
 				t.Fatal("manual resize left the old frame on screen")
 			}
 		})
+	}
+}
+
+func TestHoldMaxAcrossRepeatedSwitches(t *testing.T) {
+	m, mk := guestModel(t)
+	home, web := mk("agent", "app1"), mk("web", "app1")
+	m.switchTab(m.tabIndex(web))
+	m.addGuest(web, home.root.p)
+	m.hold = nil
+	m.View()
+	m.switchTab(m.tabIndex(home))
+	if m.hold == nil {
+		t.Fatal("switch did not hold the previous frame")
+	}
+	started := time.Now()
+	for {
+		time.Sleep(10 * time.Millisecond)
+		if m.tab() == home {
+			m.switchTab(m.tabIndex(web))
+		} else {
+			m.switchTab(m.tabIndex(home))
+		}
+		m.Update(holdTickMsg{})
+		if m.hold == nil {
+			return
+		}
+		if time.Since(started) >= holdMax+100*time.Millisecond {
+			t.Fatal("repeated switches kept the old frame beyond the maximum hold")
+		}
 	}
 }
