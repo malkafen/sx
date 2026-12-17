@@ -1070,7 +1070,7 @@ func TestMenuScroll(t *testing.T) {
 	u.cur = 29
 	shown()
 	m := &model{w: 80, h: 14, ov: u} // listHeight 5: the menu shows 9 items
-	if n := m.listHeight() + 4; n != 9 {
+	if n := m.overlayHeight() - 1; n != 9 {
 		t.Fatalf("menu rows %d", n)
 	}
 	m.release(10, 3) // the second item row
@@ -1982,5 +1982,98 @@ func TestFrameWidth(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+func TestShortListAndMenu(t *testing.T) {
+	m, mk := guestModel(t)
+	if err := app.AddHost(m.tenant, config.Host{Name: "web1", Host: "192.0.2.1"}); err != nil {
+		t.Fatal(err)
+	}
+	m.reload("")
+	m.Update(digitKey("/web"))
+	for bar := range 2 {
+		if bar == 1 {
+			mk("shell", m.tenant)
+		}
+		for _, h := range []int{9, 8, 7, 10} {
+			sized(m, 63, h+bar)
+			v := m.view()
+			if strings.Count(v, "\n")+1 > m.h || !strings.Contains(v, "web"+cellMark(0)) {
+				t.Fatalf("search at height %d:\n%s", m.h, v)
+			}
+			lines := strings.Split(ansi.Strip(v), "\n")
+			y := slices.IndexFunc(lines, func(s string) bool { return strings.Contains(s, "▸ web1") })
+			if y < 0 || m.hit(5, y).host != 0 || m.hit(5, y+1).host != -1 {
+				t.Fatalf("host hit at row %d:\n%s", y, v)
+			}
+			m.Update(tea.KeyMsg{Type: tea.KeyCtrlT})
+			v = m.view()
+			lines = strings.Split(ansi.Strip(v), "\n")
+			y = slices.IndexFunc(lines, func(s string) bool { return strings.Contains(s, "app2") })
+			if len(lines) > m.h || y < 0 || m.hit(5, y).item != 1 || m.hit(5, bar+h-2).item != -1 {
+				t.Fatalf("menu hit at row %d:\n%s", y, v)
+			}
+			m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+		}
+	}
+}
+
+func TestShortFormAndPrompt(t *testing.T) {
+	setup(t, "lab")
+	m := New(Options{Tenant: "lab"}).(*model)
+	sized(m, 45, 7)
+	m.Update(tea.KeyMsg{Type: tea.KeyCtrlA})
+	f := m.ov.(*hostForm)
+	f.in[fPort].SetValue("99999")
+	m.Update(tea.KeyMsg{Type: tea.KeyCtrlS})
+	v := m.view()
+	if strings.Count(v, "\n")+1 > m.h || !strings.Contains(v, "99999"+cellMark(0)) || !strings.Contains(v, "port must be") {
+		t.Fatal(v)
+	}
+	p := newPrompt("host key", "answer", false)
+	p.text = []string{"one", "two", "three", "four"}
+	m.ov = p
+	for _, err := range []string{"", "try again"} {
+		p.err = err
+		v = m.view()
+		if strings.Count(v, "\n")+1 > m.h || !strings.Contains(v, cellMark(0)) || !strings.Contains(v, err) || !strings.Contains(v, "pgup/pgdn") {
+			t.Fatal(v)
+		}
+	}
+}
+
+func TestTinyFrameInput(t *testing.T) {
+	m, mk := guestModel(t)
+	tb := mk("shell", m.tenant)
+	m.Update(tea.KeyMsg{Type: tea.KeyCtrlB})
+	sized(m, 63, 7)
+	if m.prefix || !strings.Contains(m.View(), "Enlarge window") {
+		t.Fatal("hidden list kept prefix or did not ask for room")
+	}
+	m.Update(digitKey("/web"))
+	if m.typing {
+		t.Fatal("hidden search accepted input")
+	}
+	sized(m, 63, 8)
+	m.Update(tea.KeyMsg{Type: tea.KeyCtrlT})
+	menu := m.ov
+	sized(m, 63, 7)
+	m.Update(tea.MouseMsg{X: 5, Y: 3, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
+	m.Update(tea.MouseMsg{X: 5, Y: 3, Button: tea.MouseButtonLeft, Action: tea.MouseActionRelease})
+	m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	if m.ov != menu || m.tenant != "app1" {
+		t.Fatal("hidden menu accepted input")
+	}
+	sized(m, 63, 8)
+	m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	m.switchTab(m.tabIndex(tb))
+	sized(m, 63, 6)
+	if strings.Contains(m.View(), "Enlarge window") {
+		t.Fatal("small session hidden")
+	}
+	m.Update(tea.KeyMsg{Type: tea.KeyCtrlB})
+	if !m.prefix {
+		t.Fatal("session lost prefix")
 	}
 }

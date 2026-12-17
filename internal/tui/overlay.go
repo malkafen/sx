@@ -115,6 +115,9 @@ func (p *prompt) view(w, h int) []string {
 	if len(p.text) == 0 {
 		return append([]string{""}, tail...)
 	}
+	if len(tail) > 1 && h-len(tail) < 2 {
+		tail = []string{input, tail[len(tail)-1]}
+	}
 	lines := strings.Split(ansi.Hardwrap(strings.Join(p.text, "\n"), w, true), "\n")
 	n := h - len(tail)
 	if len(lines) > n {
