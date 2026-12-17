@@ -37,6 +37,7 @@ history.
   longer be dialed as a new address.
 - Quitting sx now skips process groups of completed commands. Their group IDs
   may already belong to another session.
+- Reconnecting a pane never treats a deleted saved host name as a new address.
 - Password save prompts wait for open forms and ssh questions, even when several
   sessions end together.
 - Import `ProxyJump` routes in one pass even when gateways appear later in `~/.ssh/config`.

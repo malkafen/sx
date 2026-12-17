@@ -28,7 +28,7 @@ type pane struct {
 	sync        bool      // receives the keys typed in any sync pane of its tab
 	passthrough bool      // sends the prefix to this pane
 	roams       bool      // has been a guest: its size may be another tab's
-	missing     bool      // a restored pane whose saved host is gone, see hostGone
+	missing     bool      // the saved host is gone, see hostGone
 	text        []string  // a restored pane's saved lines, saved again as they are
 	textAt      time.Time // when they were captured
 	textShow    bool      // text not shown yet: written at the first relayout with the window's size

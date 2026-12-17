@@ -213,6 +213,7 @@ func (r Result) LostWhy() string {
 // Retry is the request that opens the session again.
 func (s *Session) Retry() Request {
 	r := s.req
+	r.SavedOnly = r.SavedOnly || s.named
 	r.Groups = nil
 	return r
 }
