@@ -14,7 +14,7 @@
 | ctrl+a / ctrl+e / ctrl+d | add (without connecting) / edit / delete a host |
 | `yy` / `dd` / `p` | vim-style: yank the host / delete it (confirm with `y`) and yank it / paste a copy of the yanked host into the current tenant |
 | ctrl+p | set or delete the host password |
-| Tab, shift+Tab | next / previous tenant |
+| Tab, shift+Tab | next / previous tenant. In the search line, Tab completes `@preset` and `+group` after a target |
 | ctrl+t | switch, create or delete tenants, edit [connection defaults and presets](configuration.md#connection-defaults-and-presets), change or lock the master password |
 | ctrl+x | import `~/.ssh/config`, add the Include to `~/.ssh/config`, diagnostics |
 | F1, `?` | all keys |
@@ -47,6 +47,11 @@ Type `web1 @vpn` in the search line to use a preset once. After a space and `@`,
 Tab completes the first matching preset. For a new address such as `10.0.1.15 @vpn +web`,
 the saved host keeps the preset by name. To assign or clear it later, use ctrl+e.
 The preset field appears once the tenant has presets. Blank fields show inherited values.
+
+Type `web1 +` to see groups used by hosts in the current tenant. Keep typing to narrow
+the list and press Tab to complete the first match. Groups already in the line are
+skipped. Both `+prod +w` and `+prod,w` complete the second group. You can also type
+a new group name in full.
 
 In the add/edit form, auth is a key/password choice (space, ←/→, k or p select
 it, no free text); Esc asks to discard changes if the form was touched.
