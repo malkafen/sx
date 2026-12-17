@@ -44,7 +44,8 @@ Text windows (help, import, doctor) scroll with `j` `k`, PgUp PgDn (`b` `f`), ct
 and `g` `G`.
 
 The USED column shows "open" for a host with a live session in any tab, otherwise how long
-ago its last session ended.
+ago its last session ended. A background session ending refreshes USED without moving
+the selection.
 
 The bottom border shows what Enter will do as you type. With hosts marked,
 Enter always returns to the list first, even if the search has no matches.

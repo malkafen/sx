@@ -355,11 +355,13 @@ func savedMsg(name, jump string) string {
 func (m *model) connDone(s *app.Session) tea.Cmd {
 	r := s.Result
 	t := s.Tenant()
-	if t == m.tenant {
-		m.reload(r.Host)
-	} else {
-		m.reload("")
+	name := ""
+	if h := m.selected(); h != nil && m.tab() == nil {
+		name = h.Name
+	} else if t == m.tenant {
+		name = r.Host
 	}
+	m.reload(name)
 	if !r.Authed {
 		m.restoreFilter()
 	}

@@ -36,6 +36,7 @@ history.
   selected row even when another host matches the filter exactly.
 - Ignore inline comments when importing `~/.ssh/config` so they cannot add
   spurious hosts or change connection settings.
+- Keep the selected host when a background session ends.
 - Marks follow renamed hosts and clear on deletion. A missing marked host can no
   longer be dialed as a new address.
 - Quitting sx now skips process groups of completed commands. Their group IDs

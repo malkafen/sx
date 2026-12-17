@@ -11,6 +11,7 @@ import (
 
 	"github.com/malkafen/sx/internal/app"
 	"github.com/malkafen/sx/internal/config"
+	"github.com/malkafen/sx/internal/history"
 	"github.com/malkafen/sx/internal/sysstat"
 )
 
@@ -737,6 +738,29 @@ func TestLastTabAcrossTenants(t *testing.T) {
 		if m.prefixCmd(digitKey(";")); m.tenant != s.tenant || m.tab() != s.want {
 			t.Fatalf("prefix ; #%d: tenant %s tab %v, want %s %v", i+1, m.tenant, m.tab(), s.tenant, s.want)
 		}
+	}
+}
+
+func TestBackgroundExitKeepsHostSelection(t *testing.T) {
+	setup(t, "lab")
+	for _, name := range []string{"web1", "web2"} {
+		if err := app.AddHost("lab", config.Host{Name: name, Host: name + ".example.com"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s, err := app.Prepare(app.Request{Tenant: "lab", Target: "web1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := New(Options{Tenant: "lab"}).(*model)
+	m.Update(tea.KeyMsg{Type: tea.KeyDown})
+	if err := history.Append("lab", history.Record{Host: "web1"}); err != nil {
+		t.Fatal(err)
+	}
+	s.Result = app.Result{Authed: true, Host: "web1"}
+	m.connDone(s)
+	if r := m.target(); r == nil || r.Target != "web2" || m.shown[0].LastUsed.IsZero() {
+		t.Fatalf("target %+v after refresh: %+v", r, m.shown)
 	}
 }
 
