@@ -157,7 +157,7 @@ work without one.
 | ← → / `h` `l`, PgUp PgDn | a page up / down |
 | `g` / `G`, Home / End | first / last host |
 | `/` | search line: fuzzy filter by name, address, groups, note, applied while typing; a word starting with `'` turns the line into words that must all match, `'word` as a case-insensitive substring, the rest fuzzily (`app.Filter`), and such a line is never an address; Enter returns to the list with the filter, Esc clears it and returns. A line `[user@]host[:port] [-p ..] [-i ..] [-J ..] [@preset] [-n name] [+group ..]` (with `@` or a space, or with no match) connects on Enter and is saved; `+prod +web` (or `+prod,web`) among the ssh options are groups and `-n name` the name of a new address, not ssh arguments, as `-g` and `-n` on the command line (`app.Request.SplitLine`). The search line is cleared when the connection starts (the list and the pick mode open empty afterwards) and comes back, open, if the login fails |
-| Enter | connect to the selected host |
+| Enter | in the list, connect to marked hosts or the selected row with `SavedOnly`. Double-click uses the same path. Only Enter in active search submits the line as a connection request |
 | ctrl+a | "new host" form: name, address, port, user, key, jump, groups, note, auth, password - **saves without connecting** |
 | ctrl+e | the same form for the selected host (rename, change address, key, groups) |
 | ctrl+d | delete the host (confirm with `y`) |

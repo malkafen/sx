@@ -459,6 +459,9 @@ func (m *model) close(o overlay) {
 // enterTenant makes t the active tenant and remembers it for the next start.
 // A shown tab of another tenant gives way to the host list.
 func (m *model) enterTenant(t string) {
+	if t != m.tenant {
+		m.search(false)
+	}
 	m.tenant = t
 	if x := m.tab(); x != nil && x.tenant != t {
 		m.active = 0
@@ -901,7 +904,7 @@ func (m *model) searchCompletion() completion {
 
 func (m *model) searchConnects() bool {
 	q := strings.TrimSpace(m.filter.Value())
-	return len(m.marked) == 0 && q != "" && !app.ExactQuery(q) &&
+	return m.typing && len(m.marked) == 0 && q != "" && !app.ExactQuery(q) &&
 		(len(m.shown) == 0 || strings.ContainsAny(q, "@ "))
 }
 
@@ -981,15 +984,6 @@ func (m *model) clearFilter(host string) {
 	}
 }
 
-func (m *model) hasHost(name string) bool {
-	for _, h := range m.all {
-		if h.Name == name {
-			return true
-		}
-	}
-	return false
-}
-
 // restoreFilter puts the address of a failed login back into the empty
 // search line and opens it, so that a typo can be fixed.
 func (m *model) restoreFilter() {
@@ -1005,15 +999,6 @@ func (m *model) restoreFilter() {
 // enter connects to the marked hosts, the selected host or the address
 // in the filter; in the pick mode into a new pane of the tab.
 func (m *model) enter() tea.Cmd {
-	r := m.target()
-	if r != nil {
-		name, gs, rest, err := r.SplitLine(r.Args)
-		if err != nil {
-			m.setErr(err)
-			return nil
-		}
-		r.Name, r.Groups, r.Args = name, gs, rest
-	}
 	var reqs []app.Request
 	m.retype = ""
 	if len(m.marked) > 0 {
@@ -1021,13 +1006,18 @@ func (m *model) enter() tea.Cmd {
 			reqs = append(reqs, app.Request{Tenant: m.tenant, Target: name, SavedOnly: true})
 		}
 		m.marked = nil
-	} else if r != nil {
-		reqs = []app.Request{*r}
-		if !m.hasHost(r.Target) || r.Preset != "" {
+	} else if r := m.target(); r != nil {
+		if !r.SavedOnly {
+			name, gs, rest, err := r.SplitLine(r.Args)
+			if err != nil {
+				m.setErr(err)
+				return nil
+			}
+			r.Name, r.Groups, r.Args = name, gs, rest
 			m.retype = m.filter.Value()
 		}
-	}
-	if len(reqs) == 0 {
+		reqs = []app.Request{*r}
+	} else {
 		return nil
 	}
 	m.clearFilter(reqs[0].Target)
@@ -1060,14 +1050,12 @@ func (m *model) openLocal() tea.Cmd {
 
 // target is the selected host or the address in the filter.
 func (m *model) target() *app.Request {
-	q := strings.TrimSpace(m.filter.Value())
-	h := m.selected()
-	if q != "" && !app.ExactQuery(q) && (h == nil || strings.ContainsAny(q, "@ ")) {
-		fields := strings.Fields(q)
+	if m.searchConnects() {
+		fields := strings.Fields(m.filter.Value())
 		return &app.Request{Tenant: m.tenant, Target: fields[0], Args: fields[1:]}
 	}
-	if h != nil {
-		return &app.Request{Tenant: m.tenant, Target: h.Name}
+	if h := m.selected(); h != nil {
+		return &app.Request{Tenant: m.tenant, Target: h.Name, SavedOnly: true}
 	}
 	return nil
 }
@@ -1120,6 +1108,7 @@ func (m *model) deleteConfirm(h *app.HostView, yank bool) overlay {
 			if err := app.RemoveHost(m.tenant, name); err != nil && !app.IsWarning(err) {
 				m.setErr(err)
 			} else {
+				m.search(false)
 				m.marked = slices.DeleteFunc(m.marked, func(x string) bool { return x == name })
 				if yank {
 					m.yank(h.Stored)
@@ -1839,6 +1828,9 @@ func (m *model) listView() string {
 		right = fmt.Sprintf("%d/%d hosts", len(m.shown), len(m.all))
 	}
 	hints := "enter connect · / search · space mark · ^a add · ^e edit · ^t tenants · f1 help · esc quit"
+	if len(m.shown) == 0 && m.filter.Value() != "" {
+		hints = "/ search · esc clear"
+	}
 	if n := len(m.marked); n > 0 {
 		right = fmt.Sprintf("%d marked · ", n) + right
 		hints = fmt.Sprintf("enter open %d in panes · space mark · esc unmark", n)

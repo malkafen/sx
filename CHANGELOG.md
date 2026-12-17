@@ -63,6 +63,8 @@ history.
 - Switching tabs by keyboard cancels a pending split just like clicking a tab.
 - An empty target in a command can no longer select the only saved host of a tenant.
 - Keep the active tab visible when the tab bar overflows.
+- Keep host filters separate from SSH commands when opening selected or marked
+  rows. Restore the full search line after a failed login to a saved host.
 
 ## [0.47.0] - 2026-12-16
 

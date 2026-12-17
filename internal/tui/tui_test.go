@@ -1529,6 +1529,98 @@ func TestExactNameFilterFollowsSelection(t *testing.T) {
 	check("web11")
 }
 
+func TestDoubleClickIgnoresSearchArguments(t *testing.T) {
+	setup(t, "lab")
+	for _, name := range []string{"web1", "web10"} {
+		h := config.Host{Name: name, Host: name + ".example.com", User: "user", Groups: []string{"prod"}}
+		if err := app.AddHost("lab", h); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, q := range []string{"web1 prod", "user@web"} {
+		m := New(Options{Tenant: "lab"}).(*model)
+		t.Cleanup(m.shutdown)
+		m.Update(digitKey("/" + q))
+		if len(m.shown) != 2 || m.shown[1].Name != "web10" {
+			t.Fatalf("%q: unexpected matches %v", q, m.shown)
+		}
+		for range 2 {
+			m.press(5, 5)
+			m.release(5, 5)
+		}
+		if m.conn == nil || m.conn.s == nil {
+			t.Fatalf("%q: no connection, %s", q, m.status)
+		}
+		if r := m.conn.s.Retry(); r.Target != "web10" || len(r.Args) != 0 || m.retype != "" {
+			t.Fatalf("%q: request %+v, retry %q", q, r, m.retype)
+		}
+	}
+}
+
+func TestFilteredListUsesSavedHostsOnly(t *testing.T) {
+	setup(t, "lab", "other")
+	if err := app.AddHost("lab", config.Host{Name: "web1", Host: "192.0.2.1"}); err != nil {
+		t.Fatal(err)
+	}
+	m := New(Options{Tenant: "lab", Filter: "web1"}).(*model)
+	t.Cleanup(m.shutdown)
+	m.Update(digitKey("/"))
+	m.Update(tea.KeyMsg{Type: tea.KeyTab})
+	m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	if m.conn != nil || strings.Contains(m.View(), "enter connects to") {
+		t.Fatal("inactive filter treated as an address in another tenant")
+	}
+	m.Update(tea.KeyMsg{Type: tea.KeyTab})
+	m.Update(tea.KeyMsg{Type: tea.KeyCtrlE})
+	m.ov.(*hostForm).in[fName].SetValue("api")
+	m.Update(tea.KeyMsg{Type: tea.KeyCtrlS})
+	if r := m.target(); r == nil || r.Target != "api" || !r.SavedOnly {
+		t.Fatalf("renamed host: %+v", r)
+	}
+	m.Update(digitKey("/api"))
+	m.Update(tea.KeyMsg{Type: tea.KeyCtrlD})
+	m.Update(digitKey("y"))
+	m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	if m.conn != nil || m.target() != nil {
+		t.Fatal("deleted host treated as an address")
+	}
+}
+
+func TestListRejectsStaleRow(t *testing.T) {
+	setup(t, "lab")
+	if err := app.AddHost("lab", config.Host{Name: "web1", Host: "192.0.2.1"}); err != nil {
+		t.Fatal(err)
+	}
+	m := New(Options{Tenant: "lab"}).(*model)
+	t.Cleanup(m.shutdown)
+	if err := app.RemoveHost("lab", "web1"); err != nil {
+		t.Fatal(err)
+	}
+	m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	if m.conn != nil || !strings.Contains(m.status, "not a saved host") {
+		t.Fatalf("stale row: %q", m.status)
+	}
+}
+
+func TestMarkedHostIgnoresIncompleteSearch(t *testing.T) {
+	setup(t, "lab")
+	if err := app.AddHost("lab", config.Host{Name: "web1", Host: "192.0.2.1"}); err != nil {
+		t.Fatal(err)
+	}
+	m := New(Options{Tenant: "lab"}).(*model)
+	t.Cleanup(m.shutdown)
+	m.Update(tea.KeyMsg{Type: tea.KeySpace})
+	m.Update(digitKey("/web1 -n"))
+	m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	if m.typing || m.conn != nil {
+		t.Fatal("first Enter did not return to the list")
+	}
+	m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	if m.conn == nil || m.conn.s == nil || m.conn.s.Host != "web1" || m.retype != "" {
+		t.Fatalf("marked host: %s, retry %q", m.status, m.retype)
+	}
+}
+
 func TestExactFilterDoesNotConnect(t *testing.T) {
 	setup(t, "lab")
 	for _, h := range []config.Host{{Name: "web1", Host: "10.0.1.15", Groups: []string{"prod"}}, {Name: "w-pr-od", Host: "10.0.2.1"}} {
@@ -1588,6 +1680,21 @@ func TestFailedLoginRestoresTypedAddress(t *testing.T) {
 	if m.filter.Value() != "u@bad.examplex" || !m.typing {
 		t.Fatalf("filter %q", m.filter.Value())
 	}
+}
+
+func TestFailedLoginRestoresSavedHostArguments(t *testing.T) {
+	setup(t, "lab")
+	if err := app.AddHost("lab", config.Host{Name: "bad.example", Host: "192.0.2.1"}); err != nil {
+		t.Fatal(err)
+	}
+	tm := start(t, Options{Tenant: "lab"})
+	waitFor(t, tm, "bad.example")
+	const line = "bad.example -p 2222 -- echo QA"
+	tm.Type("/" + line)
+	key(tm, tea.KeyEnter)
+	waitFor(t, tm, "Could not resolve hostname")
+	tm.Type("x")
+	waitFor(t, tm, line+"x")
 }
 
 // TestMouseConnectAndCopy double clicks a host and copies a drag over its
