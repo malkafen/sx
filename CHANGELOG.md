@@ -40,6 +40,7 @@ history.
 - A short SSH alias such as `lab.web` can no longer redirect a connection to
   another tenant's host when `web` exists in `lab`.
 - An empty target in a command can no longer select the only saved host of a tenant.
+- Keep the active tab visible when the tab bar overflows.
 
 ## [0.47.0] - 2026-12-16
 

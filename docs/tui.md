@@ -120,7 +120,9 @@ line at the edge instead of scrolling the tab bar away.
 Tabs: one sx runs many ssh sessions. The host list is the first tab, a small tab with its own
 colour named after the current tenant; Enter on it opens every new session in its own tab. A tab bar appears at the top
 while sessions are open, in calm tmux-like colours: dark text on copper for the tenant, on grey for
-the current tab and the focused pane, on green for a message, on red for an error. Each session
+the current tab and the focused pane, on green for a message, on red for an error.
+When the tabs no longer fit, the bar follows the active tab. An ellipsis marks hidden tabs
+or a shortened label. Each session
 tab shows `Z` while zoomed and `✓` / `✗`
 once every session of the tab has exited (success / failure). Tabs belong to the tenant they
 were opened in: switching to another tenant (Tab in the host list, `ctrl+t`, prefix `t`) shows

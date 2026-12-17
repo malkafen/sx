@@ -994,13 +994,72 @@ func (m *model) menuTenants() []string {
 }
 
 func (m *model) tabBar() string {
+	bar, _ := m.layoutTabBar(-1)
+	return bar
+}
+
+// tabAt is the index (as for switchTab, 0 = host list) of the tab whose
+// label in the tab bar holds column x, or -1.
+func (m *model) tabAt(x int) int {
+	_, hit := m.layoutTabBar(x)
+	return hit
+}
+
+func (m *model) layoutTabBar(x int) (string, int) {
+	right := ansi.Truncate(m.barRight(), m.rightMax(), "…")
+	room := max(0, m.w-lipgloss.Width(right))
+	parts := m.tabParts()
+	tabs := m.tenantTabs()
+	first := slices.Index(tabs, m.tab()) + 1
+	list := parts[0]
+	if first > 0 {
+		free := room - lipgloss.Width(parts[first]) - 1
+		if first < len(tabs) {
+			free-- // leave a cell for the right ellipsis
+		}
+		list = ansi.Truncate(list, max(0, free), "")
+		free -= lipgloss.Width(list)
+		for first > 1 {
+			free -= lipgloss.Width(parts[first-1]) + 1
+			if free < 0 {
+				break
+			}
+			first--
+		}
+	}
+
+	first = max(1, first)
 	sep := stBar.Foreground(lipgloss.Color("240")).Render("│")
-	left := strings.Join(m.tabParts(), sep)
-	right := m.barRight()
-	right = ansi.Truncate(right, m.rightMax(), "…")
-	left = ansi.Truncate(left, max(0, m.w-lipgloss.Width(right)), "…")
-	gap := stBar.Render(strings.Repeat(" ", max(0, m.w-lipgloss.Width(left)-lipgloss.Width(right))))
-	return left + gap + right
+	left := list
+	if first < len(parts) {
+		if first > 1 || list != parts[0] {
+			left += stBar.Render("…")
+		} else {
+			left += sep
+		}
+		left += strings.Join(parts[first:], sep)
+	}
+	end := lipgloss.Width(left)
+	if end > room {
+		left = ansi.Truncate(left, room, "…")
+		end = lipgloss.Width(left) - 1 // the ellipsis is not a tab
+	}
+
+	hit := -1
+	if x >= 0 && x < end {
+		col := lipgloss.Width(list)
+		if x < col {
+			hit = 0
+		}
+		for i := first; i < len(parts) && x > col; i++ {
+			col += 1 + lipgloss.Width(parts[i])
+			if x < col {
+				hit = m.tabIndex(tabs[i-1])
+			}
+		}
+	}
+	gap := stBar.Render(strings.Repeat(" ", room-lipgloss.Width(left)))
+	return left + gap + right, hit
 }
 
 // rightMax is the width the right end of the tab bar may take: half the
@@ -1010,35 +1069,6 @@ func (m *model) rightMax() int {
 		return max(0, m.w-12)
 	}
 	return max(0, m.w/2)
-}
-
-// tabAt is the index (as for switchTab, 0 = host list) of the tab whose
-// label in the tab bar holds column x, or -1.
-func (m *model) tabAt(x int) int {
-	i := m.partAt(x)
-	if i <= 0 {
-		return i
-	}
-	return m.tabIndex(m.tenantTabs()[i-1])
-}
-
-// partAt is the position of the label in the tab bar that holds column x,
-// or -1.
-func (m *model) partAt(x int) int {
-	parts := m.tabParts()
-	end := lipgloss.Width(strings.Join(parts, "│"))
-	if avail := m.w - lipgloss.Width(ansi.Truncate(m.barRight(), m.rightMax(), "…")); end > avail {
-		end = avail - 1 // the cut ends with "…"
-	}
-	from := 0
-	for i, s := range parts {
-		to := from + lipgloss.Width(s)
-		if x >= from && x < min(to, end) {
-			return i
-		}
-		from = to + 1 // the separator
-	}
-	return -1
 }
 
 // tabParts are the labels of the tab bar, the host list (the tenant) first.
