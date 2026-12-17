@@ -115,8 +115,9 @@ host is done. Output is held in fixed-size blocks and encoded incrementally; --n
 releases a host's blocks after writing it. -T time (30, 90s, 5m): SIGTERM to ssh when it runs out,
 SIGKILL and closed pipes 2 s later, exit 124 (`timeout(1)`), output so far kept. -M size (65536, 64k, 1m): the first bytes of stdout and of stderr of a
 host, cut at a UTF-8 character, the rest dropped while the command runs on. -g groups: the hosts in any of the groups, sorted by name, -P at a
-time (10), no stdin, ssh questions refused, one master password for all (tty or SX_MASTER);
-lines prefixed "name | "; exit 0 if all exited 0, else 1 (2: nothing ran). Usage error
+time (10), no stdin, ssh questions refused, one master password for all (tty or SX_MASTER).
+Group preparation reuses the tenant settings and SSH base arguments within one invocation.
+Lines prefixed "name | ". Exit 0 if all exited 0, else 1 (2: nothing ran). Usage error
 (64): --json as a word of the command (a quoted command passes it on), or a long sx run
 option (-json, --tenant, ...) among the ssh options of a target.
 
