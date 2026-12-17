@@ -546,12 +546,16 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if c := m.statsFocus(); c != nil {
 		cmd = tea.Batch(cmd, c)
 	}
-	if c := m.saveCheck(); c != nil {
-		cmd = tea.Batch(cmd, c)
-	}
 	m.showAsk()
-	if m.openWait && m.ov == nil {
+	queued := m.openWait && m.ov == nil
+	if queued {
 		cmd = tea.Batch(cmd, m.nextOpen())
+	}
+	// Output alone never changes the layout, but a queued request can switch tabs.
+	if _, output := msg.(paneOutputMsg); !output || queued {
+		if c := m.saveCheck(); c != nil {
+			cmd = tea.Batch(cmd, c)
+		}
 	}
 	if !hadOv && m.ov != nil {
 		m.ovGen = gen

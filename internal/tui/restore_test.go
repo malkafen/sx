@@ -254,7 +254,13 @@ func TestRestoreOpenQueueWaitsForTenantConfirmation(t *testing.T) {
 
 func TestRestoreOpenQueueWaitsForOtherWindow(t *testing.T) {
 	setup(t, "lab")
-	m := New(Options{Tenant: "lab"}).(*model)
+	m := New(Options{Tenant: "lab", Restore: newStore(t)}).(*model)
+	p := prepared(t, app.Request{Tenant: "lab", Local: true})
+	defer p.scr.close()
+	p.t = &tab{tenant: "lab", num: 1, root: &node{p: p}, focus: p}
+	m.insertTab(p.t)
+	m.switchTab(1)
+	m.sig = m.layoutSig()
 	m.redo = &batch{keep: true}
 	m.openRequest(Options{Tenant: "lab", Filter: "web"})
 	m.ov = &text{ttl: "help"}
@@ -263,6 +269,9 @@ func TestRestoreOpenQueueWaitsForOtherWindow(t *testing.T) {
 		t.Fatalf("queued %d, want 1", len(m.opens))
 	}
 	m.Update(digitKey("q"))
+	if m.active != 0 || m.saveGen != 1 || m.sig != m.layoutSig() {
+		t.Fatal("the queued switch to the host list did not schedule a save")
+	}
 	if len(m.opens) != 0 || m.ov != nil || m.filter.Value() != "web" {
 		t.Fatalf("queued %d, overlay %T, filter %q", len(m.opens), m.ov, m.filter.Value())
 	}
@@ -382,6 +391,10 @@ func TestSaveDebounce(t *testing.T) {
 		p.t = tb
 		m.insertTab(tb)
 	})
+	m.Update(paneOutputMsg{p})
+	if !p.t.activity {
+		t.Fatal("hidden output did not mark the tab")
+	}
 	change(func(m *model) {})
 	if m.saveGen != 1 {
 		t.Fatalf("%d saves scheduled for one change", m.saveGen)
@@ -716,5 +729,24 @@ func TestRestorePreset(t *testing.T) {
 	got := m.restoredPane(snapPane(p, true), time.Now()).s.Retry()
 	if got.Preset != "vpn" {
 		t.Fatalf("restored %+v", got)
+	}
+}
+
+func BenchmarkPaneOutputWithRestore(b *testing.B) {
+	for _, n := range []int{1, 10, 100} {
+		b.Run(fmt.Sprint(n), func(b *testing.B) {
+			m := &model{tenant: "lab", restore: &resurrect.Store{}}
+			for i := range n {
+				p := &pane{s: app.Restored(app.Request{Tenant: "lab", Target: "web"}, true), scr: &screen{}}
+				p.t = &tab{tenant: "lab", num: i + 1, name: "web", root: &node{p: p}, focus: p}
+				m.tabs = append(m.tabs, p.t)
+			}
+			m.sig = m.layoutSig()
+			msg := paneOutputMsg{m.tabs[n-1].focus}
+			b.ReportAllocs()
+			for b.Loop() {
+				m.Update(msg)
+			}
+		})
 	}
 }

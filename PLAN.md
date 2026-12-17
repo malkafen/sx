@@ -286,6 +286,8 @@ local shell), optionally its last lines, and brings them back at start (`interna
   meanwhile are queued (`m.opens`) and opened afterwards, the start target first in its own
   tenant; after every finished login, and after a request that connects nothing (an ambiguous target), the next one goes while
   no batch and no login runs. Requests arriving while the queue is not empty join it.
+- `Update` checks the layout signature after running queued requests, which may switch tabs.
+  Pane output alone skips this check because the signature excludes screen contents.
 - Saving (all in `Update`, the write in a `tea.Cmd`, ordered by a sequence number so a late
   older write is dropped): 2 s after an update that changed the layout's signature (JSON of the
   snapshot; a generation counter keeps one save per burst), every `restore_interval` (each save
