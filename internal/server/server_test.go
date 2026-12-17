@@ -12,6 +12,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/creack/pty"
 )
 
 // waitLimit bounds the waits of these tests; generous, as on a loaded
@@ -193,6 +195,27 @@ func TestServerEarlyExit(t *testing.T) {
 	if r := a.end(t); r.Code != 64 || !strings.Contains(a.out.String(), "bad tenant") {
 		t.Fatalf("%+v %q", r, a.out.String())
 	}
+	<-done
+}
+
+func TestServerResizeClose(t *testing.T) {
+	ptmx, tty, err := pty.Open()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tty.Close()
+	s := &server{pty: ptmx}
+	s.resize(36, 120, false)
+	if rows, cols, err := pty.Getsize(tty); err != nil || rows != 36 || cols != 120 {
+		t.Errorf("size %dx%d, error %v", rows, cols, err)
+	}
+
+	done := make(chan struct{})
+	go func() {
+		s.resize(24, 80, false)
+		close(done)
+	}()
+	ptmx.Close()
 	<-done
 }
 

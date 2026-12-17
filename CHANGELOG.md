@@ -29,6 +29,7 @@ history.
 
 ### Fixed
 
+- Avoid a race between resizing the terminal and closing it when the TUI exits.
 - Exit status no longer covers the final line of command output.
 - Shrinking and expanding an idle pane keeps its output and cursor position.
 - Copying text from a pane keeps line breaks and spaces at the right edge,
