@@ -47,6 +47,12 @@ argv, plain files or the environment of ssh: ssh gets the stored password throug
 Askpass uses a private runtime directory, falling back to the system temporary directory
 when the socket path is too long.
 
+## Importing jump hosts
+
+When importing `~/.ssh/config` with ctrl+x, a `ProxyJump` can name a host already
+in the tenant or a `Host` block anywhere in the file. sx keeps existing hosts
+and skips routes that contain a loop or a missing gateway.
+
 ## Connection defaults and presets
 
 In **ctrl+t → connection defaults & presets → connection defaults**, enter the SSH user

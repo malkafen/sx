@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -39,18 +40,29 @@ func ImportSSHConfig(t, file string) (*ImportResult, error) {
 	imported, warns := sshconfig.Parse(r)
 	res := &ImportResult{Warnings: warns}
 	err = editHosts(t, func(f *config.HostsFile) error {
-		for _, im := range imported {
+		candidates := *f
+		candidates.Hosts = slices.Clone(f.Hosts)
+		reasons := make([]string, len(imported))
+		for i, im := range imported {
 			res.Warnings = append(res.Warnings, im.Warnings...)
-			if f.Find(im.Host.Name) != nil {
-				res.Skipped = append(res.Skipped, Skip{im.Host.Name, "name exists"})
+			if candidates.Find(im.Host.Name) != nil {
+				reasons[i] = "name exists"
+			} else if err := im.Host.Validate(); err != nil {
+				reasons[i] = err.Error()
+			} else {
+				candidates.Hosts = append(candidates.Hosts, im.Host)
+			}
+		}
+		for i, im := range imported {
+			if reasons[i] != "" {
+				res.Skipped = append(res.Skipped, Skip{im.Host.Name, reasons[i]})
 				continue
 			}
-			f.Hosts = append(f.Hosts, im.Host)
-			if err := f.Validate(); err != nil {
-				f.Hosts = f.Hosts[:len(f.Hosts)-1]
+			if _, err := candidates.Chain(im.Host.Name); err != nil {
 				res.Skipped = append(res.Skipped, Skip{im.Host.Name, err.Error()})
 				continue
 			}
+			f.Hosts = append(f.Hosts, im.Host)
 			res.Added = append(res.Added, im.Host.Name)
 		}
 		if len(res.Added) == 0 {

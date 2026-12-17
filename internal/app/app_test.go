@@ -841,6 +841,55 @@ func TestPrepareExistingAddress(t *testing.T) {
 	}
 }
 
+func TestImportJumpChains(t *testing.T) {
+	setup(t)
+	file := filepath.Join(t.TempDir(), "config")
+	cfg := `Host web1
+  HostName 192.0.2.1
+  ProxyJump gateway
+Host gateway
+  HostName 192.0.2.2
+  ProxyJump edge
+Host edge
+  HostName 192.0.2.3
+Host via-invalid
+  ProxyJump invalid
+Host invalid
+  Port 99999
+Host loop1
+  ProxyJump loop2
+Host loop2
+  ProxyJump loop1
+Host via-loop
+  ProxyJump loop1
+Host edge
+  HostName 192.0.2.4
+`
+	if err := os.WriteFile(file, []byte(cfg), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	res, err := ImportSSHConfig("lab", file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(res.Added, []string{"web1", "gateway", "edge"}) || len(res.Skipped) != 6 {
+		t.Fatalf("import: %+v", res)
+	}
+	for i, want := range []string{"not found", "invalid port", "jump loop", "jump loop", "jump loop", "name exists"} {
+		if !strings.Contains(res.Skipped[i].Reason, want) {
+			t.Errorf("skipped %v, want %q", res.Skipped[i], want)
+		}
+	}
+	f, err := config.LoadHosts("lab")
+	if err != nil {
+		t.Fatal(err)
+	}
+	chain, err := f.Chain("web1")
+	if err != nil || len(chain) != 3 || chain[0].Host != "192.0.2.1" || chain[1].Host != "192.0.2.2" || chain[2].Host != "192.0.2.3" {
+		t.Fatalf("chain: %+v, %v", chain, err)
+	}
+}
+
 func TestImportSkipReasons(t *testing.T) {
 	setup(t)
 	if err := AddHost("lab", config.Host{Name: "web1", Host: "w.lan"}); err != nil {
