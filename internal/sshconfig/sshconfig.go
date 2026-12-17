@@ -33,12 +33,13 @@ func q(v string) string {
 }
 
 // Generate renders ssh_config for all tenants. Short aliases are added only for
-// names unique across tenants.
+// names that are unique across tenants and do not match a qualified alias.
 func Generate(all map[string]*config.HostsFile) []byte {
 	count := map[string]int{}
-	for _, f := range all {
+	for t, f := range all {
 		for _, h := range f.Hosts {
 			count[h.Name]++
+			count[config.Alias(t, h.Name)]++
 		}
 	}
 	tenants := make([]string, 0, len(all))

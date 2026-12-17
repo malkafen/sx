@@ -13,6 +13,11 @@ history.
 - Per-tenant SSH defaults and named presets for user, port, key and jump hosts.
   Configure them with ctrl+t and select one with `@name` or `--preset name`.
 
+### Fixed
+
+- A short SSH alias such as `lab.web` can no longer redirect a connection to
+  another tenant's host when `web` exists in `lab`.
+
 ## [0.47.0] - 2026-12-16
 
 ### Added
