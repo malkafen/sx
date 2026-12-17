@@ -24,26 +24,33 @@ SVG
     [ "$n" -ne "$step" ] || color='#99dfcd'
     echo "<rect x='$((868 + n*44))' y='51' width='36' height='6' rx='3' fill='$color'/>"
   done
-  if [ "$step" = 4 ]; then
-    cat <<SVG
-<g font-size="20" font-weight="700" fill="#cde4e6">
-  <rect x="594" y="35" width="85" height="36" rx="8" fill="#324857"/>
-  <text x="636" y="60" text-anchor="middle">Ctrl+B</text>
-  <text x="692" y="60">then</text>
-  <rect x="745" y="35" width="40" height="36" rx="8" fill="#324857"/>
-  <text x="765" y="60" text-anchor="middle">A</text>
-</g>
-SVG
-  fi
+  case $step:$pointer in
+    1:*) keys 'Space' '× 3' 'Enter' ;;
+    2:open) ;;
+    2:*) keys 'Ctrl+B' 'then' 'a' ;;
+    3:share) keys 'Ctrl+B' 'then' 'A' ;;
+  esac
   case $pointer in
-    web)     note 740 316 '3 matching hosts' 'M720 307 Q660 307 605 279 m3 13 l-3 -13 13 -3' ;;
-    version) note 475 321 'web3 is one release behind' 'M454 312 Q360 314 264 279 m6 14 l-6 -14 14 -5' ;;
-    log)     note 555 289 'web3 rolled back to 1.8.3' 'M533 280 Q456 280 388 225 m3 14 l-3 -14 15 -2' ;;
-    agent)   note 574 297 'Read-only access' 'M793 289 Q937 282 937 175 m-10 12 l10 -12 10 12' ;;
-    -) ;;
+    marked)  note 565 195 '3 selected' 'M700 187 Q757 183 804 158 m-5 14 l5 -14 -14 -3' ;;
+    version) note 400 393 'web3 is one release behind' 'M380 385 Q268 370 137 386 m12 9 l-12 -9 10 -11' ;;
+    read)    note 685 258 'The agent sees this pane' 'M664 249 Q583 239 574 172 m-8 13 l8 -13 11 11' ;;
+    group)   note 539 349 'One result per version' 'M514 340 Q438 340 330 306 m7 14 l-7 -14 14 -5' ;;
+    -|open|share) ;;
     *) exit 1 ;;
   esac
   echo '</svg>'
+}
+
+keys() {
+  cat <<SVG
+<g font-size="20" font-weight="700" fill="#cde4e6" text-anchor="middle">
+  <rect x="638" y="35" width="85" height="36" rx="8" fill="#324857"/>
+  <text x="680" y="60">$1</text>
+  <text x="760" y="60">$2</text>
+  <rect x="797" y="35" width="74" height="36" rx="8" fill="#324857"/>
+  <text x="834" y="60">$3</text>
+</g>
+SVG
 }
 
 note() {
