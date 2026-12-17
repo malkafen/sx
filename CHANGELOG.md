@@ -15,6 +15,8 @@ history.
 
 ### Fixed
 
+- Quitting sx now skips process groups of completed commands. Their group IDs
+  may already belong to another session.
 - A queued switch to the host list now schedules a layout save as soon as it runs.
   Pane output alone no longer makes sx check every tab for layout changes.
 - If the newest snapshot is damaged, sx saves the recovered layout again before

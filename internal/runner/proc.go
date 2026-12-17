@@ -214,19 +214,28 @@ func (p *Proc) Resize(rows, cols int) { _ = pty.Setsize(p.pty, size(rows, cols))
 // ssh has already exited.
 func (p *Proc) Kill() {
 	p.killOnce.Do(func() {
-		if p.cmd.Process == nil {
+		if p.cmd.Process == nil || !p.signalGroup(syscall.SIGHUP) {
 			return
 		}
-		pgid := -p.cmd.Process.Pid
-		_ = syscall.Kill(pgid, syscall.SIGHUP)
 		go func() {
 			select {
 			case <-p.done:
 			case <-time.After(killGrace):
-				_ = syscall.Kill(pgid, syscall.SIGKILL)
+				p.signalGroup(syscall.SIGKILL)
 			}
 		}()
 	})
+}
+
+// A finished pane can outlive its process group ID. The timer and Done
+// can also become ready together, so check Done before either signal.
+func (p *Proc) signalGroup(sig syscall.Signal) bool {
+	select {
+	case <-p.done:
+		return false
+	default:
+		return syscall.Kill(-p.cmd.Process.Pid, sig) == nil
+	}
 }
 
 // Attach sends the collected and all further output to w and returns a

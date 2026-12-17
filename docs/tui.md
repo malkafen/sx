@@ -249,8 +249,9 @@ attaches again from any terminal (another attached terminal is detached then). A
 that takes no output for 10 seconds (its connection hung) is detached too, so the sessions go
 on and another terminal can attach. `sx web1`,
 `sx -t lab` or `sx -f prod` with sx already running opens that in the running sx. Quitting sx
-(Esc on the host list) ends the server and every session. sx started inside a local shell of
-sx runs on its own, without the server. `detach: false` in `config.yaml` turns this off: then
+(Esc on the host list) ends the server and all live sessions. Panes showing the output
+of completed commands receive no further signals. sx started inside a local shell of sx
+runs on its own, without the server. `detach: false` in `config.yaml` turns this off: then
 closing the terminal (SIGHUP) closes the sessions without asking and restores the terminal; a
 login still in progress is cancelled too, so its ssh does not outlive sx.
 
