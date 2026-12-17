@@ -4,7 +4,7 @@
 bastion: keyuser (key ~/.ssh/k), pwuser (password); target: pwuser (password),
 reachable only through bastion.
 """
-import fcntl, glob, os, pty, re, select, signal, struct, subprocess, termios, time
+import fcntl, glob, json, os, pty, re, select, signal, struct, subprocess, termios, time
 
 SX = "/sx/sx"
 M = "Master-Pass-0042"
@@ -306,6 +306,12 @@ r = subprocess.run([SX, "run", "-t", "global", "-g", "it", "--", "hostname"],
                    stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=60, env=env)
 ok(r.returncode == 0 and re.search(r"(?m)^bastion \| bastion$", r.stdout) and re.search(r"(?m)^target  \| target$", r.stdout),
    "sx run -g: both hosts, the vault one with SX_MASTER", r)
+r = subprocess.run([SX, "run", "-t", "global", "--hosts", "target,bastion", "--and", "it",
+                    "--diff", "--json", "--", "echo SAME"],
+                   stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=60, env=env)
+groups = json.loads(r.stdout) if r.returncode == 0 else []
+ok(len(groups) == 1 and groups[0]["hosts"] == ["bastion", "target"] and groups[0]["stdout"] == "SAME\n",
+   "sx run --diff groups matching results through the bastion", r)
 src = HOME + "/cp-src.txt"
 open(src, "w").write("CP-DATA\n")
 r = subprocess.run([SX, "cp", "-t", "global", src, "target:/tmp/cp.txt"],

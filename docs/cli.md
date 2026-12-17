@@ -4,7 +4,7 @@
 sx [-t tenant] [--preset name] [-f filter] [-n name] [-g groups] [target [ssh options]]
 sx [-t tenant] [--preset name] target [ssh options] -- command
 sx -l [--json] [-t tenant] [filter]
-sx run [--dry-run] [-t tenant] [--preset name] [--json|--ndjson] [-T time] [-M size] [-P n] (target [ssh options] | -g groups | --regex pattern | --hosts names) [--and groups] [--exclude groups] -- command
+sx run [--dry-run|--diff] [-t tenant] [--preset name] [--json|--ndjson] [-T time] [-M size] [-P n] (target [ssh options] | -g groups | --regex pattern | --hosts names) [--and groups] [--exclude groups] -- command
 sx cp [-t tenant] [--preset name] [-r] [-p] source... target
 ```
 
@@ -139,6 +139,25 @@ the vault stays closed. A subsequent run reads the configuration again.
   among the ssh options after a target are an error too, and so are `-T 30` and `-M 64k`
   there (ssh's `-T` would run `30` on the host).
 - A saved host named `run` is reached as `sx -t tenant run`.
+
+### Comparing results
+
+```sh
+sx run -g web --diff -- nginx -v
+sx run --hosts web1,web2,web3 --diff --json -- uname -r
+```
+
+`--diff` waits for the selection to finish and prints matching results once,
+largest group first. Ties follow the first host name. It compares stdout and
+stderr separately, including whitespace and bytes beyond the `-M` limit. Exit
+codes, timeouts, truncation and sx errors also distinguish results. A difference
+alone does not change the exit status. A failed host still makes sx exit 1.
+
+Text shows the host count, names, exit code and any output on stdout, with the
+two streams labeled. JSON gives an array of objects with `count`, `hosts`,
+`exit`, `stdout`, `stderr` and the usual optional error and timeout fields.
+Use `-M` to bound retained output per stream per host. Use a group, regex or
+host list. `--diff` cannot be combined with `--ndjson` or `--dry-run`.
 
 ## Copying files
 

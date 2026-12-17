@@ -85,7 +85,7 @@ The person opts in per pane or tab, sees it, and the agent only reads.
 ```
 sx [-t tenant] [--preset name] [-f filter] [-n name] [-g groups] [target [ssh options] [-- command]]
 sx -l [--json] [-t tenant] [filter]
-sx run [--dry-run] [-t tenant] [--preset name] [--json|--ndjson] [-T time] [-M size] [-P n] (target [ssh options] | -g groups | --regex pattern | --hosts names) [--and groups] [--exclude groups] -- command
+sx run [--dry-run|--diff] [-t tenant] [--preset name] [--json|--ndjson] [-T time] [-M size] [-P n] (target [ssh options] | -g groups | --regex pattern | --hosts names) [--and groups] [--exclude groups] -- command
 sx cp [-t tenant] [--preset name] [-r] [-p] source... target
 
   -t, --tenant <t>   tenant (default: the last used one, else global);
@@ -122,6 +122,8 @@ Missing names never connect automatically. The TUI offers suggestions. For comma
 --regex selects full saved names with a Go regexp and uses group semantics.
 --hosts selects exact names. --and requires all named groups, --exclude skips any
 listed group. Preview and execution use the same sorted, deduplicated selection.
+--diff groups results by SHA-256 of each complete output stream, exit code, timeout,
+truncation and sx error. It buffers the retained output until all hosts finish.
 Group preparation reuses the tenant settings and SSH base arguments within one invocation.
 Lines prefixed "name | ". Exit 0 if all exited 0, else 1 (2: nothing ran). Usage error
 (64): --json as a word of the command (a quoted command passes it on), or a long sx run

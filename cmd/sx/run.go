@@ -2,9 +2,11 @@ package main
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"errors"
 	"flag"
 	"fmt"
+	"hash"
 	"io"
 	"os"
 	"regexp"
@@ -24,12 +26,13 @@ import (
 )
 
 const runUsage = `usage: sx run [--dry-run] [-t tenant] [--preset name] [--json|--ndjson] [-T time] [-M size] target [ssh-options] -- command
-       sx run [--dry-run] [-t tenant] [--preset name] [--json|--ndjson] [-T time] [-M size] [-P n] (-g groups | --regex pattern | --hosts names) [--and groups] [--exclude groups] -- command
+       sx run [--dry-run] [-t tenant] [--preset name] [--json|--ndjson] [-T time] [-M size] [--diff] [-P n] (-g groups | --regex pattern | --hosts names) [--and groups] [--exclude groups] -- command
 
 Runs a command without the TUI on one host or, in parallel, on the hosts of
 groups; group lines start with "host | ". Options of sx run go before the
 target or --.
 
+      --diff           group matching results in text or JSON
       --dry-run        preview routes without ssh or vault access
       --preset <name>  use a connection preset of this tenant
   -t, --tenant <t>     tenant (default: last used, else global)
@@ -62,16 +65,18 @@ and the vault master password comes from SX_MASTER.
 `
 
 type runResult struct {
-	Host       string `json:"host"`
-	Exit       int    `json:"exit"`
-	Stdout     string `json:"stdout"`
-	Stderr     string `json:"stderr"`
-	DurationMs int64  `json:"duration_ms"`
-	TimedOut   bool   `json:"timed_out,omitempty"`
-	Truncated  bool   `json:"truncated,omitempty"`
-	Error      string `json:"error,omitempty"`
-	outData    *outputChunks
-	errData    *outputChunks
+	Host             string `json:"host"`
+	Exit             int    `json:"exit"`
+	Stdout           string `json:"stdout"`
+	Stderr           string `json:"stderr"`
+	DurationMs       int64  `json:"duration_ms"`
+	TimedOut         bool   `json:"timed_out,omitempty"`
+	Truncated        bool   `json:"truncated,omitempty"`
+	Error            string `json:"error,omitempty"`
+	hosts            []string
+	outHash, errHash [sha256.Size]byte
+	outData          *outputChunks
+	errData          *outputChunks
 }
 
 // timeoutFlag is a duration given as seconds (30) or with a unit (90s, 5m).
@@ -258,7 +263,7 @@ func runSub(args []string, stdout, stderr io.Writer) int {
 		sel.Pattern = re
 		return nil
 	})
-	var asJSON, ndjson, dryRun bool
+	var asJSON, ndjson, dryRun, diff bool
 	var timeout timeoutFlag
 	var maxOut sizeFlag
 	parallel := 10
@@ -277,6 +282,7 @@ func runSub(args []string, stdout, stderr io.Writer) int {
 	for _, n := range []string{"M", "max-output"} {
 		fs.Var(&maxOut, n, "")
 	}
+	fs.BoolVar(&diff, "diff", false, "")
 	fs.BoolVar(&dryRun, "dry-run", false, "")
 	fs.BoolVar(&asJSON, "json", false, "")
 	fs.BoolVar(&ndjson, "ndjson", false, "")
@@ -319,6 +325,12 @@ func runSub(args []string, stdout, stderr io.Writer) int {
 	}
 	if (filtered || len(sel.Hosts) > 0 || sel.Pattern != nil) && !sep {
 		return usageErr("selection needs -- before the command")
+	}
+	if diff && !sel.Active() {
+		return usageErr("--diff needs -g, --hosts or --regex")
+	}
+	if diff && (dryRun || ndjson) {
+		return usageErr("--diff conflicts with --dry-run and --ndjson")
 	}
 	var command []string
 	if sel.Active() {
@@ -380,8 +392,10 @@ func runSub(args []string, stdout, stderr io.Writer) int {
 			r.outData, r.errData = nil, nil
 		}
 	}
-	results := runAll(t, jobs, parallel, int64(maxOut), asJSON || ndjson, sel.Active(), emit, stdout, stderr)
-	if asJSON {
+	results := runAll(jobs, parallel, int64(maxOut), asJSON || ndjson || diff, diff, sel.Active(), emit, stdout, stderr)
+	if diff {
+		emitErr = writeDiff(stdout, results, asJSON)
+	} else if asJSON {
 		emitErr = writeJSONResults(stdout, results)
 	}
 	if emitErr != nil {
@@ -403,13 +417,13 @@ func runSub(args []string, stdout, stderr io.Writer) int {
 	if len(failed) == 0 {
 		return 0
 	}
-	if !asJSON && !ndjson {
+	if !asJSON && !ndjson && !diff {
 		fmt.Fprintf(stderr, "sx: %d of %d hosts failed: %s\n", len(failed), len(results), strings.Join(failed, ", "))
 	}
 	return 1
 }
 
-var runLongFlags = []string{"dry-run", "json", "ndjson", "tenant", "preset", "groups", "regex", "hosts", "and", "exclude", "parallel", "timeout", "max-output"}
+var runLongFlags = []string{"diff", "dry-run", "json", "ndjson", "tenant", "preset", "groups", "regex", "hosts", "and", "exclude", "parallel", "timeout", "max-output"}
 
 // runShortFlags are options of sx run that are also ssh options without a
 // value; ssh would take their value as the remote command.
@@ -509,10 +523,10 @@ func runJobs(t, preset string, sel app.Selection, rest, command []string, timeou
 func stdinTerminal() bool { return term.IsTerminal(int(os.Stdin.Fd())) }
 
 // runAll runs the jobs, at most parallel at a time, without stdin and with
-// ssh questions refused. Output is collected for JSON, else streamed line
+// ssh questions refused. Output is collected for JSON or --diff, else streamed line
 // by line, with the host name in front for a group. emit, if set, gets each
 // result as soon as it is final.
-func runAll(t string, jobs []app.Prepared, parallel int, maxOut int64, asJSON, prefix bool, emit func(*runResult), stdout, stderr io.Writer) []runResult {
+func runAll(jobs []app.Prepared, parallel int, maxOut int64, capture, diff, prefix bool, emit func(*runResult), stdout, stderr io.Writer) []runResult {
 	results := make([]runResult, len(jobs))
 	width := 0
 	for _, j := range jobs {
@@ -526,7 +540,7 @@ func runAll(t string, jobs []app.Prepared, parallel int, maxOut int64, asJSON, p
 		r.Host = j.Host
 		if j.Err != nil {
 			r.Exit, r.Error = exitNotRun, j.Err.Error()
-			if !asJSON {
+			if !capture {
 				mu.Lock()
 				fmt.Fprintf(stderr, "%-*s | sx: %v\n", width, j.Host, j.Err)
 				mu.Unlock()
@@ -545,7 +559,7 @@ func runAll(t string, jobs []app.Prepared, parallel int, maxOut int64, asJSON, p
 			var ob, eb outputChunks
 			var po, pe *lineWriter
 			switch {
-			case asJSON:
+			case capture:
 				out, errOut = &ob, &eb
 			case prefix:
 				p := fmt.Sprintf("%-*s | ", width, j.Host)
@@ -555,12 +569,21 @@ func runAll(t string, jobs []app.Prepared, parallel int, maxOut int64, asJSON, p
 				out, errOut = stdout, stderr
 			}
 			cout, cerr, done := capped(maxOut, out, errOut)
+			var oh, eh hash.Hash
+			if diff {
+				oh, eh = sha256.New(), sha256.New()
+				cout, cerr = io.MultiWriter(oh, cout), io.MultiWriter(eh, cerr)
+			}
 			start := time.Now()
 			code, err := j.Session.Run(nil, cout, cerr, false)
 			r.DurationMs = time.Since(start).Milliseconds()
 			c := done()
+			if diff {
+				oh.Sum(r.outHash[:0])
+				eh.Sum(r.errHash[:0])
+			}
 			r.Exit = code
-			if asJSON {
+			if capture {
 				r.outData, r.errData = &ob, &eb
 			}
 			if po != nil {
@@ -569,7 +592,7 @@ func runAll(t string, jobs []app.Prepared, parallel int, maxOut int64, asJSON, p
 			}
 			if c != "" {
 				r.Truncated = true
-				if !asJSON {
+				if !capture {
 					fmt.Fprintln(errOut, strings.TrimPrefix(c, "\n"))
 				}
 			}
@@ -578,7 +601,7 @@ func runAll(t string, jobs []app.Prepared, parallel int, maxOut int64, asJSON, p
 			} else if err != nil {
 				r.Exit, r.Error = exitNotRun, err.Error()
 			}
-			if err != nil && !asJSON {
+			if err != nil && !capture {
 				fmt.Fprintf(errOut, "sx: %s\n", r.Error)
 			}
 			if emit != nil {
