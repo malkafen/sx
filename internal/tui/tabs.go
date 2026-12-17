@@ -1148,7 +1148,7 @@ func (m *model) barRight() string {
 	// the prefix icon, lit while the prefix is armed (the next key is a
 	// command)
 	right = stBar.Foreground(lipgloss.Color("245")).Render(" ⌨ ")
-	if t := m.tab(); t != nil && t.focus != nil && t.focus.sync && t.multi() && !t.isGuest(t.focus) {
+	if t := m.tab(); t != nil && t.focus != nil && t.focus.sync && !t.isGuest(t.focus) {
 		right = stBar.Foreground(lipgloss.Color("179")).Render(" ≡") + right
 	}
 	if g := m.guestMark(); g != "" {

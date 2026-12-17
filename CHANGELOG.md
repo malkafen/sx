@@ -56,6 +56,7 @@ history.
   cleanup can discard the only readable copy.
 - Keep all groups when reopening and saving a long host form.
 - Show `not this one` when multi-input excludes a focused guest marked in its own tab.
+- Keep the focused pane's multi-input indicator visible while zoomed.
 - Keep the lower-right corner of the host list and dialogs visible after a resize
   or a switch from a session.
 - Keep the search line, form cursor and mouse targets aligned in short windows.
