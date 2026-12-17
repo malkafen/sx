@@ -29,8 +29,6 @@ SVG
     2:open) ;;
     2:*) keys 'Ctrl+B' 'then' 'a' ;;
     3:share) keys 'Ctrl+B' 'then' 'A' ;;
-    3:pause|3:resume) keys 'Ctrl+B' 'then' 'A → p' ;;
-    3:stop) keys 'Ctrl+B' 'then' 'A → s' ;;
   esac
   case $pointer in
     marked)  note 565 195 '3 selected' 'M700 187 Q757 183 804 158 m-5 14 l5 -14 -14 -3' ;;
@@ -39,8 +37,7 @@ SVG
     send)    note 817 306 'Paste the link' 'M791 297 Q778 360 718 386 m14 5 l-14 -5 5 -14' ;;
     read)    note 561 253 'The agent sees this pane' 'M880 244 Q952 229 939 172 m-8 13 l8 -13 11 11' ;;
     group)   note 539 349 'One result per version' 'M514 340 Q438 340 330 306 m7 14 l-7 -14 14 -5' ;;
-    resume)  note 594 451 'Paused lines stay hidden' 'M574 444 Q486 438 416 441 m12 9 l-12 -9 10 -11' ;;
-    -|open|share|pause|stop) ;;
+    -|open|share) ;;
     *) exit 1 ;;
   esac
   echo '</svg>'
