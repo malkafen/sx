@@ -7,6 +7,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/charmbracelet/bubbles/cursor"
 	"github.com/charmbracelet/bubbles/textinput"
@@ -85,7 +86,7 @@ func newHostForm(title, tenant, old string, h config.Host) *hostForm {
 	for i := range f.in {
 		in := textinput.New()
 		in.Prompt = ""
-		in.CharLimit = 512
+		in.CharLimit = max(512, utf8.RuneCountInString(vals[i]))
 		in.Placeholder = fieldHints[i]
 		in.SetValue(vals[i])
 		if i == fPassword {
