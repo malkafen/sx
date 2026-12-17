@@ -519,6 +519,10 @@ stacked ones, joined with `┼ ├ ┤ ┬ ┴` from a cell grid; border cells n
   selection and snapshots. Prefix `[` / PgUp enters a per-pane scroll mode whose view
   starts at a fixed line number, so new output does not move it; keys only scroll, `q`/Esc
   leaves. History lines are not re-wrapped on resize, only clipped or padded.
+  A smaller pane shows a window on the main grid that includes the cursor row.
+  The pty resizes immediately. The emulator keeps the grid until the next write,
+  moving rows above that window into history before applying the new margins.
+  The alternate screen and applications requesting in-band resize reports resize immediately.
 - Mouse wheel and selection: sx always enables mouse reports (cell motion, SGR); without them
   tmux turns the wheel into its own copy mode over sx's alternate screen, and other terminals
   (alternate scroll) into ↑ ↓ keys that would reach ssh and walk the remote shell history.

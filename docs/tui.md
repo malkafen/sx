@@ -170,6 +170,8 @@ pane that lies that way, and more resize keys within 0.5 s need no prefix (`ctrl
 `ctrl+→` three times moves it three cells). A resize leaves the zoom. Or drag a border with the
 left mouse button. Every pane keeps at least one cell; the sizes are saved with the layout. On
 macOS `ctrl` + arrows switch Spaces by default: use `alt` + arrows or `H` `J` `K` `L` there.
+Shrinking an idle shell clips its output. Enlarge it again to see the full lines and rows.
+If output resumes in a shorter pane, rows above the visible area move into scrollback.
 Focus changes reach remote programs that request them, such as tmux with `set -g focus-events on`.
 When sx runs inside tmux, enable `focus-events` in that tmux too.
 

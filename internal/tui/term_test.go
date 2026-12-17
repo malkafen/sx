@@ -3,6 +3,7 @@ package tui
 import (
 	"math/rand"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -157,6 +158,71 @@ func numbered(from, to int) string {
 		b.WriteString(strconv.Itoa(i))
 	}
 	return b.String()
+}
+
+func TestScreenResizeKeepsOutput(t *testing.T) {
+	s := newScreen(40, 5)
+	defer s.close()
+	_, _ = s.Write([]byte("history\r\nfirst-line-last-part\r\n\x1b[31mred\x1b[m\r\n3\r\n4\r\nlast line with text"))
+	want, cursor := s.lines(true), s.vt.CursorPosition()
+	s.resize(10, 3)
+	if got := s.lines(false); len(got) != 3 || got[2] != "last line" {
+		t.Fatalf("small: %q", got)
+	}
+	s.resize(6, 4)
+	s.resize(40, 5)
+	if got := s.lines(true); !slices.Equal(got, want) || cursor != s.vt.CursorPosition() {
+		t.Fatalf("restored: %q, want %q", got, want)
+	}
+	s.setScroll(true)
+	s.scrollBy(1)
+	if got := s.lines(false); got[0] != "history" || got[1] != "first-line-last-part" {
+		t.Fatalf("history: %q", got)
+	}
+}
+
+func TestScreenResizeWithOutput(t *testing.T) {
+	s := newScreen(40, 5)
+	defer s.close()
+	_, _ = s.Write([]byte("first-line-last-part\r\n" + numbered(2, 5)))
+	s.resize(10, 3)
+	_, _ = s.Write([]byte("!\r\n6"))
+	if got := s.lines(false); strings.Join(got, "|") != "4|5!|6" {
+		t.Fatalf("live: %q", got)
+	}
+	s.resize(40, 5)
+	if got := s.tail(10); strings.Join(got, "|") != "first-line-last-part|2|3|4|5!|6" {
+		t.Fatalf("tail: %q", got)
+	}
+}
+
+func TestScreenResizeAltAndReports(t *testing.T) {
+	s := newScreen(20, 5)
+	defer s.close()
+	var in syncBuf
+	s.connect(&in)
+	_, _ = s.Write([]byte("\x1b[?1049h" + numbered(1, 5) + ansi.SetModeInBandResize))
+	in.take(t, ansi.InBandResize(5, 20, 0, 0))
+	s.resize(10, 3)
+	in.take(t, ansi.InBandResize(3, 10, 0, 0))
+	_, _ = s.Write([]byte("\x1b[?1049l"))
+	if _, _, n, _ := s.scrollPos(); n != 0 {
+		t.Fatalf("alternate screen added %d lines", n)
+	}
+}
+
+func TestScreenResizeWideCell(t *testing.T) {
+	s := newScreen(8, 2)
+	defer s.close()
+	_, _ = s.Write([]byte("ab界\r\n"))
+	s.resize(3, 2)
+	if got := s.lines(false); got[0] != "ab" {
+		t.Fatalf("partial wide cell: %q", got)
+	}
+	s.resize(8, 2)
+	if got := s.lines(false); got[0] != "ab界" {
+		t.Fatalf("restored: %q", got)
+	}
 }
 
 func TestScreenHistory(t *testing.T) {
