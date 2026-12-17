@@ -24,7 +24,7 @@ import (
 )
 
 const runUsage = `usage: sx run [--dry-run] [-t tenant] [--preset name] [--json|--ndjson] [-T time] [-M size] target [ssh-options] -- command
-       sx run [--dry-run] [-t tenant] [--preset name] [--json|--ndjson] [-T time] [-M size] [-P n] (-g groups | --regex pattern) -- command
+       sx run [--dry-run] [-t tenant] [--preset name] [--json|--ndjson] [-T time] [-M size] [-P n] (-g groups | --regex pattern | --hosts names) [--and groups] [--exclude groups] -- command
 
 Runs a command without the TUI on one host or, in parallel, on the hosts of
 groups; group lines start with "host | ". Options of sx run go before the
@@ -34,6 +34,9 @@ target or --.
       --preset <name>  use a connection preset of this tenant
   -t, --tenant <t>     tenant (default: last used, else global)
   -g, --groups <g>     hosts in any of these groups, comma-separated
+      --hosts <names>  exact saved names, comma-separated
+      --and <groups>   require every listed group
+      --exclude <groups> skip hosts in any listed group
       --regex <expr>   match full saved names (Go regexp, group mode)
   -P, --parallel <n>   hosts at a time in group mode (default 10)
   -T, --timeout <time> stop ssh after this long on each host:
@@ -220,6 +223,29 @@ func runSub(args []string, stdout, stderr io.Writer) int {
 	registerPreset(fs, &preset)
 	var tenant, groups string
 	var sel app.Selection
+	fs.Func("hosts", "", func(v string) error {
+		for _, part := range strings.Split(v, ",") {
+			name := strings.TrimSpace(part)
+			if name == "" {
+				return errors.New("empty host")
+			}
+			sel.Hosts = append(sel.Hosts, name)
+		}
+		return nil
+	})
+	for name, dst := range map[string]*[]string{"and": &sel.Require, "exclude": &sel.Exclude} {
+		fs.Func(name, "", func(v string) error {
+			gs, err := config.ParseGroups(v)
+			if err != nil {
+				return err
+			}
+			if len(gs) == 0 {
+				return errors.New("empty group list")
+			}
+			*dst = append(*dst, gs...)
+			return nil
+		})
+	}
 	fs.Func("regex", "", func(v string) error {
 		if v == "" || sel.Pattern != nil {
 			return errors.New("expected one nonempty pattern")
@@ -281,13 +307,18 @@ func runSub(args []string, stdout, stderr io.Writer) int {
 		return usageErr(err.Error())
 	}
 	sel.Groups = gs
-	if sel.Pattern != nil {
-		if len(gs) > 0 {
-			return usageErr("choose -g or --regex")
-		}
-		if !sep {
-			return usageErr("--regex needs -- before the command")
-		}
+	if len(sel.Hosts) > 0 && (len(gs) > 0 || sel.Pattern != nil) {
+		return usageErr("choose --hosts, -g or --regex")
+	}
+	if sel.Pattern != nil && len(gs) > 0 {
+		return usageErr("choose -g or --regex")
+	}
+	filtered := len(sel.Require)+len(sel.Exclude) > 0
+	if filtered && !sel.Active() {
+		return usageErr("--and and --exclude need -g, --hosts or --regex")
+	}
+	if (filtered || len(sel.Hosts) > 0 || sel.Pattern != nil) && !sep {
+		return usageErr("selection needs -- before the command")
 	}
 	var command []string
 	if sel.Active() {
@@ -378,7 +409,7 @@ func runSub(args []string, stdout, stderr io.Writer) int {
 	return 1
 }
 
-var runLongFlags = []string{"dry-run", "json", "ndjson", "tenant", "preset", "groups", "regex", "parallel", "timeout", "max-output"}
+var runLongFlags = []string{"dry-run", "json", "ndjson", "tenant", "preset", "groups", "regex", "hosts", "and", "exclude", "parallel", "timeout", "max-output"}
 
 // runShortFlags are options of sx run that are also ssh options without a
 // value; ssh would take their value as the remote command.

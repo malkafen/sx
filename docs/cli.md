@@ -4,7 +4,7 @@
 sx [-t tenant] [--preset name] [-f filter] [-n name] [-g groups] [target [ssh options]]
 sx [-t tenant] [--preset name] target [ssh options] -- command
 sx -l [--json] [-t tenant] [filter]
-sx run [--dry-run] [-t tenant] [--preset name] [--json|--ndjson] [-T time] [-M size] [-P n] (target [ssh options] | -g groups | --regex pattern) -- command
+sx run [--dry-run] [-t tenant] [--preset name] [--json|--ndjson] [-T time] [-M size] [-P n] (target [ssh options] | -g groups | --regex pattern | --hosts names) [--and groups] [--exclude groups] -- command
 sx cp [-t tenant] [--preset name] [-r] [-p] source... target
 ```
 
@@ -101,6 +101,13 @@ user means OpenSSH chooses it, and the default port is shown as 22. External SSH
 configuration can change the result. No SSH process starts, no command runs and
 the vault stays closed. A subsequent run reads the configuration again.
 
+- Select a list of exact saved names with `--hosts web1,web3,web7`. A missing name
+  stops the entire run before any connection. Repeated names run once.
+- Choose one of `--hosts`, `-g` or `--regex`. Add `--and web,linux` to require both
+  groups and `--exclude maintenance,offline` to skip hosts in either group.
+  An unknown excluded group stops the run. These filters also apply to
+  `--dry-run`. Use `--` before the command. For example,
+  `sx run -g prod --and web --exclude maintenance --dry-run -- uptime`.
 - `--regex 'web[0-9]+'` matches entire saved names using Go regular expressions.
   Use `.*web.*` for a substring. The pattern is case-sensitive by default. Use
   `--` before the command. This runs in group mode even with one match.
