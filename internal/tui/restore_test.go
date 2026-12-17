@@ -335,6 +335,29 @@ func TestRestoreHostGone(t *testing.T) {
 	}
 }
 
+func TestRestoreEscAtHostKey(t *testing.T) {
+	setup(t, "lab")
+	st := newStore(t)
+	if _, err := st.Save(&resurrect.Snapshot{Active: 1, Tabs: []resurrect.Tab{{Num: 1, Name: "two", Root: &resurrect.Node{Wide: true, Ratio: 0.5,
+		A: &resurrect.Node{Pane: &resurrect.Pane{Tenant: "lab", Target: "u@ask.example"}},
+		B: &resurrect.Node{Pane: &resurrect.Pane{Tenant: "lab", Target: "u@a.shell"}},
+	}}}}); err != nil {
+		t.Fatal(err)
+	}
+	tm := start(t, Options{Tenant: "lab", Restore: newStoreAt(st)})
+	waitFor(t, tm, "yes / no / fingerprint")
+	key(tm, tea.KeyEsc)
+	waitFor(t, tm, "restored 1 tab · 0 of 2 panes connected")
+	_ = tm.Quit()
+	m := tm.FinalModel(t, finalOpt()).(*model)
+	defer m.shutdown()
+	for _, p := range m.tabs[0].root.panes() {
+		if !p.done || !p.s.Restored() {
+			t.Fatalf("%s connected", p.label())
+		}
+	}
+}
+
 // TestRestoreTenantAndEsc: a failed reconnect in another tenant leaves the
 // host list where it was; esc at the master password stops the rest.
 func TestRestoreTenantAndEsc(t *testing.T) {

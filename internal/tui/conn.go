@@ -295,6 +295,9 @@ func (m *model) askSSH(c *connecting, p *app.Prompt) tea.Cmd {
 		}
 		pr.cancel = func(m *model) tea.Cmd {
 			p.Answer("no")
+			if m.conn == c {
+				c.abort()
+			}
 			back(m, pr)
 			return nil
 		}
