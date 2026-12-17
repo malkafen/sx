@@ -29,6 +29,7 @@ history.
 
 ### Fixed
 
+- Shrinking and expanding an idle pane keeps its output and cursor position.
 - Pasting with ctrl+v refreshes the host list and selects the best match.
 - Ignore inline comments when importing `~/.ssh/config` so they cannot add
   spurious hosts or change connection settings.

@@ -34,6 +34,8 @@ const histMax = 1000
 type screen struct {
 	mu        sync.Mutex
 	vt        *vt.Emulator
+	cols      int
+	rows      int
 	q         chan []byte   // encoded input for ssh
 	changed   chan struct{} // output arrived since the last wait (capacity 1)
 	clipboard string        // latest remote clipboard text, guarded by mu
@@ -67,7 +69,8 @@ type spot struct{ line, col int }
 // newScreen starts reading the emulator's input at once: it answers
 // terminal queries while ssh output is written, before connect is called.
 func newScreen(w, h int) *screen {
-	s := &screen{vt: vt.NewEmulator(max(1, w), max(1, h)),
+	w, h = max(1, w), max(1, h)
+	s := &screen{vt: vt.NewEmulator(w, h), cols: w, rows: h,
 		q: make(chan []byte, 1024), changed: make(chan struct{}, 1), mouse: make(map[ansi.Mode]bool), osc52: true}
 	s.vt.SetCallbacks(vt.Callbacks{
 		EnableMode:  func(m ansi.Mode) { s.mouse[m] = true },
@@ -138,6 +141,7 @@ func (s *screen) Write(p []byte) (int, error) {
 	emulating.Lock()
 	defer emulating.Unlock()
 	s.mu.Lock()
+	s.fitGrid()
 	_, _ = s.vt.Write(p)
 	s.outAt = time.Now()
 	s.keep()
@@ -206,7 +210,7 @@ func (s *screen) setScroll(on bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if on != s.scroll {
-		s.scroll, s.top = on, s.added
+		s.scroll, s.top = on, s.liveTop()
 	}
 }
 
@@ -219,7 +223,7 @@ func (s *screen) scrollBy(n int) {
 	s.clampTop()
 }
 
-func (s *screen) clampTop() { s.top = max(s.added-len(s.hist), min(s.added, s.top)) }
+func (s *screen) clampTop() { s.top = max(s.added-len(s.hist), min(s.liveTop(), s.top)) }
 
 // scrollPos tells whether the scroll mode is on, how many lines the view is
 // above the live screen, the lines in history and the page size.
@@ -227,7 +231,8 @@ func (s *screen) scrollPos() (on bool, off, n, page int) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.clampTop()
-	return s.scroll, s.added - s.top, len(s.hist), max(1, s.vt.Height()-1)
+	live := s.liveTop()
+	return s.scroll, live - s.top, len(s.hist) + live - s.added, max(1, s.rows-1)
 }
 
 func (s *screen) alt() bool {
@@ -282,11 +287,49 @@ func (s *screen) sendMouse(e tea.MouseMsg, x, y int) {
 func (s *screen) resize(w, h int) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if w > 0 && h > 0 && (w != s.vt.Width() || h != s.vt.Height()) {
-		s.vt.Resize(w, h)
+	if w > 0 && h > 0 && (w != s.cols || h != s.rows) {
+		s.cols, s.rows = w, h
+		// vt.Resize discards clipped cells and clamps the cursor. Keep the
+		// full grid until output needs the new margins, unless the program
+		// redraws its own screen or requested resize reports.
+		if s.vt.IsAltScreen() || s.mouse[ansi.ModeInBandResize] || w >= s.vt.Width() && h >= s.vt.Height() {
+			s.fitGrid()
+		}
 		s.anchored, s.sel = false, false
 		s.bump()
 	}
+}
+
+func (s *screen) liveTop() int {
+	return s.added + max(0, min(s.vt.CursorPosition().Y+1, s.vt.Height())-s.rows)
+}
+
+func (s *screen) fitGrid() {
+	if s.cols == s.vt.Width() && s.rows == s.vt.Height() {
+		return
+	}
+	n := s.liveTop() - s.added
+	if n > 0 && !s.vt.IsAltScreen() {
+		for y := range n {
+			s.vt.Scrollback().Push(s.cells(s.added + y))
+		}
+		s.keep()
+		for y := range s.rows {
+			for x := range min(s.cols, s.vt.Width()) {
+				if c := s.vt.CellAt(x, y+n); c != nil && c.Width > 0 {
+					s.vt.SetCell(x, y, c)
+				}
+			}
+		}
+	}
+	if s.cols < s.vt.Width() {
+		for y := range min(s.rows, s.vt.Height()) {
+			if c := s.vt.CellAt(s.cols-1, y); c != nil && c.Width > 1 {
+				s.vt.SetCell(s.cols-1, y, nil)
+			}
+		}
+	}
+	s.vt.Resize(s.cols, s.rows)
 }
 
 func (s *screen) focus(on bool) {
@@ -339,12 +382,12 @@ func (s *screen) send(t string) {
 }
 
 func (s *screen) viewLine(r int) int {
-	r = max(0, min(s.vt.Height()-1, r))
+	r = max(0, min(s.rows-1, r))
 	if s.scroll {
 		s.clampTop()
 		return s.top + r
 	}
-	return s.added + r
+	return s.liveTop() + r
 }
 
 // selStart anchors a selection at row r, column col of the view; it stays
@@ -556,25 +599,28 @@ func (s *screen) mark(line uv.Line, l int) {
 func (s *screen) lines(cursor bool) []string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	w, h := s.vt.Width(), s.vt.Height()
+	w, h := s.cols, s.rows
 	if s.scroll {
 		return s.histLines(w, h)
 	}
+	live := s.liveTop()
 	pos := s.vt.CursorPosition()
+	pos.Y -= live - s.added
+	pos.X = min(pos.X, w-1)
 	cursor = cursor && !s.vt.CursorHidden()
 	out := make([]string, h)
 	line := make(uv.Line, w)
 	for y := 0; y < h; y++ {
 		for x := 0; x < w; x++ {
 			line[x] = uv.Cell{}
-			if c := s.vt.CellAt(x, y); c != nil {
+			if c := s.vt.CellAt(x, live-s.added+y); c != nil && x+c.Width <= w {
 				line[x] = *c
 			}
 		}
 		for x := range line {
 			safeCell(&line[x])
 		}
-		s.mark(line, s.added+y)
+		s.mark(line, live+y)
 		if cursor && pos.Y == y && pos.X >= 0 && pos.X < w {
 			c := &line[pos.X]
 			if c.Content == "" {
@@ -628,7 +674,7 @@ func (s *screen) lastOutput() time.Time {
 func (s *screen) size() (w, h int) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.vt.Width(), s.vt.Height()
+	return s.cols, s.rows
 }
 
 func (s *screen) histLines(w, h int) []string {
@@ -645,7 +691,7 @@ func (s *screen) histLines(w, h int) []string {
 			line[x] = uv.EmptyCell
 			switch {
 			case i >= s.added:
-				if c := s.vt.CellAt(x, i-s.added); c != nil {
+				if c := s.vt.CellAt(x, i-s.added); c != nil && x+c.Width <= w {
 					line[x] = *c
 				}
 			case x < len(src):
