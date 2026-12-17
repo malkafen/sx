@@ -147,7 +147,7 @@ except the prefix (`ctrl+b` as in tmux; `prefix:` in `config.yaml` changes it; i
 | `n` / `p` (→ / ←) | next / previous tab |
 | `;` / Tab | last used tab, also of another tenant (again: back) |
 | `,` | rename the tab |
-| `%` / `"` | split: a new pane to the right / below; the host is chosen in the list (Space marks several) |
+| `%` / `"` | split: a new pane to the right / below; the host is chosen in the list (Space marks several). Switching to a session tab cancels the split |
 | ← ↓ ↑ → / `h` `j` `k` `l` | focus the pane in that direction, as in vim (with one pane ← → / `h` `l` switch tabs) |
 | `ctrl` + ← ↓ ↑ → | resize the pane: move its border a cell that way, as in tmux |
 | `alt` + ← ↓ ↑ → / `H` `J` `K` `L` | resize the pane by 5 cells |

@@ -936,9 +936,6 @@ func (m *model) release(x, y int) tea.Cmd {
 	h := m.hit(x, y)
 	switch {
 	case h.tab >= 0:
-		if m.picking != nil && h.tab != 0 {
-			m.cancelPick()
-		}
 		m.switchTab(h.tab)
 	case h.item >= 0:
 		u := m.ov.(*menu)
