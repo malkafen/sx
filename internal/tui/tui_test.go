@@ -864,6 +864,39 @@ func TestListKeys(t *testing.T) {
 	}
 }
 
+func TestMarkedHostsFollowEdits(t *testing.T) {
+	setup(t, "lab")
+	for _, name := range []string{"web1", "web2"} {
+		if err := app.AddHost("lab", config.Host{Name: name, Host: name + ".example.com"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	m := New(Options{Tenant: "lab"}).(*model)
+	t.Cleanup(m.shutdown)
+	m.Update(digitKey(" "))
+	m.Update(digitKey(" "))
+	m.Update(tea.KeyMsg{Type: tea.KeyUp})
+	m.Update(tea.KeyMsg{Type: tea.KeyCtrlE})
+	m.ov.(*hostForm).in[fName].SetValue("front")
+	m.Update(tea.KeyMsg{Type: tea.KeyCtrlS})
+	if !slices.Equal(m.marked, []string{"front", "web2"}) {
+		t.Fatalf("marks after rename: %v", m.marked)
+	}
+	m.Update(tea.KeyMsg{Type: tea.KeyCtrlD})
+	m.Update(digitKey("y"))
+	if !slices.Equal(m.marked, []string{"web2"}) {
+		t.Fatalf("marks after deletion: %v", m.marked)
+	}
+
+	if err := app.RemoveHost("lab", "web2"); err != nil {
+		t.Fatal(err)
+	}
+	m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	if m.conn != nil || !m.isErr || !strings.Contains(m.status, "not a saved host") {
+		t.Fatalf("stale mark started a connection or gave no error: %q", m.status)
+	}
+}
+
 // TestYankDeletePaste covers yy, dd (with its confirmation) and p in the
 // list, also into another tenant and with a jump host missing there.
 func TestYankDeletePaste(t *testing.T) {

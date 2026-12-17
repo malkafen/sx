@@ -998,7 +998,7 @@ func (m *model) enter() tea.Cmd {
 	m.retype = ""
 	if len(m.marked) > 0 {
 		for _, name := range m.marked {
-			reqs = append(reqs, app.Request{Tenant: m.tenant, Target: name})
+			reqs = append(reqs, app.Request{Tenant: m.tenant, Target: name, SavedOnly: true})
 		}
 		m.marked = nil
 	} else if r != nil {
@@ -1108,6 +1108,7 @@ func (m *model) deleteConfirm(h *app.HostView, yank bool) overlay {
 			if err := app.RemoveHost(m.tenant, name); err != nil && !app.IsWarning(err) {
 				m.setErr(err)
 			} else {
+				m.marked = slices.DeleteFunc(m.marked, func(x string) bool { return x == name })
 				if yank {
 					m.yank(h.Stored)
 				}
