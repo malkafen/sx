@@ -506,10 +506,11 @@ func (m *model) render(t *tab) []string {
 				x += r.w
 				continue
 			}
-			k, run := kind(x, y), ""
-			for ; x < w && own[y][x] == nil && kind(x, y) == k; x++ {
-				run += borderRune(edge, x, y)
+			start, k := x, kind(x, y)
+			for x < w && own[y][x] == nil && kind(x, y) == k {
+				x++
 			}
+			run := borderRun(edge, start, x, y)
 			switch k {
 			case 2:
 				b.WriteString(stBorderShare.Render(run))
@@ -522,6 +523,18 @@ func (m *model) render(t *tab) []string {
 		out[y] = b.String()
 	}
 	return out
+}
+
+func borderRun(edge [][]bool, start, end, y int) string {
+	if end == start+1 {
+		return borderRune(edge, start, y)
+	}
+	var b strings.Builder
+	b.Grow((end - start) * len("─"))
+	for x := start; x < end; x++ {
+		b.WriteString(borderRune(edge, x, y))
+	}
+	return b.String()
 }
 
 // borderRune joins the border cell x, y to its neighbours: │ ─ ┼ ├ ┤ ┬ ┴.
@@ -547,14 +560,14 @@ func borderRune(edge [][]bool, x, y int) string {
 
 func (m *model) renderPane(t *tab, p *pane, w, h int) []string {
 	focus := p == t.focus
-	var out []string
+	out := make([]string, h)
 	lines := p.scr.lines(focus && !p.done && !m.prefix && m.ov == nil)
 	for i := 0; i < h; i++ {
 		l := ""
 		if i < len(lines) {
 			l = lines[i]
 		}
-		out = append(out, pad(l, w))
+		out[i] = pad(l, w)
 	}
 	if p.done && h > 0 {
 		r := p.s.Result
