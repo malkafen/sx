@@ -44,7 +44,8 @@ Text windows (help, import, doctor) scroll with `j` `k`, PgUp PgDn (`b` `f`), ct
 and `g` `G`.
 
 The USED column shows "open" for a host with a live session in any tab, otherwise how long
-ago its last session ended.
+ago its last session ended. A background session ending refreshes USED without moving
+the selection.
 
 Type `web1 @vpn` in the search line to use a preset once. After a space and `@`,
 Tab completes the first matching preset. For a new address such as `10.0.1.15 @vpn +web`,
