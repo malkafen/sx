@@ -213,8 +213,10 @@ scrolls and selects as usual, but keys go to ssh even if the mouse enters scroll
 Scrollback: every pane keeps the last 1000 lines that scrolled off its screen (not those of
 full-screen programs such as vim or less). In scroll mode, unless passthrough is on, no key goes to ssh: ↑ ↓ / `k` `j` move
 a line, PgUp PgDn / `b` `f` / Space a page, `ctrl+u` `ctrl+d` half a page, `g` / Home the top,
-`G` / End the bottom; `q`, Esc, Enter or `ctrl+c` return to the live screen. New output does not
-move the view. The position (`scroll 120/843`) of the focused pane is shown in the tab bar. Prefix commands still work; the mode stays with its pane.
+`G` / End the bottom; `q`, Esc, Enter or `ctrl+c` return to the live screen. When keys arrive
+together, `kkk` moves up three lines and `qecho` sends only `echo` to a live session.
+New output does not move the view. The tab bar shows the focused pane's position
+(`scroll 120/843`). Prefix commands still work. Scroll mode stays with its pane.
 
 sx takes the mouse in every terminal, inside tmux or not. A click on a tab in the tab bar shows it, a click on a pane
 focuses it, a drag on a border between panes resizes them, a click on a host selects it and a double click connects (or opens it in the new

@@ -598,8 +598,8 @@ func (p *pane) scrollLabel() string {
 	return fmt.Sprintf("scroll %d/%d · q quit · ↑↓ pgup pgdn", off, n)
 }
 
-// scrollKey moves the view of a pane in scroll mode; no key goes to ssh.
-func (p *pane) scrollKey(k tea.KeyMsg) {
+// scrollKey reports whether the key ended scroll mode.
+func (p *pane) scrollKey(k tea.KeyMsg) bool {
 	_, _, _, page := p.scr.scrollPos()
 	const all = 1 << 30
 	switch k.String() {
@@ -621,7 +621,9 @@ func (p *pane) scrollKey(k tea.KeyMsg) {
 		p.scr.scrollBy(-all)
 	case "q", "esc", "enter", "ctrl+c":
 		p.scr.setScroll(false)
+		return true
 	}
+	return false
 }
 
 const doubleClick = 400 * time.Millisecond

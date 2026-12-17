@@ -190,6 +190,39 @@ func TestScrollMode(t *testing.T) {
 	}
 }
 
+func TestScrollModeFastKeys(t *testing.T) {
+	p := mkPane("web1", true, 0)
+	defer p.scr.close()
+	var in syncBuf
+	p.scr.connect(&in)
+	tb := &tab{root: &node{p: p}, focus: p}
+	p.t = tb
+	m := &model{tabs: []*tab{tb}, active: 1}
+	_, _ = p.scr.Write([]byte(numbered(1, 45)))
+	m.key(tea.KeyMsg{Type: tea.KeyCtrlB})
+	m.key(digitKey("[kkk"))
+	if on, off, _, _ := p.scr.scrollPos(); !on || off != 3 {
+		t.Fatalf("kkk: scroll %v, offset %d", on, off)
+	}
+	m.key(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("kqecho"), Paste: true})
+	m.key(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("kqecho"), Alt: true})
+	if on, off, _, _ := p.scr.scrollPos(); !on || off != 3 {
+		t.Fatalf("paste or alt: scroll %v, offset %d", on, off)
+	}
+	m.key(digitKey("qecho"))
+	in.take(t, "echo")
+	p.scr.setScroll(true)
+	m.key(digitKey("ллйтекст"))
+	in.take(t, "текст")
+
+	p.done = true
+	p.scr.setScroll(true)
+	m.key(digitKey("qq"))
+	if on, _, _, _ := p.scr.scrollPos(); on || m.tab() != tb {
+		t.Fatal("leaving scroll mode should keep the exited pane open")
+	}
+}
+
 func TestPanePassthrough(t *testing.T) {
 	p1, p2 := mkPane("web1", false, 0), mkPane("web2", false, 0)
 	defer p1.scr.close()
