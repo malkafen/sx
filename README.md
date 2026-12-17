@@ -114,6 +114,10 @@ sx -l --json                         the same as JSON, for scripts and AI agents
 
 `sx -h`, `sx run -h` and `sx cp -h` give a short help with examples.
 
+Set a different SSH login per tenant with **ctrl+t → connection defaults & presets**.
+Save routes such as `vpn` there and use `web1 @vpn` in the search line or
+`sx --preset vpn web1` on the command line. See [connection presets](docs/configuration.md#connection-defaults-and-presets).
+
 ## Documentation
 
 - [Command line](docs/cli.md): `sx`, `sx run`, `sx cp`, `sx -l`, targets, exit codes

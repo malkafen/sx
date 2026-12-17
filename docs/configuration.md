@@ -40,3 +40,54 @@ comes from `SX_MASTER`, which sx removes from its environment at start. Secrets 
 argv, plain files or the environment of ssh: ssh gets the stored password through askpass.
 Askpass uses a private runtime directory, falling back to the system temporary directory
 when the socket path is too long.
+
+## Connection defaults and presets
+
+In **ctrl+t → connection defaults & presets → connection defaults**, enter the SSH user
+for this tenant and press ctrl+s. Switch tenants with Tab to set a different login there.
+Existing hosts with an empty user pick up the new default on their next connection.
+Users already saved on individual hosts stay in place. Clear one with ctrl+e to inherit.
+
+For several routes in one tenant, save each gateway as a host, then choose **+ new preset**.
+Enter its name without `@`, fill in just the fields that differ and press ctrl+s.
+A preset name takes 1-32 letters (ASCII), digits, dots, underscores or hyphens.
+Open a preset to edit it or press ctrl+d there to delete it once no host uses it.
+
+For example, in `tenants/lab/hosts.yaml`:
+
+```yaml
+version: 1
+defaults:
+  user: user
+presets:
+  vpn: {jump: vpn-vm}
+  farm: {user: deploy, jump: terminal}
+  local: {direct: true}
+hosts:
+  - {name: vpn-vm, host: 192.0.2.1, direct: true}
+  - {name: terminal, host: 10.0.0.1, preset: vpn}
+  - {name: web1, host: 10.0.1.15, preset: farm}
+```
+
+Here `sx -t lab web1` goes through `vpn-vm` and `terminal` as `user`, then logs in to
+`web1` as `deploy`. Each jump is a saved host of this tenant with its own settings.
+For a tenant that always uses a VPN VM, set `defaults.jump` to `vpn-vm`. The gateway
+itself skips its own default jump. To bypass an inherited jump on another host, enter
+`!` in the jump field (`direct: true`). Leave the field empty to inherit. A new gateway first connected as a raw
+`-J [user@]host[:port]` is saved with `no_defaults: true` so it keeps its original
+connection settings. Remove that field to apply tenant defaults to it.
+
+Settings apply independently to `user`, `port`, `identity` and the route (`jump` or
+`direct`). Highest priority first:
+
+1. Explicit login, port, key or jump supplied with the target.
+2. A preset selected with `@name` or `--preset name` for this connection.
+3. Fields on the saved host.
+4. The host's assigned `preset`.
+5. Tenant `defaults`.
+
+OpenSSH supplies remaining settings and can try additional configured identity files.
+The host list and generated SSH aliases reflect inherited values. Unknown presets,
+missing gateways and jump loops stop the connection. A stored password belongs to
+its login address. After changing the inherited login or port, use ctrl+p to set a
+password for the new address if needed.

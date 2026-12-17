@@ -235,7 +235,7 @@ func TestAdhocPort(t *testing.T) {
 		{"192.0.2.5", nil, "192.0.2.5", nil, "192.0.2.5", "", 0},
 		{"[2001:db8::1]:2222", nil, "2001:db8::1", []string{"2222"}, "2001:db8::1", "", 2222},
 		{"[2001:db8::1]", nil, "2001:db8::1", nil, "2001:db8::1", "", 0},
-		{"user@[2001:db8::1]:22", nil, "user@2001:db8::1", []string{"22"}, "2001:db8::1", "user", 0},
+		{"user@[2001:db8::1]:22", nil, "user@2001:db8::1", []string{"22"}, "2001:db8::1", "user", 22},
 		{"deploy@192.0.2.5:2222", []string{"-p", "2200"}, "deploy@192.0.2.5", []string{"2200"}, "192.0.2.5", "deploy", 2200},
 		{"192.0.2.5:2222", []string{"-p2200"}, "192.0.2.5", []string{"2200"}, "192.0.2.5", "", 2200},
 	} {
@@ -433,13 +433,13 @@ func TestSplitLine(t *testing.T) {
 		{[]string{"-n", "web1", "-p", "2222", "+prod"}, "web1", []string{"prod"}, []string{"-p", "2222"}},
 		{[]string{"-nweb1", "--", "ls", "-n", "x"}, "web1", nil, []string{"--", "ls", "-n", "x"}},
 	} {
-		n, g, rest, err := SplitLine(c.args)
+		n, g, rest, err := new(Request).SplitLine(c.args)
 		if err != nil || n != c.name || !slices.Equal(g, c.groups) || !slices.Equal(rest, c.rest) {
 			t.Errorf("SplitLine(%q) = %q, %q, %q, %v", c.args, n, g, rest, err)
 		}
 	}
 	for _, bad := range [][]string{{"+ok", "+no/pe"}, {"-n", "no/pe"}, {"+a", "-n"}} {
-		if _, _, _, err := SplitLine(bad); err == nil {
+		if _, _, _, err := new(Request).SplitLine(bad); err == nil {
 			t.Errorf("SplitLine(%q) accepted", bad)
 		}
 	}
@@ -1076,5 +1076,136 @@ func TestSavedHostJumpAlias(t *testing.T) {
 		if argv := strings.Join(e.argv(), " "); !strings.HasSuffix(argv, c.want) {
 			t.Errorf("%q: argv %s, want it to end with %q", c.args, argv, c.want)
 		}
+	}
+}
+
+func TestPresetConnections(t *testing.T) {
+	e := setup(t)
+	f := config.HostsFile{
+		Defaults: config.Preset{User: "user", Port: 2222},
+		Presets:  map[string]config.Preset{"vpn": {Jump: "gateway"}, "direct": {User: "deploy", Direct: true, Port: 22}},
+		Hosts:    []config.Host{{Name: "gateway", Host: "192.0.2.1", Auth: "password"}},
+	}
+	if err := config.SaveHosts("lab", &f); err != nil {
+		t.Fatal(err)
+	}
+	r := Request{Tenant: "lab", Target: "10.0.0.1", Preset: "vpn", Name: "web"}
+	s, res := e.connectReq("key", r)
+	if !res.Saved || res.Err != nil || !slices.Equal(s.PasswordHosts(), []string{"gateway"}) {
+		t.Fatalf("%+v", res)
+	}
+	args := strings.Join(e.argv(), " ")
+	for _, opt := range []string{"User=user", "Port=2222", "ProxyJump=lab.gateway"} {
+		if !strings.Contains(args, opt) {
+			t.Errorf("missing %s in %s", opt, args)
+		}
+	}
+	h := hosts(t).Find("web")
+	if h == nil || h.Preset != "vpn" || h.User != "" || h.Port != 0 || h.Jump != "" {
+		t.Fatalf("stored %+v", h)
+	}
+	if _, res = e.connectReq("key", r); res.Saved || res.Host != "web" {
+		t.Fatal("duplicate host")
+	}
+	if err := SavePreset("lab", "vpn", nil); err == nil {
+		t.Fatal("removed preset in use")
+	}
+	if err := SavePreset("lab", "", &config.Preset{User: "deploy", Port: 2200}); err != nil {
+		t.Fatal(err)
+	}
+	views, err := Hosts("lab")
+	if err != nil || views[1].User != "deploy" || views[1].Port != 2200 || views[1].Jump != "gateway" {
+		t.Fatalf("%+v %v", views, err)
+	}
+	s, err = Prepare(Request{Tenant: "lab", Target: "web", Preset: "direct", Args: []string{"-l", "user", "-p22"}})
+	if err != nil || len(s.chain) != 1 || s.chain[0].User != "user" || s.chain[0].Port != 22 || !slices.Contains(s.opts, "ProxyJump=none") || s.Retry().Preset != "direct" {
+		t.Fatalf("direct: %v %v", s, err)
+	}
+	for _, bad := range []Request{{Tenant: "lab", Target: "web", Preset: "missing"}, {Tenant: "lab", Target: "gateway", Preset: "vpn"}} {
+		if _, err := Prepare(bad); err == nil {
+			t.Fatalf("accepted %+v", bad)
+		}
+	}
+}
+
+func TestPresetPasswordBinding(t *testing.T) {
+	setup(t)
+	const master = "test master phrase"
+	if err := AddHost("lab", config.Host{Name: "web", Host: "192.0.2.1"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := SavePreset("lab", "", &config.Preset{User: "user"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := SetPassword("lab", master, "web", "test"); err != nil {
+		t.Fatal(err)
+	}
+	if err := SavePreset("lab", "alt", &config.Preset{User: "deploy"}); err != nil {
+		t.Fatal(err)
+	}
+	s, err := Prepare(Request{Tenant: "lab", Target: "web", Preset: "alt"})
+	if err != nil || s.NeedsVault() || !s.changedLogin {
+		t.Fatalf("one-off login: %v", err)
+	}
+	for _, user := range []string{"deploy", "user"} {
+		if err := SavePreset("lab", "", &config.Preset{User: user}); err != nil {
+			t.Fatal(err)
+		}
+		pw, err := Passwords("lab", master, []string{"web"})
+		if err != nil || (len(pw) > 0) != (user == "user") {
+			t.Fatalf("wrong binding for %s: %v", user, err)
+		}
+	}
+}
+
+func TestGatewayAddressAndForeignJump(t *testing.T) {
+	e := setup(t)
+	f := config.HostsFile{
+		Defaults: config.Preset{User: "user", Port: 2200, Identity: "~/.ssh/work", Jump: "gateway"},
+		Hosts:    []config.Host{{Name: "gateway", Host: "192.0.2.1"}},
+	}
+	if err := config.SaveHosts("lab", &f); err != nil {
+		t.Fatal(err)
+	}
+	s, r := e.connect("key", "192.0.2.1")
+	if s.Host != "gateway" || r.Saved || len(s.chain) != 1 || !s.chain[0].Direct {
+		t.Fatal("gateway was not reused")
+	}
+	req := Request{Tenant: "lab", Name: "web", Target: "192.0.2.5", Args: []string{"-J", "deploy@192.0.2.9"}}
+	_, r = e.connectReq("key", req)
+	if !r.Saved || r.JumpSaved == "" {
+		t.Fatalf("first connection: %+v", r)
+	}
+	s, r = e.connectReq("key", req)
+	if r.Saved || len(s.chain) != 2 || len(hosts(t).Hosts) != 3 {
+		t.Fatal("duplicated route")
+	}
+	gw := s.chain[1]
+	if gw.User != "deploy" || gw.Port != 0 || gw.Identity != "" || gw.Jump != "" {
+		t.Fatalf("gateway inherited settings: %+v", gw)
+	}
+}
+
+func TestLegacyPasswordAfterEdit(t *testing.T) {
+	setup(t)
+	const master = "test master phrase"
+	h := config.Host{Name: "web", Host: "192.0.2.1", Auth: "password", User: "user"}
+	if err := AddHost("lab", h); err != nil {
+		t.Fatal(err)
+	}
+	d := &vault.Data{}
+	d.Set("lab", "web", "test")
+	if err := vault.Save(master, d); err != nil {
+		t.Fatal(err)
+	}
+	if pw, err := Passwords("lab", master, []string{"web"}); err != nil || len(pw) != 1 {
+		t.Fatal("legacy password unavailable")
+	}
+	h.User = "deploy"
+	if err := UpdateHost("lab", "web", h); err != nil {
+		t.Fatal(err)
+	}
+	if pw, err := Passwords("lab", master, []string{"web"}); err != nil || len(pw) != 0 {
+		t.Fatal("legacy password reused after login change")
 	}
 }

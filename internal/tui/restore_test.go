@@ -705,3 +705,16 @@ func TestRestoreTenants(t *testing.T) {
 		t.Fatalf("shown tab %v, want the host list", other.tab())
 	}
 }
+
+func TestRestorePreset(t *testing.T) {
+	setup(t, "lab")
+	if err := app.SavePreset("lab", "vpn", &config.Preset{User: "deploy"}); err != nil {
+		t.Fatal(err)
+	}
+	p := prepared(t, app.Request{Tenant: "lab", Target: "192.0.2.1", Preset: "vpn"})
+	m := New(Options{Tenant: "lab"}).(*model)
+	got := m.restoredPane(snapPane(p, true), time.Now()).s.Retry()
+	if got.Preset != "vpn" {
+		t.Fatalf("restored %+v", got)
+	}
+}

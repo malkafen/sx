@@ -54,7 +54,8 @@ func Generate(all map[string]*config.HostsFile) []byte {
 		hosts := append([]config.Host(nil), f.Hosts...)
 		sort.Slice(hosts, func(i, j int) bool { return hosts[i].Name < hosts[j].Name })
 		fmt.Fprintf(&b, "\n# --- tenant %s ---\n", t)
-		for _, h := range hosts {
+		for _, raw := range hosts {
+			h := f.ResolveHost(raw)
 			names := config.Alias(t, h.Name)
 			if count[h.Name] == 1 {
 				names += " " + h.Name
@@ -73,7 +74,9 @@ func Generate(all map[string]*config.HostsFile) []byte {
 					b.WriteString("  IdentitiesOnly yes\n")
 				}
 			}
-			if h.Jump != "" {
+			if h.Direct {
+				b.WriteString("  ProxyJump none\n")
+			} else if h.Jump != "" {
 				fmt.Fprintf(&b, "  ProxyJump %s\n", config.Alias(t, h.Jump))
 			}
 			if h.IsPassword() {
@@ -300,7 +303,13 @@ func Parse(r io.Reader) ([]Imported, []string) {
 					im.Warnings = append(im.Warnings, "extra IdentityFile "+val+" ignored")
 				}
 			case "proxyjump":
-				h.Jump = val // resolved by caller
+				if h.Jump == "" && !h.Direct {
+					if strings.EqualFold(val, "none") {
+						h.Direct = true
+					} else {
+						h.Jump = val
+					}
+				}
 			default:
 				c, ok := config.CanonicalOption(key)
 				if !ok {

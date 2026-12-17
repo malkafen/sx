@@ -76,7 +76,7 @@ func (n *node) snap(focus *pane) *resurrect.Node {
 // snapPane is the saved form of a pane: the request it reconnects with.
 func snapPane(p *pane, focus bool) *resurrect.Pane {
 	r := p.s.Retry()
-	return &resurrect.Pane{Tenant: r.Tenant, Target: r.Target, Args: slices.Clone(r.Args), Name: r.Name, Local: r.Local,
+	return &resurrect.Pane{Tenant: r.Tenant, Preset: r.Preset, Target: r.Target, Args: slices.Clone(r.Args), Name: r.Name, Local: r.Local,
 		Saved: p.s.NamedHost(), Command: p.s.HasCommand(), Focus: focus, Sync: p.sync, Passthrough: p.passthrough}
 }
 
@@ -117,7 +117,7 @@ func savedText(lines []string, at time.Time) []byte {
 // saved lines (with restore_text) are shown by relayout once the window has
 // its size, as vt does not reflow a screen that grows later.
 func (m *model) restoredPane(sp *resurrect.Pane, saved time.Time) *pane {
-	s := app.Restored(app.Request{Tenant: sp.Tenant, Target: sp.Target, Args: slices.Clone(sp.Args), Name: sp.Name, Local: sp.Local}, sp.Saved)
+	s := app.Restored(app.Request{Tenant: sp.Tenant, Preset: sp.Preset, Target: sp.Target, Args: slices.Clone(sp.Args), Name: sp.Name, Local: sp.Local}, sp.Saved)
 	p := &pane{s: s, scr: newScreen(m.sessionSize()), done: true, sync: sp.Sync, passthrough: sp.Passthrough, gone: make(chan struct{}), shown: make(chan struct{}, 1)}
 	p.scr.osc52 = !m.noOSC52
 	if m.textLines > 0 && len(sp.Text) > 0 {

@@ -45,6 +45,7 @@ Host web web-alias
   ServerAliveInterval 30
 Host bastion
   HostName b.example.com
+  ProxyJump none
   ProxyCommand nc %h %p
 Match host x
   User nope
@@ -64,6 +65,9 @@ Host evil*
 		t.Error("second pattern of a Host line should be imported")
 	}
 	b := got["bastion"]
+	if !b.Host.Direct || b.Host.Jump != "" {
+		t.Fatal("ProxyJump none should disable inheritance")
+	}
 	if _, ok := b.Host.Options["ProxyCommand"]; ok || len(b.Warnings) == 0 {
 		t.Errorf("ProxyCommand must be dropped with a warning: %+v", b)
 	}

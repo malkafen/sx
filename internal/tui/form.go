@@ -2,6 +2,8 @@ package tui
 
 import (
 	"fmt"
+	"maps"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -26,10 +28,11 @@ const (
 	fAuth
 	fPassword
 	fOptions
+	fPreset
 	nFields
 )
 
-var fieldLabels = [nFields]string{"name", "address", "port", "user", "key", "jump", "groups", "note", "auth", "password", "options"}
+var fieldLabels = [nFields]string{"name", "address", "port", "user", "key", "jump", "groups", "note", "auth", "password", "options", "preset"}
 
 var fieldHints = [nFields]string{
 	"web1 (default: the address)",
@@ -37,31 +40,44 @@ var fieldHints = [nFields]string{
 	"22",
 	"login user",
 	"~/.ssh/id_ed25519",
-	"saved host of this tenant",
+	"saved host · ! direct · blank inherits",
 	"prod, web",
 	"free text",
 	"key | password",
 	"stored in the vault (master password)",
 	"ServerAliveInterval=30; ForwardAgent=no",
+	"tenant defaults",
 }
 
 // hostForm adds (old == "") or edits a host.
 type hostForm struct {
-	ttl    string
-	old    string
-	orig   config.Host
-	in     [nFields]textinput.Model
-	init   [nFields]string // values the form was opened with, for the esc dirty check
-	focus  int
-	err    string
-	tenant string
+	cfg         *config.HostsFile
+	settings    bool
+	preset      string
+	first, last int
+	ttl         string
+	old         string
+	orig        config.Host
+	in          [nFields]textinput.Model
+	init        [nFields]string // values the form was opened with, for the esc dirty check
+	focus       int
+	err         string
+	tenant      string
 }
 
 func newHostForm(title, tenant, old string, h config.Host) *hostForm {
 	f := &hostForm{ttl: title, old: old, orig: h, tenant: tenant}
+	f.cfg, _ = config.LoadHosts(tenant)
+	f.last = fOptions
+	if f.cfg != nil && (h.Preset != "" || len(f.cfg.Presets) > 0) {
+		f.last = fPreset
+	}
 	vals := [nFields]string{
 		h.Name, h.Host, "", h.User, h.Identity, h.Jump,
-		strings.Join(h.Groups, ", "), h.Note, h.Auth, "", formatOptions(h.Options),
+		strings.Join(h.Groups, ", "), h.Note, h.Auth, "", formatOptions(h.Options), h.Preset,
+	}
+	if h.Direct {
+		vals[fJump] = "!"
 	}
 	if h.Port != 0 {
 		vals[fPort] = strconv.Itoa(h.Port)
@@ -82,6 +98,9 @@ func newHostForm(title, tenant, old string, h config.Host) *hostForm {
 		_ = in.Cursor.SetMode(cursor.CursorHide)
 		f.in[i] = in
 	}
+	if f.last == fPreset {
+		f.in[fPreset].Placeholder = strings.Join(slices.Sorted(maps.Keys(f.cfg.Presets)), ", ")
+	}
 	f.init = vals
 	f.setFocus(fName)
 	return f
@@ -98,18 +117,31 @@ func (f *hostForm) dirty() bool {
 
 func (f *hostForm) setFocus(i int) {
 	f.in[f.focus].Blur()
-	f.focus = (i + nFields) % nFields
+	if i < f.first {
+		i = f.last
+	} else if i > f.last {
+		i = f.first
+	}
+	f.focus = i
 	f.in[f.focus].Focus()
 }
 
 func (f *hostForm) title() string { return f.ttl }
 func (f *hostForm) hints() string {
+	if f.settings && f.preset != "" {
+		return "tab/↑↓ field · ctrl+s save · ctrl+d delete · esc cancel"
+	}
 	return "tab/↑↓ field · enter next · ctrl+s save · esc cancel"
 }
 
 func (f *hostForm) update(m *model, msg tea.Msg) tea.Cmd {
 	if k, ok := msg.(tea.KeyMsg); ok {
 		switch k.String() {
+		case "ctrl+d":
+			if f.settings && f.preset != "" {
+				f.deletePreset(m)
+				return nil
+			}
 		case "esc", "ctrl+c":
 			if f.dirty() {
 				m.ov = &confirm{ttl: "discard", text: []string{"Discard changes? [y/N]"},
@@ -128,7 +160,7 @@ func (f *hostForm) update(m *model, msg tea.Msg) tea.Cmd {
 			f.setFocus(f.focus - 1)
 			return nil
 		case "enter":
-			if f.focus < nFields-1 {
+			if f.focus < f.last {
 				f.setFocus(f.focus + 1)
 				return nil
 			}
@@ -175,8 +207,9 @@ func (f *hostForm) toggleAuth() {
 }
 
 func (f *hostForm) view(w, h int) []string {
+	f.inheritHints()
 	out := []string{""}
-	for i := range f.in {
+	for i := f.first; i <= f.last; i++ {
 		f.in[i].Width = max(10, w-14)
 		label := fmt.Sprintf("%-9s", fieldLabels[i])
 		if i == f.focus {
@@ -218,6 +251,11 @@ func (f *hostForm) host() (config.Host, int, error) {
 	v := func(i int) string { return strings.TrimSpace(f.in[i].Value()) }
 	h := f.orig
 	h.Name, h.Host, h.User, h.Identity, h.Jump, h.Note, h.Auth = v(fName), v(fAddress), v(fUser), v(fKey), v(fJump), v(fNote), v(fAuth)
+	h.Preset = v(fPreset)
+	h.Direct = h.Jump == "!"
+	if h.Direct {
+		h.Jump = ""
+	}
 	h.Port = 0
 	if p := v(fPort); p != "" {
 		n, err := strconv.Atoi(p)
@@ -241,9 +279,6 @@ func (f *hostForm) host() (config.Host, int, error) {
 	}
 	if h.Host == "" {
 		return h, fAddress, fmt.Errorf("address is required")
-	}
-	if h.Port == 22 {
-		h.Port = 0
 	}
 	if h.Name == "" {
 		h.Name = app.CopyName(f.tenant, h.Host)
@@ -283,6 +318,8 @@ func fieldForError(msg string) int {
 		return fKey
 	case strings.Contains(msg, "jump"):
 		return fJump
+	case strings.Contains(msg, "preset"):
+		return fPreset
 	case strings.Contains(msg, "group"):
 		return fGroups
 	case strings.Contains(msg, "note"):
@@ -297,6 +334,9 @@ func fieldForError(msg string) int {
 }
 
 func (f *hostForm) save(m *model) tea.Cmd {
+	if f.settings {
+		return f.saveSettings(m)
+	}
 	h, field, err := f.host()
 	if err != nil {
 		f.err = err.Error()

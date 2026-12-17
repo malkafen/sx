@@ -33,7 +33,7 @@ func hasCommand(args []string) bool {
 	return len(cmd) > 0
 }
 
-func runCommand(t, target string, args []string, timeout time.Duration, maxOut int64, stdout, stderr io.Writer) int {
+func runCommand(t, preset, target string, args []string, timeout time.Duration, maxOut int64, stdout, stderr io.Writer) int {
 	fail := func(err error) int {
 		fmt.Fprintln(stderr, "sx:", err)
 		return exitNotRun
@@ -46,7 +46,7 @@ func runCommand(t, target string, args []string, timeout time.Duration, maxOut i
 	if len(names) > 1 {
 		return fail(fmt.Errorf("%d hosts match %q: %s", len(names), target, strings.Join(names, ", ")))
 	}
-	s, err := app.Prepare(app.Request{Tenant: t, Target: q, Args: args})
+	s, err := app.Prepare(app.Request{Tenant: t, Preset: preset, Target: q, Args: args})
 	if err != nil {
 		return fail(err)
 	}

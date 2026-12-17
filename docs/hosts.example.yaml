@@ -2,6 +2,13 @@
 # secrets (passwords live in the vault). sx regenerates ssh_config from it
 # at start and before every connection; aliases are <tenant>.<name>.
 version: 1
+defaults:
+  user: user
+presets:
+  vpn:
+    jump: bastion
+  local:
+    direct: true
 hosts:
   # Jump host with a key.
   - name: bastion
@@ -16,7 +23,7 @@ hosts:
     host: 10.0.1.15
     port: 2222                # default 22
     user: deploy
-    jump: bastion             # a host of the same tenant
+    preset: vpn               # a preset of this tenant
     auth: password
     groups: [prod, web]
     note: nginx front         # one line, shown in the host list

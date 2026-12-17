@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"runtime/debug"
 	"sort"
@@ -34,8 +35,9 @@ var (
 
 // Data is the decrypted vault content: tenant -> host -> password.
 type Data struct {
-	Version int                          `json:"version"`
-	Tenants map[string]map[string]string `json:"tenants"`
+	Bindings map[string]string            `json:"bindings,omitempty"`
+	Version  int                          `json:"version"`
+	Tenants  map[string]map[string]string `json:"tenants"`
 }
 
 func (d *Data) normalize() {
@@ -65,10 +67,22 @@ func (d *Data) Set(t, host, pw string) {
 		d.Tenants[t] = map[string]string{}
 	}
 	d.Tenants[t][host] = pw
+	delete(d.Bindings, t+"/"+host)
 }
 
 // Delete removes the password of host in tenant t.
-func (d *Data) Delete(t, host string) { delete(d.Tenants[t], host) }
+func (d *Data) Delete(t, host string) {
+	delete(d.Tenants[t], host)
+	delete(d.Bindings, t+"/"+host)
+}
+
+// Bind records the login address a password belongs to.
+func (d *Data) Bind(t, host, addr string) {
+	if d.Bindings == nil {
+		d.Bindings = make(map[string]string)
+	}
+	d.Bindings[t+"/"+host] = addr
+}
 
 // ValidateMaster checks a new master password.
 func ValidateMaster(pw string) error {
@@ -112,7 +126,7 @@ var opened struct {
 }
 
 func (d *Data) clone() *Data {
-	c := &Data{Version: d.Version, Tenants: make(map[string]map[string]string, len(d.Tenants))}
+	c := &Data{Bindings: maps.Clone(d.Bindings), Version: d.Version, Tenants: make(map[string]map[string]string, len(d.Tenants))}
 	for t, m := range d.Tenants {
 		cm := make(map[string]string, len(m))
 		for h, pw := range m {

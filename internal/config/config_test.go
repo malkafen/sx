@@ -382,3 +382,44 @@ func TestExamples(t *testing.T) {
 		t.Fatalf("hosts.example.yaml: %d hosts, %v", len(f.Hosts), err)
 	}
 }
+
+func TestTenantPresets(t *testing.T) {
+	f := HostsFile{
+		Defaults: Preset{User: "user", Port: 2222, Jump: "vpn"},
+		Presets:  map[string]Preset{"farm": {User: "deploy", Jump: "terminal", Identity: "~/.ssh/work"}},
+		Hosts: []Host{
+			{Name: "vpn", Host: "192.0.2.1", Port: 22},
+			{Name: "terminal", Host: "10.0.0.1"},
+			{Name: "web", Host: "10.0.0.2", Preset: "farm", Identity: "~/.ssh/web"},
+			{Name: "local", Host: "192.0.2.2", Direct: true},
+		},
+	}
+	if err := f.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	chain, err := f.Chain("web")
+	if err != nil || len(chain) != 3 || chain[0].User != "deploy" || chain[0].Identity != "~/.ssh/web" || chain[0].Port != 2222 ||
+		chain[1].User != "user" || chain[2].Name != "vpn" || chain[2].Port != 22 || !chain[2].Direct {
+		t.Fatalf("chain: %+v %v", chain, err)
+	}
+	if h := f.ResolveHost(*f.Find("local")); h.Jump != "" || !h.Direct {
+		t.Fatal(h)
+	}
+	if err := f.Replace("vpn", Host{Name: "gateway", Host: "192.0.2.1"}); err != nil || f.Defaults.Jump != "gateway" {
+		t.Fatal(err)
+	}
+	if err := f.Replace("terminal", Host{Name: "term", Host: "10.0.0.1"}); err != nil || f.Presets["farm"].Jump != "term" {
+		t.Fatal(err)
+	}
+	for _, bad := range []Preset{{Jump: "missing"}, {Jump: "term"}, {Jump: "gateway", Direct: true}, {User: "bad user"}, {Port: 65536}} {
+		f.Presets["farm"] = bad
+		f.Find("term").Preset = "farm"
+		if err := f.Validate(); err == nil {
+			t.Errorf("accepted %+v", bad)
+		}
+	}
+	delete(f.Presets, "farm")
+	if err := f.Validate(); err == nil {
+		t.Fatal("accepted missing preset")
+	}
+}

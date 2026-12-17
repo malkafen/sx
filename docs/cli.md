@@ -1,11 +1,11 @@
 # Command line
 
 ```
-sx [-t tenant] [-f filter] [-n name] [-g groups] [target [ssh options]]
-sx [-t tenant] target [ssh options] -- command
+sx [-t tenant] [--preset name] [-f filter] [-n name] [-g groups] [target [ssh options]]
+sx [-t tenant] [--preset name] target [ssh options] -- command
 sx -l [--json] [-t tenant] [filter]
-sx run [-t tenant] [--json|--ndjson] [-T time] [-M size] [-P n] (target [ssh options] | -g groups) -- command
-sx cp [-t tenant] [-r] [-p] source... target
+sx run [-t tenant] [--preset name] [--json|--ndjson] [-T time] [-M size] [-P n] (target [ssh options] | -g groups) -- command
+sx cp [-t tenant] [--preset name] [-r] [-p] source... target
 ```
 
 `sx -h`, `sx run -h` and `sx cp -h` give a short help with examples. A usage error prints one
@@ -40,9 +40,19 @@ Groups are set when the host is saved: `-g prod,web` on the command line, or `+p
 after a successful login. If the target is a saved host (by name, or the same address) the
 missing groups are added to it. `-g` cannot be used with a command (`--`).
 
+Select a [connection preset](configuration.md#connection-defaults-and-presets) before
+the target or group. For a saved host the choice applies to this invocation only.
+A newly saved address keeps the preset name and any explicit overrides.
+
+```sh
+sx -t lab --preset vpn 10.0.1.15
+sx run -t lab --preset farm -g web -- uptime
+sx cp -t lab --preset vpn file.txt web1:/tmp/
+```
+
 ## Running a command
 
-`sx [-t tenant] target [ssh options] -- command` runs the command once and exits: no TUI,
+`sx [-t tenant] [--preset name] target [ssh options] -- command` runs the command once and exits: no TUI,
 ssh's output goes straight to stdout and stderr, stdin is passed on, and the exit code is
 the remote command's (255 for an ssh error). It works without a terminal, so scripts and
 agents can use it:

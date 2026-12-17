@@ -25,10 +25,25 @@ func Passwords(t, master string, hosts []string) (map[string]string, error) {
 	if err != nil {
 		return nil, err
 	}
+	f, err := config.LoadHosts(t)
+	if err != nil {
+		return nil, err
+	}
 	out := map[string]string{}
-	for _, h := range hosts {
-		if pw, ok := d.Get(t, h); ok {
-			out[h] = pw
+	for _, name := range hosts {
+		raw := f.Find(name)
+		pw, ok := d.Get(t, name)
+		if !ok || raw == nil {
+			continue
+		}
+		h := f.ResolveHost(*raw)
+		addr := d.Bindings[t+"/"+name]
+		// Legacy entries predate inheritance. Their original address is the stored host.
+		if addr == "" && !raw.RequireBinding {
+			addr = Addr(raw)
+		}
+		if addr == Addr(&h) {
+			out[name] = pw
 		}
 	}
 	return out, nil
@@ -67,6 +82,9 @@ func updateLocked(master string, create bool, fn func(d *vault.Data) error) erro
 	}
 	for t, pws := range d.Tenants {
 		if !config.TenantExists(t) {
+			for name := range pws {
+				d.Delete(t, name)
+			}
 			delete(d.Tenants, t)
 			continue
 		}
@@ -76,7 +94,7 @@ func updateLocked(master string, create bool, fn func(d *vault.Data) error) erro
 		}
 		for name := range pws {
 			if f.Find(name) == nil {
-				delete(pws, name)
+				d.Delete(t, name)
 			}
 		}
 	}
@@ -106,11 +124,14 @@ func SetPassword(t, master, host, pw string) error {
 	if err != nil {
 		return err
 	}
-	if f.Find(host) == nil {
+	raw := f.Find(host)
+	if raw == nil {
 		return fmt.Errorf("host %q: %w", host, config.ErrNotFound)
 	}
 	if err := update(master, true, func(d *vault.Data) error {
+		h := f.ResolveHost(*raw)
 		d.Set(t, host, pw)
+		d.Bind(t, host, Addr(&h))
 		return nil
 	}); err != nil {
 		return err
@@ -133,8 +154,12 @@ func DeletePassword(t, master, host string) error {
 func MovePassword(t, master, old, new string) error {
 	return update(master, false, func(d *vault.Data) error {
 		if pw, ok := d.Get(t, old); ok {
+			addr := d.Bindings[t+"/"+old]
 			d.Delete(t, old)
 			d.Set(t, new, pw)
+			if addr != "" {
+				d.Bind(t, new, addr)
+			}
 		}
 		return nil
 	})

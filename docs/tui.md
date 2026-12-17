@@ -7,7 +7,7 @@
 | ↑ ↓ / `j` `k` | move in the list |
 | ← → / `h` `l`, PgUp PgDn | a page up / down |
 | `g` / `G`, Home / End | first / last host |
-| `/` | search: filter by name, address, groups, note while you type, the best match first and selected; a word starting with `'` matches exactly, as a substring (`'prod web`: `prod` as is and `web` fuzzily, both must match); Enter goes back to the list with the filter, Esc clears it. A typed `[user@]host[:port] [-p ..] [-i ..] [-J ..] [-n name] [+group ..]` (or a line with no match and no `'` word) connects on Enter, `-n` saving a new address under that name; the search line is cleared when the connection starts and comes back if the login fails |
+| `/` | search: filter by name, address, groups, note while you type, the best match first and selected; a word starting with `'` matches exactly, as a substring (`'prod web`: `prod` as is and `web` fuzzily, both must match); Enter goes back to the list with the filter, Esc clears it. A typed `[user@]host[:port] [-p ..] [-i ..] [-J ..] [@preset] [-n name] [+group ..]` (or a line with no match and no `'` word) connects on Enter, `-n` saving a new address under that name; the search line is cleared when the connection starts and comes back if the login fails |
 | Enter | connect to the selected host |
 | `!` | a local shell (`$SHELL`, else `/bin/sh`) in a new tab; while choosing the host of a split, in the new pane |
 | Space | mark hosts; Enter then opens all marked hosts as panes of one tab |
@@ -15,7 +15,7 @@
 | `yy` / `dd` / `p` | vim-style: yank the host / delete it (confirm with `y`) and yank it / paste a copy of the yanked host into the current tenant |
 | ctrl+p | set or delete the host password |
 | Tab, shift+Tab | next / previous tenant |
-| ctrl+t | tenants and vault: switch, create, delete, change or lock the master password |
+| ctrl+t | switch, create or delete tenants, edit [connection defaults and presets](configuration.md#connection-defaults-and-presets), change or lock the master password |
 | ctrl+x | import `~/.ssh/config`, add the Include to `~/.ssh/config`, diagnostics |
 | F1, `?` | all keys |
 | Esc | clear the filter, unmark, close a window, quit |
@@ -42,6 +42,11 @@ and `g` `G`.
 
 The USED column shows "open" for a host with a live session in any tab, otherwise how long
 ago its last session ended.
+
+Type `web1 @vpn` in the search line to use a preset once. After a space and `@`,
+Tab completes the first matching preset. For a new address such as `10.0.1.15 @vpn +web`,
+the saved host keeps the preset by name. To assign or clear it later, use ctrl+e.
+The preset field appears once the tenant has presets. Blank fields show inherited values.
 
 In the add/edit form, auth is a key/password choice (space, ←/→, k or p select
 it, no free text); Esc asks to discard changes if the form was touched.
