@@ -6,6 +6,8 @@ history.
 
 ## [Unreleased]
 
+## [0.48.0] - 2026-12-17
+
 ### Added
 
 - Compare group results in text or JSON with `sx run --diff`.
@@ -19,6 +21,7 @@ history.
 
 ### Changed
 
+- Moving through large host lists is faster, and filtering uses less memory.
 - CLI targets and copies require exact saved names. Use an IP, `user@host` or
   `host:port` for a new address. Partial names no longer connect automatically.
 - Scrolling a long input at its end keeps flag emoji intact and the cursor visible.
@@ -133,7 +136,8 @@ history.
 - Opening several marked hosts reports every host that did not connect, not only the last one:
   more than one failure shows in a `not connected` window.
 
-[Unreleased]: https://github.com/malkafen/sx/compare/v0.47.0...HEAD
+[Unreleased]: https://github.com/malkafen/sx/compare/v0.48.0...HEAD
+[0.48.0]: https://github.com/malkafen/sx/compare/v0.47.0...v0.48.0
 [0.47.0]: https://github.com/malkafen/sx/compare/v0.46.0...v0.47.0
 [0.46.0]: https://github.com/malkafen/sx/compare/v0.45.3...v0.46.0
 [0.45.3]: https://github.com/malkafen/sx/compare/v0.45.2...v0.45.3
