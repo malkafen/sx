@@ -235,7 +235,7 @@ func ResolveTarget(q, name string, hosts []HostView) (string, []string) {
 			return q, nil
 		}
 	}
-	if name != "" || strings.ContainsAny(q, "@:") {
+	if q == "" || name != "" || strings.ContainsAny(q, "@:") {
 		return q, nil
 	}
 	var names []string
