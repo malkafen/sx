@@ -1767,10 +1767,62 @@ func TestPresetSearchAndSave(t *testing.T) {
 	}
 	m.filter.SetValue("192.0.2.3:22 @v")
 	m.searchKey(tea.KeyMsg{Type: tea.KeyTab})
-	f := newHostForm("new host", "lab", "", m.formSeed())
+	m.Update(tea.KeyMsg{Type: tea.KeyCtrlA})
+	f := m.ov.(*hostForm)
 	h, _, err := f.host()
 	if err != nil || h.Preset != "vpn" || h.Port != 22 {
 		t.Fatalf("seed: %+v, %v", h, err)
+	}
+}
+
+func TestAddFromSearchOptions(t *testing.T) {
+	setup(t, "lab")
+	if err := app.AddHost("lab", config.Host{Name: "gateway", Host: "192.0.2.1"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := app.SavePreset("lab", "vpn", &config.Preset{User: "user", Jump: "gateway"}); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		line, name, jump string
+		direct           bool
+	}{
+		{"user@192.0.2.10:22 -l deploy -p 2222 -i ~/.ssh/test -J gateway -n web1 @vpn +prod +web", "web1", "gateway", false},
+		{"192.0.2.10 -ldeploy -p2222 -i~/.ssh/test -J192.0.2.1 -nweb2 @vpn +prod,web", "web2", "gateway", false},
+		{"deploy@192.0.2.10:2222 -i ~/.ssh/test -J none -n web3 @vpn +prod,web -- echo -p 3333", "web3", "", true},
+	} {
+		m := New(Options{Tenant: "lab", Filter: tc.line}).(*model)
+		m.search(true)
+		m.Update(tea.KeyMsg{Type: tea.KeyCtrlA})
+		if _, ok := m.ov.(*hostForm); !ok {
+			t.Fatalf("no form: %q", m.status)
+		}
+		m.Update(tea.KeyMsg{Type: tea.KeyCtrlS})
+		h := hostsOf(t, "lab").Find(tc.name)
+		if h == nil || h.Host != "192.0.2.10" || h.User != "deploy" || h.Port != 2222 ||
+			h.Identity != "~/.ssh/test" || h.Jump != tc.jump || h.Direct != tc.direct ||
+			h.Preset != "vpn" || !slices.Equal(h.Groups, []string{"prod", "web"}) || m.conn != nil {
+			t.Fatalf("%q saved %+v: %s", tc.line, h, m.status)
+		}
+	}
+}
+
+func TestAddFromSearchRejectsInvalidOptions(t *testing.T) {
+	setup(t, "lab")
+	if err := app.AddHost("lab", config.Host{Name: "gateway", Host: "192.0.2.1"}); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range []string{
+		"-J missing", "-J user@192.0.2.1:2222", "-J first,second", "-J", "-p 99999", "-i", "-n",
+		"-vJ gateway", "-o ProxyJump=gateway", "-J none -J gateway", "-i first -isecond",
+	} {
+		line := "192.0.2.10 " + args
+		m := New(Options{Tenant: "lab", Filter: line}).(*model)
+		m.search(true)
+		m.Update(tea.KeyMsg{Type: tea.KeyCtrlA})
+		if m.ov != nil || !m.isErr || !m.typing || m.filter.Value() != line || m.conn != nil {
+			t.Fatalf("%q: overlay %T, status %q", line, m.ov, m.status)
+		}
 	}
 }
 
