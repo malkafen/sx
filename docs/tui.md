@@ -52,6 +52,13 @@ the selection.
 
 The bottom border shows what Enter will do as you type. With hosts marked,
 Enter always returns to the list first, even if the search has no matches.
+The next Enter opens the marked hosts and ignores unfinished search options.
+
+Only Enter in the search field submits a typed address or command. A failed
+login restores the full line for editing, including options for a saved host.
+In the list, Enter and double-click use saved rows only. If a filter has no
+matches after a deletion or tenant switch, press `/` to edit it or Esc to clear it.
+Editing a host keeps it selected, clearing the filter if it hides the edited row.
 
 Type `web1 @vpn` in the search line to use a preset once. After a space and `@`,
 Tab completes the first matching preset. For a new address such as `10.0.1.15 @vpn +web`,

@@ -381,6 +381,12 @@ func (f *hostForm) save(m *model) tea.Cmd {
 	}
 	m.close(f)
 	m.reload(h.Name)
+	if f.old != "" {
+		m.search(false)
+		if selected := m.selected(); selected == nil || selected.Name != h.Name {
+			m.clearFilter(h.Name)
+		}
+	}
 	if err != nil {
 		m.setStatus(err.Error(), true)
 	} else {

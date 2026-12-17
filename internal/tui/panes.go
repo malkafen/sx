@@ -964,6 +964,7 @@ func (m *model) release(x, y int) tea.Cmd {
 	case h.host >= 0 && h.host == m.cur && m.pasting == nil:
 		if h.host == m.clickRow && time.Since(m.clickAt) < doubleClick {
 			m.clickAt = time.Time{}
+			m.search(false)
 			return m.enter()
 		}
 		m.clickRow, m.clickAt = h.host, time.Now()
