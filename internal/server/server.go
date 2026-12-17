@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/creack/pty"
+	"golang.org/x/sys/unix"
 
 	"github.com/malkafen/sx/internal/fsutil"
 	"github.com/malkafen/sx/internal/paths"
@@ -330,7 +331,17 @@ func (s *server) resize(rows, cols int, redraw bool) {
 	if rows <= 0 || cols <= 0 {
 		return
 	}
-	_ = pty.Setsize(s.pty, &pty.Winsize{Rows: uint16(rows), Cols: uint16(cols)})
+	// Serve can close the pty during a client resize. Control keeps the
+	// descriptor valid through the ioctl.
+	rc, err := s.pty.SyscallConn()
+	if err != nil {
+		return
+	}
+	if err := rc.Control(func(fd uintptr) {
+		_ = unix.IoctlSetWinsize(int(fd), unix.TIOCSWINSZ, &unix.Winsize{Row: uint16(rows), Col: uint16(cols)})
+	}); err != nil {
+		return
+	}
 	if redraw && s.cmd.Process != nil {
 		_ = s.cmd.Process.Signal(syscall.SIGWINCH)
 	}
