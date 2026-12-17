@@ -17,6 +17,8 @@ history.
 
 - If the newest snapshot is damaged, sx saves the recovered layout again before
   cleanup can discard the only readable copy.
+- A short SSH alias such as `lab.web` can no longer redirect a connection to
+  another tenant's host when `web` exists in `lab`.
 
 ## [0.47.0] - 2026-12-16
 
