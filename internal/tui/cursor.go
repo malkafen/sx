@@ -46,6 +46,20 @@ func withCursor(v string) string {
 	return pos + v
 }
 
+func setInputWidth(in *textinput.Model, width int) {
+	if in.Width == width {
+		return
+	}
+	// Bubbles only adjusts the visible range when the cursor crosses
+	// its edge. A width change alone leaves the old range in place.
+	pos := in.Position()
+	in.Width = width
+	in.CursorEnd()
+	if pos != in.Position() {
+		in.SetCursor(pos)
+	}
+}
+
 func inputView(in textinput.Model) string {
 	if in.Focused() {
 		mark := func(s string) string { return cellMark(0) + s }

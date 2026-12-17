@@ -6,6 +6,7 @@ import (
 	"github.com/charmbracelet/bubbles/cursor"
 	"github.com/charmbracelet/bubbles/textinput"
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/x/ansi"
 )
 
 // overlay is a modal window drawn instead of the host list.
@@ -90,18 +91,29 @@ func (p *prompt) update(m *model, msg tea.Msg) tea.Cmd {
 }
 
 func (p *prompt) view(w, h int) []string {
-	p.in.Width = max(10, w-len(p.label)-6)
-	out := []string{""}
-	if len(p.text) > 0 {
-		out = append(append(out, p.text...), "")
-	}
-	out = append(out, stMark.Render(p.label+": ")+inputView(p.in), "")
+	label := ansi.Truncate(p.label, w-4-min(10, w/2), "…")
+	setInputWidth(&p.in, w-ansi.StringWidth(label)-4)
+	input := stMark.Render(label+": ") + inputView(p.in)
+	tail := []string{input}
 	if p.busy {
-		out = append(out, stDim.Render("checking…"))
+		tail = append(tail, "", stDim.Render("checking…"))
 	} else if p.err != "" {
-		out = append(out, stErr.Render(p.err))
+		tail = append(tail, "", stErr.Render(p.err))
 	}
-	return out
+	var out []string
+	n := max(1, h-len(tail))
+	switch {
+	case len(p.text) == 0:
+		out = []string{""}
+	case len(p.text) > n:
+		out = append(out, p.text[:n-1]...)
+		out = append(out, "…")
+	case len(p.text)+2 > n:
+		out = append(out, p.text...)
+	default:
+		out = append(append([]string{""}, p.text...), "")
+	}
+	return append(out, tail...)
 }
 
 type confirm struct {
