@@ -688,8 +688,20 @@ func (m *model) sessionKey(t *tab, k tea.KeyMsg) tea.Cmd {
 		return nil
 	}
 	if on, _, _, _ := p.scr.scrollPos(); on && (!p.passthrough || p.done) {
-		p.scrollKey(qwerty(k))
-		return nil
+		if k.Type != tea.KeyRunes || k.Paste || k.Alt {
+			p.scrollKey(k)
+			return nil
+		}
+		for len(k.Runes) > 0 {
+			first := k
+			first.Runes, k.Runes = k.Runes[:1], k.Runes[1:]
+			if p.scrollKey(qwerty(first)) {
+				break
+			}
+		}
+		if p.done || len(k.Runes) == 0 {
+			return nil
+		}
 	}
 	if !p.done {
 		for _, q := range t.targets() {
