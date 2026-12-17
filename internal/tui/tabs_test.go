@@ -401,6 +401,54 @@ func TestSxTab(t *testing.T) {
 	}
 }
 
+func TestTabBarFollowsActiveTab(t *testing.T) {
+	m := &model{w: 40, tenant: "lab"}
+	m.tabs = append(m.tabs, &tab{tenant: "other", num: 1})
+	for i := 1; i <= 11; i++ {
+		m.tabs = append(m.tabs, &tab{tenant: "lab", num: i, name: "local", root: &node{p: &pane{}}})
+	}
+	m.tabs[10].name = "東京"
+	m.switchTab(12)
+	check := func(label string, want int) {
+		t.Helper()
+		bar := ansi.Strip(m.tabBar())
+		i := strings.Index(bar, label)
+		if i < 0 || ansi.StringWidth(bar) != m.w {
+			t.Fatalf("want %q in %d columns, got %q", label, m.w, bar)
+		}
+		x := ansi.StringWidth(bar[:i])
+		for col := x; col < x+ansi.StringWidth(label); col++ {
+			if got := m.tabAt(col); got != want {
+				t.Fatalf("tabAt(%d) = %d, want %d in %q", col, got, want, bar)
+			}
+		}
+	}
+	check(" lab ", 0)
+	check("…", -1)
+	check("10 東京", 11)
+	check("11 local", 12)
+	m.setStatus(strings.Repeat("a", 60), false)
+	check("11 local", 12)
+	if bar := ansi.Strip(m.tabBar()); !strings.HasPrefix(bar, " … 11 local ") || m.tabAt(1) != -1 {
+		t.Fatalf("short tenant with status: %q", bar)
+	}
+	m.Update(statusExpireMsg{m.statusGen})
+	m.w = 24
+	m.tabs[11].name = strings.Repeat("東京", 12)
+	check("11 東京", 12)
+	if bar := ansi.Strip(m.tabBar()); strings.Count(bar, "…") != 2 || m.tabAt(0) != -1 || m.tabAt(19) != -1 {
+		t.Fatalf("long active tab: %q", bar)
+	}
+	m.switchTab(2)
+	check("1 local", 2)
+	m.w = 18
+	if bar := ansi.Strip(m.tabBar()); !strings.Contains(bar, " 1 local …") {
+		t.Fatalf("right edge: %q", bar)
+	}
+	m.w = 180
+	check("11 東京", 12)
+}
+
 // TestClearStaleSync covers dropping a leftover multi-input mark once a
 // tab is down to a single pane.
 func TestClearStaleSync(t *testing.T) {

@@ -53,6 +53,7 @@ history.
   another tenant's host when `web` exists in `lab`.
 - Switching tabs by keyboard cancels a pending split just like clicking a tab.
 - An empty target in a command can no longer select the only saved host of a tenant.
+- Keep the active tab visible when the tab bar overflows.
 
 ## [0.47.0] - 2026-12-16
 
