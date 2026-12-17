@@ -249,7 +249,7 @@ func hostGone(p *pane) bool {
 // request that connects nothing (an ambiguous target) lets the next one go.
 func (m *model) nextOpen() tea.Cmd {
 	for m.redo == nil && m.batch == nil && m.conn == nil {
-		if m.ov != nil {
+		if m.ov != nil || len(m.offers) > 0 {
 			m.openWait = m.openWait || m.start.Target != "" || len(m.opens) > 0
 			return nil
 		}

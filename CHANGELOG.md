@@ -37,6 +37,8 @@ history.
   longer be dialed as a new address.
 - Quitting sx now skips process groups of completed commands. Their group IDs
   may already belong to another session.
+- Password save prompts wait for open forms and ssh questions, even when several
+  sessions end together.
 - Import `ProxyJump` routes in one pass even when gateways appear later in `~/.ssh/config`.
 - A queued switch to the host list now schedules a layout save as soon as it runs.
   Pane output alone no longer makes sx check every tab for layout changes.

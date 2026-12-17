@@ -98,6 +98,9 @@ How connecting works:
   of the load, in plain muted text; a lasting error then stays there before the load (in the
   host list errors stay in its status line).
 - A password typed by hand can be stored in the vault after the session with one key (`y`).
+  If another window is open, offers to save passwords wait until it closes and any pending
+  ssh questions are answered. If you change the host address before confirming, sx skips
+  saving the password.
 
 ## Load
 

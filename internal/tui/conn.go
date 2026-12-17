@@ -11,6 +11,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/malkafen/sx/internal/app"
+	"github.com/malkafen/sx/internal/config"
 )
 
 // ssh runs in the background on its own pty while the TUI shows progress
@@ -401,12 +402,17 @@ func (m *model) connDone(s *app.Session) tea.Cmd {
 	}
 	if r.ManualPassword && r.Host != "" {
 		host, typed := r.Host, r.Typed
-		m.ov = &confirm{ttl: "password",
+		addr := passwordAddress(t, host)
+		m.offers = append(m.offers, &confirm{ttl: "password",
 			text: []string{
 				fmt.Sprintf("You typed the password for %s by hand.", host),
 				"Store it in the vault? [y/N]",
 			},
 			yes: func(m *model) tea.Cmd {
+				if addr == "" || passwordAddress(t, host) != addr {
+					m.setStatus(host+" changed: password not stored", true)
+					return nil
+				}
 				if typed != "" {
 					return m.storePassword(t, host, typed)
 				}
@@ -415,9 +421,20 @@ func (m *model) connDone(s *app.Session) tea.Cmd {
 			no: func(m *model) tea.Cmd {
 				m.setStatus("password not stored (ctrl+p to store it later)", false)
 				return nil
-			}}
+			}})
 	}
 	return nil
+}
+
+func passwordAddress(tenant, name string) string {
+	f, err := config.LoadHosts(tenant)
+	if err == nil {
+		if h := f.Find(name); h != nil {
+			resolved := f.ResolveHost(*h)
+			return app.Addr(&resolved)
+		}
+	}
+	return ""
 }
 
 // yesNo normalises an answer to ssh's "(yes/no/[fingerprint])" question.
