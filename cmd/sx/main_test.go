@@ -51,6 +51,33 @@ func TestCommandErrors(t *testing.T) {
 	}
 }
 
+func TestEmptyCommandTarget(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("HOME", dir)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(dir, "cfg"))
+	t.Setenv("XDG_STATE_HOME", filepath.Join(dir, "state"))
+	t.Setenv("XDG_RUNTIME_DIR", filepath.Join(dir, "run"))
+	old := app.SSHProg
+	app.SSHProg = "true"
+	t.Cleanup(func() { app.SSHProg = old })
+	if err := config.CreateTenant("lab"); err != nil {
+		t.Fatal(err)
+	}
+	if err := app.AddHost("lab", config.Host{Name: "web", Host: "192.0.2.1"}); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{
+		{"-t", "lab", "", "--", "uptime"},
+		{"run", "-t", "lab", "", "--", "uptime"},
+		{"run", "-t", "lab", "--json", "", "--", "uptime"},
+	} {
+		var out, stderr bytes.Buffer
+		if code := run(args, &out, &stderr); code != exitNotRun || out.Len() != 0 || !strings.Contains(stderr.String(), "nothing to connect to") {
+			t.Errorf("sx %q: exit %d, stdout %q, stderr %q", args, code, out.String(), stderr.String())
+		}
+	}
+}
+
 func TestHasCommand(t *testing.T) {
 	for _, c := range []struct {
 		args []string

@@ -63,7 +63,8 @@ sx web -- systemctl is-active nginx || echo down
 sx web1 -- 'cat > /tmp/motd' < motd.txt
 ```
 
-- The target resolves as above; several matches fail instead of opening the list.
+- The target resolves as above. An empty target (such as an empty `"$HOST"` argument)
+  or several matches stop the command with exit code 2.
 - With a terminal ssh questions (host key, password) and the master password are asked in
   it; without one they are refused at once, so an unknown host key fails instead of waiting.
   Hosts with keys and known host keys work.
