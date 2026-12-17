@@ -85,7 +85,7 @@ The person opts in per pane or tab, sees it, and the agent only reads.
 ```
 sx [-t tenant] [--preset name] [-f filter] [-n name] [-g groups] [target [ssh options] [-- command]]
 sx -l [--json] [-t tenant] [filter]
-sx run [-t tenant] [--preset name] [--json|--ndjson] [-T time] [-M size] [-P n] (target [ssh options] | -g groups) -- command
+sx run [--dry-run] [-t tenant] [--preset name] [--json|--ndjson] [-T time] [-M size] [-P n] (target [ssh options] | -g groups) -- command
 sx cp [-t tenant] [--preset name] [-r] [-p] source... target
 
   -t, --tenant <t>   tenant (default: the last used one, else global);
@@ -116,6 +116,8 @@ releases a host's blocks after writing it. -T time (30, 90s, 5m): SIGTERM to ssh
 SIGKILL and closed pipes 2 s later, exit 124 (`timeout(1)`), output so far kept. -M size (65536, 64k, 1m): the first bytes of stdout and of stderr of a
 host, cut at a UTF-8 character, the rest dropped while the command runs on. -g groups: the hosts in any of the groups, sorted by name, -P at a
 time (10), no stdin, ssh questions refused, one master password for all (tty or SX_MASTER).
+--dry-run resolves the same destinations and jumps without generating ssh_config,
+calling ssh or unlocking the vault. Only explicit route fields are serialized.
 Group preparation reuses the tenant settings and SSH base arguments within one invocation.
 Lines prefixed "name | ". Exit 0 if all exited 0, else 1 (2: nothing ran). Usage error
 (64): --json as a word of the command (a quoted command passes it on), or a long sx run

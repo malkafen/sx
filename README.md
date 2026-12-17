@@ -59,6 +59,7 @@ Tell the agent (in `AGENTS.md`, `.github/copilot-instructions.md`, `CLAUDE.md` o
 ```md
 Servers are reached with `sx` (never plain ssh/scp):
 - `sx -l --json [-t tenant] [filter]` lists the hosts: name, address, groups, note, jump.
+- `sx run --dry-run --json -g web -- uptime` previews targets, jumps and vault use offline.
 - `sx run [-t tenant] HOST -- CMD` runs a command; the exit code is the command's.
 - `sx run [-t tenant] -g GROUP --json -- CMD` runs it on every host of a group in parallel:
   [{host, exit, stdout, stderr, duration_ms, timed_out, truncated, error}]; `--ndjson` gives one

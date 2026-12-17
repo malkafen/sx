@@ -25,7 +25,7 @@ var version = "dev"
 const usage = `usage: sx [-t tenant] [--preset name] [-f filter] [-n name] [-g groups] [target [ssh-options]]
        sx [-t tenant] [--preset name] target [ssh-options] -- command
        sx -l [--json] [-t tenant] [filter]
-       sx run [-t tenant] [--preset name] [--json|--ndjson] [-T time] [-M size] [-P n]
+       sx run [--dry-run] [-t tenant] [--preset name] [--json|--ndjson] [-T time] [-M size] [-P n]
               (target | -g groups) -- command
        sx cp [-t tenant] [--preset name] [-r] [-p] source... target
 
@@ -79,8 +79,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		if err := secure.NoDump(); err != nil {
 			fmt.Fprintln(stderr, "sx: warning:", err)
 		}
-		_ = sshconfig.Sync()
 		if args[0] == "cp" {
+			_ = sshconfig.Sync()
 			return cpSub(args[1:], stdout, stderr)
 		}
 		return runSub(args[1:], stdout, stderr)
