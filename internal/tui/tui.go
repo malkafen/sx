@@ -503,6 +503,16 @@ func (m *model) reload(name string) {
 func (m *model) apply() {
 	q := strings.TrimSpace(m.filter.Value())
 	m.shown = app.Filter(q, m.all)
+	if q != "" {
+		for i := range m.shown {
+			if m.shown[i].Name == q {
+				h := m.shown[i]
+				copy(m.shown[1:], m.shown[:i])
+				m.shown[0] = h
+				break
+			}
+		}
+	}
 	m.cur = max(0, min(m.cur, len(m.shown)-1))
 }
 
@@ -1041,20 +1051,12 @@ func (m *model) openLocal() tea.Cmd {
 // target is the selected host or the address in the filter.
 func (m *model) target() *app.Request {
 	q := strings.TrimSpace(m.filter.Value())
-	fields := strings.Fields(q)
 	h := m.selected()
-	exact := false
-	for _, x := range m.all {
-		if x.Name == q {
-			exact = true
-		}
-	}
-	switch {
-	case q != "" && !exact && !app.ExactQuery(q) && (h == nil || strings.ContainsAny(q, "@ ")):
+	if q != "" && !app.ExactQuery(q) && (h == nil || strings.ContainsAny(q, "@ ")) {
+		fields := strings.Fields(q)
 		return &app.Request{Tenant: m.tenant, Target: fields[0], Args: fields[1:]}
-	case exact:
-		return &app.Request{Tenant: m.tenant, Target: q}
-	case h != nil:
+	}
+	if h != nil {
 		return &app.Request{Tenant: m.tenant, Target: h.Name}
 	}
 	return nil

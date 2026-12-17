@@ -30,6 +30,8 @@ history.
 ### Fixed
 
 - Pasting with ctrl+v refreshes the host list and selects the best match.
+- Host search ranks an exact name first. Enter and double-click connect to the
+  selected row even when another host matches the filter exactly.
 - Ignore inline comments when importing `~/.ssh/config` so they cannot add
   spurious hosts or change connection settings.
 - Quitting sx now skips process groups of completed commands. Their group IDs
