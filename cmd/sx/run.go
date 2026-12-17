@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -23,7 +24,7 @@ import (
 )
 
 const runUsage = `usage: sx run [--dry-run] [-t tenant] [--preset name] [--json|--ndjson] [-T time] [-M size] target [ssh-options] -- command
-       sx run [--dry-run] [-t tenant] [--preset name] [--json|--ndjson] [-T time] [-M size] [-P n] -g groups -- command
+       sx run [--dry-run] [-t tenant] [--preset name] [--json|--ndjson] [-T time] [-M size] [-P n] (-g groups | --regex pattern) -- command
 
 Runs a command without the TUI on one host or, in parallel, on the hosts of
 groups; group lines start with "host | ". Options of sx run go before the
@@ -33,7 +34,8 @@ target or --.
       --preset <name>  use a connection preset of this tenant
   -t, --tenant <t>     tenant (default: last used, else global)
   -g, --groups <g>     hosts in any of these groups, comma-separated
-  -P, --parallel <n>   hosts at a time with -g (default 10)
+      --regex <expr>   match full saved names (Go regexp, group mode)
+  -P, --parallel <n>   hosts at a time in group mode (default 10)
   -T, --timeout <time> stop ssh after this long on each host:
                        30 (seconds), 90s, 5m; exit 124; the remote command may continue
   -M, --max-output <size>
@@ -51,7 +53,7 @@ Examples:
   sx run -g web --json -M 64k -- cat /var/log/syslog
   sx run -g prod -- 'lsblk --json'    --json for the remote command
 
-Exit: the command's for one host, 124 timed out; with -g 0 if all exited 0,
+Exit: the command's for one host, 124 timed out; in group mode 0 if all exited 0,
 else 1; 2 nothing ran; 64 usage error. Without a terminal ssh questions are refused
 and the vault master password comes from SX_MASTER.
 `
@@ -217,6 +219,19 @@ func runSub(args []string, stdout, stderr io.Writer) int {
 	var preset string
 	registerPreset(fs, &preset)
 	var tenant, groups string
+	var sel app.Selection
+	fs.Func("regex", "", func(v string) error {
+		if v == "" || sel.Pattern != nil {
+			return errors.New("expected one nonempty pattern")
+		}
+		re, err := regexp.Compile(v)
+		if err != nil {
+			return err
+		}
+		re.Longest()
+		sel.Pattern = re
+		return nil
+	})
 	var asJSON, ndjson, dryRun bool
 	var timeout timeoutFlag
 	var maxOut sizeFlag
@@ -265,8 +280,17 @@ func runSub(args []string, stdout, stderr io.Writer) int {
 	if err != nil {
 		return usageErr(err.Error())
 	}
+	sel.Groups = gs
+	if sel.Pattern != nil {
+		if len(gs) > 0 {
+			return usageErr("choose -g or --regex")
+		}
+		if !sep {
+			return usageErr("--regex needs -- before the command")
+		}
+	}
 	var command []string
-	if len(gs) > 0 {
+	if sel.Active() {
 		if !sep && slices.Contains(rest, "--") {
 			return usageErr("-g goes without a target")
 		}
@@ -281,7 +305,7 @@ func runSub(args []string, stdout, stderr io.Writer) int {
 		return usageErr("a command is needed after --")
 	}
 	remote := command
-	if len(gs) == 0 {
+	if !sel.Active() {
 		var opts []string
 		opts, remote = runner.SplitSSHArgs(rest[1:])
 		if f := runFlag(opts, runLongFlags, true); f != "" {
@@ -295,17 +319,17 @@ func runSub(args []string, stdout, stderr io.Writer) int {
 		return usageErr(f + " goes before --")
 	}
 	if dryRun {
-		return previewRun(tenant, preset, gs, rest, asJSON, ndjson, stdout, stderr)
+		return previewRun(tenant, preset, sel, rest, asJSON, ndjson, stdout, stderr)
 	}
 	_ = sshconfig.Sync()
 	t, code := commandTenant(tenant, stderr)
 	if code != 0 {
 		return code
 	}
-	if len(gs) == 0 && !asJSON && !ndjson {
+	if !sel.Active() && !asJSON && !ndjson {
 		return runCommand(t, preset, rest[0], rest[1:], time.Duration(timeout), int64(maxOut), stdout, stderr)
 	}
-	jobs, code := runJobs(t, preset, gs, rest, command, time.Duration(timeout), stderr)
+	jobs, code := runJobs(t, preset, sel, rest, command, time.Duration(timeout), stderr)
 	if code != 0 {
 		return code
 	}
@@ -325,7 +349,7 @@ func runSub(args []string, stdout, stderr io.Writer) int {
 			r.outData, r.errData = nil, nil
 		}
 	}
-	results := runAll(t, jobs, parallel, int64(maxOut), asJSON || ndjson, len(gs) > 0, emit, stdout, stderr)
+	results := runAll(t, jobs, parallel, int64(maxOut), asJSON || ndjson, sel.Active(), emit, stdout, stderr)
 	if asJSON {
 		emitErr = writeJSONResults(stdout, results)
 	}
@@ -333,7 +357,7 @@ func runSub(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "sx:", emitErr)
 		return 1
 	}
-	if len(gs) == 0 {
+	if !sel.Active() {
 		return results[0].Exit
 	}
 	var failed []string
@@ -354,7 +378,7 @@ func runSub(args []string, stdout, stderr io.Writer) int {
 	return 1
 }
 
-var runLongFlags = []string{"dry-run", "json", "ndjson", "tenant", "preset", "groups", "parallel", "timeout", "max-output"}
+var runLongFlags = []string{"dry-run", "json", "ndjson", "tenant", "preset", "groups", "regex", "parallel", "timeout", "max-output"}
 
 // runShortFlags are options of sx run that are also ssh options without a
 // value; ssh would take their value as the remote command.
@@ -406,36 +430,25 @@ func commandTenant(flagT string, stderr io.Writer) (string, int) {
 	return t, 0
 }
 
-// runJobs prepares the sessions: the hosts of groups gs, else the target
+// runJobs prepares the sessions: the selected hosts, else the target
 // in rest[0] with its ssh options.
-func runJobs(t, preset string, gs, rest, command []string, timeout time.Duration, stderr io.Writer) ([]app.Prepared, int) {
+func runJobs(t, preset string, sel app.Selection, rest, command []string, timeout time.Duration, stderr io.Writer) ([]app.Prepared, int) {
 	fail := func(err error) ([]app.Prepared, int) {
 		fmt.Fprintln(stderr, "sx:", err)
 		return nil, exitNotRun
 	}
 	var jobs []app.Prepared
-	if len(gs) == 0 {
-		hosts, err := app.Hosts(t)
-		if err != nil {
-			return fail(err)
-		}
-		q, names := app.ResolveTarget(rest[0], "", hosts)
-		if len(names) > 1 {
-			return fail(fmt.Errorf("%d hosts match %q: %s", len(names), rest[0], strings.Join(names, ", ")))
-		}
-		s, err := app.Prepare(app.Request{Tenant: t, Preset: preset, Target: q, Args: rest[1:]})
+	if !sel.Active() {
+		s, err := app.Prepare(commandRequest(t, preset, rest[0], rest[1:]))
 		if err != nil {
 			return fail(err)
 		}
 		jobs = []app.Prepared{{Host: s.Label(), Session: s}}
 	} else {
 		var err error
-		jobs, err = app.PrepareGroup(t, preset, gs, command)
+		jobs, err = app.PrepareGroup(t, preset, sel, command)
 		if err != nil {
 			return fail(err)
-		}
-		if len(jobs) == 0 {
-			return fail(fmt.Errorf("no hosts in the groups %s of tenant %s", strings.Join(gs, ", "), t))
 		}
 	}
 	var need []string

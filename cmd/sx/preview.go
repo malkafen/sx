@@ -12,7 +12,7 @@ import (
 	"github.com/malkafen/sx/internal/config"
 )
 
-func previewRun(tenant, preset string, groups, rest []string, asJSON, ndjson bool, stdout, stderr io.Writer) int {
+func previewRun(tenant, preset string, sel app.Selection, rest []string, asJSON, ndjson bool, stdout, stderr io.Writer) int {
 	warnGlobalConfig(stderr)
 	t := config.CurrentTenant(tenant)
 	if err := config.ValidateTenant(t); err != nil {
@@ -24,18 +24,10 @@ func previewRun(tenant, preset string, groups, rest []string, asJSON, ndjson boo
 		return fail(fmt.Errorf("tenant %q not found", t))
 	}
 	r := app.Request{Tenant: t, Preset: preset}
-	if len(groups) == 0 {
-		hosts, err := app.Hosts(t)
-		if err != nil {
-			return fail(err)
-		}
-		target, names := app.ResolveTarget(rest[0], "", hosts)
-		if len(names) > 1 {
-			return fail(fmt.Errorf("%d hosts match %q: %s", len(names), rest[0], strings.Join(names, ", ")))
-		}
-		r.Target, r.Args = target, rest[1:]
+	if !sel.Active() {
+		r = commandRequest(t, preset, rest[0], rest[1:])
 	}
-	routes, err := app.Preview(r, groups)
+	routes, err := app.Preview(r, sel)
 	if err != nil {
 		return fail(err)
 	}

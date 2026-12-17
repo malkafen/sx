@@ -324,9 +324,9 @@ func (m *model) startTarget() tea.Cmd {
 	if o.Tenant != "" && o.Tenant != m.tenant && app.TenantExists(o.Tenant) {
 		m.enterTenant(o.Tenant) // a failed reconnect of a restore may have left another one
 	}
-	t, names := app.ResolveTarget(o.Target, o.Name, m.all)
-	if len(names) > 1 {
-		if o.Preset != "" {
+	if names, missing := app.Suggestions(o.Target, o.Name, m.all); missing {
+		m.setStatus(fmt.Sprintf("host %q not found; use user@%s for a new address", o.Target, o.Target), true)
+		if o.Preset != "" && len(names) > 0 {
 			u := &menu{ttl: "connect with @" + o.Preset}
 			for _, name := range names {
 				u.items = append(u.items, menuItem{name, func(m *model) tea.Cmd {
@@ -338,13 +338,9 @@ func (m *model) startTarget() tea.Cmd {
 		}
 		m.filter.SetValue(o.Target)
 		m.apply()
-		m.setStatus(fmt.Sprintf("%d hosts match %q: choose one, or use user@%s for a new address", len(names), o.Target, o.Target), true)
 		return nil
 	}
-	if t != o.Target {
-		m.setStatus(o.Target+" → "+t, false)
-	}
-	return m.connect(app.Request{Tenant: m.tenant, Target: t, Preset: o.Preset, Args: o.Args, Name: o.Name, Groups: o.Groups})
+	return m.connect(app.Request{Tenant: m.tenant, Target: o.Target, SavedOnly: o.Name == "" && !app.ExplicitAddress(o.Target), Preset: o.Preset, Args: o.Args, Name: o.Name, Groups: o.Groups})
 }
 
 func readControl(r io.Reader, p *tea.Program) {

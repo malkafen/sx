@@ -4,7 +4,7 @@
 sx [-t tenant] [--preset name] [-f filter] [-n name] [-g groups] [target [ssh options]]
 sx [-t tenant] [--preset name] target [ssh options] -- command
 sx -l [--json] [-t tenant] [filter]
-sx run [--dry-run] [-t tenant] [--preset name] [--json|--ndjson] [-T time] [-M size] [-P n] (target [ssh options] | -g groups) -- command
+sx run [--dry-run] [-t tenant] [--preset name] [--json|--ndjson] [-T time] [-M size] [-P n] (target [ssh options] | -g groups | --regex pattern) -- command
 sx cp [-t tenant] [--preset name] [-r] [-p] source... target
 ```
 
@@ -19,14 +19,15 @@ sx -t lab -n web1 deploy@10.0.1.15   save under the name web1
 sx -g prod,web deploy@10.0.1.16      save in the groups prod and web
 sx -t lab db1 -J bastion             through the saved jump host bastion
 sx -t lab web1 -- uptime             run a command once, no TUI, exit with its code
-sx web                               a saved host whose name contains "web", if it is the only one
+sx run --regex 'web[0-9]+' -- uptime  all saved names matching the full pattern
 sx -l -t lab prod                    list the hosts of lab matching "prod"
 sx -l --json                         the same as JSON, for scripts and AI agents
 ```
 
-A target that is not a saved host name connects to that saved host only if exactly one name
-contains it (case-insensitive). With several matches sx opens the list filtered by it and
-connects to none; use `user@web` for a new address.
+Saved names must match exactly, including case. If only `web10` exists, `sx web1` opens
+the filtered list with an error. Commands and copies fail before connecting.
+For a new address, use an IP literal, `user@host`, `host:port` or (in the TUI) `-n name host`.
+This applies to DNS names too. Search with `sx -l web` to find a saved name.
 
 A new address is `[user@]host[:port]`, IPv6 as `[addr]:port`; sx passes the port to ssh as
 `-p`, and an explicit `-p` wins over the port in the address.
@@ -59,12 +60,12 @@ agents can use it:
 
 ```sh
 sx -t lab web1 -- df -h /
-sx web -- systemctl is-active nginx || echo down
+sx web1 -- systemctl is-active nginx || echo down
 sx web1 -- 'cat > /tmp/motd' < motd.txt
 ```
 
 - The target resolves as above. An empty target (such as an empty `"$HOST"` argument)
-  or several matches stop the command with exit code 2.
+  or a missing name stops the command with exit code 2.
 - With a terminal ssh questions (host key, password) and the master password are asked in
   it; without one they are refused at once, so an unknown host key fails instead of waiting.
   Hosts with keys and known host keys work.
@@ -75,7 +76,7 @@ sx web1 -- 'cat > /tmp/motd' < motd.txt
   shell history and logs, e.g. `SX_MASTER=$(secret-tool lookup sx master) sx web1 -- uptime`.
 - A new address is not saved; `-n`, `-f`, and `-g` are rejected. The tenant must exist.
 - Exit code 2 (with a message on stderr): sx could not run the command, for example because
-  of those flags, several matches, an unknown tenant, or a master password needed without a
+  of those flags, a missing name, an unknown tenant, or a master password needed without a
   terminal. Other command-line usage errors exit 64.
 - Use `-t` for a full-screen program: `sx web1 -t -- htop`. The outer TERM is passed on.
 
@@ -100,6 +101,10 @@ user means OpenSSH chooses it, and the default port is shown as 22. External SSH
 configuration can change the result. No SSH process starts, no command runs and
 the vault stays closed. A subsequent run reads the configuration again.
 
+- `--regex 'web[0-9]+'` matches entire saved names using Go regular expressions.
+  Use `.*web.*` for a substring. The pattern is case-sensitive by default. Use
+  `--` before the command. This runs in group mode even with one match.
+  No matches exit 2. An empty or invalid pattern exits 64.
 - `-g` takes the saved hosts in any of the groups, by name; each line of their output comes
   with the host name in front (`web1 | active`), stderr to stderr. stdin is not passed on and
   ssh questions are refused; the master password, if a host needs the vault, is asked once
@@ -130,14 +135,14 @@ the vault stays closed. A subsequent run reads the configuration again.
 
 ## Copying files
 
-`sx cp` is scp with the saved hosts: a remote path is `host:path`, where host is a saved host
-or the only one whose name contains it. Jump hosts, users, ports, keys and vault passwords
+`sx cp` is scp with the saved hosts: a remote path is `host:path`, where host is the exact
+saved name. Jump hosts, users, ports, keys and vault passwords
 work as for ssh; without a terminal the master password comes from `SX_MASTER`.
 
 ```sh
 sx cp ./app.tar.gz web1:/tmp/          # upload
 sx cp -r db1:/var/log/nginx ./logs     # download a directory
-sx cp -t lab a.conf b.conf web:/etc/   # several sources, a unique part of the name
+sx cp -t lab a.conf b.conf web1:/etc/  # several sources
 ```
 
 One remote host per copy; a local path with a colon is written `./a:b`. `-r` copies

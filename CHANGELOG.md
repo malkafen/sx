@@ -8,6 +8,7 @@ history.
 
 ### Added
 
+- Select saved hosts by full name with `sx run --regex 'web[0-9]+' -- uptime`.
 - Preview targets, jump chains, presets and vault use with `sx run --dry-run`.
 - Type `+` after a target in the search line to see the current tenant's groups.
   Tab completes the first match.
@@ -16,6 +17,8 @@ history.
 
 ### Changed
 
+- CLI targets and copies require exact saved names. Use an IP, `user@host` or
+  `host:port` for a new address. Partial names no longer connect automatically.
 - Scrolling a long input at its end keeps flag emoji intact and the cursor visible.
 - Host forms scroll with the focus and keep validation errors visible. On narrow
   terminals, titles fit the frame and search, fields and prompts keep the cursor in view.

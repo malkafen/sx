@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -70,11 +71,12 @@ func (s *Session) Sample(ctx context.Context) (sysstat.Sample, error) {
 
 // Request is what the user asked to connect to.
 type Request struct {
-	Preset string
-	Tenant string
-	Target string   // saved host name or [user@]host[:port]
-	Args   []string // ssh options, then the remote command (optionally after --)
-	Name   string   // name for a new address (default: the address)
+	Preset    string
+	Tenant    string
+	Target    string   // saved host name or [user@]host[:port]
+	SavedOnly bool     // reject an unknown name instead of treating it as an address
+	Args      []string // ssh options, then the remote command (optionally after --)
+	Name      string   // name for a new address (default: the address)
 	// Groups go to the new host, or are added to the saved one, after a
 	// successful login.
 	Groups []string
@@ -319,14 +321,17 @@ type Prepared struct {
 	Err     error
 }
 
-// PrepareGroup resolves each host in any selected group once, in name order.
+// PrepareGroup resolves each selected host once, in name order.
 // All sessions use one tenant configuration for this invocation.
-func PrepareGroup(t, preset string, groups, command []string) ([]Prepared, error) {
+func PrepareGroup(t, preset string, sel Selection, command []string) ([]Prepared, error) {
 	f, err := config.LoadHosts(t)
 	if err != nil {
 		return nil, err
 	}
-	names := groupNames(f, groups)
+	names, err := sel.names(f, t)
+	if err != nil {
+		return nil, err
+	}
 	baseArgs := sync.OnceValues(runner.BaseArgs)
 	args := append([]string{"--"}, command...)
 	jobs := make([]Prepared, 0, len(names))
@@ -337,15 +342,37 @@ func PrepareGroup(t, preset string, groups, command []string) ([]Prepared, error
 	return jobs, nil
 }
 
-func groupNames(f *config.HostsFile, groups []string) []string {
+// Selection chooses saved hosts by group or a full-name regular expression.
+type Selection struct {
+	Groups  []string
+	Pattern *regexp.Regexp
+}
+
+// Active reports whether the request uses a selection instead of a single target.
+func (sel Selection) Active() bool { return len(sel.Groups) > 0 || sel.Pattern != nil }
+
+func (sel Selection) names(f *config.HostsFile, t string) ([]string, error) {
 	var names []string
 	for i := range f.Hosts {
-		if slices.ContainsFunc(groups, f.Hosts[i].InGroup) {
-			names = append(names, f.Hosts[i].Name)
+		h := &f.Hosts[i]
+		if sel.Pattern != nil {
+			match := sel.Pattern.FindStringIndex(h.Name)
+			if match == nil || match[0] != 0 || match[1] != len(h.Name) {
+				continue
+			}
+		} else if !slices.ContainsFunc(sel.Groups, h.InGroup) {
+			continue
 		}
+		names = append(names, h.Name)
+	}
+	if len(names) == 0 {
+		if sel.Pattern != nil {
+			return nil, fmt.Errorf("no hosts match --regex in tenant %s", t)
+		}
+		return nil, fmt.Errorf("no hosts in the groups %s of tenant %s", strings.Join(sel.Groups, ", "), t)
 	}
 	slices.Sort(names)
-	return names
+	return names, nil
 }
 
 func prepare(r Request, f *config.HostsFile, baseArgs func() ([]string, error)) (*Session, error) {
@@ -375,6 +402,9 @@ func prepare(r Request, f *config.HostsFile, baseArgs func() ([]string, error)) 
 	var extra config.Preset
 	var jump string
 	saved := f.Find(r.Target)
+	if saved == nil && r.SavedOnly {
+		return nil, fmt.Errorf("%q is not a saved host of tenant %s", r.Target, r.Tenant)
+	}
 	if saved != nil {
 		s.Host, s.named = saved.Name, true
 		var flags adhoc

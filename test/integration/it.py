@@ -283,9 +283,9 @@ def sx(*args):
 r = sx("-t", "global", "bastion", "--", "echo", "SAVED-OK")
 ok(r.returncode == 0 and r.stdout == "SAVED-OK\n" and "\x1b" not in r.stdout, "command without a tty: plain output", r)
 r = sx("-t", "global", "bast", "--", "exit 7")
-ok(r.returncode == 7, "unique part of a name, remote exit code", r)
-r = sx("-t", "global", "a", "--", "true")
-ok(r.returncode == 2 and "bastion" in r.stderr and "target" in r.stderr, "several matches -> 2", r)
+ok(r.returncode == 2 and "not a saved host" in r.stderr, "partial name rejected", r)
+r = sx("run", "-t", "global", "--regex", "bast.*", "--", "echo MATCH")
+ok(r.returncode == 0 and "bastion | MATCH" in r.stdout, "explicit regex selection", r)
 r = sx("-t", "global", "target", "--", "true")
 ok(r.returncode == 2 and "master password" in r.stderr, "vault host without a tty -> 2", r)
 env = dict(os.environ, SX_MASTER=M)
@@ -311,7 +311,7 @@ open(src, "w").write("CP-DATA\n")
 r = subprocess.run([SX, "cp", "-t", "global", src, "target:/tmp/cp.txt"],
                    stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=60, env=env)
 ok(r.returncode == 0, "sx cp up to target (jump, vault password)", r)
-r = subprocess.run([SX, "cp", "-t", "global", "targ:/tmp/cp.txt", HOME + "/cp-back.txt"],
+r = subprocess.run([SX, "cp", "-t", "global", "target:/tmp/cp.txt", HOME + "/cp-back.txt"],
                    stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=60, env=env)
 ok(r.returncode == 0 and open(HOME + "/cp-back.txt").read() == "CP-DATA\n", "sx cp back from target", r)
 r = sx("cp", "-t", "global", src, "bastion:/nonexistent/dir/x")

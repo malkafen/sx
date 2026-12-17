@@ -5,16 +5,14 @@ import (
 	"fmt"
 	"io"
 	"regexp"
-	"strings"
 
 	"github.com/malkafen/sx/internal/app"
 )
 
 const cpUsage = `usage: sx cp [-t tenant] [--preset name] [-r] [-p] source... target
 
-Copies with scp between here and one saved host, written host:path (a
-unique part of the name works). Jump hosts, keys and vault passwords work
-as for ssh.
+Copies with scp between here and one saved host, written name:path.
+Use the exact saved name. Jumps, keys and vault passwords work as for ssh.
 
       --preset <name>  use a connection preset of this tenant
   -t, --tenant <t>   tenant (default: last used, else global)
@@ -68,10 +66,6 @@ func cpSub(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "sx:", err)
 		return exitNotRun
 	}
-	hosts, err := app.Hosts(t)
-	if err != nil {
-		return fail(err)
-	}
 	host := ""
 	type remote struct {
 		i    int
@@ -83,13 +77,7 @@ func cpSub(args []string, stdout, stderr io.Writer) int {
 		if m == nil {
 			continue
 		}
-		q, names := app.ResolveTarget(m[1], "", hosts)
-		if len(names) > 1 {
-			return fail(fmt.Errorf("%d hosts match %q: %s", len(names), m[1], strings.Join(names, ", ")))
-		}
-		if !saved(q, hosts) {
-			return fail(fmt.Errorf("%s is not a saved host of tenant %s (connect once with sx to save it)", m[1], t))
-		}
+		q := m[1]
 		if host != "" && q != host {
 			return fail(fmt.Errorf("one remote host per copy: %s and %s", host, q))
 		}
@@ -99,7 +87,7 @@ func cpSub(args []string, stdout, stderr io.Writer) int {
 	if host == "" {
 		return usageErr("no remote path: write it as host:path")
 	}
-	s, err := app.Prepare(app.Request{Tenant: t, Preset: preset, Target: host})
+	s, err := app.Prepare(app.Request{Tenant: t, Preset: preset, Target: host, SavedOnly: true})
 	if err != nil {
 		return fail(err)
 	}
@@ -129,13 +117,4 @@ func cpSub(args []string, stdout, stderr io.Writer) int {
 		return fail(err)
 	}
 	return code
-}
-
-func saved(name string, hosts []app.HostView) bool {
-	for _, h := range hosts {
-		if h.Name == name {
-			return true
-		}
-	}
-	return false
 }

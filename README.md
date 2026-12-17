@@ -59,6 +59,8 @@ Tell the agent (in `AGENTS.md`, `.github/copilot-instructions.md`, `CLAUDE.md` o
 ```md
 Servers are reached with `sx` (never plain ssh/scp):
 - `sx -l --json [-t tenant] [filter]` lists the hosts: name, address, groups, note, jump.
+- Use exact saved names. For a new address use an IP, `user@host` or `host:port`.
+- `sx run --regex 'web[0-9]+' -- uptime` selects full saved names in group mode.
 - `sx run --dry-run --json -g web -- uptime` previews targets, jumps and vault use offline.
 - `sx run [-t tenant] HOST -- CMD` runs a command; the exit code is the command's.
 - `sx run [-t tenant] -g GROUP --json -- CMD` runs it on every host of a group in parallel:
@@ -108,7 +110,7 @@ sx -t lab -n web1 deploy@10.0.1.15   save under the name web1
 sx -g prod,web deploy@10.0.1.16      save in the groups prod and web
 sx -t lab db1 -J bastion             through the saved jump host bastion
 sx -t lab web1 -- uptime             run a command once, no TUI, exit with its code
-sx web                               a saved host whose name contains "web", if it is the only one
+sx run --regex 'web[0-9]+' -- uptime  all saved names matching the full pattern
 sx -l -t lab prod                    list the hosts of lab matching "prod"
 sx -l --json                         the same as JSON, for scripts and AI agents
 ```
