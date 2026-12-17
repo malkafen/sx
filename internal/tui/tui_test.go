@@ -1499,6 +1499,36 @@ func TestInitialFilterKept(t *testing.T) {
 	}
 }
 
+func TestExactNameFilterFollowsSelection(t *testing.T) {
+	setup(t, "lab")
+	for _, h := range []config.Host{
+		{Name: "web1", Host: "192.0.2.1", Note: "nginx frontend"},
+		{Name: "web10", Host: "192.0.2.10"},
+		{Name: "web11", Host: "192.0.2.11"},
+	} {
+		if err := app.AddHost("lab", h); err != nil {
+			t.Fatal(err)
+		}
+	}
+	m := New(Options{Tenant: "lab"}).(*model)
+	m.Update(digitKey("/web1"))
+	m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	if len(m.shown) != 3 || m.cur != 0 || m.shown[0].Name != "web1" {
+		t.Fatalf("exact name not selected first: %d, %+v", m.cur, m.shown)
+	}
+	check := func(want string) {
+		t.Helper()
+		if r := m.target(); r == nil || r.Target != want {
+			t.Fatalf("enter targets %+v, want %s", r, want)
+		}
+	}
+	check("web1")
+	m.Update(tea.KeyMsg{Type: tea.KeyDown})
+	check("web10")
+	m.press(5, 6)
+	check("web11")
+}
+
 func TestExactFilterDoesNotConnect(t *testing.T) {
 	setup(t, "lab")
 	for _, h := range []config.Host{{Name: "web1", Host: "10.0.1.15", Groups: []string{"prod"}}, {Name: "w-pr-od", Host: "10.0.2.1"}} {

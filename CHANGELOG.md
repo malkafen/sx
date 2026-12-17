@@ -31,6 +31,8 @@ history.
 
 - Shrinking and expanding an idle pane keeps its output and cursor position.
 - Pasting with ctrl+v refreshes the host list and selects the best match.
+- Host search ranks an exact name first. Enter and double-click connect to the
+  selected row even when another host matches the filter exactly.
 - Ignore inline comments when importing `~/.ssh/config` so they cannot add
   spurious hosts or change connection settings.
 - Marks follow renamed hosts and clear on deletion. A missing marked host can no
