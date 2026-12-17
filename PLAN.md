@@ -523,6 +523,8 @@ stacked ones, joined with `┼ ├ ┤ ┬ ┴` from a cell grid; border cells n
   The pty resizes immediately. The emulator keeps the grid until the next write,
   moving rows above that window into history before applying the new margins.
   The alternate screen and applications requesting in-band resize reports resize immediately.
+  An exited pane reserves one row for the status. Its view follows the last nonblank row
+  instead of the cursor, with the same line numbers for scrollback and mouse selection.
 - Mouse wheel and selection: sx always enables mouse reports (cell motion, SGR); without them
   tmux turns the wheel into its own copy mode over sx's alternate screen, and other terminals
   (alternate scroll) into ↑ ↓ keys that would reach ssh and walk the remote shell history.
