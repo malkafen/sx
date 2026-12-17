@@ -29,6 +29,7 @@ history.
 
 ### Fixed
 
+- Pasting with ctrl+v refreshes the host list and selects the best match.
 - Ignore inline comments when importing `~/.ssh/config` so they cannot add
   spurious hosts or change connection settings.
 - Quitting sx now skips process groups of completed commands. Their group IDs

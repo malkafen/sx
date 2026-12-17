@@ -647,9 +647,7 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	}
 	k, ok := msg.(tea.KeyMsg)
 	if !ok {
-		var cmd tea.Cmd
-		m.filter, cmd = m.filter.Update(msg)
-		return m, cmd
+		return m, m.updateFilter(msg)
 	}
 	return m, m.key(k)
 }
@@ -919,13 +917,18 @@ func (m *model) searchKey(k tea.KeyMsg) (cmd tea.Cmd, done bool) {
 		"ctrl+a", "ctrl+e", "ctrl+y", "ctrl+d", "ctrl+p", "ctrl+t", "ctrl+x":
 		return nil, false
 	}
+	return m.updateFilter(k), true
+}
+
+func (m *model) updateFilter(msg tea.Msg) tea.Cmd {
 	old := m.filter.Value()
-	m.filter, cmd = m.filter.Update(k)
+	var cmd tea.Cmd
+	m.filter, cmd = m.filter.Update(msg)
 	if m.filter.Value() != old {
 		m.cur, m.top = 0, 0
+		m.apply()
 	}
-	m.apply()
-	return cmd, true
+	return cmd
 }
 
 func (m *model) formSeed() config.Host {

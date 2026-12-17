@@ -24,7 +24,7 @@ When space permits, the row below the frame stays blank so that clearing a previ
 session leaves the bottom border intact.
 
 The list has the focus: letters do not filter, they are commands; press `/` first to type or
-paste into the search line.
+paste into the search line. Pasting with ctrl+v selects the best match just like typing.
 
 Command keys also work in the Russian layout: a Russian letter gives the command of the QWERTY
 key it is on (`о` is `j`, prefix `т` is `n`, `ж` is `;`, `н` answers yes); keys that type an
