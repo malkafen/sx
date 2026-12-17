@@ -50,44 +50,16 @@ Hide
 Ctrl+B
 Type "A"
 Sleep 450ms
-Type "p"
-Sleep 200ms
-Escape
-Sleep 350ms
-Show
-Sleep 400ms
-Type@55ms "echo 'private note'"
-Enter
-Sleep 1.35s
-
-Hide
-Ctrl+B
-Type "A"
-Sleep 450ms
-Type "p"
-Sleep 200ms
-Escape
-Sleep 400ms
-Show
-Sleep 800ms
-Type@55ms "echo 'public note'"
-Enter
-Sleep 1.85s
-
-Hide
-Ctrl+B
-Type "A"
-Sleep 450ms
 Type "s"
 Sleep 400ms
-Show
-Sleep 1.15s
 Ctrl+B
 Type "o"
 Sleep 350ms
 Ctrl+B
 Type "z"
-Sleep 650ms
+Sleep 350ms
+Show
+Sleep 950ms
 Type "y"
 Sleep 650ms
 Enter

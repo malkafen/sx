@@ -11,10 +11,7 @@
 16.5  17.4  3  -        Unison · The agent can only read
 17.4  19.3  3  read     Unison · The agent can only read
 19.3  22.2  3  -        Unison · You type, the agent follows
-22.2  25.1  3  pause    Unison · Pause sharing
-25.1  28.6  3  resume   Unison · Resume sharing
-28.6  30.3  3  stop     Unison · Close the link
-30.3  31.8  4  -        Approve the agent’s next steps
-31.8  33.7  4  -        The agent checks all three hosts
-33.7  35.4  4  group    The agent checks all three hosts
-35.4  40    4  -        The agent copies the log from web3
+22.2  23.9  4  -        Approve the agent’s next steps
+23.9  25.8  4  -        The agent checks all three hosts
+25.8  27.5  4  group    The agent checks all three hosts
+27.5  33    4  -        The agent copies the log from web3

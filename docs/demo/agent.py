@@ -46,16 +46,12 @@ def observe():
         try:
             with client.open(link + "screen", timeout=2) as response:
                 pane = json.load(response)
-        except urllib.error.HTTPError as error:
-            if error.code != 423:
-                raise
-            yield None
         except urllib.error.URLError as error:
             if isinstance(error.reason, ConnectionRefusedError):
                 return
             raise
         else:
-            if pane["host"] != "web3" or "private note" in str(pane["lines"]):
+            if pane["host"] != "web3":
                 raise SystemExit("Unexpected pane content")
             yield pane["lines"]
         time.sleep(0.2)
@@ -66,25 +62,16 @@ version = next(line for line in next(feed) if re.fullmatch(r"\d+\.\d+\.\d+", lin
 print(message)
 status("Link received · reading web3 · read-only", clear=False)
 print(f"I see version {version}. Can you show me deploy.log?")
-lines = next(rows for rows in feed if rows and any("Rollback complete" in row for row in rows))
+lines = next(rows for rows in feed if any("Rollback complete" in row for row in rows))
 failure = next(line.split()[0] for line in lines if "Health check failed" in line)
 rollback = next(line.split()[0] for line in lines if "Rollback complete" in line)
 time.sleep(0.35)
 status("Reading deploy.log on web3 · read-only")
 print(f"\n{failure} failed its health check. web3 rolled back to {rollback}.")
 
-next(rows for rows in feed if rows is None)
-status("Sharing paused")
-print("\nAccess denied (HTTP 423). I can’t see new output.")
-resumed = next(rows for rows in feed if rows is not None)
-hidden = next(row for row in resumed if row == "[hidden: sharing was paused]")
-status("Connected again · read-only")
-print(f"\nWhat I see on web3:\n{hidden}")
-public = next(row for rows in feed if rows for row in rows if row == "public note")
-print(public, end="", flush=True)
 for _ in feed:
     pass
-status("Sharing stopped · link closed")
+status("Ready to run commands locally")
 print()
 if input("Compare the web servers and save the log? [y/N] ") != "y":
     raise SystemExit(1)
