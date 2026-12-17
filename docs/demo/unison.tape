@@ -1,4 +1,5 @@
 Output unison.mp4
+Require python3
 Set Shell bash
 Set FontFamily "JetBrains Mono"
 Set FontSize 20
@@ -11,17 +12,40 @@ Set Theme { "background": "#101925", "foreground": "#dfebf2", "cursor": "#99d9ce
 Hide
 Type "clear && sx web3" Enter
 Sleep 2s
-Show
+Ctrl+B
+Type '"'
 Sleep 400ms
-Type "cat deploy.log"
+Type "!"
+Sleep 800ms
+Type@1ms "exec python3 -u /demo/agent.py"
 Enter
-Sleep 2s
-# A single pane opens the share URL immediately.
-Hide
+Sleep 700ms
+Ctrl+B
+Type "o"
+Sleep 400ms
+Show
+Sleep 300ms
+Type@65ms "cat deploy.log"
+Enter
+Sleep 1.3s
 Ctrl+B
 Type "A"
-Sleep 700ms
+Sleep 1.8s
+# The address shown after choosing the pane is private.
+Hide
 Enter
-Sleep 3.5s
+Sleep 650ms
+Enter
+Sleep 400ms
 Show
-Sleep 3.4s
+Sleep 3.9s
+Ctrl+B
+Type "o"
+Sleep 350ms
+Ctrl+B
+Type "z"
+Sleep 800ms
+Type "y"
+Sleep 650ms
+Enter
+Sleep 7.9s

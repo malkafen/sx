@@ -42,10 +42,9 @@ docker run --rm --network "$net" -v "$PWD/bin/sx:/usr/local/bin/sx:ro" \
     mkfifo /tmp/clipboard
     printf "#!/bin/sh\ncat > /tmp/clipboard\n" > /usr/local/bin/xclip
     chmod +x /usr/local/bin/xclip
-    sh /demo/reader.sh < /tmp/clipboard &
     vhs /demo/console.tape
     vhs /demo/unison.tape
-    test -f /tmp/read-ok
+    test -f /tmp/demo-ok
   '
 docker run --rm --network none -u "$(id -u):$(id -g)" -v "$work:/out" \
   -v "$PWD/$here:/demo:ro" -w /out --entrypoint sh sx-demo-vhs /demo/render.sh

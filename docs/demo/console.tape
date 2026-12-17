@@ -13,14 +13,17 @@ Hide
 Type "clear && sx" Enter
 Sleep 1.5s
 Show
-Sleep 1.4s
-Type@210ms "/web"
-Sleep 1.7s
+Sleep 600ms
+Type@140ms "/web"
 Enter
 Sleep 400ms
-Type "!"
-Sleep 850ms
-Type "sx run -g web --diff -- cat VERSION"
-Sleep 400ms
+Space@400ms 3
+Sleep 1s
 Enter
-Sleep 3.8s
+Sleep 1.8s
+Ctrl+B
+Type "a"
+Sleep 750ms
+Type@130ms "cat VERSION"
+Enter
+Sleep 2.6s
