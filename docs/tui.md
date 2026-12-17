@@ -77,7 +77,9 @@ How connecting works:
   is gone. `ssh -O exit <host>` closes that master.
 - ssh questions (unknown host key `yes / no / fingerprint`, password, one-time codes) appear
   as TUI windows, one at a time: a question of another session waits until the shown one
-  is answered, and a question that comes while another window is open (a form, the master
+  is answered. The text above the input wraps to show long host key fingerprints.
+  Use PgUp and PgDn to read a question that spans several pages without moving the input.
+  A question that comes while another window is open (a form, the master
   password) waits until it closes. A question closes if its session ends. After a successful
   login the session opens in a new tab, and a new address
   is saved right away, together with a `-J` foreign jump address (a single `[user@]host[:port]`,
