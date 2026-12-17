@@ -308,15 +308,53 @@ func Prepare(r Request) (*Session, error) {
 	if r.Local {
 		return &Session{req: Request{Tenant: r.Tenant, Target: LocalLabel, Local: true}}, nil
 	}
+	return prepare(r, nil, runner.BaseArgs)
+}
+
+// Prepared is a host and its session, or the error that prevented preparation.
+type Prepared struct {
+	Host    string
+	Session *Session
+	Err     error
+}
+
+// PrepareGroup resolves each host in any selected group once, in name order.
+// All sessions use one tenant configuration for this invocation.
+func PrepareGroup(t, preset string, groups, command []string) ([]Prepared, error) {
+	f, err := config.LoadHosts(t)
+	if err != nil {
+		return nil, err
+	}
+	var names []string
+	for i := range f.Hosts {
+		if slices.ContainsFunc(groups, f.Hosts[i].InGroup) {
+			names = append(names, f.Hosts[i].Name)
+		}
+	}
+	slices.Sort(names)
+	baseArgs := sync.OnceValues(runner.BaseArgs)
+	args := append([]string{"--"}, command...)
+	jobs := make([]Prepared, 0, len(names))
+	for _, name := range names {
+		s, err := prepare(Request{Tenant: t, Target: name, Preset: preset, Args: args}, f, baseArgs)
+		jobs = append(jobs, Prepared{Host: name, Session: s, Err: err})
+	}
+	return jobs, nil
+}
+
+func prepare(r Request, f *config.HostsFile, baseArgs func() ([]string, error)) (*Session, error) {
 	if r.Target == "" {
 		return nil, fmt.Errorf("nothing to connect to")
 	}
 	if strings.HasPrefix(r.Target, "-") {
 		return nil, fmt.Errorf("invalid target %q", r.Target)
 	}
-	f, err := config.LoadHosts(r.Tenant)
-	if err != nil {
-		return nil, err
+	var err error
+	if f == nil {
+		f, err = config.LoadHosts(r.Tenant)
+		if err != nil {
+			return nil, err
+		}
 	}
 	opts, command := runner.SplitSSHArgs(r.Args)
 	s := &Session{req: r, command: command, watch: runner.CanWatchAuth(opts)}
@@ -387,7 +425,7 @@ func Prepare(r Request) (*Session, error) {
 		s.chain = append(s.chain, chain...)
 	}
 	if s.Host != "" || jump != "" {
-		if s.base, err = runner.BaseArgs(); err != nil {
+		if s.base, err = baseArgs(); err != nil {
 			return nil, err
 		}
 	}

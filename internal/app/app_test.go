@@ -1128,6 +1128,37 @@ func TestPresetConnections(t *testing.T) {
 	}
 }
 
+func TestPrepareGroup(t *testing.T) {
+	setup(t)
+	f := config.HostsFile{
+		Presets: make(map[string]config.Preset),
+		Hosts: []config.Host{
+			{Name: "gateway", Host: "192.0.2.1", Auth: "password", Groups: []string{"prod"}},
+			{Name: "web", Host: "192.0.2.2", Groups: []string{"web", "prod"}},
+			{Name: "db", Host: "192.0.2.3"},
+		},
+	}
+	groups, command := []string{"prod", "web"}, []string{"grep", "--", "-x"}
+	for _, jump := range []string{"gateway", "db"} {
+		f.Presets["vpn"] = config.Preset{Jump: jump}
+		if err := config.SaveHosts("lab", &f); err != nil {
+			t.Fatal(err)
+		}
+		jobs, err := PrepareGroup("lab", "vpn", groups, command)
+		if err != nil || len(jobs) != 2 || jobs[0].Host != "gateway" || jobs[1].Host != "web" {
+			t.Fatalf("got %+v, %v", jobs, err)
+		}
+		if (jobs[0].Err != nil) != (jump == "gateway") {
+			t.Fatalf("jump via %s: %v", jump, jobs[0].Err)
+		}
+		s := jobs[1].Session
+		if jobs[1].Err != nil || s == nil || !slices.Equal(s.command, command) ||
+			!slices.Contains(s.opts, "ProxyJump=lab."+jump) || (jump == "gateway") != slices.Contains(s.PasswordHosts(), "gateway") {
+			t.Fatalf("web via %s: %+v, %v", jump, s, jobs[1].Err)
+		}
+	}
+}
+
 func TestPresetPasswordBinding(t *testing.T) {
 	setup(t)
 	const master = "test master phrase"

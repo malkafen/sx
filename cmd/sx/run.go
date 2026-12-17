@@ -399,25 +399,19 @@ func commandTenant(flagT string, stderr io.Writer) (string, int) {
 	return t, 0
 }
 
-type runJob struct {
-	host string
-	s    *app.Session
-	err  error
-}
-
 // runJobs prepares the sessions: the hosts of groups gs, else the target
 // in rest[0] with its ssh options.
-func runJobs(t, preset string, gs, rest, command []string, timeout time.Duration, stderr io.Writer) ([]runJob, int) {
-	fail := func(err error) ([]runJob, int) {
+func runJobs(t, preset string, gs, rest, command []string, timeout time.Duration, stderr io.Writer) ([]app.Prepared, int) {
+	fail := func(err error) ([]app.Prepared, int) {
 		fmt.Fprintln(stderr, "sx:", err)
 		return nil, exitNotRun
 	}
-	hosts, err := app.Hosts(t)
-	if err != nil {
-		return fail(err)
-	}
-	var jobs []runJob
+	var jobs []app.Prepared
 	if len(gs) == 0 {
+		hosts, err := app.Hosts(t)
+		if err != nil {
+			return fail(err)
+		}
 		q, names := app.ResolveTarget(rest[0], "", hosts)
 		if len(names) > 1 {
 			return fail(fmt.Errorf("%d hosts match %q: %s", len(names), rest[0], strings.Join(names, ", ")))
@@ -426,19 +420,24 @@ func runJobs(t, preset string, gs, rest, command []string, timeout time.Duration
 		if err != nil {
 			return fail(err)
 		}
-		jobs = []runJob{{host: s.Label(), s: s}}
+		jobs = []app.Prepared{{Host: s.Label(), Session: s}}
 	} else {
-		if jobs = groupJobs(t, preset, gs, hosts, command); len(jobs) == 0 {
+		var err error
+		jobs, err = app.PrepareGroup(t, preset, gs, command)
+		if err != nil {
+			return fail(err)
+		}
+		if len(jobs) == 0 {
 			return fail(fmt.Errorf("no hosts in the groups %s of tenant %s", strings.Join(gs, ", "), t))
 		}
 	}
 	var need []string
 	for _, j := range jobs {
-		if j.s != nil {
-			j.s.Timeout = timeout
+		if j.Session != nil {
+			j.Session.Timeout = timeout
 		}
-		if j.err == nil && j.s.NeedsVault() {
-			need = append(need, j.s.PasswordHosts()...)
+		if j.Err == nil && j.Session.NeedsVault() {
+			need = append(need, j.Session.PasswordHosts()...)
 		}
 	}
 	if len(need) > 0 {
@@ -448,27 +447,12 @@ func runJobs(t, preset string, gs, rest, command []string, timeout time.Duration
 			return fail(err)
 		}
 		for i, j := range jobs {
-			if j.err == nil && j.s.NeedsVault() {
-				jobs[i].err = j.s.UsePasswords(pw)
+			if j.Err == nil && j.Session.NeedsVault() {
+				jobs[i].Err = j.Session.UsePasswords(pw)
 			}
 		}
 	}
 	return jobs, 0
-}
-
-// groupJobs prepares the hosts in any of the groups gs, by name.
-func groupJobs(t, preset string, gs []string, hosts []app.HostView, command []string) []runJob {
-	slices.SortStableFunc(hosts, func(a, b app.HostView) int { return strings.Compare(a.Name, b.Name) })
-	args := append([]string{"--"}, command...)
-	var jobs []runJob
-	for _, h := range hosts {
-		if !slices.ContainsFunc(h.Groups, func(g string) bool { return slices.Contains(gs, g) }) {
-			continue
-		}
-		s, err := app.Prepare(app.Request{Tenant: t, Preset: preset, Target: h.Name, Args: args})
-		jobs = append(jobs, runJob{host: h.Name, s: s, err: err})
-	}
-	return jobs
 }
 
 func stdinTerminal() bool { return term.IsTerminal(int(os.Stdin.Fd())) }
@@ -477,23 +461,23 @@ func stdinTerminal() bool { return term.IsTerminal(int(os.Stdin.Fd())) }
 // ssh questions refused. Output is collected for JSON, else streamed line
 // by line, with the host name in front for a group. emit, if set, gets each
 // result as soon as it is final.
-func runAll(t string, jobs []runJob, parallel int, maxOut int64, asJSON, prefix bool, emit func(*runResult), stdout, stderr io.Writer) []runResult {
+func runAll(t string, jobs []app.Prepared, parallel int, maxOut int64, asJSON, prefix bool, emit func(*runResult), stdout, stderr io.Writer) []runResult {
 	results := make([]runResult, len(jobs))
 	width := 0
 	for _, j := range jobs {
-		width = max(width, len(j.host))
+		width = max(width, len(j.Host))
 	}
 	var mu sync.Mutex
 	sem := make(chan struct{}, parallel)
 	var wg sync.WaitGroup
 	for i, j := range jobs {
 		r := &results[i]
-		r.Host = j.host
-		if j.err != nil {
-			r.Exit, r.Error = exitNotRun, j.err.Error()
+		r.Host = j.Host
+		if j.Err != nil {
+			r.Exit, r.Error = exitNotRun, j.Err.Error()
 			if !asJSON {
 				mu.Lock()
-				fmt.Fprintf(stderr, "%-*s | sx: %v\n", width, j.host, j.err)
+				fmt.Fprintf(stderr, "%-*s | sx: %v\n", width, j.Host, j.Err)
 				mu.Unlock()
 			}
 			if emit != nil {
@@ -513,7 +497,7 @@ func runAll(t string, jobs []runJob, parallel int, maxOut int64, asJSON, prefix 
 			case asJSON:
 				out, errOut = &ob, &eb
 			case prefix:
-				p := fmt.Sprintf("%-*s | ", width, j.host)
+				p := fmt.Sprintf("%-*s | ", width, j.Host)
 				po, pe = &lineWriter{mu: &mu, w: stdout, pfx: p}, &lineWriter{mu: &mu, w: stderr, pfx: p}
 				out, errOut = po, pe
 			default:
@@ -521,7 +505,7 @@ func runAll(t string, jobs []runJob, parallel int, maxOut int64, asJSON, prefix 
 			}
 			cout, cerr, done := capped(maxOut, out, errOut)
 			start := time.Now()
-			code, err := j.s.Run(nil, cout, cerr, false)
+			code, err := j.Session.Run(nil, cout, cerr, false)
 			r.DurationMs = time.Since(start).Milliseconds()
 			c := done()
 			r.Exit = code
@@ -539,7 +523,7 @@ func runAll(t string, jobs []runJob, parallel int, maxOut int64, asJSON, prefix 
 				}
 			}
 			if errors.Is(err, runner.ErrTimeout) {
-				r.TimedOut, r.Error = true, fmt.Sprintf("timed out after %s", j.s.Timeout)
+				r.TimedOut, r.Error = true, fmt.Sprintf("timed out after %s", j.Session.Timeout)
 			} else if err != nil {
 				r.Exit, r.Error = exitNotRun, err.Error()
 			}
