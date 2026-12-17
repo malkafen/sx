@@ -22,7 +22,8 @@ with `restore_text: true` (below).
   the current tenant by number, then those of the other tenants, each tab's panes left to
   right, top to bottom. The shown tab is shown again if sx starts in its tenant. Tabs of a
   tenant deleted since join the current tenant (its saved hosts there say `host not found`).
-  A failed login leaves its pane that way and goes on with the next; Esc, also at the master password, stops the rest.
+  A failed login leaves its pane that way and goes on with the next. Esc stops the remaining
+  attempts, including at the host key or master password prompt.
   Local shells start again. At the end the status line says how it went:
   `restored 2 tabs · 3 of 3 panes connected`; it goes away after a few seconds, also when some
   panes did not connect.

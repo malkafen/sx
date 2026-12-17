@@ -42,6 +42,7 @@ history.
 - Keep all groups when reopening and saving a long host form.
 - Keep the lower-right corner of the host list and dialogs visible after a resize
   or a switch from a session.
+- Esc at a host key prompt stops the remaining restore attempts.
 - A short SSH alias such as `lab.web` can no longer redirect a connection to
   another tenant's host when `web` exists in `lab`.
 - An empty target in a command can no longer select the only saved host of a tenant.
