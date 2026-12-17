@@ -29,6 +29,7 @@ history.
 
 ### Fixed
 
+- Exit status no longer covers the final line of command output.
 - Shrinking and expanding an idle pane keeps its output and cursor position.
 - Pasting with ctrl+v refreshes the host list and selects the best match.
 - Host search ranks an exact name first. Enter and double-click connect to the

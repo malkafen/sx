@@ -1238,3 +1238,50 @@ func BenchmarkRenderSplit(b *testing.B) {
 		})
 	}
 }
+
+func TestExitBannerKeepsLastRow(t *testing.T) {
+	for _, suffix := range []string{"", "\x1b[H"} {
+		p := mkPane("web1", true, 3)
+		t.Cleanup(p.scr.close)
+		p.scr.resize(70, 10)
+		_, _ = p.scr.Write([]byte("1\r\n2\r\n3\r\n4\r\n5\r\n6\r\n7\r\n8\r\n9\r\nEND" + suffix))
+		p.done = true
+		tb := &tab{root: &node{p: p}, focus: p}
+		p.t = tb
+		m := &model{w: 70, h: 11, active: 1, tabs: []*tab{tb}}
+		check := func(first, last string) {
+			t.Helper()
+			lines := m.render(tb)
+			if len(lines) != 10 || strings.TrimSpace(ansi.Strip(lines[0])) != first ||
+				strings.TrimSpace(ansi.Strip(lines[8])) != last || !strings.Contains(ansi.Strip(lines[9]), "exit 3") {
+				t.Fatalf("pane: %q", lines)
+			}
+		}
+		check("2", "END")
+		p.scr.setScroll(true)
+		check("2", "END")
+		p.scrollKey(digitKey("k"))
+		check("1", "9")
+		p.scrollKey(digitKey("G"))
+		check("2", "END")
+		m.selectAt(p, 0, 9)
+		p.scr.selTo(8, 2)
+		if got := p.scr.selText(); got != "END" {
+			t.Fatalf("selected %q", got)
+		}
+		m.stopDrag()
+		m.selectAt(p, 0, 10)
+		if m.drag != nil {
+			t.Fatal("started a selection on the exit banner")
+		}
+		p.scr.setScroll(false)
+		sized(m, 70, 2)
+		if got := ansi.Strip(m.render(tb)[0]); !strings.Contains(got, "exit 3") {
+			t.Fatalf("one-row status: %q", got)
+		}
+		p.scr.setScroll(true)
+		if got := strings.TrimSpace(ansi.Strip(m.render(tb)[0])); got != "END" {
+			t.Fatalf("one-row scroll mode: %q", got)
+		}
+	}
+}

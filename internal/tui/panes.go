@@ -561,6 +561,9 @@ func borderRune(edge [][]bool, x, y int) string {
 func (m *model) renderPane(t *tab, p *pane, w, h int) []string {
 	focus := p == t.focus
 	out := make([]string, h)
+	if p.done {
+		p.scr.reserveStatus()
+	}
 	lines := p.scr.lines(focus && !p.done && !m.prefix && m.ov == nil)
 	for i := 0; i < h; i++ {
 		l := ""
@@ -569,7 +572,7 @@ func (m *model) renderPane(t *tab, p *pane, w, h int) []string {
 		}
 		out[i] = pad(l, w)
 	}
-	if p.done && h > 0 {
+	if p.showStatus(h) {
 		r := p.s.Result
 		msg := fmt.Sprintf("%s: exit %d", p.label(), r.Code)
 		keys := " · r reconnect · enter close "
@@ -587,6 +590,14 @@ func (m *model) renderPane(t *tab, p *pane, w, h int) []string {
 		out[len(out)-1] = stSel.Render(pad(msg, w))
 	}
 	return out
+}
+
+func (p *pane) showStatus(h int) bool {
+	if p.done && h == 1 {
+		on, _, _, _ := p.scr.scrollPos()
+		return !on
+	}
+	return p.done && h > 0
 }
 
 // scrollLabel is the indicator of a pane in scroll mode, empty otherwise.
@@ -755,6 +766,9 @@ func (m *model) selectAt(p *pane, x, y int) tea.Cmd {
 	m.clearSel()
 	c := m.areas(t)[p]
 	row, col := y-1-c.y, x-c.x // y-1: below the tab bar
+	if row == c.h-1 && p.showStatus(c.h) {
+		return nil
+	}
 	pt := point{x, y}
 	if m.clicks > 0 && m.clicks < 3 && pt == m.pressPt && time.Since(m.pressAt) < doubleClick {
 		m.clicks++

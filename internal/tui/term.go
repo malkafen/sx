@@ -36,6 +36,7 @@ type screen struct {
 	vt        *vt.Emulator
 	cols      int
 	rows      int
+	finalRow  int           // one-based last output row of a finished pane, zero while live
 	q         chan []byte   // encoded input for ssh
 	changed   chan struct{} // output arrived since the last wait (capacity 1)
 	clipboard string        // latest remote clipboard text, guarded by mu
@@ -141,6 +142,7 @@ func (s *screen) Write(p []byte) (int, error) {
 	emulating.Lock()
 	defer emulating.Unlock()
 	s.mu.Lock()
+	s.finalRow = 0
 	s.fitGrid()
 	_, _ = s.vt.Write(p)
 	s.outAt = time.Now()
@@ -232,7 +234,7 @@ func (s *screen) scrollPos() (on bool, off, n, page int) {
 	defer s.mu.Unlock()
 	s.clampTop()
 	live := s.liveTop()
-	return s.scroll, live - s.top, len(s.hist) + live - s.added, max(1, s.rows-1)
+	return s.scroll, live - s.top, len(s.hist) + live - s.added, max(1, s.viewRows()-1)
 }
 
 func (s *screen) alt() bool {
@@ -292,7 +294,7 @@ func (s *screen) resize(w, h int) {
 		// vt.Resize discards clipped cells and clamps the cursor. Keep the
 		// full grid until output needs the new margins, unless the program
 		// redraws its own screen or requested resize reports.
-		if s.vt.IsAltScreen() || s.mouse[ansi.ModeInBandResize] || w >= s.vt.Width() && h >= s.vt.Height() {
+		if s.finalRow == 0 && (s.vt.IsAltScreen() || s.mouse[ansi.ModeInBandResize] || w >= s.vt.Width() && h >= s.vt.Height()) {
 			s.fitGrid()
 		}
 		s.anchored, s.sel = false, false
@@ -300,7 +302,40 @@ func (s *screen) resize(w, h int) {
 	}
 }
 
+// After exit, the last output row matters even if the command moved the cursor.
+func (s *screen) reserveStatus() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.finalRow != 0 {
+		return
+	}
+	bottom := s.scroll && s.top == s.liveTop()
+	s.finalRow = s.vt.Height()
+rows:
+	for s.finalRow > 1 {
+		for x := range s.vt.Width() {
+			if c := s.vt.CellAt(x, s.finalRow-1); c != nil && c.Content != "" && c.Content != " " {
+				break rows
+			}
+		}
+		s.finalRow--
+	}
+	if bottom {
+		s.top = s.liveTop()
+	}
+}
+
+func (s *screen) viewRows() int {
+	if s.finalRow != 0 {
+		return max(1, s.rows-1)
+	}
+	return s.rows
+}
+
 func (s *screen) liveTop() int {
+	if s.finalRow != 0 {
+		return s.added + max(0, s.finalRow-s.viewRows())
+	}
 	return s.added + max(0, min(s.vt.CursorPosition().Y+1, s.vt.Height())-s.rows)
 }
 
@@ -382,7 +417,7 @@ func (s *screen) send(t string) {
 }
 
 func (s *screen) viewLine(r int) int {
-	r = max(0, min(s.rows-1, r))
+	r = max(0, min(s.viewRows()-1, r))
 	if s.scroll {
 		s.clampTop()
 		return s.top + r
@@ -599,7 +634,7 @@ func (s *screen) mark(line uv.Line, l int) {
 func (s *screen) lines(cursor bool) []string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	w, h := s.cols, s.rows
+	w, h := s.cols, s.viewRows()
 	if s.scroll {
 		return s.histLines(w, h)
 	}

@@ -261,9 +261,10 @@ tab closes, its neighbour is shown, the tab on its right (the last tab: the one 
 with `close_to_last: true` the tab of the tenant shown last before it (if none was shown yet, e.g. after a restore,
 its neighbour). The host
 list comes only when the tenant has no tabs left. A remote command (`-- cmd`) or a failure keeps
-the pane with its output until Enter. So does a dropped connection (ssh exits with 255 after
-the login: the host went down, the network broke, sshd closed it): the screen stays as it was
-and the pane says `web1: connection lost (timeout) · r reconnect · enter close` with ssh's
+the pane with its output until Enter. The exit status has its own row. Use scroll mode to
+read earlier output or to see the output in a one-row pane. A dropped connection (ssh exits
+with 255 after login) also keeps the pane. The message
+`web1: connection lost (timeout) · r reconnect · enter close` includes ssh's
 reason in short (`closed by remote host`, `timeout`, `broken pipe`, …). `r` connects to the
 same host again, with the same options, in the same pane. Esc on the host list asks before closing open sessions.
 
