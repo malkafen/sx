@@ -218,6 +218,8 @@ type model struct {
 	tenants  []string
 	all      []app.HostView
 	shown    []app.HostView
+	nameMax  int
+	addrMax  int
 	cur      int
 	top      int
 	filter   textinput.Model
@@ -504,6 +506,7 @@ func (m *model) reload(name string) {
 func (m *model) apply() {
 	q := strings.TrimSpace(m.filter.Value())
 	m.shown = app.Filter(q, m.all)
+	m.nameMax, m.addrMax = 0, 0
 	if q != "" {
 		for i := range m.shown {
 			if m.shown[i].Name == q {
@@ -1788,12 +1791,15 @@ func (m *model) listView() string {
 		m.top = m.cur - n + 1
 	}
 	m.top = max(0, min(m.top, len(m.shown)-n))
-	nameW, addrW := 8, 12
-	for _, h := range m.shown {
-		nameW = max(nameW, lipgloss.Width(h.Name))
-		addrW = max(addrW, lipgloss.Width(app.Addr(&h.Host)))
+	if m.nameMax == 0 {
+		m.nameMax, m.addrMax = 8, 12
+		for i := range m.shown {
+			h := &m.shown[i]
+			m.nameMax = max(m.nameMax, lipgloss.Width(h.Name))
+			m.addrMax = max(m.addrMax, lipgloss.Width(app.Addr(&h.Host)))
+		}
 	}
-	nameW, addrW = min(nameW, inner/3), min(addrW, inner/3)
+	nameW, addrW := min(m.nameMax, inner/3), min(m.addrMax, inner/3)
 	rest := max(0, inner-2-nameW-addrW-4-9)
 	body = append(body, stHead.Render("  "+pad("NAME", nameW)+"  "+pad("ADDRESS", addrW)+"  "+pad("GROUPS", rest)+" "+fmt.Sprintf("%8s", "USED")))
 	list := len(body)
