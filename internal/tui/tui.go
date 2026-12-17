@@ -1701,6 +1701,10 @@ func pad(s string, w int) string {
 // frame draws the box: title on the top border, hints on the bottom one.
 func frame(w int, title, right string, body []string, hints string) string {
 	inner := max(10, w-4)
+	if lipgloss.Width(title)+lipgloss.Width(right)+6 > w {
+		right = ""
+		title = ansi.Truncate(title, inner, "…")
+	}
 	top := stBorder.Render("┌ ") + title + " "
 	if right != "" {
 		right = " " + stDim.Render(right) + stBorder.Render(" ┐")
@@ -1739,7 +1743,7 @@ func (m *model) view() string {
 }
 
 func (m *model) listView() string {
-	w := max(40, m.w)
+	w := max(18, m.w)
 	inner := w - 4
 	title := stTitle.Render("sx") + stDim.Render(" · tenant: ") + stMark.Render(m.tenant)
 	if mark := m.shareMark(); mark != "" && !m.hasTabs() {
@@ -1756,7 +1760,7 @@ func (m *model) listView() string {
 		body = append(body, m.statusLine())
 		return frame(w, title+stDim.Render(" · ")+stTitle.Render(m.ov.title()), "", body, m.ov.hints())
 	}
-	m.filter.Width = inner - lipgloss.Width(m.filter.Prompt) - 1
+	setInputWidth(&m.filter, inner-lipgloss.Width(m.filter.Prompt)-1)
 	rule := stBorder.Render(strings.Repeat("─", inner))
 	body = append(body, inputView(m.filter), rule)
 	if m.cur < m.top {

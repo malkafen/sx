@@ -1688,3 +1688,87 @@ func TestAmbiguousTargetPreset(t *testing.T) {
 		t.Fatalf("lost preset: %s", m.status)
 	}
 }
+
+func TestFormScrollsWithFocus(t *testing.T) {
+	setup(t, "lab")
+	m := New(Options{Tenant: "lab"}).(*model)
+	m.Update(tea.KeyMsg{Type: tea.KeyCtrlA})
+	check := func(label string) {
+		t.Helper()
+		v := m.view()
+		for _, row := range strings.Split(v, "\n") {
+			if strings.Contains(row, cellMark(0)) && strings.Contains(ansi.Strip(row), label) {
+				return
+			}
+		}
+		t.Fatalf("missing cursor on %s:\n%s", label, v)
+	}
+	sized(m, 60, 11)
+	m.Update(tea.KeyMsg{Type: tea.KeyShiftTab})
+	check("options")
+	m.Update(tea.KeyMsg{Type: tea.KeyUp})
+	m.Update(tea.KeyMsg{Type: tea.KeyUp})
+	m.Update(digitKey("p"))
+	sized(m, 24, 11)
+	if v := m.view(); !regexp.MustCompile(`auth +password`).MatchString(ansi.Strip(v)) {
+		t.Fatalf("selected auth hidden:\n%s", v)
+	}
+	sized(m, 60, 11)
+	m.Update(tea.KeyMsg{Type: tea.KeyCtrlS})
+	check("address")
+	if v := m.View(); !strings.Contains(v, "address is required") {
+		t.Fatalf("missing error:\n%s", v)
+	}
+	m.Update(tea.KeyMsg{Type: tea.KeyUp})
+	check("name")
+	sized(m, 60, 24)
+	if v := m.View(); !strings.Contains(v, "options") {
+		t.Fatalf("form still clipped:\n%s", v)
+	}
+}
+
+func TestInputResize(t *testing.T) {
+	setup(t, "lab")
+	m := New(Options{Tenant: "lab"}).(*model)
+	m.search(true)
+	line := strings.Repeat("界", 24) + "end"
+	m.filter.SetValue(line)
+	for _, w := range []int{100, 42, 100} {
+		sized(m, w, 20)
+		v := m.view()
+		if !strings.Contains(v, "end"+cellMark(0)) || w == 100 && !strings.Contains(v, line) {
+			t.Fatalf("search at width %d:\n%s", w, v)
+		}
+	}
+	m.filter.SetCursor(18)
+	sized(m, 42, 20)
+	if v := m.view(); m.filter.Position() != 18 || !strings.Contains(v, cellMark(0)+"界") {
+		t.Fatalf("cursor moved during resize:\n%s", v)
+	}
+	p := newPrompt("change password", "new master password for all tenants (min 12 chars)", true)
+	p.in.SetValue("abc")
+	p.text = make([]string, 10)
+	p.err = "try again"
+	m.ov = p
+	sized(m, 42, 11)
+	if v := m.view(); !strings.Contains(v, "•••"+cellMark(0)) || !strings.Contains(v, p.err) {
+		t.Fatalf("missing prompt input:\n%s", v)
+	}
+}
+
+func TestFrameWidth(t *testing.T) {
+	tenant := strings.Repeat("a", 32)
+	setup(t, tenant)
+	m := New(Options{Tenant: tenant}).(*model)
+	for _, w := range []int{60, 40, 32, 24, 18, 80} {
+		sized(m, w, 12)
+		for _, o := range []overlay{nil, &menu{ttl: strings.Repeat("界", 30), items: []menuItem{{label: "web"}}}} {
+			m.ov = o
+			for _, row := range strings.Split(m.view(), "\n") {
+				if n := ansi.StringWidth(row); n != w {
+					t.Fatalf("width %d, want %d: %s", n, w, row)
+				}
+			}
+		}
+	}
+}

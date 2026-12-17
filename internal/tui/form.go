@@ -60,7 +60,7 @@ type hostForm struct {
 	orig        config.Host
 	in          [nFields]textinput.Model
 	init        [nFields]string // values the form was opened with, for the esc dirty check
-	focus       int
+	focus, top  int
 	err         string
 	tenant      string
 }
@@ -209,8 +209,17 @@ func (f *hostForm) toggleAuth() {
 func (f *hostForm) view(w, h int) []string {
 	f.inheritHints()
 	out := []string{""}
-	for i := f.first; i <= f.last; i++ {
-		f.in[i].Width = max(10, w-14)
+	n := h - 1
+	if f.err != "" {
+		n -= 2
+	}
+	n = max(1, n)
+	f.top = max(f.first, min(f.top, f.focus, f.last-n+1))
+	if f.focus >= f.top+n {
+		f.top = f.focus - n + 1
+	}
+	for i := f.top; i <= min(f.last, f.top+n-1); i++ {
+		setInputWidth(&f.in[i], max(1, w-14))
 		label := fmt.Sprintf("%-9s", fieldLabels[i])
 		if i == f.focus {
 			label = stSel.Render(label)
@@ -219,7 +228,7 @@ func (f *hostForm) view(w, h int) []string {
 		}
 		val := inputView(f.in[i])
 		if i == fAuth {
-			val = f.authView()
+			val = f.authView(w - 12)
 		}
 		out = append(out, " "+label+"  "+val)
 	}
@@ -231,10 +240,13 @@ func (f *hostForm) view(w, h int) []string {
 }
 
 // authView shows an empty (unset) auth as its default, "key".
-func (f *hostForm) authView() string {
+func (f *hostForm) authView(w int) string {
 	cur := f.in[fAuth].Value()
 	if cur == "" {
 		cur = "key"
+	}
+	if w < len("key | password") {
+		return stSel.Render(cur)
 	}
 	opt := func(name string) string {
 		if name == cur {

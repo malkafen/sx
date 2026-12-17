@@ -13,6 +13,11 @@ history.
 - Per-tenant SSH defaults and named presets for user, port, key and jump hosts.
   Configure them with ctrl+t and select one with `@name` or `--preset name`.
 
+### Changed
+
+- Host forms scroll with the focus and keep validation errors visible. On narrow
+  terminals, titles fit the frame and search, fields and prompts keep the cursor in view.
+
 ### Fixed
 
 - A queued switch to the host list now schedules a layout save as soon as it runs.
