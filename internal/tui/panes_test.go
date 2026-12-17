@@ -1185,3 +1185,23 @@ func TestLayoutLeast(t *testing.T) {
 		}
 	}
 }
+
+func BenchmarkRenderSplit(b *testing.B) {
+	for _, w := range []int{80, 240} {
+		b.Run(fmt.Sprintf("%d", w), func(b *testing.B) {
+			m := &model{w: w, h: 25}
+			top, bottom := &pane{}, &pane{}
+			tb := &tab{root: &node{p: top}, focus: top}
+			tb.split(top, bottom, false)
+			for p, r := range m.areas(tb) {
+				p.scr = newScreen(r.w, r.h)
+				defer p.scr.close()
+				_, _ = p.scr.Write([]byte("ready"))
+			}
+			b.ReportAllocs()
+			for b.Loop() {
+				m.render(tb)
+			}
+		})
+	}
+}
