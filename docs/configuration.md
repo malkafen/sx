@@ -34,6 +34,8 @@ The generated alias `lab.web` always refers to `web` in tenant `lab` when that h
 exists. A short alias is available only if it is unique across tenants and does
 not match a qualified alias. For a host named `lab.web` in tenant `ops`, use
 `ssh ops.lab.web`.
+When importing `~/.ssh/config` with ctrl+x, sx ignores trailing comments such as
+`# custom` in `Port 2222 # custom`. A `#` inside a word or quoted path stays part of the value.
 Adding the `Include` (ctrl+x) backs up `~/.ssh/config` first; when it is a symlink (e.g.
 into a dotfiles repository) the file it points to is changed and the link stays.
 

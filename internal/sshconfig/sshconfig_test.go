@@ -96,6 +96,27 @@ Host evil*
 	}
 }
 
+func TestParseInlineComments(t *testing.T) {
+	in := `Host web1 # production
+  HostName=192.0.2.1 # address
+  Port 2222	# custom
+  IdentityFile "~/.ssh/key #1" # primary
+  UserKnownHostsFile ~/.ssh/known#hosts # local
+  ControlPath '~/.ssh/control #1' # socket
+  CertificateFile ~/.ssh/cert\ #1 # certificate
+`
+	hs, warnings := Parse(strings.NewReader(in))
+	if len(hs) != 1 || len(warnings) != 0 || len(hs[0].Warnings) != 0 {
+		t.Fatalf("hosts %+v, warnings %v", hs, warnings)
+	}
+	h := hs[0].Host
+	if h.Name != "web1" || h.Host != "192.0.2.1" || h.Port != 2222 || h.Identity != "~/.ssh/key #1" ||
+		h.Options["UserKnownHostsFile"] != "~/.ssh/known#hosts" || h.Options["ControlPath"] != "~/.ssh/control #1" ||
+		h.Options["CertificateFile"] != "~/.ssh/cert #1" {
+		t.Fatalf("imported host: %+v", h)
+	}
+}
+
 func TestSync(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)

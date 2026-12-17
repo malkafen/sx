@@ -257,14 +257,14 @@ func Parse(r io.Reader) ([]Imported, []string) {
 		if line == "" || strings.HasPrefix(line, "#") {
 			continue
 		}
-		key, val := splitKV(line)
+		key, raw := splitKV(line)
+		args := configArgs(raw)
 		lk := strings.ToLower(key)
 		switch lk {
 		case "host":
 			inMatch = false
 			cur = nil
-			for _, pat := range strings.Fields(val) {
-				pat = strings.Trim(pat, `"`)
+			for _, pat := range args {
 				if strings.ContainsAny(pat, "*?!") {
 					continue
 				}
@@ -278,13 +278,13 @@ func Parse(r io.Reader) ([]Imported, []string) {
 			global = append(global, fmt.Sprintf("line %d: Match block skipped", ln))
 			continue
 		case "include":
-			global = append(global, fmt.Sprintf("line %d: Include %s not followed", ln, val))
+			global = append(global, fmt.Sprintf("line %d: Include %s not followed", ln, strings.Join(args, " ")))
 			continue
 		}
 		if inMatch || len(cur) == 0 {
 			continue
 		}
-		val = strings.Trim(val, `"`)
+		val := strings.Join(args, " ")
 		for _, idx := range cur {
 			im := &out[idx]
 			h := &im.Host
@@ -344,4 +344,40 @@ func splitKV(line string) (string, string) {
 	v := strings.TrimLeft(line[i:], " \t")
 	v = strings.TrimPrefix(v, "=")
 	return k, strings.TrimSpace(v)
+}
+
+// OpenSSH starts a comment only when # begins an unquoted argument.
+func configArgs(s string) []string {
+	var args []string
+	for {
+		s = strings.TrimLeft(s, " \t")
+		if s == "" || s[0] == '#' {
+			return args
+		}
+		var arg strings.Builder
+		var quote byte
+		for len(s) > 0 {
+			c := s[0]
+			s = s[1:]
+			if quote == 0 && (c == ' ' || c == '\t') {
+				break
+			}
+			switch {
+			case c == '\\' && len(s) > 0:
+				next := s[0]
+				if strings.IndexByte(`\'"`, next) >= 0 || quote == 0 && (next == ' ' || next == '\t') {
+					c = next
+					s = s[1:]
+				}
+				arg.WriteByte(c)
+			case quote == 0 && (c == '\'' || c == '"'):
+				quote = c
+			case quote != 0 && c == quote:
+				quote = 0
+			default:
+				arg.WriteByte(c)
+			}
+		}
+		args = append(args, arg.String())
+	}
 }
