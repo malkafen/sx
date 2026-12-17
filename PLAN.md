@@ -459,7 +459,9 @@ status line. The prefix key shows the load at once. Messages are short: `X close
   quit? [y/N]`; the sessions are closed and still recorded in history.
 - Closing a session (pane/tab `x`/`&`, quit) sends SIGHUP to ssh's process group so it shuts
   down the connection on its own; only if it is still around after ~500ms does sx SIGKILL the
-  group. Non-blocking: the kill runs in the background, callers only wait on the normal exit.
+  group. Before each signal sx checks whether the session has finished, because a later
+  process may reuse the group ID. The kill runs in the background and callers only wait
+  on the normal exit.
 
 Panes, like tmux: a tab is a binary tree; a split node holds two subtrees side by side or one
 above the other with a share (`ratio`) for the first. Panes are parted by tmux-like

@@ -85,6 +85,34 @@ func TestKillTwice(t *testing.T) {
 	<-p.done
 }
 
+func TestKillFinishedGroup(t *testing.T) {
+	hup := make(chan os.Signal, 1)
+	signal.Notify(hup, syscall.SIGHUP)
+	defer signal.Stop(hup)
+
+	p := startShell(t, "exit 0")
+	<-p.done
+	p.Close()
+	// Model a recycled group ID using a separate shell started by this test.
+	other := startShell(t, "read -r line; exit 42")
+	defer other.Close()
+	p.cmd.Process.Pid = other.cmd.Process.Pid
+	p.Kill()
+	if p.signalGroup(syscall.SIGKILL) {
+		t.Fatal("sent a late SIGKILL")
+	}
+	_, _ = other.pty.Write([]byte("go\n"))
+	select {
+	case <-other.done:
+		if other.code != 42 {
+			t.Fatalf("unrelated shell exited with %d", other.code)
+		}
+	case <-time.After(5 * time.Second):
+		other.Kill()
+		t.Fatal("unrelated shell did not exit")
+	}
+}
+
 // TestExecTimeout checks that Exec stops a program that runs too long, also
 // when a child keeps its output pipe open, and returns ErrTimeout.
 func TestExecTimeout(t *testing.T) {
