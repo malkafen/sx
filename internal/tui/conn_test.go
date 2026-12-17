@@ -11,6 +11,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/malkafen/sx/internal/app"
+	"github.com/malkafen/sx/internal/config"
 )
 
 func TestExitedSessionDismissesPrompt(t *testing.T) {
@@ -133,5 +134,73 @@ func TestHostKeyPromptPages(t *testing.T) {
 	p.update(m, tea.KeyMsg{Type: tea.KeyPgDown})
 	if !strings.Contains(strings.Join(p.view(100, 10), "\n"), q) {
 		t.Fatal("larger window did not show the full question")
+	}
+}
+
+func TestPasswordOffersWaitForForm(t *testing.T) {
+	for _, key := range []tea.KeyType{tea.KeyCtrlA, tea.KeyCtrlE} {
+		t.Run(tea.KeyMsg{Type: key}.String(), func(t *testing.T) {
+			m, mk := guestModel(t)
+			if err := app.AddHost("app1", config.Host{Name: "web2", Host: "192.0.2.2"}); err != nil {
+				t.Fatal(err)
+			}
+			m.reload("web2")
+			m.Update(tea.KeyMsg{Type: key})
+			form := m.ov.(*hostForm)
+			form.in[fName].SetValue("draft")
+			form.in[fAddress].SetValue("192.0.2.4")
+			for _, name := range []string{"web1", "web3"} {
+				p := mk(name, "app1").focus
+				p.s.Result = app.Result{Host: name, Authed: true, ManualPassword: true, Typed: "typed-pw"}
+				m.Update(applyMsg(func(m *model) tea.Cmd { return m.closePane(p) }))
+				if m.ov != form || form.in[fName].Value() != "draft" {
+					t.Fatalf("draft replaced on %s exit by %T", name, m.ov)
+				}
+			}
+
+			c := &connecting{label: "other", asked: map[string]bool{}}
+			mk("other", "app1").focus.c = c
+			m.askSSH(c, &app.Prompt{Text: "PIN:", Kind: app.PromptSecret})
+			m.opens = []Options{{Filter: "draft"}}
+			m.nextOpen()
+			m.Update(tea.KeyMsg{Type: tea.KeyCtrlS})
+			if hostsOf(t, "app1").Find("draft") == nil {
+				t.Fatal("draft not saved")
+			}
+			if p, ok := m.ov.(*prompt); !ok || p.label != "PIN" {
+				t.Fatalf("expected waiting SSH question, got %T", m.ov)
+			}
+			m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+			for _, name := range []string{"web1", "web3"} {
+				if q, ok := m.ov.(*confirm); !ok || !strings.Contains(q.text[0], name) {
+					t.Fatalf("missing offer for %s, got %T", name, m.ov)
+				}
+				if m.filter.Value() != "" {
+					t.Fatal("queued open ran before password offers")
+				}
+				m.Update(digitKey("n"))
+			}
+			if m.ov != nil || m.filter.Value() != "draft" {
+				t.Fatalf("queued open did not resume: overlay %T, filter %q", m.ov, m.filter.Value())
+			}
+		})
+	}
+}
+
+func TestPasswordOfferAfterAddressChange(t *testing.T) {
+	m, mk := guestModel(t)
+	if err := app.AddHost("app1", config.Host{Name: "web1", Host: "192.0.2.1"}); err != nil {
+		t.Fatal(err)
+	}
+	m.reload("web1")
+	m.Update(tea.KeyMsg{Type: tea.KeyCtrlE})
+	m.ov.(*hostForm).in[fAddress].SetValue("192.0.2.2")
+	p := mk("web1", "app1").focus
+	p.s.Result = app.Result{Host: "web1", Authed: true, ManualPassword: true, Typed: "typed-pw"}
+	m.Update(applyMsg(func(m *model) tea.Cmd { return m.closePane(p) }))
+	m.Update(tea.KeyMsg{Type: tea.KeyCtrlS})
+	m.Update(digitKey("y"))
+	if m.ov != nil || !m.isErr || !strings.Contains(m.status, "password not stored") {
+		t.Fatalf("accepted password for changed host: overlay %T, status %q", m.ov, m.status)
 	}
 }

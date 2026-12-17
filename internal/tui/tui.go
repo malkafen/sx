@@ -232,6 +232,7 @@ type model struct {
 	master   string      // remembered master password of the vault
 	conn     *connecting // login in progress
 	asks     []sshAsk    // ssh questions not answered yet, the shown one first
+	offers   []*confirm  // pending offers to store manually typed passwords
 	renumber bool        // tabs are numbered 1..n without gaps (renumber_tabs)
 	toLast   bool        // a closed tab gives way to the tab shown before it (close_to_last)
 	tabs     []*tab      // session tabs 1..n; tab 0 is the host list
@@ -543,6 +544,10 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		cmd = tea.Batch(cmd, c)
 	}
 	m.showAsk()
+	if m.ov == nil && m.conn == nil && len(m.offers) != 0 {
+		m.ov = m.offers[0]
+		m.offers = slices.Delete(m.offers, 0, 1)
+	}
 	queued := m.openWait && m.ov == nil
 	if queued {
 		cmd = tea.Batch(cmd, m.nextOpen())
