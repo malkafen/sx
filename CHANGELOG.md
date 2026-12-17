@@ -33,6 +33,7 @@ history.
   may already belong to another session.
 - A queued switch to the host list now schedules a layout save as soon as it runs.
   Pane output alone no longer makes sx check every tab for layout changes.
+- The search hint now shows whether Enter connects or returns to the host list.
 - If the newest snapshot is damaged, sx saves the recovered layout again before
   cleanup can discard the only readable copy.
 - Keep the lower-right corner of the host list and dialogs visible after a resize

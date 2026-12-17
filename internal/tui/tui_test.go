@@ -1634,6 +1634,40 @@ func TestConnectionSettings(t *testing.T) {
 	}
 }
 
+func TestSearchEnterHint(t *testing.T) {
+	setup(t, "lab")
+	if err := app.AddHost("lab", config.Host{Name: "web1", Host: "192.0.2.1", User: "user"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := app.SavePreset("lab", "vpn", &config.Preset{User: "deploy"}); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		query            string
+		marked, connects bool
+	}{
+		{"", false, false},
+		{"web1", false, false},
+		{"web1 @vpn", false, true},
+		{"user@192.0.2.1", false, true},
+		{"new.example.com", false, true},
+		{"'missing", false, false},
+		{"new.example.com", true, false},
+	} {
+		m := New(Options{Tenant: "lab", Filter: tc.query}).(*model)
+		if tc.marked {
+			m.toggleMark("web1")
+		}
+		m.search(true)
+		view := ansi.Strip(m.View())
+		if strings.Contains(view, "enter connect ·") != tc.connects ||
+			strings.Contains(view, "enter back to the list") == tc.connects ||
+			(!tc.connects && strings.Contains(view, "enter connects to")) {
+			t.Errorf("query %q, marked %t, want connect %t:\n%s", tc.query, tc.marked, tc.connects, view)
+		}
+	}
+}
+
 func TestPresetSearchAndSave(t *testing.T) {
 	setup(t, "lab", "other")
 	if err := app.SavePreset("lab", "vpn", &config.Preset{User: "deploy"}); err != nil {
