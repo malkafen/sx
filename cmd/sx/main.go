@@ -26,7 +26,7 @@ const usage = `usage: sx [-t tenant] [--preset name] [-f filter] [-n name] [-g g
        sx [-t tenant] [--preset name] target [ssh-options] -- command
        sx -l [--json] [-t tenant] [filter]
        sx run [--dry-run] [-t tenant] [--preset name] [--json|--ndjson] [-T time] [-M size] [-P n]
-              (target | -g groups | --regex pattern) -- command
+              (target | -g groups | --regex pattern | --hosts names) [--and groups] [--exclude groups] -- command
        sx cp [-t tenant] [--preset name] [-r] [-p] source... target
 
 Terminal UI for SSH hosts. Use an exact saved name or an explicit

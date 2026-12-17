@@ -11,7 +11,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -340,39 +339,6 @@ func PrepareGroup(t, preset string, sel Selection, command []string) ([]Prepared
 		jobs = append(jobs, Prepared{Host: name, Session: s, Err: err})
 	}
 	return jobs, nil
-}
-
-// Selection chooses saved hosts by group or a full-name regular expression.
-type Selection struct {
-	Groups  []string
-	Pattern *regexp.Regexp
-}
-
-// Active reports whether the request uses a selection instead of a single target.
-func (sel Selection) Active() bool { return len(sel.Groups) > 0 || sel.Pattern != nil }
-
-func (sel Selection) names(f *config.HostsFile, t string) ([]string, error) {
-	var names []string
-	for i := range f.Hosts {
-		h := &f.Hosts[i]
-		if sel.Pattern != nil {
-			match := sel.Pattern.FindStringIndex(h.Name)
-			if match == nil || match[0] != 0 || match[1] != len(h.Name) {
-				continue
-			}
-		} else if !slices.ContainsFunc(sel.Groups, h.InGroup) {
-			continue
-		}
-		names = append(names, h.Name)
-	}
-	if len(names) == 0 {
-		if sel.Pattern != nil {
-			return nil, fmt.Errorf("no hosts match --regex in tenant %s", t)
-		}
-		return nil, fmt.Errorf("no hosts in the groups %s of tenant %s", strings.Join(sel.Groups, ", "), t)
-	}
-	slices.Sort(names)
-	return names, nil
 }
 
 func prepare(r Request, f *config.HostsFile, baseArgs func() ([]string, error)) (*Session, error) {
