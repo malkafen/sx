@@ -15,6 +15,8 @@ history.
 
 ### Fixed
 
+- A queued switch to the host list now schedules a layout save as soon as it runs.
+  Pane output alone no longer makes sx check every tab for layout changes.
 - If the newest snapshot is damaged, sx saves the recovered layout again before
   cleanup can discard the only readable copy.
 - A short SSH alias such as `lab.web` can no longer redirect a connection to

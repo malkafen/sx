@@ -32,7 +32,8 @@ with `restore_text: true` (below).
   runs it on purpose.
 - A target on the command line that starts sx (`sx web1`), and `sx` command lines given
   while the panes log in, open after the restored panes, one after another. If a window needs
-  an answer, later requests wait until it closes.
+  an answer, later requests wait until it closes. If a queued request switches to the
+  host list, the usual 2-second save delay starts when the switch happens.
 - Only one sx saves and restores: the one with the sessions (with detach, the background
   sx). A second sx, such as `sx` in a local shell of sx, does neither.
 
