@@ -171,6 +171,29 @@ func TestBrokenTenantShowsError(t *testing.T) {
 	waitAll(t, tm, "hosts.yaml", "yaml:")
 }
 
+func TestEditLongGroups(t *testing.T) {
+	setup(t, "lab")
+	var groups []string
+	for i := range 50 {
+		groups = append(groups, fmt.Sprintf("group%04d", i))
+	}
+	m := New(Options{Tenant: "lab"}).(*model)
+	m.Update(tea.KeyMsg{Type: tea.KeyCtrlA})
+	f := m.ov.(*hostForm)
+	f.in[fName].SetValue("web1")
+	f.in[fAddress].SetValue("192.0.2.1")
+	f.in[fGroups].SetValue(strings.Join(groups, ","))
+	m.Update(tea.KeyMsg{Type: tea.KeyCtrlS})
+	m.Update(tea.KeyMsg{Type: tea.KeyCtrlE})
+	if m.ov.(*hostForm).dirty() {
+		t.Fatal("unchanged form is dirty")
+	}
+	m.Update(tea.KeyMsg{Type: tea.KeyCtrlS})
+	if got := m.selected().Stored.Groups; !slices.Equal(got, groups) {
+		t.Fatalf("groups after edit: %v", got)
+	}
+}
+
 func TestAddWithoutConnecting(t *testing.T) {
 	setup(t, "lab")
 	tm := start(t, Options{Tenant: "lab"})
