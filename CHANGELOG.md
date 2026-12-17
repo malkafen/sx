@@ -47,6 +47,7 @@ history.
 - If the newest snapshot is damaged, sx saves the recovered layout again before
   cleanup can discard the only readable copy.
 - Keep all groups when reopening and saving a long host form.
+- Show `not this one` when multi-input excludes a focused guest marked in its own tab.
 - Keep the lower-right corner of the host list and dialogs visible after a resize
   or a switch from a session.
 - Esc at a host key prompt stops the remaining restore attempts.

@@ -794,7 +794,7 @@ func (m *model) prefixCmd(k tea.KeyMsg) tea.Cmd {
 		switch {
 		case n == 0:
 			m.setStatus("multi-input off", false)
-		case p.sync:
+		case p.sync && !t.isGuest(p):
 			m.setStatus("multi-input: "+what, false)
 		default:
 			m.setStatus("multi-input: "+what+", not this one", false)
