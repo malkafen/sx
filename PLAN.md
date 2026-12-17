@@ -238,10 +238,11 @@ local shell), optionally its last lines, and brings them back at start (`interna
   X25519 identity in `~/.config/sx/session.key` (0600, created on the first save, never
   overwritten by a concurrent sx), kept apart so a copy of the state directory alone cannot be
   read. A key with group/other access is refused; without a key nothing is restored.
-- A save whose content (ignoring the time) equals the last saved or restored snapshot writes
-  nothing. Restore takes the newest snapshot that decrypts and is valid; broken ones are
-  skipped, not deleted. After every save, also one that wrote nothing, snapshots older than `restore_days` and then the oldest
-  beyond `restore_max_mb` in total are deleted; the newest is always kept.
+- A save skips the write when the newest snapshot has the same content (ignoring the time).
+  Restore takes the newest snapshot that decrypts and is valid. If it skips a broken file,
+  the next save writes a fresh snapshot even when the layout is unchanged. After every save,
+  including one that wrote nothing, sx deletes snapshots older than `restore_days` and then
+  the oldest beyond `restore_max_mb` in total. It always keeps the newest file.
 - Lock: a non-blocking flock on `resurrect/lock`, held for the life of the process. Only the
   holder restores and saves; a second sx (`detach: false`, or sx in a local shell) does neither.
 - config.yaml: `restore` (default true), `restore_text` (false), `restore_lines` (100, 1..1000),

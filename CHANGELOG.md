@@ -13,6 +13,11 @@ history.
 - Per-tenant SSH defaults and named presets for user, port, key and jump hosts.
   Configure them with ctrl+t and select one with `@name` or `--preset name`.
 
+### Fixed
+
+- If the newest snapshot is damaged, sx saves the recovered layout again before
+  cleanup can discard the only readable copy.
+
 ## [0.47.0] - 2026-12-16
 
 ### Added
