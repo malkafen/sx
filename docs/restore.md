@@ -12,7 +12,9 @@ with `restore_text: true` (below).
   `detach: false`, SIGHUP, SIGTERM, SIGINT). Closing every tab and then quitting saves an empty layout.
 - Where: `~/.local/state/sx/resurrect/`, encrypted to the key `~/.config/sx/session.key`
   (created on the first save, 0600; without it nothing is restored). Old snapshots are
-  deleted after 30 days or beyond 10 MB in all, the newest is always kept.
+  deleted after 30 days or beyond 10 MB in all. The newest is always kept.
+  If sx has to skip a damaged snapshot, the next save writes a fresh copy of the
+  recovered layout before deleting old snapshots.
 - At start sx opens the saved tabs (`restored 2 tabs`) with every pane as
   `web1: not connected · r reconnect · enter close`, then logs into them one after another
   through the usual connecting window (`connecting to web2 (2/5)`; host key questions and

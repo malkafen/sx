@@ -326,9 +326,9 @@ func contentHash(snap *Snapshot) ([sha256.Size]byte, error) {
 	return sha256.Sum256(b), err
 }
 
-// Save writes snap (setting Version and Saved) unless its content equals the
-// last saved or loaded snapshot; then it returns false. Either way it is
-// followed by Prune.
+// Save writes snap (setting Version and Saved) unless the newest snapshot
+// has the same content. It returns whether it wrote a snapshot and prunes
+// the older ones in either case.
 func (s *Store) Save(snap *Snapshot) (bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -373,6 +373,7 @@ func (s *Store) Save(snap *Snapshot) (bool, error) {
 func (s *Store) Load() (*Snapshot, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.has = false
 	files, err := s.list()
 	if err != nil || len(files) == 0 {
 		if err == nil || errors.Is(err, os.ErrNotExist) {
@@ -392,8 +393,11 @@ func (s *Store) Load() (*Snapshot, error) {
 		if err != nil {
 			continue
 		}
-		if h, err := contentHash(snap); err == nil {
-			s.last, s.has = h, true
+		// Pruning protects only the newest file. A fallback needs a fresh
+		// copy on the next save even if its content has not changed.
+		if i == len(files)-1 {
+			s.last, err = contentHash(snap)
+			s.has = err == nil
 		}
 		return snap, nil
 	}

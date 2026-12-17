@@ -150,6 +150,42 @@ func TestLoadSkipsCorrupt(t *testing.T) {
 	}
 }
 
+func TestSaveAfterFallback(t *testing.T) {
+	for _, limit := range []string{"age", "size"} {
+		t.Run(limit, func(t *testing.T) {
+			s, c := newStore(t)
+			if _, err := s.Save(sample()); err != nil {
+				t.Fatal(err)
+			}
+			c.t = c.t.Add(time.Hour)
+			bad := filepath.Join(s.Dir, "snap-"+c.t.Format(timeLayout)+".age")
+			if err := os.WriteFile(bad, []byte("garbage"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			got, err := s.Load()
+			if err != nil {
+				t.Fatal(err)
+			}
+			c.t = c.t.Add(time.Minute)
+			if limit == "age" {
+				s.MaxAge = time.Hour
+			} else {
+				s.MaxBytes = 1
+			}
+			if _, err := s.Save(got); err != nil {
+				t.Fatal(err)
+			}
+			out, err := (&Store{Dir: s.Dir, KeyFile: s.KeyFile}).Load()
+			if err != nil || !reflect.DeepEqual(out, got) {
+				t.Fatalf("restore after pruning: %v %+v", err, out)
+			}
+			if ok, err := s.Save(got); ok || err != nil {
+				t.Fatalf("unchanged save: %v %v", ok, err)
+			}
+		})
+	}
+}
+
 func TestLoadNone(t *testing.T) {
 	s, _ := newStore(t)
 	if _, err := s.Load(); !errors.Is(err, ErrNone) {
