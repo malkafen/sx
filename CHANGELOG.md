@@ -29,6 +29,8 @@ history.
 
 ### Fixed
 
+- Host search ranks an exact name first. Enter and double-click connect to the
+  selected row even when another host matches the filter exactly.
 - Quitting sx now skips process groups of completed commands. Their group IDs
   may already belong to another session.
 - A queued switch to the host list now schedules a layout save as soon as it runs.
