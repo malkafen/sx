@@ -3,8 +3,12 @@ package tui
 import (
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 	"time"
+
+	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/malkafen/sx/internal/app"
 )
@@ -98,5 +102,36 @@ func TestExitedPromptRevealsWaitingConnection(t *testing.T) {
 		} else if m.ov != live || len(m.asks) != 0 {
 			t.Fatalf("overlay %T, questions %d", m.ov, len(m.asks))
 		}
+	}
+}
+
+func TestHostKeyPromptPages(t *testing.T) {
+	m := &model{}
+	fingerprint := "SHA256:" + strings.Repeat("a", 43)
+	q := "ED25519 key fingerprint is " + fingerprint + "."
+	m.askSSH(&connecting{label: "web"}, &app.Prompt{Kind: app.PromptYesNo, Text: q})
+	p := m.ov.(*prompt)
+	p.in.SetValue("n")
+	first := p.view(14, 6)
+	if len(first) != 6 || !strings.Contains(first[4], "1/2") {
+		t.Fatalf("first page: %q", first)
+	}
+	for range 2 {
+		p.update(m, tea.KeyMsg{Type: tea.KeyPgDown})
+	}
+	last := p.view(14, 6)
+	if len(last) != len(first) || last[5] != first[5] || !strings.Contains(last[4], "2/2") {
+		t.Fatalf("last page: %q", last)
+	}
+	if strings.Join(first[:4], "")+strings.Join(last[:4], "") != q {
+		t.Fatalf("incomplete question: %q %q", first, last)
+	}
+	p.update(m, tea.KeyMsg{Type: tea.KeyPgUp})
+	if !slices.Equal(p.view(14, 6), first) || p.in.Value() != "n" || m.ov != p {
+		t.Fatal("paging changed the answer or failed to return to the first page")
+	}
+	p.update(m, tea.KeyMsg{Type: tea.KeyPgDown})
+	if !strings.Contains(strings.Join(p.view(100, 10), "\n"), q) {
+		t.Fatal("larger window did not show the full question")
 	}
 }

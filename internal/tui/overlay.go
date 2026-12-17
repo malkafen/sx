@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"fmt"
 	"strings"
 
 	"github.com/charmbracelet/bubbles/cursor"
@@ -39,6 +40,7 @@ type applyMsg func(m *model) tea.Cmd
 type prompt struct {
 	ttl, label, err string
 	text            []string // shown above the input
+	page, pages     int
 	in              textinput.Model
 	busy            bool
 	submit          func(m *model, v string) tea.Cmd
@@ -72,6 +74,14 @@ func (p *prompt) update(m *model, msg tea.Msg) tea.Cmd {
 			return nil
 		}
 		switch k.String() {
+		case "pgup":
+			p.page = max(0, p.page-1)
+			return nil
+		case "pgdown":
+			if p.page+1 < p.pages {
+				p.page++
+			}
+			return nil
 		case "enter":
 			v := p.in.Value()
 			p.in.SetValue("")
@@ -100,20 +110,26 @@ func (p *prompt) view(w, h int) []string {
 	} else if p.err != "" {
 		tail = append(tail, "", stErr.Render(p.err))
 	}
-	var out []string
-	n := max(1, h-len(tail))
-	switch {
-	case len(p.text) == 0:
-		out = []string{""}
-	case len(p.text) > n:
-		out = append(out, p.text[:n-1]...)
-		out = append(out, "…")
-	case len(p.text)+2 > n:
-		out = append(out, p.text...)
-	default:
-		out = append(append([]string{""}, p.text...), "")
+	if len(p.text) == 0 {
+		return append([]string{""}, tail...)
 	}
-	return append(out, tail...)
+	lines := strings.Split(ansi.Hardwrap(strings.Join(p.text, "\n"), w, true), "\n")
+	n := h - len(tail)
+	if len(lines) > n {
+		n = max(1, n-1)
+		p.pages = (len(lines) + n - 1) / n
+		p.page = min(p.page, p.pages-1)
+		out := make([]string, n+1, n+1+len(tail))
+		copy(out[:n], lines[p.page*n:])
+		note := fmt.Sprintf("%d/%d pgup/pgdn", p.page+1, p.pages)
+		out[n] = stDim.Render(ansi.Truncate(note, w, "…"))
+		return append(out, tail...)
+	}
+	p.page, p.pages = 0, 1
+	if len(lines)+2 <= n {
+		lines = append(append([]string{""}, lines...), "")
+	}
+	return append(lines, tail...)
 }
 
 type confirm struct {

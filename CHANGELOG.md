@@ -17,6 +17,8 @@ history.
 
 - Host forms scroll with the focus and keep validation errors visible. On narrow
   terminals, titles fit the frame and search, fields and prompts keep the cursor in view.
+- Host key fingerprints wrap to fit the window. PgUp and PgDn page through long
+  SSH questions without moving the input.
 
 ### Fixed
 
