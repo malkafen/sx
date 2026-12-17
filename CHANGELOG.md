@@ -8,6 +8,8 @@ history.
 
 ### Added
 
+- Type `+` after a target in the search line to see the current tenant's groups.
+  Tab completes the first match.
 - Per-tenant SSH defaults and named presets for user, port, key and jump hosts.
   Configure them with ctrl+t and select one with `@name` or `--preset name`.
 

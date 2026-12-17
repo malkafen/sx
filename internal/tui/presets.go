@@ -156,18 +156,3 @@ func jumpHint(p config.Preset) string {
 	}
 	return p.Jump
 }
-
-func (m *model) presetMatches() []string {
-	line := m.filter.Value()
-	i := strings.LastIndex(line, " @")
-	if i <= 0 || !m.typing || strings.Contains(line[i+2:], " ") || strings.Contains(line, " -- ") || app.ExactQuery(line) {
-		return nil
-	}
-	matches := []string{}
-	for _, name := range m.presets {
-		if strings.HasPrefix(name, line[i+2:]) {
-			matches = append(matches, "@"+name)
-		}
-	}
-	return matches
-}

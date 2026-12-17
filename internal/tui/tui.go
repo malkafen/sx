@@ -213,6 +213,7 @@ func Run(o Options) error {
 
 type model struct {
 	presets  []string
+	groups   []string
 	tenant   string
 	tenants  []string
 	all      []app.HostView
@@ -485,6 +486,13 @@ func (m *model) reload(name string) {
 	if cfg, err := config.LoadHosts(m.tenant); err == nil {
 		m.presets = slices.Sorted(maps.Keys(cfg.Presets))
 	}
+	groups := make(map[string]bool)
+	for _, h := range hs {
+		for _, g := range h.Groups {
+			groups[g] = true
+		}
+	}
+	m.groups = slices.Sorted(maps.Keys(groups))
 	m.all = hs
 	m.apply()
 	if name != "" {
@@ -831,18 +839,64 @@ func (m *model) search(on bool) {
 	m.filter.Blur()
 }
 
+type completion struct {
+	kind    string
+	matches []string
+	suffix  string
+}
+
+func (m *model) searchCompletion() completion {
+	if !m.typing {
+		return completion{}
+	}
+	line := m.filter.Value()
+	i := strings.LastIndexByte(line, ' ')
+	if i <= 0 || i+1 == len(line) {
+		return completion{}
+	}
+	word := line[i+1:]
+	mark, prefix := word[:1], word[1:]
+	if (mark != "@" && mark != "+") || strings.Contains(line, " -- ") || app.ExactQuery(line) {
+		return completion{}
+	}
+	fields := strings.Fields(line[:i])
+	if len(fields) == 0 {
+		return completion{}
+	}
+	kind, names := "preset", m.presets
+	var used []string
+	if mark == "+" {
+		kind, names = "group", m.groups
+		if j := strings.LastIndexByte(word, ','); j >= 0 {
+			fields = append(fields, word[:j])
+			prefix = word[j+1:]
+		}
+		var r app.Request
+		_, used, _, _ = r.SplitLine(fields[1:])
+	}
+	c := completion{kind: kind}
+	for _, name := range names {
+		if strings.HasPrefix(name, prefix) && !slices.Contains(used, name) {
+			if len(c.matches) == 0 {
+				c.suffix = name[len(prefix):]
+			}
+			c.matches = append(c.matches, mark+name)
+		}
+	}
+	return c
+}
+
 // searchKey handles a key typed in the search line; done is false for the
 // keys that work as in the list. Enter goes back to the list with the
 // filter, or connects when the line is an address.
 func (m *model) searchKey(k tea.KeyMsg) (cmd tea.Cmd, done bool) {
 	if k.String() == "tab" {
-		if matches := m.presetMatches(); matches != nil {
-			if len(matches) == 0 {
-				m.setStatus("no matching preset", true)
+		if c := m.searchCompletion(); c.kind != "" {
+			if len(c.matches) == 0 {
+				m.setStatus("no matching "+c.kind, true)
 				return nil, true
 			}
-			line := m.filter.Value()
-			m.filter.SetValue(line[:strings.LastIndex(line, " @")+1] + matches[0] + " ")
+			m.filter.SetValue(m.filter.Value() + c.suffix + " ")
 			m.filter.CursorEnd()
 			m.apply()
 			return nil, true
@@ -1514,7 +1568,7 @@ g G           first / last host (also home end)
               An address ([user@]host[:port] [-p port] [-i key] [-J jump])
               and enter connects to it and saves it; +prod +web after it
               set its groups (added to a saved host)
-              @preset after a target selects a preset (tab completes)
+              @preset selects a preset. Tab completes @presets and +groups
 enter         connect to the selected host
 !             a local shell ($SHELL) in a new tab (in a pane when splitting)
 ctrl+a        add a host (saved without connecting)
@@ -1745,8 +1799,8 @@ func (m *model) listView() string {
 	} else if len(m.shown) == 0 {
 		body[list] = stDim.Render("  no match: enter connects to \"" + strings.TrimSpace(m.filter.Value()) + "\" as an address")
 	}
-	if matches := m.presetMatches(); len(matches) > 0 {
-		body[list] = stMark.Render("  "+strings.Join(matches, "  ")) + stDim.Render("  · tab complete")
+	if c := m.searchCompletion(); len(c.matches) > 0 {
+		body[list] = stMark.Render("  "+strings.Join(c.matches, "  ")) + stDim.Render("  · tab complete")
 	}
 	body = append(body, rule, m.detail())
 	body = append(body, m.statusLine())

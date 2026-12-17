@@ -418,6 +418,56 @@ func TestConnectGroups(t *testing.T) {
 	}
 }
 
+func TestGroupCompletion(t *testing.T) {
+	setup(t, "lab", "other")
+	for _, h := range []config.Host{
+		{Name: "web1", Host: "192.0.2.1", Groups: []string{"web", "prod"}},
+		{Name: "db1", Host: "192.0.2.2", Groups: []string{"prod", "db"}},
+	} {
+		if err := app.AddHost("lab", h); err != nil {
+			t.Fatal(err)
+		}
+	}
+	m := New(Options{Tenant: "lab"}).(*model)
+	m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("/user@192.0.2.3 +")})
+	if view := ansi.Strip(m.View()); !strings.Contains(view, "+db  +prod  +web  · tab complete") {
+		t.Fatal(view)
+	}
+	tab := tea.KeyMsg{Type: tea.KeyTab}
+	m.Update(tab)
+	if got := m.filter.Value(); got != "user@192.0.2.3 +db " {
+		t.Fatal(got)
+	}
+	for _, tc := range []struct{ line, want string }{
+		{"web2 +pr", "web2 +prod "},
+		{"web2 @vpn +prod,w", "web2 @vpn +prod,web "},
+		{"web2 +db +prod,", "web2 +db +prod,web "},
+	} {
+		m.filter.SetValue(tc.line)
+		m.Update(tab)
+		if got := m.filter.Value(); got != tc.want {
+			t.Errorf("%q completed to %q, want %q", tc.line, got, tc.want)
+		}
+	}
+	m.filter.SetValue("web1 +new")
+	m.Update(tab)
+	if m.tenant != "lab" || m.filter.Value() != "web1 +new" || m.status != "no matching group" {
+		t.Fatalf("%s %q %q", m.tenant, m.filter.Value(), m.status)
+	}
+	for _, line := range []string{"+", "user+db", "'web +", "web1 -- echo +"} {
+		m.filter.SetValue(line)
+		if _, done := m.searchKey(tab); done {
+			t.Errorf("unexpected completion for %q", line)
+		}
+	}
+	m.enterTenant("other")
+	m.filter.SetValue("web1 +")
+	m.Update(tab)
+	if got := m.filter.Value(); got != "web1 +" {
+		t.Fatal(got)
+	}
+}
+
 func TestConnectAddressSaves(t *testing.T) {
 	setup(t, "lab")
 	tm := start(t, Options{Tenant: "lab"})
