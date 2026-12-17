@@ -371,6 +371,9 @@ func (f *hostForm) save(m *model) tea.Cmd {
 		}
 		return nil
 	}
+	if i := slices.Index(m.marked, f.old); i >= 0 {
+		m.marked[i] = h.Name
+	}
 	m.close(f)
 	m.reload(h.Name)
 	if err != nil {
