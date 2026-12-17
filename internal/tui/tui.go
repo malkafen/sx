@@ -77,6 +77,7 @@ func keyHints(s string) string {
 
 // Options are the start parameters from the command line.
 type Options struct {
+	Preset string
 	Tenant string   // existing or to be created after confirmation
 	Filter string   // initial filter text
 	Target string   // connect right away (saved host or address)
@@ -211,6 +212,7 @@ func Run(o Options) error {
 }
 
 type model struct {
+	presets  []string
 	tenant   string
 	tenants  []string
 	all      []app.HostView
@@ -323,6 +325,16 @@ func (m *model) startTarget() tea.Cmd {
 	}
 	t, names := app.ResolveTarget(o.Target, o.Name, m.all)
 	if len(names) > 1 {
+		if o.Preset != "" {
+			u := &menu{ttl: "connect with @" + o.Preset}
+			for _, name := range names {
+				u.items = append(u.items, menuItem{name, func(m *model) tea.Cmd {
+					return m.connect(app.Request{Tenant: m.tenant, Target: name, Preset: o.Preset, Args: o.Args, Groups: o.Groups})
+				}})
+			}
+			m.ov = u
+			return nil
+		}
 		m.filter.SetValue(o.Target)
 		m.apply()
 		m.setStatus(fmt.Sprintf("%d hosts match %q: choose one, or use user@%s for a new address", len(names), o.Target, o.Target), true)
@@ -331,7 +343,7 @@ func (m *model) startTarget() tea.Cmd {
 	if t != o.Target {
 		m.setStatus(o.Target+" → "+t, false)
 	}
-	return m.connect(app.Request{Tenant: m.tenant, Target: t, Args: o.Args, Name: o.Name, Groups: o.Groups})
+	return m.connect(app.Request{Tenant: m.tenant, Target: t, Preset: o.Preset, Args: o.Args, Name: o.Name, Groups: o.Groups})
 }
 
 func readControl(r io.Reader, p *tea.Program) {
@@ -468,6 +480,10 @@ func (m *model) reload(name string) {
 	hs, err := app.Hosts(m.tenant)
 	if err != nil {
 		m.setStatus(err.Error(), true)
+	}
+	m.presets = nil
+	if cfg, err := config.LoadHosts(m.tenant); err == nil {
+		m.presets = slices.Sorted(maps.Keys(cfg.Presets))
 	}
 	m.all = hs
 	m.apply()
@@ -697,7 +713,7 @@ func (m *model) key(k tea.KeyMsg) tea.Cmd {
 			return nil
 		}
 		if op == "y" {
-			m.yank(h.Host)
+			m.yank(h.Stored)
 			m.setStatus("yanked "+h.Name+": p pastes a copy", false)
 			return nil
 		}
@@ -768,13 +784,13 @@ func (m *model) key(k tea.KeyMsg) tea.Cmd {
 		if h == nil {
 			return nil
 		}
-		m.ov = newHostForm("edit "+h.Name, m.tenant, h.Name, h.Host)
+		m.ov = newHostForm("edit "+h.Name, m.tenant, h.Name, h.Stored)
 		return textinput.Blink
 	case "ctrl+y":
 		if h == nil {
 			return nil
 		}
-		c := h.Host
+		c := h.Stored
 		c.Name = app.CopyName(m.tenant, h.Name)
 		m.ov = newHostForm("copy of "+h.Name, m.tenant, "", c)
 		return textinput.Blink
@@ -819,6 +835,19 @@ func (m *model) search(on bool) {
 // keys that work as in the list. Enter goes back to the list with the
 // filter, or connects when the line is an address.
 func (m *model) searchKey(k tea.KeyMsg) (cmd tea.Cmd, done bool) {
+	if k.String() == "tab" {
+		if matches := m.presetMatches(); matches != nil {
+			if len(matches) == 0 {
+				m.setStatus("no matching preset", true)
+				return nil, true
+			}
+			line := m.filter.Value()
+			m.filter.SetValue(line[:strings.LastIndex(line, " @")+1] + matches[0] + " ")
+			m.filter.CursorEnd()
+			m.apply()
+			return nil, true
+		}
+	}
 	switch k.String() {
 	case "enter":
 		q := strings.TrimSpace(m.filter.Value())
@@ -854,7 +883,12 @@ func (m *model) formSeed() config.Host {
 	if err != nil {
 		return config.Host{}
 	}
-	return config.Host{Host: h, User: u, Port: p}
+	var r app.Request
+	name, groups, _, err := r.SplitLine(q[1:])
+	if err != nil {
+		return config.Host{Host: h, User: u, Port: p}
+	}
+	return config.Host{Name: name, Host: h, User: u, Port: p, Preset: r.Preset, Groups: groups}
 }
 
 // clearFilter empties the search line when a connection starts, so that the
@@ -896,7 +930,7 @@ func (m *model) restoreFilter() {
 func (m *model) enter() tea.Cmd {
 	r := m.target()
 	if r != nil {
-		name, gs, rest, err := app.SplitLine(r.Args)
+		name, gs, rest, err := r.SplitLine(r.Args)
 		if err != nil {
 			m.setErr(err)
 			return nil
@@ -912,7 +946,7 @@ func (m *model) enter() tea.Cmd {
 		m.marked = nil
 	} else if r != nil {
 		reqs = []app.Request{*r}
-		if !m.hasHost(r.Target) {
+		if !m.hasHost(r.Target) || r.Preset != "" {
 			m.retype = m.filter.Value()
 		}
 	}
@@ -1018,7 +1052,7 @@ func (m *model) deleteConfirm(h *app.HostView, yank bool) overlay {
 				m.setErr(err)
 			} else {
 				if yank {
-					m.yank(host)
+					m.yank(h.Stored)
 				}
 				m.setStatus("deleted "+name, false)
 				if err != nil {
@@ -1341,6 +1375,9 @@ func (m *model) tenantMenu() overlay {
 				})
 		}})
 	}
+	u.items = append(u.items, menuItem{"connection defaults & presets…", func(m *model) tea.Cmd {
+		return m.connectionMenu()
+	}})
 	u.items = append(u.items, menuItem{"delete tenant " + cur + "…", func(m *model) tea.Cmd {
 		if n := m.tabsUsing(cur); n > 0 {
 			what := fmt.Sprintf("%d open tabs: close them first", n)
@@ -1477,6 +1514,7 @@ g G           first / last host (also home end)
               An address ([user@]host[:port] [-p port] [-i key] [-J jump])
               and enter connects to it and saves it; +prod +web after it
               set its groups (added to a saved host)
+              @preset after a target selects a preset (tab completes)
 enter         connect to the selected host
 !             a local shell ($SHELL) in a new tab (in a pane when splitting)
 ctrl+a        add a host (saved without connecting)
@@ -1488,7 +1526,7 @@ dd            delete the selected host (confirm with y) and yank it
 p             paste the yanked host into the current tenant under a free name
 ctrl+p        set / delete the stored password of the host
 tab shift+tab next / previous tenant
-ctrl+t        tenants: switch, create, delete; vault master password
+ctrl+t        tenants, connection defaults & presets, vault master password
 ctrl+x        tools: import ~/.ssh/config, Include in ~/.ssh/config, doctor
 f1, ?         this help (? not in the search line)
 esc           clear the filter / unmark / close / quit
@@ -1707,6 +1745,9 @@ func (m *model) listView() string {
 	} else if len(m.shown) == 0 {
 		body[list] = stDim.Render("  no match: enter connects to \"" + strings.TrimSpace(m.filter.Value()) + "\" as an address")
 	}
+	if matches := m.presetMatches(); len(matches) > 0 {
+		body[list] = stMark.Render("  "+strings.Join(matches, "  ")) + stDim.Render("  · tab complete")
+	}
 	body = append(body, rule, m.detail())
 	body = append(body, m.statusLine())
 	right := fmt.Sprintf("%d hosts", len(m.all))
@@ -1757,6 +1798,9 @@ func (m *model) detail() string {
 	s := stTitle.Render(h.Name) + sep + addr
 	if h.Jump != "" {
 		s += sep + stDim.Render("via ") + h.Jump
+	}
+	if h.Preset != "" {
+		s += sep + stMark.Render("@"+h.Preset)
 	}
 	s += sep + stDim.Render("auth ") + auth
 	if h.Note != "" {

@@ -70,6 +70,7 @@ func (s *Session) Sample(ctx context.Context) (sysstat.Sample, error) {
 
 // Request is what the user asked to connect to.
 type Request struct {
+	Preset string
 	Tenant string
 	Target string   // saved host name or [user@]host[:port]
 	Args   []string // ssh options, then the remote command (optionally after --)
@@ -85,14 +86,20 @@ type Request struct {
 // LocalLabel names a local shell session.
 const LocalLabel = "local"
 
-// SplitLine takes what sx reads itself out of the ssh options in args of
-// a connect line: the +group words (+prod, +prod,web) and -n name (the name
-// for a new address; ssh's own -n is not available there). The remote
-// command is left as is.
-func SplitLine(args []string) (name string, groups, rest []string, err error) {
+// SplitLine sets the requested @preset and separates -n and +groups from
+// the SSH arguments without changing the remote command.
+func (r *Request) SplitLine(args []string) (name string, groups, rest []string, err error) {
 	i := 0
 	for i < len(args) {
 		a := args[i]
+		if v, ok := strings.CutPrefix(a, "@"); ok {
+			if v == "" || r.Preset != "" {
+				return "", nil, nil, fmt.Errorf("use one @preset")
+			}
+			r.Preset = v
+			i++
+			continue
+		}
 		if v, ok := strings.CutPrefix(a, "-n"); ok {
 			if v == "" {
 				if i++; i == len(args) {
@@ -142,6 +149,8 @@ func addGroups(have, add []string) (out, added []string) {
 }
 
 type adhoc struct {
+	preset     string
+	direct     bool
 	user, host string
 	port       int
 	dest       string // ssh destination: [user@]host, no port or brackets
@@ -251,16 +260,17 @@ type Event struct {
 // screen (a TUI tab). Prompts are always delivered as events; after the
 // Exited event Finish ends the session.
 type Session struct {
-	req     Request
-	Host    string        // saved host name, "" for a new address
-	Timeout time.Duration // Run: stop ssh after this long, see runner.Spec
-	addr    *adhoc
-	chain   []*config.Host
-	base    []string
-	opts    []string
-	command []string
-	creds   []askpass.Cred
-	watch   bool
+	changedLogin bool
+	req          Request
+	Host         string        // saved host name, "" for a new address
+	Timeout      time.Duration // Run: stop ssh after this long, see runner.Spec
+	addr         *adhoc
+	chain        []*config.Host
+	base         []string
+	opts         []string
+	command      []string
+	creds        []askpass.Cred
+	watch        bool
 
 	proc      *runner.Proc
 	events    chan Event
@@ -311,13 +321,43 @@ func Prepare(r Request) (*Session, error) {
 	opts, command := runner.SplitSSHArgs(r.Args)
 	s := &Session{req: r, command: command, watch: runner.CanWatchAuth(opts)}
 
-	if h := f.Find(r.Target); h != nil {
-		s.Host, s.named = h.Name, true
-		opts = resolveJumps(f, r.Tenant, opts)
+	preset, ok := f.Presets[r.Preset]
+	if r.Preset != "" && !ok {
+		return nil, fmt.Errorf("unknown preset %q", r.Preset)
+	}
+	if err := checkOptions(opts); err != nil {
+		return nil, err
+	}
+	var extra config.Preset
+	var jump string
+	saved := f.Find(r.Target)
+	if saved != nil {
+		s.Host, s.named = saved.Name, true
+		var flags adhoc
+		opts, err = flags.parseOptions(f, r.Tenant, opts)
+		if err != nil {
+			return nil, err
+		}
+		extra = flags.missing(preset)
+		base := f.ResolveHost(*saved)
+		h := flags.rawHost().Settings().Apply(extra.Apply(base))
+		if !base.HasAddress(h.User, h.Host, h.Port) {
+			if _, ok := base.Options["PreferredAuthentications"]; base.IsPassword() && !ok {
+				opts = append(opts, "-o", "PreferredAuthentications=publickey,keyboard-interactive,password")
+			}
+			h.Auth = "key"
+			s.changedLogin = true
+		}
+		s.chain = []*config.Host{&h}
+		jump = h.Jump
 	} else {
 		a, rest, err := parseAdhoc(f, r.Tenant, r.Target, opts)
 		if err != nil {
 			return nil, err
+		}
+		a.preset = r.Preset
+		if gw := f.Find(f.Defaults.Jump); gw != nil && strings.EqualFold(gw.Host, a.host) && a.jump == "" && a.foreignJmp == "" && preset.Jump == "" {
+			a.direct = true
 		}
 		opts = rest
 		if c := findCompatible(f, a); c != nil {
@@ -325,28 +365,33 @@ func Prepare(r Request) (*Session, error) {
 			if r.Name != "" && r.Name != c.Name {
 				s.Existing = c.Name
 			}
+			s.chain = []*config.Host{c}
+			jump = c.Jump
 		} else {
 			s.addr = a
+			h := f.ResolveHost(a.rawHost())
+			jump = h.Jump
+			extra = a.missing(h.Settings())
 		}
 	}
-	if err := checkOptions(opts); err != nil {
-		return nil, err
+	if jump != "" {
+		chain, err := f.Chain(jump)
+		if err != nil {
+			return nil, err
+		}
+		for _, hop := range chain {
+			if hop.Name == s.Host {
+				return nil, fmt.Errorf("host %s: jump loop via %s", s.Host, jump)
+			}
+		}
+		s.chain = append(s.chain, chain...)
 	}
-	s.opts = opts
-	if s.Host != "" || (s.addr != nil && s.addr.jump != "") {
+	if s.Host != "" || jump != "" {
 		if s.base, err = runner.BaseArgs(); err != nil {
 			return nil, err
 		}
 	}
-	chainOf := s.Host
-	if s.addr != nil {
-		chainOf = s.addr.jump
-	}
-	if chainOf != "" {
-		if s.chain, err = f.Chain(chainOf); err != nil {
-			return nil, err
-		}
-	}
+	s.opts = append(opts, connectionOptions(r.Tenant, extra)...)
 	return s, nil
 }
 
@@ -380,13 +425,13 @@ func (s *Session) Target() string {
 		return s.req.Target
 	}
 	t := a.host
-	if a.port != 0 && strings.Contains(t, ":") {
+	if a.port != 0 && a.port != 22 && strings.Contains(t, ":") {
 		t = "[" + t + "]"
 	}
 	if a.user != "" {
 		t = a.user + "@" + t
 	}
-	if a.port != 0 {
+	if a.port != 0 && a.port != 22 {
 		t += ":" + strconv.Itoa(a.port)
 	}
 	return t
@@ -614,7 +659,9 @@ func (s *Session) RemotePath(path string) string { return s.dest() + ":" + path 
 // Copy runs scp with args (options, then operands made with RemotePath)
 // the way Run runs ssh: with the session's ssh_config and stored passwords.
 func (s *Session) Copy(args []string, stdout, stderr io.Writer, interactive bool) (int, error) {
-	return s.exec(SCPProg, "scp", append(s.timeout([]string{s.dest()}), args...), nil, stdout, stderr, interactive, 0)
+	dest := append(slices.Clone(s.opts), s.dest())
+	base := append(s.timeout(dest), s.opts...)
+	return s.exec(SCPProg, "scp", append(base, args...), nil, stdout, stderr, interactive, 0)
 }
 
 // timeout is the base arguments plus a ConnectTimeout unless the ssh
@@ -770,7 +817,7 @@ func (s *Session) Finish() Result {
 			res.LastLine = fmt.Sprintf("no answer over the ControlMaster connection in %ds", int(muxWait/time.Second))
 		case authLine != "":
 			res.Authed = true
-			res.ManualPassword = answered == 0 && byPassword(authLine)
+			res.ManualPassword = !s.changedLogin && answered == 0 && byPassword(authLine)
 			if res.ManualPassword {
 				res.Typed = typed
 			}
@@ -846,10 +893,9 @@ func (s *Session) saveLocked() (string, error) {
 			warn = &Warning{fmt.Errorf("jump %s not saved: add it as a host and set it with ctrl+e", a.foreignJmp)}
 		}
 	}
-	h := config.Host{
-		Name: f.FreeName(base), Host: a.host, Port: a.port, User: a.user,
-		Identity: a.identity, Jump: jump, Groups: slices.Clone(s.req.Groups),
-	}
+	h := a.rawHost()
+	h.Name, h.Jump, h.Groups = f.FreeName(base), jump, slices.Clone(s.req.Groups)
+	h.Direct = a.direct
 	s.grouped = true
 	f.Hosts = append(f.Hosts, h)
 	if err := saveHosts(s.req.Tenant, f); !ok(err) {
@@ -903,7 +949,8 @@ func saveForeignJump(f *config.HostsFile, raw string) (string, error) {
 	if port != 0 && port != 22 {
 		base += "-" + strconv.Itoa(port)
 	}
-	h := config.Host{Name: f.FreeName(base), Host: host, Port: port, User: user}
+	// A raw -J hop did not inherit the target tenant's connection settings.
+	h := config.Host{Name: f.FreeName(base), Host: host, Port: port, User: user, NoDefaults: true}
 	if err := h.Validate(); err != nil {
 		return "", err
 	}
@@ -925,53 +972,19 @@ func parseAdhoc(f *config.HostsFile, t, target string, opts []string) (*adhoc, [
 	if err != nil {
 		return nil, nil, err
 	}
-	a := &adhoc{user: user, host: host, port: port, dest: host}
+	a := &adhoc{user: user, host: host, dest: host}
 	if user != "" {
 		a.dest = user + "@" + host
 	}
-	explicitPort := false
-	out := make([]string, 0, len(opts)+2)
-	for i := 0; i < len(opts); i++ {
-		o := opts[i]
-		if len(o) < 2 || o[0] != '-' || !strings.ContainsAny(o[1:2], "lpiJ") {
-			out = append(out, o)
-			continue
-		}
-		flag, val := o[:2], o[2:]
-		if val == "" && i+1 < len(opts) {
-			i++
-			val = opts[i]
-		}
-		if val == "" {
-			return nil, nil, fmt.Errorf("option %s needs a value", flag)
-		}
-		switch flag {
-		case "-l":
-			a.user = val // ssh: -l wins over user@
-		case "-p":
-			p, err := strconv.Atoi(val)
-			if err != nil || p < 1 || p > 65535 {
-				return nil, nil, fmt.Errorf("invalid port %q", val)
-			}
-			a.port, explicitPort = p, true
-		case "-i":
-			a.identity = val
-		case "-J":
-			if alias, name := jumpAlias(f, t, val); name != "" {
-				a.jump, val = name, alias
-			} else {
-				a.foreignJmp = val
-			}
-		}
-		out = append(out, flag, val)
+	out, err := a.parseOptions(f, t, opts)
+	if err != nil {
+		return nil, nil, err
 	}
 	// ssh does not split host:port, so the address port goes to -p; an
 	// explicit -p wins, as -l wins over user@.
-	if port != 0 && !explicitPort {
+	if port != 0 && a.port == 0 {
+		a.port = port
 		out = append([]string{"-p", strconv.Itoa(port)}, out...)
-	}
-	if a.port == 22 {
-		a.port = 0
 	}
 	probe := config.Host{Name: "probe", Host: a.host, User: a.user, Port: a.port, Identity: a.identity}
 	if err := probe.Validate(); err != nil {
@@ -986,18 +999,22 @@ func findCompatible(f *config.HostsFile, a *adhoc) *config.Host {
 	if a.foreignJmp != "" {
 		return nil
 	}
+	want := f.ResolveHost(a.rawHost())
 	for i := range f.Hosts {
-		h := &f.Hosts[i]
-		if !h.HasAddress(a.user, a.host, a.port) {
+		h := f.ResolveHost(f.Hosts[i])
+		if a.preset != "" && a.preset != h.Preset {
 			continue
 		}
-		if a.identity != "" && paths.Expand(a.identity) != paths.Expand(h.Identity) {
+		if !h.HasAddress(want.User, a.host, want.Port) {
 			continue
 		}
-		if a.jump != "" && a.jump != h.Jump {
+		if want.Identity != "" && paths.Expand(want.Identity) != paths.Expand(h.Identity) {
 			continue
 		}
-		return h
+		if (want.Direct || want.Jump != "") && (want.Jump != h.Jump || want.Direct != h.Direct) {
+			continue
+		}
+		return &h
 	}
 	return nil
 }
@@ -1014,30 +1031,53 @@ func jumpAlias(f *config.HostsFile, t, val string) (alias, name string) {
 	return val, ""
 }
 
-// resolveJumps rewrites the -J values of opts that name a host of the tenant
-// to its alias: the short name is in sx's ssh_config only when it is unique
-// across tenants.
-func resolveJumps(f *config.HostsFile, t string, opts []string) []string {
-	out := slices.Clone(opts)
-	for i := 0; i < len(out); i++ {
-		o := out[i]
-		if len(o) < 2 || o[0] != '-' || o[1:2] != "J" {
+func (a *adhoc) parseOptions(f *config.HostsFile, t string, opts []string) ([]string, error) {
+	out := make([]string, 0, len(opts)+2)
+	for i := 0; i < len(opts); i++ {
+		o := opts[i]
+		if len(o) < 2 || o[0] != '-' || !strings.ContainsAny(o[1:2], "lpiJ") {
+			out = append(out, o)
+			if runner.TakesArg(o) && i+1 < len(opts) {
+				i++
+				out = append(out, opts[i])
+			}
 			continue
 		}
-		val := o[2:]
-		if val == "" && i+1 < len(out) {
+		flag, val := o[:2], o[2:]
+		if val == "" && i+1 < len(opts) {
 			i++
-			val = out[i]
+			val = opts[i]
 		}
-		if alias, name := jumpAlias(f, t, val); name != "" {
-			if o == "-J" {
-				out[i] = alias
+		if val == "" {
+			return nil, fmt.Errorf("option %s needs a value", flag)
+		}
+		switch flag {
+		case "-l":
+			a.user = val // ssh: -l wins over user@
+		case "-p":
+			p, err := strconv.Atoi(val)
+			if err != nil || p < 1 || p > 65535 {
+				return nil, fmt.Errorf("invalid port %q", val)
+			}
+			a.port = p
+		case "-i":
+			a.identity = val
+		case "-J":
+			if val == "none" && f.Find(val) == nil {
+				a.direct = true
+			} else if alias, name := jumpAlias(f, t, val); name != "" {
+				a.jump, val = name, alias
 			} else {
-				out[i] = "-J" + alias
+				a.foreignJmp = val
 			}
 		}
+		if flag == "-J" && len(o) > 2 {
+			out = append(out, flag+val)
+		} else {
+			out = append(out, flag, val)
+		}
 	}
-	return out
+	return out, nil
 }
 
 // resolveJumpHost returns a saved host at the same address as raw, a
@@ -1050,7 +1090,7 @@ func resolveJumpHost(f *config.HostsFile, raw string) *config.Host {
 		return nil
 	}
 	for i := range f.Hosts {
-		if f.Hosts[i].HasAddress(user, host, port) {
+		if h := f.ResolveHost(f.Hosts[i]); h.HasAddress(user, host, port) {
 			return &f.Hosts[i]
 		}
 	}

@@ -30,6 +30,8 @@ func TestCommandErrors(t *testing.T) {
 		code int
 		err  string
 	}{
+		{[]string{"-t", "lab", "--preset", "missing", "web1", "--", "uptime"}, exitNotRun, "unknown preset"},
+		{[]string{"-t", "lab", "--preset", "vpn"}, exitUsage, "needs a target"},
 		{[]string{"-t", "lab", "web", "--", "uptime"}, exitNotRun, `2 hosts match "web": web1, web2`},
 		{[]string{"-t", "nosuch", "web1", "--", "uptime"}, exitNotRun, "not found"},
 		{[]string{"-t", "lab", "-n", "x", "web1", "--", "uptime"}, exitNotRun, "not with a command"},
@@ -430,6 +432,43 @@ func TestCapWriter(t *testing.T) {
 		w.close()
 		if b.String() != c.want || w.cut != c.cut {
 			t.Errorf("%d %q: got %q, cut %v; want %q, %v", c.left, c.writes, b.String(), w.cut, c.want, c.cut)
+		}
+	}
+}
+
+func TestPresetCLI(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("HOME", dir)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(dir, "cfg"))
+	t.Setenv("XDG_STATE_HOME", filepath.Join(dir, "state"))
+	t.Setenv("XDG_RUNTIME_DIR", filepath.Join(dir, "run"))
+	prog := filepath.Join(dir, "ssh")
+	if err := os.WriteFile(prog, []byte("#!/bin/sh\necho \"$*\"\n"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	ssh, scp := app.SSHProg, app.SCPProg
+	app.SSHProg, app.SCPProg = prog, prog
+	t.Cleanup(func() { app.SSHProg, app.SCPProg = ssh, scp })
+	if err := config.CreateTenant("lab"); err != nil {
+		t.Fatal(err)
+	}
+	f := config.HostsFile{
+		Defaults: config.Preset{User: "user"},
+		Presets:  map[string]config.Preset{"vpn": {Jump: "gateway", User: "deploy"}},
+		Hosts:    []config.Host{{Name: "gateway", Host: "192.0.2.1"}, {Name: "web", Host: "10.0.0.2", Groups: []string{"prod"}}},
+	}
+	if err := config.SaveHosts("lab", &f); err != nil {
+		t.Fatal(err)
+	}
+	for _, line := range []string{
+		"-t lab --preset vpn web -- uptime",
+		"run -t lab --preset vpn web -- uptime",
+		"run -t lab --preset vpn --json -g prod -- uptime",
+		"cp -t lab --preset vpn file web:/tmp/",
+	} {
+		var out, stderr bytes.Buffer
+		if code := run(strings.Fields(line), &out, &stderr); code != 0 || !strings.Contains(out.String(), "User=deploy") || !strings.Contains(out.String(), "ProxyJump=lab.gateway") {
+			t.Errorf("%s: exit %d, %s %s", line, code, out.String(), stderr.String())
 		}
 	}
 }

@@ -83,10 +83,10 @@ The person opts in per pane or tab, sees it, and the agent only reads.
 ## Start
 
 ```
-sx [-t tenant] [-f filter] [-n name] [-g groups] [target [ssh options] [-- command]]
+sx [-t tenant] [--preset name] [-f filter] [-n name] [-g groups] [target [ssh options] [-- command]]
 sx -l [--json] [-t tenant] [filter]
-sx run [-t tenant] [--json|--ndjson] [-T time] [-M size] [-P n] (target [ssh options] | -g groups) -- command
-sx cp [-t tenant] [-r] [-p] source... target
+sx run [-t tenant] [--preset name] [--json|--ndjson] [-T time] [-M size] [-P n] (target [ssh options] | -g groups) -- command
+sx cp [-t tenant] [--preset name] [-r] [-p] source... target
 
   -t, --tenant <t>   tenant (default: the last used one, else global);
                      a missing tenant is created after a confirmation in the TUI
@@ -147,7 +147,7 @@ work without one.
 | ↑ ↓ / `j` `k` | move in the list (the list has the focus; letters are commands, not filter text) |
 | ← → / `h` `l`, PgUp PgDn | a page up / down |
 | `g` / `G`, Home / End | first / last host |
-| `/` | search line: fuzzy filter by name, address, groups, note, applied while typing; a word starting with `'` turns the line into words that must all match, `'word` as a case-insensitive substring, the rest fuzzily (`app.Filter`), and such a line is never an address; Enter returns to the list with the filter, Esc clears it and returns. A line `[user@]host[:port] [-p ..] [-i ..] [-J ..] [-n name] [+group ..]` (with `@` or a space, or with no match) connects on Enter and is saved; `+prod +web` (or `+prod,web`) among the ssh options are groups and `-n name` the name of a new address, not ssh arguments, as `-g` and `-n` on the command line (`app.SplitLine`). The search line is cleared when the connection starts (the list and the pick mode open empty afterwards) and comes back, open, if the login fails |
+| `/` | search line: fuzzy filter by name, address, groups, note, applied while typing; a word starting with `'` turns the line into words that must all match, `'word` as a case-insensitive substring, the rest fuzzily (`app.Filter`), and such a line is never an address; Enter returns to the list with the filter, Esc clears it and returns. A line `[user@]host[:port] [-p ..] [-i ..] [-J ..] [@preset] [-n name] [+group ..]` (with `@` or a space, or with no match) connects on Enter and is saved; `+prod +web` (or `+prod,web`) among the ssh options are groups and `-n name` the name of a new address, not ssh arguments, as `-g` and `-n` on the command line (`app.Request.SplitLine`). The search line is cleared when the connection starts (the list and the pick mode open empty afterwards) and comes back, open, if the login fails |
 | Enter | connect to the selected host |
 | ctrl+a | "new host" form: name, address, port, user, key, jump, groups, note, auth, password - **saves without connecting** |
 | ctrl+e | the same form for the selected host (rename, change address, key, groups) |
@@ -156,7 +156,7 @@ work without one.
 | ctrl+y | copy the host (duplicate in the form) |
 | `yy` / `dd` / `p` | vim-style register in memory: yank the host / delete it (confirm with `y`) and yank it / paste a copy into the current tenant right away, under a free name (`CopyName`), without the stored password |
 | Tab / shift+Tab | next / previous tenant |
-| ctrl+t | tenants: switch, create, delete; vault: create, change master password, lock |
+| ctrl+t | tenants, connection defaults and presets, vault and master password |
 | ctrl+x | tools: import `~/.ssh/config`, add the Include to `~/.ssh/config`, diagnostics (doctor) |
 | F1, ? | key help (`?` not in the search line) |
 | Esc | clear the filter / unmark / close a form / quit |
@@ -628,6 +628,17 @@ $XDG_RUNTIME_DIR/sx/          askpass sockets and ssh logs, 0700
   `default` is an ordinary name.
 - Aliases in ssh_config: `lab.web1`; the short `web1` if the name is unique across tenants.
 - Tenant names `[a-z0-9-]+`; host names `[A-Za-z0-9_-][A-Za-z0-9._-]*`.
+
+## Connection presets
+
+Tenant defaults and named presets in hosts.yaml let people and scripts use the same
+login and jump chain for a new address or a saved host. `HostsFile.ResolveHost` merges
+defaults, assigned preset and explicit host fields. Editing and auto-save keep the source
+fields separate. Listing, alias generation and jump validation use resolved hosts.
+A request can overlay one named preset, then explicit SSH arguments win. The name follows
+the request through detach, retry and restore. A tenant's default jump exempts itself.
+Password entries can include a binding to the login address in the encrypted vault.
+A one-off login change disables password reuse and storage for that destination.
 
 ## Host model
 

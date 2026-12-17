@@ -22,17 +22,18 @@ import (
 
 var version = "dev"
 
-const usage = `usage: sx [-t tenant] [-f filter] [-n name] [-g groups] [target [ssh-options]]
-       sx [-t tenant] target [ssh-options] -- command
+const usage = `usage: sx [-t tenant] [--preset name] [-f filter] [-n name] [-g groups] [target [ssh-options]]
+       sx [-t tenant] [--preset name] target [ssh-options] -- command
        sx -l [--json] [-t tenant] [filter]
-       sx run [-t tenant] [--json|--ndjson] [-T time] [-M size] [-P n]
+       sx run [-t tenant] [--preset name] [--json|--ndjson] [-T time] [-M size] [-P n]
               (target | -g groups) -- command
-       sx cp [-t tenant] [-r] [-p] source... target
+       sx cp [-t tenant] [--preset name] [-r] [-p] source... target
 
 Terminal UI for SSH hosts. A target is a saved host, a unique part of its
 name, or a new [user@]host[:port], saved after the login. With -- command
 sx runs it once without the TUI and exits with its code.
 
+      --preset <name>  use a connection preset of this tenant
   -t, --tenant <t>   tenant (default: last used, else global)
   -f, --filter <q>   initial filter of the host list
   -n, --name <name>  name for a new address
@@ -86,6 +87,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 	}
 	fs := flag.NewFlagSet("sx", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
+	var preset string
+	registerPreset(fs, &preset)
 	var tenant, filter, name, groups string
 	var showVersion, list, asJSON bool
 	for _, n := range []string{"t", "tenant"} {
@@ -124,6 +127,10 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return 0
 	}
 	rest := fs.Args()
+	if preset != "" && (list || len(rest) == 0) {
+		fmt.Fprintln(stderr, "sx: --preset needs a target")
+		return exitUsage
+	}
 	if asJSON && !list {
 		fmt.Fprintln(stderr, "sx: --json goes with -l")
 		return exitUsage
@@ -192,13 +199,13 @@ func run(args []string, stdout, stderr io.Writer) int {
 		}
 	}
 	if command {
-		return runCommand(t, rest[0], rest[1:], 0, 0, stdout, stderr)
+		return runCommand(t, preset, rest[0], rest[1:], 0, 0, stdout, stderr)
 	}
 	pfx, err := config.LoadPrefix()
 	if err != nil {
 		fmt.Fprintf(stderr, "sx: %v; using %s\n", err, config.DefaultPrefix)
 	}
-	o := tui.Options{Tenant: t, Filter: filter, Name: name, Groups: gs, Prefix: pfx.Key, Stats: config.StatsEnabled()}
+	o := tui.Options{Tenant: t, Preset: preset, Filter: filter, Name: name, Groups: gs, Prefix: pfx.Key, Stats: config.StatsEnabled()}
 	if len(rest) > 0 {
 		o.Target, o.Args = rest[0], rest[1:]
 	}
@@ -269,4 +276,14 @@ func sshFlagError(err error) bool {
 	const prefix = "flag provided but not defined: -"
 	name, ok := strings.CutPrefix(err.Error(), prefix)
 	return ok && len(name) == 1 && strings.ContainsAny(name, "46AaBbCcDEeFfGgIiJKkLlMmNnOoPpQqRSwTtVvWwXxYy")
+}
+
+func registerPreset(fs *flag.FlagSet, preset *string) {
+	fs.Func("preset", "", func(v string) error {
+		if err := config.ValidatePresetName(v); err != nil {
+			return err
+		}
+		*preset = v
+		return nil
+	})
 }

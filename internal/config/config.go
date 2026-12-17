@@ -36,22 +36,28 @@ var (
 
 // Host is one SSH destination.
 type Host struct {
-	Name     string            `yaml:"name" json:"name"`
-	Host     string            `yaml:"host" json:"host"`
-	Port     int               `yaml:"port,omitempty" json:"port,omitempty"`
-	User     string            `yaml:"user,omitempty" json:"user,omitempty"`
-	Identity string            `yaml:"identity,omitempty" json:"identity,omitempty"`
-	Jump     string            `yaml:"jump,omitempty" json:"jump,omitempty"`
-	Auth     string            `yaml:"auth,omitempty" json:"auth,omitempty"`
-	Groups   []string          `yaml:"groups,omitempty" json:"groups,omitempty"`
-	Note     string            `yaml:"note,omitempty" json:"note,omitempty"`
-	Options  map[string]string `yaml:"options,omitempty" json:"options,omitempty"`
+	Name           string            `yaml:"name" json:"name"`
+	Host           string            `yaml:"host" json:"host"`
+	Preset         string            `yaml:"preset,omitempty" json:"preset,omitempty"`
+	Direct         bool              `yaml:"direct,omitempty" json:"direct,omitempty"`
+	Port           int               `yaml:"port,omitempty" json:"port,omitempty"`
+	User           string            `yaml:"user,omitempty" json:"user,omitempty"`
+	Identity       string            `yaml:"identity,omitempty" json:"identity,omitempty"`
+	Jump           string            `yaml:"jump,omitempty" json:"jump,omitempty"`
+	NoDefaults     bool              `yaml:"no_defaults,omitempty" json:"no_defaults,omitempty"`
+	RequireBinding bool              `yaml:"require_binding,omitempty" json:"-"`
+	Auth           string            `yaml:"auth,omitempty" json:"auth,omitempty"`
+	Groups         []string          `yaml:"groups,omitempty" json:"groups,omitempty"`
+	Note           string            `yaml:"note,omitempty" json:"note,omitempty"`
+	Options        map[string]string `yaml:"options,omitempty" json:"options,omitempty"`
 }
 
 // HostsFile is tenants/<t>/hosts.yaml.
 type HostsFile struct {
-	Version int    `yaml:"version"`
-	Hosts   []Host `yaml:"hosts"`
+	Version  int               `yaml:"version"`
+	Defaults Preset            `yaml:"defaults,omitempty"`
+	Presets  map[string]Preset `yaml:"presets,omitempty"`
+	Hosts    []Host            `yaml:"hosts"`
 }
 
 // Alias is the ssh_config alias for a host in tenant t.
@@ -126,14 +132,8 @@ func (h *Host) Validate() error {
 	if h.Host == "" || !safeRe.MatchString(h.Host) || strings.HasPrefix(h.Host, "-") {
 		return fmt.Errorf("host %s: invalid address %q", h.Name, h.Host)
 	}
-	if h.User != "" && (!safeRe.MatchString(h.User) || strings.HasPrefix(h.User, "-")) {
-		return fmt.Errorf("host %s: invalid user %q", h.Name, h.User)
-	}
-	if h.Port < 0 || h.Port > 65535 {
-		return fmt.Errorf("host %s: invalid port %d", h.Name, h.Port)
-	}
-	if h.Identity != "" && !safeRe.MatchString(h.Identity) {
-		return fmt.Errorf("host %s: invalid identity path %q (no spaces or quotes)", h.Name, h.Identity)
+	if err := h.Settings().validate(); err != nil {
+		return fmt.Errorf("host %s: %w", h.Name, err)
 	}
 	switch h.Auth {
 	case "", "key", "password":
@@ -165,8 +165,24 @@ func (h *Host) Validate() error {
 
 // Validate checks all hosts, uniqueness and jump references.
 func (f *HostsFile) Validate() error {
+	if err := f.validatePreset("defaults", f.Defaults); err != nil {
+		return err
+	}
+	for name, p := range f.Presets {
+		if err := ValidatePresetName(name); err != nil {
+			return err
+		}
+		if err := f.validatePreset(name, p); err != nil {
+			return err
+		}
+	}
 	seen := map[string]bool{}
 	for i := range f.Hosts {
+		if name := f.Hosts[i].Preset; name != "" {
+			if _, ok := f.Presets[name]; !ok {
+				return fmt.Errorf("host %s: unknown preset %q", f.Hosts[i].Name, name)
+			}
+		}
 		h := &f.Hosts[i]
 		if err := h.Validate(); err != nil {
 			return err
@@ -210,8 +226,9 @@ func (f *HostsFile) Chain(name string) ([]*Host, error) {
 			}
 			return nil, fmt.Errorf("host %s: jump host %q not found in tenant", name, cur)
 		}
-		out = append(out, h)
-		cur = h.Jump
+		resolved := f.ResolveHost(*h)
+		out = append(out, &resolved)
+		cur = resolved.Jump
 	}
 	return out, nil
 }
@@ -252,6 +269,15 @@ func (f *HostsFile) Replace(old string, h Host) error {
 				f.Hosts[i].Jump = h.Name
 			}
 		}
+		if f.Defaults.Jump == old {
+			f.Defaults.Jump = h.Name
+		}
+		for name, p := range f.Presets {
+			if p.Jump == old {
+				p.Jump = h.Name
+				f.Presets[name] = p
+			}
+		}
 		if h.Jump == old {
 			h.Jump = h.Name
 		}
@@ -263,6 +289,14 @@ func (f *HostsFile) Replace(old string, h Host) error {
 // UsedAsJump lists hosts that jump via name.
 func (f *HostsFile) UsedAsJump(name string) []string {
 	var out []string
+	if f.Defaults.Jump == name {
+		out = append(out, "tenant defaults")
+	}
+	for n, p := range f.Presets {
+		if p.Jump == name {
+			out = append(out, "preset "+n)
+		}
+	}
 	for _, h := range f.Hosts {
 		if h.Jump == name {
 			out = append(out, h.Name)

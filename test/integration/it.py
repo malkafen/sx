@@ -326,6 +326,18 @@ t.send(M + ENTER)
 ok(t.expect(r"PW-2", 30), "command on target with the stored password")
 ok(t.wait() == 0, "command with a tty exits with its code")
 
+y = hosts("global").replace("jump: bastion", "preset: vpn")
+y += "\ndefaults: {user: keyuser}\npresets:\n  vpn: {jump: bastion}\n  direct: {direct: true}\n"
+open(f"{CFG}/tenants/global/hosts.yaml", "w").write(y)
+r = subprocess.run([SX, "run", "-t", "global", "target", "--", "hostname"],
+                   stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=40, env=env)
+ok(r.returncode == 0 and r.stdout.strip() == "target", "saved preset through bastion", r)
+r = subprocess.run([SX, "cp", "-t", "global", "--preset", "vpn", "target:/tmp/cp.txt", HOME + "/preset.txt"],
+                   stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=40, env=env)
+ok(r.returncode == 0 and open(HOME + "/preset.txt").read() == "CP-DATA\n", "preset with scp", r)
+r = sx("-t", "global", "--preset", "direct", "bastion", "--", "whoami")
+ok(r.returncode == 0 and r.stdout.strip() == "keyuser", "one-off direct preset", r)
+
 ok(not leaks(PW) and not leaks(M), "no secrets left on disk", leaks(PW) + leaks(M))
 print("FAILED: %d" % fails if fails else "ALL PASSED", flush=True)
 raise SystemExit(1 if fails else 0)

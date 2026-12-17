@@ -85,6 +85,7 @@ type Node struct {
 
 // Pane is the connect request of one session.
 type Pane struct {
+	Preset      string    `json:"preset,omitempty"`
 	Tenant      string    `json:"tenant"`
 	Target      string    `json:"target,omitempty"`
 	Args        []string  `json:"args,omitempty"`

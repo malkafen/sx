@@ -21,13 +21,14 @@ import (
 	"github.com/malkafen/sx/internal/runner"
 )
 
-const runUsage = `usage: sx run [-t tenant] [--json|--ndjson] [-T time] [-M size] target [ssh-options] -- command
-       sx run [-t tenant] [--json|--ndjson] [-T time] [-M size] [-P n] -g groups -- command
+const runUsage = `usage: sx run [-t tenant] [--preset name] [--json|--ndjson] [-T time] [-M size] target [ssh-options] -- command
+       sx run [-t tenant] [--preset name] [--json|--ndjson] [-T time] [-M size] [-P n] -g groups -- command
 
 Runs a command without the TUI on one host or, in parallel, on the hosts of
 groups; group lines start with "host | ". Options of sx run go before the
 target or --.
 
+      --preset <name>  use a connection preset of this tenant
   -t, --tenant <t>     tenant (default: last used, else global)
   -g, --groups <g>     hosts in any of these groups, comma-separated
   -P, --parallel <n>   hosts at a time with -g (default 10)
@@ -211,6 +212,8 @@ func capped(limit int64, stdout, stderr io.Writer) (out, errOut io.Writer, done 
 func runSub(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("sx run", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
+	var preset string
+	registerPreset(fs, &preset)
 	var tenant, groups string
 	var asJSON, ndjson bool
 	var timeout timeoutFlag
@@ -293,9 +296,9 @@ func runSub(args []string, stdout, stderr io.Writer) int {
 		return code
 	}
 	if len(gs) == 0 && !asJSON && !ndjson {
-		return runCommand(t, rest[0], rest[1:], time.Duration(timeout), int64(maxOut), stdout, stderr)
+		return runCommand(t, preset, rest[0], rest[1:], time.Duration(timeout), int64(maxOut), stdout, stderr)
 	}
-	jobs, code := runJobs(t, gs, rest, command, time.Duration(timeout), stderr)
+	jobs, code := runJobs(t, preset, gs, rest, command, time.Duration(timeout), stderr)
 	if code != 0 {
 		return code
 	}
@@ -344,7 +347,7 @@ func runSub(args []string, stdout, stderr io.Writer) int {
 	return 1
 }
 
-var runLongFlags = []string{"json", "ndjson", "tenant", "groups", "parallel", "timeout", "max-output"}
+var runLongFlags = []string{"json", "ndjson", "tenant", "preset", "groups", "parallel", "timeout", "max-output"}
 
 // runShortFlags are options of sx run that are also ssh options without a
 // value; ssh would take their value as the remote command.
@@ -404,7 +407,7 @@ type runJob struct {
 
 // runJobs prepares the sessions: the hosts of groups gs, else the target
 // in rest[0] with its ssh options.
-func runJobs(t string, gs, rest, command []string, timeout time.Duration, stderr io.Writer) ([]runJob, int) {
+func runJobs(t, preset string, gs, rest, command []string, timeout time.Duration, stderr io.Writer) ([]runJob, int) {
 	fail := func(err error) ([]runJob, int) {
 		fmt.Fprintln(stderr, "sx:", err)
 		return nil, exitNotRun
@@ -419,13 +422,13 @@ func runJobs(t string, gs, rest, command []string, timeout time.Duration, stderr
 		if len(names) > 1 {
 			return fail(fmt.Errorf("%d hosts match %q: %s", len(names), rest[0], strings.Join(names, ", ")))
 		}
-		s, err := app.Prepare(app.Request{Tenant: t, Target: q, Args: rest[1:]})
+		s, err := app.Prepare(app.Request{Tenant: t, Preset: preset, Target: q, Args: rest[1:]})
 		if err != nil {
 			return fail(err)
 		}
 		jobs = []runJob{{host: s.Label(), s: s}}
 	} else {
-		if jobs = groupJobs(t, gs, hosts, command); len(jobs) == 0 {
+		if jobs = groupJobs(t, preset, gs, hosts, command); len(jobs) == 0 {
 			return fail(fmt.Errorf("no hosts in the groups %s of tenant %s", strings.Join(gs, ", "), t))
 		}
 	}
@@ -454,7 +457,7 @@ func runJobs(t string, gs, rest, command []string, timeout time.Duration, stderr
 }
 
 // groupJobs prepares the hosts in any of the groups gs, by name.
-func groupJobs(t string, gs []string, hosts []app.HostView, command []string) []runJob {
+func groupJobs(t, preset string, gs []string, hosts []app.HostView, command []string) []runJob {
 	slices.SortStableFunc(hosts, func(a, b app.HostView) int { return strings.Compare(a.Name, b.Name) })
 	args := append([]string{"--"}, command...)
 	var jobs []runJob
@@ -462,7 +465,7 @@ func groupJobs(t string, gs []string, hosts []app.HostView, command []string) []
 		if !slices.ContainsFunc(h.Groups, func(g string) bool { return slices.Contains(gs, g) }) {
 			continue
 		}
-		s, err := app.Prepare(app.Request{Tenant: t, Target: h.Name, Args: args})
+		s, err := app.Prepare(app.Request{Tenant: t, Preset: preset, Target: h.Name, Args: args})
 		jobs = append(jobs, runJob{host: h.Name, s: s, err: err})
 	}
 	return jobs

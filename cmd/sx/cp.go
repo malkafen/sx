@@ -10,12 +10,13 @@ import (
 	"github.com/malkafen/sx/internal/app"
 )
 
-const cpUsage = `usage: sx cp [-t tenant] [-r] [-p] source... target
+const cpUsage = `usage: sx cp [-t tenant] [--preset name] [-r] [-p] source... target
 
 Copies with scp between here and one saved host, written host:path (a
 unique part of the name works). Jump hosts, keys and vault passwords work
 as for ssh.
 
+      --preset <name>  use a connection preset of this tenant
   -t, --tenant <t>   tenant (default: last used, else global)
   -r                 copy directories
   -p                 keep times and modes
@@ -35,6 +36,8 @@ var remoteRe = regexp.MustCompile(`^([^/:]+):(.*)$`)
 func cpSub(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("sx cp", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
+	var preset string
+	registerPreset(fs, &preset)
 	var tenant string
 	var recursive, preserve bool
 	for _, n := range []string{"t", "tenant"} {
@@ -96,7 +99,7 @@ func cpSub(args []string, stdout, stderr io.Writer) int {
 	if host == "" {
 		return usageErr("no remote path: write it as host:path")
 	}
-	s, err := app.Prepare(app.Request{Tenant: t, Target: host})
+	s, err := app.Prepare(app.Request{Tenant: t, Preset: preset, Target: host})
 	if err != nil {
 		return fail(err)
 	}

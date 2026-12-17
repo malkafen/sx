@@ -35,6 +35,7 @@ func ok(err error) bool { return err == nil || IsWarning(err) }
 // HostView is a host with usage info.
 type HostView struct {
 	config.Host
+	Stored   config.Host
 	Alias    string
 	LastUsed time.Time // zero if never used
 }
@@ -48,7 +49,7 @@ func Hosts(t string) ([]HostView, error) {
 	last := history.Last(history.Read(t))
 	out := make([]HostView, 0, len(f.Hosts))
 	for _, h := range f.Hosts {
-		out = append(out, HostView{Host: h, Alias: config.Alias(t, h.Name), LastUsed: last[h.Name]})
+		out = append(out, HostView{Host: f.ResolveHost(h), Stored: h, Alias: config.Alias(t, h.Name), LastUsed: last[h.Name]})
 	}
 	sort.SliceStable(out, func(i, j int) bool {
 		if a, b := strings.ToLower(out[i].Name), strings.ToLower(out[j].Name); a != b {
@@ -169,7 +170,12 @@ func AddHost(t string, h config.Host) error {
 // UpdateHost replaces host old with h. A rename also renames jump references
 // and history; a stored password is moved separately (vault.go).
 func UpdateHost(t, old string, h config.Host) error {
-	err := editHosts(t, func(f *config.HostsFile) error { return f.Replace(old, h) })
+	err := editHosts(t, func(f *config.HostsFile) error {
+		if prev := f.Find(old); prev != nil {
+			h.RequireBinding = prev.RequireBinding || (prev.IsPassword() && Addr(prev) != Addr(&h))
+		}
+		return f.Replace(old, h)
+	})
 	if ok(err) && h.Name != old {
 		_ = history.Rename(t, old, h.Name)
 	}
@@ -210,10 +216,11 @@ func SetAuth(t, name, auth string) error {
 		if h == nil {
 			return fmt.Errorf("host %q: %w", name, config.ErrNotFound)
 		}
-		if h.Auth == auth {
+		if h.Auth == auth && !h.RequireBinding {
 			return errNoChange
 		}
 		h.Auth = auth
+		h.RequireBinding = false
 		return nil
 	})
 }
@@ -244,4 +251,28 @@ func ResolveTarget(q, name string, hosts []HostView) (string, []string) {
 		return names[0], nil
 	}
 	return "", names
+}
+
+// SavePreset updates tenant defaults (empty name) or a named preset.
+// A nil preset removes an unused named preset.
+func SavePreset(t, name string, p *config.Preset) error {
+	return editHosts(t, func(f *config.HostsFile) error {
+		switch {
+		case p == nil:
+			for _, h := range f.Hosts {
+				if h.Preset == name {
+					return fmt.Errorf("preset %s is used by %s", name, h.Name)
+				}
+			}
+			delete(f.Presets, name)
+		case name == "":
+			f.Defaults = *p
+		default:
+			if f.Presets == nil {
+				f.Presets = make(map[string]config.Preset)
+			}
+			f.Presets[name] = *p
+		}
+		return nil
+	})
 }

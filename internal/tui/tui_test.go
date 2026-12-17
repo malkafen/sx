@@ -1565,3 +1565,76 @@ func TestPrefixTenants(t *testing.T) {
 	key(tm, tea.KeyEnter)
 	waitAll(t, tm, "tenant: prod", "tenant prod")
 }
+
+func TestConnectionSettings(t *testing.T) {
+	setup(t, "lab")
+	m := New(Options{Tenant: "lab"}).(*model)
+	m.connectionMenu()
+	m.ov.update(m, tea.KeyMsg{Type: tea.KeyEnter})
+	f := m.ov.(*hostForm)
+	f.in[fUser].SetValue("user")
+	f.update(m, tea.KeyMsg{Type: tea.KeyCtrlS})
+	m.connectionMenu()
+	m.ov.update(m, tea.KeyMsg{Type: tea.KeyEnd})
+	m.ov.update(m, tea.KeyMsg{Type: tea.KeyEnter})
+	m.ov.(*prompt).submit(m, "vpn")
+	f = m.ov.(*hostForm)
+	f.in[fJump].SetValue("!")
+	f.update(m, tea.KeyMsg{Type: tea.KeyCtrlS})
+	m.search(true)
+	m.filter.SetValue("web @v")
+	m.searchKey(tea.KeyMsg{Type: tea.KeyTab})
+	if m.filter.Value() != "web @vpn " {
+		t.Fatal(m.filter.Value())
+	}
+	r := m.target()
+	if _, _, _, err := r.SplitLine(r.Args); err != nil || r.Preset != "vpn" {
+		t.Fatalf("%+v %v", r, err)
+	}
+	f = newHostForm("new host", "lab", "", config.Host{Name: "web", Host: "192.0.2.1"})
+	f.in[fPreset].SetValue("vpn")
+	f.save(m)
+	if len(m.all) != 1 || m.all[0].User != "user" || !m.all[0].Direct || m.all[0].Stored.User != "" {
+		t.Fatalf("%+v", m.all)
+	}
+}
+
+func TestPresetSearchAndSave(t *testing.T) {
+	setup(t, "lab", "other")
+	if err := app.SavePreset("lab", "vpn", &config.Preset{User: "deploy"}); err != nil {
+		t.Fatal(err)
+	}
+	m := New(Options{Tenant: "lab"}).(*model)
+	m.search(true)
+	m.filter.SetValue("192.0.2.3:22 @missing")
+	if _, ok := m.searchKey(tea.KeyMsg{Type: tea.KeyTab}); !ok {
+		t.Fatal("unmatched preset switched tenant")
+	}
+	m.filter.SetValue("192.0.2.3:22 @v")
+	m.searchKey(tea.KeyMsg{Type: tea.KeyTab})
+	f := newHostForm("new host", "lab", "", m.formSeed())
+	h, _, err := f.host()
+	if err != nil || h.Preset != "vpn" || h.Port != 22 {
+		t.Fatalf("seed: %+v, %v", h, err)
+	}
+}
+
+func TestAmbiguousTargetPreset(t *testing.T) {
+	setup(t, "lab")
+	for _, n := range []string{"web1", "web2"} {
+		if err := app.AddHost("lab", config.Host{Name: n, Host: "192.0.2.1"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	m := New(Options{Tenant: "lab", Target: "web", Preset: "missing"}).(*model)
+	m.startTarget()
+	u, ok := m.ov.(*menu)
+	if !ok || len(u.items) != 2 {
+		t.Fatal("no choice of matching hosts")
+	}
+	u.update(m, tea.KeyMsg{Type: tea.KeyDown})
+	u.update(m, tea.KeyMsg{Type: tea.KeyEnter})
+	if !strings.Contains(m.status, "unknown preset") {
+		t.Fatalf("lost preset: %s", m.status)
+	}
+}
