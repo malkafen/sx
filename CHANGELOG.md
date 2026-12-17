@@ -43,6 +43,7 @@ history.
 - Scroll mode handles fast key sequences in order and passes text after `q` to the live session.
 - A queued switch to the host list now schedules a layout save as soon as it runs.
   Pane output alone no longer makes sx check every tab for layout changes.
+- The search hint now shows whether Enter connects or returns to the host list.
 - If the newest snapshot is damaged, sx saves the recovered layout again before
   cleanup can discard the only readable copy.
 - Keep all groups when reopening and saving a long host form.

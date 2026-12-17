@@ -46,6 +46,9 @@ and `g` `G`.
 The USED column shows "open" for a host with a live session in any tab, otherwise how long
 ago its last session ended.
 
+The bottom border shows what Enter will do as you type. With hosts marked,
+Enter always returns to the list first, even if the search has no matches.
+
 Type `web1 @vpn` in the search line to use a preset once. After a space and `@`,
 Tab completes the first matching preset. For a new address such as `10.0.1.15 @vpn +web`,
 the saved host keeps the preset by name. To assign or clear it later, use ctrl+e.

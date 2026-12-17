@@ -889,6 +889,12 @@ func (m *model) searchCompletion() completion {
 	return c
 }
 
+func (m *model) searchConnects() bool {
+	q := strings.TrimSpace(m.filter.Value())
+	return len(m.marked) == 0 && q != "" && !app.ExactQuery(q) &&
+		(len(m.shown) == 0 || strings.ContainsAny(q, "@ "))
+}
+
 // searchKey handles a key typed in the search line; done is false for the
 // keys that work as in the list. Enter goes back to the list with the
 // filter, or connects when the line is an address.
@@ -907,8 +913,7 @@ func (m *model) searchKey(k tea.KeyMsg) (cmd tea.Cmd, done bool) {
 	}
 	switch k.String() {
 	case "enter":
-		q := strings.TrimSpace(m.filter.Value())
-		if len(m.marked) == 0 && q != "" && !app.ExactQuery(q) && (len(m.shown) == 0 || strings.ContainsAny(q, "@ ")) {
+		if m.searchConnects() {
 			return m.enter(), true
 		}
 		m.search(false)
@@ -1811,12 +1816,13 @@ func (m *model) listView() string {
 			body = append(body, mark+row)
 		}
 	}
-	if len(m.all) == 0 {
+	connects := m.searchConnects()
+	if len(m.all) == 0 && m.filter.Value() == "" {
 		body[list] = stDim.Render("  no hosts yet: press /, type user@host and enter, or ctrl+a")
-	} else if len(m.shown) == 0 && app.ExactQuery(m.filter.Value()) {
+	} else if len(m.shown) == 0 && !connects {
 		body[list] = stDim.Render("  no match")
 	} else if len(m.shown) == 0 {
-		body[list] = stDim.Render("  no match: enter connects to \"" + strings.TrimSpace(m.filter.Value()) + "\" as an address")
+		body[list] = stDim.Render("  no match: enter connects to \"" + strings.Fields(m.filter.Value())[0] + "\"")
 	}
 	if c := m.searchCompletion(); len(c.matches) > 0 {
 		body[list] = stMark.Render("  "+strings.Join(c.matches, "  ")) + stDim.Render("  · tab complete")
@@ -1842,7 +1848,11 @@ func (m *model) listView() string {
 		}
 	}
 	if m.typing {
-		hints = "enter back to the list · ↑↓ move · esc clear"
+		if connects {
+			hints = "enter connect · esc clear"
+		} else {
+			hints = "enter back to the list · ↑↓ move · esc clear"
+		}
 	}
 	return frame(w, title, right, body, hints)
 }
