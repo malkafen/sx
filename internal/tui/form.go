@@ -138,6 +138,10 @@ func (f *hostForm) hints() string {
 func (f *hostForm) update(m *model, msg tea.Msg) tea.Cmd {
 	if k, ok := msg.(tea.KeyMsg); ok {
 		switch k.String() {
+		case "ctrl+v":
+			if f.focus != fAuth {
+				return m.pasteInto(&f.in[f.focus])
+			}
 		case "ctrl+d":
 			if f.settings && f.preset != "" {
 				f.deletePreset(m)

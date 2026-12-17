@@ -221,6 +221,7 @@ type model struct {
 	cur      int
 	top      int
 	filter   textinput.Model
+	pasting  *inputPaste
 	typing   bool // keys go to the search line (after /), else they move in the list
 	status   string
 	isErr    bool
@@ -535,6 +536,7 @@ type statusExpireMsg struct{ gen int }
 func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	defer m.syncFocus()
 	defer m.syncShares()
+	defer m.cancelStalePaste()
 	if e, ok := msg.(statusExpireMsg); ok {
 		m.noteDone = max(m.noteDone, e.gen)
 		if e.gen == m.statusGen && (!m.isErr || m.brief) && m.picking == nil {
@@ -649,6 +651,9 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 	case tea.KeyMsg:
+		if m.pasting != nil && (m.ov != nil || !m.prefix) && (msg.Type == tea.KeyEnter || msg.Type == tea.KeyCtrlS) {
+			return m, nil
+		}
 		m.border = nil // its release was lost
 		if m.drag != nil {
 			// the release was lost, e.g. over tmux's status line
@@ -922,6 +927,8 @@ func (m *model) searchKey(k tea.KeyMsg) (cmd tea.Cmd, done bool) {
 		}
 	}
 	switch k.String() {
+	case "ctrl+v":
+		return m.pasteInto(&m.filter), true
 	case "enter":
 		if m.searchConnects() {
 			return m.enter(), true
@@ -1895,6 +1902,9 @@ func (m *model) detail() string {
 }
 
 func (m *model) statusLine() string {
+	if m.pasting != nil {
+		return stDim.Render("reading clipboard…")
+	}
 	if m.status == "" || (m.ov != nil && m.statusGen <= m.ovGen) || m.noteShown() {
 		return ""
 	}

@@ -34,6 +34,7 @@ history.
 - Copying text from a pane keeps line breaks and spaces at the right edge,
   including in scrollback.
 - Pasting with ctrl+v refreshes the host list and selects the best match.
+- A delayed ctrl+v stays in its original field and blocks submission until it finishes.
 - Host search ranks an exact name first. Enter and double-click connect to the
   selected row even when another host matches the filter exactly.
 - Ignore inline comments when importing `~/.ssh/config` so they cannot add

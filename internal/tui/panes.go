@@ -961,7 +961,7 @@ func (m *model) release(x, y int) tea.Cmd {
 		u.cur = h.item
 		m.close(u)
 		return u.items[h.item].run(m)
-	case h.host >= 0 && h.host == m.cur:
+	case h.host >= 0 && h.host == m.cur && m.pasting == nil:
 		if h.host == m.clickRow && time.Since(m.clickAt) < doubleClick {
 			m.clickAt = time.Time{}
 			return m.enter()
