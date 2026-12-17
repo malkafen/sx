@@ -1,13 +1,16 @@
 # From, until (seconds), step, pointer, heading
 0     2.8   1  -        Select multiple hosts
 2.8   3.8   1  marked   Select multiple hosts
-3.8   5.6   2  open        Open three SSH panes
+3.8   5.6   2  open     Open three SSH panes
 5.6   8.1   2  -        Type in all three panes
 8.1   10.5  2  version  Type in all three panes
-10.5  14.9  3  share        Unison · Share one pane
-14.9  16.4  3  read     Unison · Read-only access
-16.4  19.1  3  -        Unison · Read-only access
-19.1  20.7  4  -        Approve the agent’s next steps
-20.7  23.0  4  -        The agent checks all three hosts
-23.0  24.8  4  group    The agent checks all three hosts
-24.8  30    4  -        The agent copies the log from web3
+10.5  13.5  3  share    Unison · Share one pane
+13.5  15.8  3  read     Unison · The agent can only read
+15.8  20.2  3  -        Unison · You type, the agent follows
+20.2  24.0  3  pause    Unison · Pause sharing
+24.0  28.1  3  resume   Unison · Resume sharing
+28.1  30.0  3  stop     Unison · Close the link
+30.0  31.5  4  -        Approve the agent’s next steps
+31.5  33.6  4  -        The agent checks all three hosts
+33.6  35.3  4  group    The agent checks all three hosts
+35.3  40    4  -        The agent copies the log from web3

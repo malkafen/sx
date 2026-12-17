@@ -16,7 +16,7 @@ Codex, Cursor, Aider, or any script). One static Go binary on top of the system 
 - **Together, in Unison:** share a session with an agent read-only; you type, it reads the
   screen, explains and suggests, and every command stays in plain sight.
 
-![Select three hosts, type in all panes, share web3 read-only via Unison and approve a scripted agent running sx run and sx cp locally](docs/demo.gif)
+![Select three hosts, type in all panes, pause and resume read-only Unison sharing on web3, then approve a scripted agent running sx run and sx cp locally](docs/demo.gif)
 
 ## Why
 
