@@ -76,6 +76,14 @@ the list and press Tab to complete the first match. Groups already in the line a
 skipped. Both `+prod +w` and `+prod,w` complete the second group. You can also type
 a new group name in full.
 
+When a new address has no matches, ctrl+a fills the form from the search line.
+It keeps the name, groups, preset and SSH options `-l`, `-p`, `-i` and `-J`.
+Explicit login and port options override those in the address. Use a saved
+jump host by name or address, or `-J none` for a direct route. Save an unknown
+jump host first. If you repeat an option or use an unsupported option
+such as `-vJ` or `-o`, sx keeps the search line open for correction.
+The form never runs a trailing command.
+
 In the add/edit form, auth is a key/password choice (space, ←/→, k or p select
 it, no free text). Esc asks to discard changes if the form was touched. In a short
 window the form scrolls to keep the focused field and any validation error visible.

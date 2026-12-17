@@ -820,7 +820,12 @@ func (m *model) key(k tea.KeyMsg) tea.Cmd {
 	case "enter":
 		return m.enter()
 	case "ctrl+a":
-		m.ov = newHostForm("new host · "+m.tenant, m.tenant, "", m.formSeed())
+		h, err := m.formSeed()
+		if err != nil {
+			m.setErr(err)
+			return nil
+		}
+		m.ov = newHostForm("new host · "+m.tenant, m.tenant, "", h)
 		return textinput.Blink
 	case "ctrl+e":
 		if h == nil {
@@ -974,21 +979,12 @@ func (m *model) updateFilter(msg tea.Msg) tea.Cmd {
 	return cmd
 }
 
-func (m *model) formSeed() config.Host {
+func (m *model) formSeed() (config.Host, error) {
 	q := strings.Fields(m.filter.Value())
 	if len(q) == 0 || len(m.shown) > 0 || app.ExactQuery(m.filter.Value()) {
-		return config.Host{}
+		return config.Host{}, nil
 	}
-	u, h, p, err := config.ParseAddress(q[0])
-	if err != nil {
-		return config.Host{}
-	}
-	var r app.Request
-	name, groups, _, err := r.SplitLine(q[1:])
-	if err != nil {
-		return config.Host{Host: h, User: u, Port: p}
-	}
-	return config.Host{Name: name, Host: h, User: u, Port: p, Preset: r.Preset, Groups: groups}
+	return app.DraftHost(m.tenant, q[0], q[1:])
 }
 
 // clearFilter empties the search line when a connection starts, so that the

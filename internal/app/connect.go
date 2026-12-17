@@ -1007,6 +1007,46 @@ func byPassword(line string) bool {
 	return strings.Contains(line, `"password"`) || strings.Contains(line, `"keyboard-interactive"`)
 }
 
+// DraftHost parses a new address and its search-line arguments for editing
+// without connecting. Only a saved host can be used as a jump in the form.
+func DraftHost(tenant, target string, args []string) (config.Host, error) {
+	var r Request
+	name, groups, rest, err := r.SplitLine(args)
+	if err != nil {
+		return config.Host{}, err
+	}
+	f, err := config.LoadHosts(tenant)
+	if err != nil {
+		return config.Host{}, err
+	}
+	opts, _ := runner.SplitSSHArgs(rest)
+	// SSH can take extra options and multiple keys. The form has one field per option.
+	seen := make(map[string]bool)
+	for i := 0; i < len(opts); i++ {
+		flag := opts[i][:2]
+		if !strings.ContainsAny(flag[1:], "lpiJ") {
+			return config.Host{}, fmt.Errorf("the form accepts only SSH options -l, -p, -i and -J")
+		}
+		if seen[flag] {
+			return config.Host{}, fmt.Errorf("use %s once in the form", flag)
+		}
+		seen[flag] = true
+		if runner.TakesArg(opts[i]) {
+			i++
+		}
+	}
+	a, _, err := parseAdhoc(f, tenant, target, opts)
+	if err != nil {
+		return config.Host{}, err
+	}
+	if a.foreignJmp != "" {
+		return config.Host{}, fmt.Errorf("save the jump host first")
+	}
+	h := a.rawHost()
+	h.Name, h.Groups, h.Preset = name, groups, r.Preset
+	return h, nil
+}
+
 // parseAdhoc parses an address and the -l/-p/-i/-J options. A -J naming a
 // tenant host, or a saved host at the same address as a foreign one, is
 // rewritten to its alias in the returned options.
