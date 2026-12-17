@@ -15,6 +15,7 @@ history.
 
 ### Changed
 
+- Scrolling a long input at its end keeps flag emoji intact and the cursor visible.
 - Host forms scroll with the focus and keep validation errors visible. On narrow
   terminals, titles fit the frame and search, fields and prompts keep the cursor in view.
 

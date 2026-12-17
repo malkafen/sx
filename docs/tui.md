@@ -57,6 +57,7 @@ In the add/edit form, auth is a key/password choice (space, ←/→, k or p sele
 it, no free text). Esc asks to discard changes if the form was touched. In a short
 window the form scrolls to keep the focused field and any validation error visible.
 Search, form fields and prompts scroll horizontally as you resize the window.
+When typing at the end of a line, a flag emoji at the left edge scrolls out as a whole.
 In narrow windows the list drops the host count before shortening the title.
 
 ## Connecting
