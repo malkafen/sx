@@ -74,6 +74,8 @@ func (p *prompt) update(m *model, msg tea.Msg) tea.Cmd {
 			return nil
 		}
 		switch k.String() {
+		case "ctrl+v":
+			return m.pasteInto(&p.in)
 		case "pgup":
 			p.page = max(0, p.page-1)
 			return nil

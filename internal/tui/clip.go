@@ -10,9 +10,60 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"github.com/charmbracelet/bubbles/textinput"
+	tea "github.com/charmbracelet/bubbletea"
 )
 
 const clipWait = 2 * time.Second
+
+// Bubbles returns an unaddressed paste message. Keep it out of the normal
+// dispatch path, where it would reach whichever field has focus on delivery.
+type inputPaste struct {
+	field  *textinput.Model
+	owner  overlay
+	tenant string
+}
+
+func (m *model) cancelStalePaste() {
+	p := m.pasting
+	if p != nil && (m.away || m.ov != p.owner || m.tenant != p.tenant ||
+		p.owner == nil && (!m.typing || m.active != 0)) {
+		m.pasting = nil
+	}
+}
+
+func (m *model) pasteInto(field *textinput.Model) tea.Cmd {
+	if m.pasting != nil {
+		return nil
+	}
+	p := &inputPaste{field: field, owner: m.ov, tenant: m.tenant}
+	m.pasting = p
+	return func() tea.Msg {
+		reply := textinput.Paste()
+		return applyMsg(func(m *model) tea.Cmd {
+			if m.pasting != p {
+				return nil
+			}
+			m.pasting = nil
+			if _, failed := reply.(error); failed {
+				m.setStatus("clipboard read failed", true)
+				return nil
+			}
+			if p.field == &m.filter {
+				return m.updateFilter(reply)
+			}
+			// A blurred textinput ignores updates, even a paste requested before Tab.
+			if !p.field.Focused() {
+				p.field.Focus()
+				defer p.field.Blur()
+			}
+			var cmd tea.Cmd
+			*p.field, cmd = p.field.Update(reply)
+			return cmd
+		})
+	}
+}
 
 // Clipboard requests of the panes and sx's own copies are numbered when
 // they are made: copies run as concurrent commands and a hidden tab's
