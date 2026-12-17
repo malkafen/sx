@@ -14,6 +14,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/ansi"
+	"github.com/charmbracelet/x/vt"
 )
 
 type syncBuf struct {
@@ -351,6 +352,76 @@ func TestSelectionWrapped(t *testing.T) {
 	s.selTo(2, 2)
 	if got, want := s.selText(), "x\n"+long+"\nend"; got != want {
 		t.Fatalf("got %q, want %q", got, want)
+	}
+}
+
+func TestSelectionLineBreaks(t *testing.T) {
+	for _, tc := range []struct {
+		first, next, want string
+	}{
+		{"0123456789", "\r\nSECOND", "0123456789\nSECOND"},
+		{"012345678 ", "SECOND", "012345678 SECOND"},
+		{"01234567  \x1b[", "31mSECOND\x1b[m", "01234567  SECOND"},
+		{"0123456789", "\x1b[2;1HSECOND", "0123456789\nSECOND"},
+		{"012345678 日", "本", "012345678 日本"},
+	} {
+		s := newScreen(10, 2)
+		defer s.close()
+		_, _ = s.Write([]byte(tc.first))
+		_, _ = s.Write([]byte(tc.next))
+		s.selStart(0, 0)
+		s.selTo(1, 5)
+		if got := s.selText(); got != tc.want {
+			t.Errorf("screen: got %q, want %q", got, tc.want)
+		}
+		_, _ = s.Write([]byte("\r\nthird\r\nfourth"))
+		if got := s.selText(); got != tc.want {
+			t.Errorf("history: got %q, want %q", got, tc.want)
+		}
+	}
+}
+
+func TestSelectionWrapsAfterScroll(t *testing.T) {
+	s := newScreen(10, 2)
+	defer s.close()
+	_, _ = s.Write([]byte(strings.Repeat("012345678 SECOND\r\n", histMax+1) + "0123456789\r\nend"))
+	if n := len(s.wrapped); n > histMax+2 {
+		t.Fatalf("kept %d wrap markers", n)
+	}
+	s.setScroll(true)
+	s.scrollBy(2)
+	s.selStart(0, 0)
+	s.setScroll(false)
+	s.selTo(1, 2)
+	if got, want := s.selText(), "012345678 SECOND\n0123456789\nend"; got != want {
+		t.Fatalf("got %q, want %q", got, want)
+	}
+}
+
+func TestSelectionAfterClear(t *testing.T) {
+	s := newScreen(10, 4)
+	defer s.close()
+	_, _ = s.Write([]byte("\r\n\r\n012345678 SECOND\x1b[2J\x1b[H\r\nend"))
+	s.setScroll(true)
+	s.scrollBy(2)
+	s.selStart(0, 0)
+	s.selTo(3, 2)
+	if got, want := s.selText(), "012345678 SECOND\n\nend"; got != want {
+		t.Fatalf("got %q, want %q", got, want)
+	}
+}
+
+func TestWrapTrackingKeepsEmulatorOutput(t *testing.T) {
+	s := newScreen(10, 4)
+	defer s.close()
+	ref := vt.NewEmulator(10, 4)
+	defer ref.Close()
+	for _, chunk := range []string{"a\u0301棋😊\x1b[3", "1m色\x1b[m\r\n", "👩‍🚀日\xe6", "\x9c\xac語", "\x1b]0;日本語\x07🇯🇵"} {
+		_, _ = s.Write([]byte(chunk))
+		_, _ = ref.Write([]byte(chunk))
+		if s.vt.Render() != ref.Render() || s.vt.CursorPosition() != ref.CursorPosition() {
+			t.Fatalf("after %q: got %q, want %q", chunk, s.vt.Render(), ref.Render())
+		}
 	}
 }
 

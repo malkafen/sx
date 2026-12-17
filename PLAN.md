@@ -551,10 +551,12 @@ stacked ones, joined with `┼ ├ ┤ ┬ ┴` from a cell grid; border cells n
   down already on its last row (terminals clamp the pointer there, tmux reports nothing over its
   status line). A release tmux never reported (over its status line) is made up for by the next
   press, wheel notch or key, which copies the selection first. `copied N characters` takes
-  the tab bar like any status; the scroll position with its key hints comes back after it. The release copies the text (cell contents, the right
-  half of wide characters skipped, empty cells as spaces, trailing spaces trimmed, lines joined
-  with newlines, except a line filled to the pane's right edge, taken as wrapped and joined to
-  the next one without a newline) and reports `copied N characters`; a click without a drag selects nothing. Two
+  the tab bar like any status. The scroll position and key hints then return. A release copies
+  cell contents, skipping the right half of wide characters. The emulator exposes no wrap flag,
+  so sx records the wrap column by absolute line number when printable text advances to another
+  row. Control sequences and line breaks are handled separately. Copy joins wrapped rows,
+  restoring spaces trimmed by scrollback, and trims trailing spaces at hard line breaks and
+  the end of the selection. A click without a drag selects nothing. Two
   and three presses on the same cell within 400 ms select and copy a word (run of non-space
   cells) and the line. The release of the button drops the highlight once the text is copied;
   before that the selection is dropped by the next press, a key sent to that pane's

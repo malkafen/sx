@@ -13,6 +13,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/ansi"
+	"github.com/charmbracelet/x/ansi/parser"
 	"github.com/charmbracelet/x/vt"
 )
 
@@ -42,6 +43,9 @@ type screen struct {
 	clipboard string        // latest remote clipboard text, guarded by mu
 	clipAt    uint64        // its clipSeq, guarded by mu
 	osc52     bool
+	scan      ansi.Parser
+	wrapped   map[int]int // absolute line to column where text wrapped
+	altWrap   map[int]int
 	hist      []histLine // ring, the oldest line at head once full
 	head      int
 	added     int
@@ -73,7 +77,11 @@ func newScreen(w, h int) *screen {
 	w, h = max(1, w), max(1, h)
 	s := &screen{vt: vt.NewEmulator(w, h), cols: w, rows: h,
 		q: make(chan []byte, 1024), changed: make(chan struct{}, 1), mouse: make(map[ansi.Mode]bool), osc52: true}
+	s.wrapped, s.altWrap = make(map[int]int), make(map[int]int)
+	s.scan.SetParamsSize(1)
+	s.scan.SetDataSize(1)
 	s.vt.SetCallbacks(vt.Callbacks{
+		AltScreen:   func(bool) { clear(s.altWrap) },
 		EnableMode:  func(m ansi.Mode) { s.mouse[m] = true },
 		DisableMode: func(m ansi.Mode) { delete(s.mouse, m) },
 	})
@@ -99,8 +107,9 @@ func newScreen(w, h int) *screen {
 		return true
 	})
 	s.vt.RegisterCsiHandler(ansi.Command(0, 0, 'J'), func(params ansi.Params) bool {
-		if n, _, ok := params.Param(0, 0); ok && n >= 2 {
+		if n, _, ok := params.Param(0, 0); ok && (n == 2 || n == 3) {
 			s.clear = seqGen.Add(1)
+			s.clearWraps(n)
 		}
 		return false // the emulator clears the screen
 	})
@@ -144,7 +153,7 @@ func (s *screen) Write(p []byte) (int, error) {
 	s.mu.Lock()
 	s.finalRow = 0
 	s.fitGrid()
-	_, _ = s.vt.Write(p)
+	s.writeOutput(p)
 	s.outAt = time.Now()
 	s.keep()
 	if alt := s.vt.IsAltScreen(); alt != s.wasAlt {
@@ -159,6 +168,81 @@ func (s *screen) Write(p []byte) (int, error) {
 	default:
 	}
 	return len(p), nil
+}
+
+func (s *screen) clearWraps(mode int) {
+	if s.vt.IsAltScreen() {
+		clear(s.altWrap)
+		return
+	}
+	if len(s.wrapped) == 0 {
+		return
+	}
+	// ED 2 sends only nonempty rows to scrollback. ED 3 also discards
+	// any rows that vt has not yet handed to keep.
+	top := s.added + s.vt.ScrollbackLen()
+	if mode == 3 {
+		for l := s.added; l < top+s.vt.Height(); l++ {
+			delete(s.wrapped, l)
+		}
+		return
+	}
+	next := top
+	for y := range s.vt.Height() {
+		w := s.wrapped[top+y]
+		delete(s.wrapped, top+y)
+		for x := range s.vt.Width() {
+			if c := s.vt.CellAt(x, y); c != nil && c.Content != "" && c.Content != " " {
+				if w > 0 {
+					s.wrapped[next] = w
+				}
+				next++
+				break
+			}
+		}
+	}
+}
+
+// vt exposes no wrap flag. Only automatic wrapping can advance the cursor to
+// another row within a run of printable text. Keep escape sequences and
+// explicit line breaks separate, including sequences split across writes.
+func (s *screen) writeOutput(p []byte) {
+	start, text := 0, false
+	for i, c := range p {
+		printing := c >= ansi.SP && c < ansi.DEL && s.scan.State() == parser.GroundState
+		if !printing {
+			printing = s.scan.Advance(c) == parser.PrintAction || s.scan.State() == parser.Utf8State
+		}
+		if printing != text {
+			s.writeRun(p[start:i], text)
+			start, text = i, printing
+		}
+	}
+	s.writeRun(p[start:], text)
+}
+
+func (s *screen) writeRun(p []byte, text bool) {
+	if len(p) == 0 {
+		return
+	}
+	if s.vt.ScrollbackLen() == histMax {
+		s.keep()
+	}
+	if !text {
+		_, _ = s.vt.Write(p)
+		return
+	}
+	wrapped := s.wrapped
+	if s.vt.IsAltScreen() {
+		wrapped = s.altWrap
+	}
+	first := s.added + s.vt.ScrollbackLen() + s.vt.CursorPosition().Y
+	_, _ = s.vt.Write(p)
+	last := s.added + s.vt.ScrollbackLen() + s.vt.CursorPosition().Y
+	for l := first; l < last; l++ {
+		wrapped[l] = s.vt.Width()
+	}
+	delete(wrapped, last)
 }
 
 // connect forwards keys and answers to terminal queries to w (ssh's pty).
@@ -180,6 +264,7 @@ func (s *screen) keep() {
 		if len(s.hist) < histMax {
 			s.hist = append(s.hist, packLine(sb.Line(i)))
 		} else {
+			delete(s.wrapped, s.added+i-histMax)
 			s.hist[s.head] = packLine(sb.Line(i))
 			s.head = (s.head + 1) % histMax
 		}
@@ -558,8 +643,7 @@ func (s *screen) selCols(l int) (c0, c1 int, ok bool) {
 	return c0, c1, true
 }
 
-// selText is the selected text, lines without trailing spaces. A line
-// filled to the right edge is taken as wrapped and joined to the next one.
+// selText trims trailing spaces at hard line breaks and the end of a selection.
 func (s *screen) selText() string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -571,6 +655,13 @@ func (s *screen) selText() string {
 	for l := a.line; l <= b.line; l++ {
 		c0, c1, _ := s.selCols(l)
 		cells := s.cells(l)
+		wrap := s.wrapped[l]
+		if s.vt.IsAltScreen() && l >= s.added {
+			wrap = s.altWrap[l]
+		}
+		if wrap > 0 && l < b.line {
+			c1 = wrap - 1
+		}
 		var t strings.Builder
 		for x := from(cells, c0); x < len(cells) && x <= c1; x++ {
 			switch c := cells[x]; {
@@ -581,8 +672,12 @@ func (s *screen) selText() string {
 				t.WriteString(c.Content)
 			}
 		}
-		if l < b.line && s.wraps(cells) {
+		if l < b.line && wrap > 0 {
 			out.WriteString(t.String())
+			// vt trims blank cells when a row moves into scrollback.
+			if n := wrap - max(c0, len(cells)); n > 0 {
+				out.WriteString(strings.Repeat(" ", n))
+			}
 			continue
 		}
 		out.WriteString(strings.TrimRight(t.String(), " "))
@@ -591,18 +686,6 @@ func (s *screen) selText() string {
 		}
 	}
 	return out.String()
-}
-
-// wraps tells whether line cells is filled to the right edge, so the
-// emulator most likely wrapped it onto the next line. History lines are kept
-// without their trailing blanks.
-func (s *screen) wraps(cells uv.Line) bool {
-	n := len(cells)
-	if n == 0 || n < s.vt.Width() {
-		return false
-	}
-	c := cells[n-1]
-	return cont(cells, n-1) || c.Content != "" && c.Content != " "
 }
 
 // selBg is the background of selected cells, the grey of stSel.

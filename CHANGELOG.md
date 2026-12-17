@@ -31,6 +31,8 @@ history.
 
 - Exit status no longer covers the final line of command output.
 - Shrinking and expanding an idle pane keeps its output and cursor position.
+- Copying text from a pane keeps line breaks and spaces at the right edge,
+  including in scrollback.
 - Pasting with ctrl+v refreshes the host list and selects the best match.
 - Host search ranks an exact name first. Enter and double-click connect to the
   selected row even when another host matches the filter exactly.
