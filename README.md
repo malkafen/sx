@@ -11,7 +11,7 @@ in a script or an AI coding agent. One Go binary uses your system OpenSSH client
 - **Read-only sharing** — Let an agent watch one pane through [Unison](#unison-you-type-the-agent-watches).
   You type the commands and can pause or stop sharing at any time.
 
-![sx: a pane shared with codex through a read-only link and its answer, the prod hosts and a group command from the console, the search line and one command in three panes](docs/demo.gif)
+![Find three web servers, compare versions with sx run --diff, inspect a rollback on web3 and share the pane read-only](docs/demo.gif)
 
 ## One host list for people and agents
 
