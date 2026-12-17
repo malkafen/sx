@@ -54,7 +54,9 @@ skipped. Both `+prod +w` and `+prod,w` complete the second group. You can also t
 a new group name in full.
 
 In the add/edit form, auth is a key/password choice (space, ←/→, k or p select
-it, no free text); Esc asks to discard changes if the form was touched.
+it, no free text). Esc asks to discard changes if the form was touched. In a short
+window the form scrolls to keep the focused field and any validation error visible.
+Search, form fields and prompts scroll horizontally as you resize the window.
 
 ## Connecting
 

@@ -6,6 +6,7 @@ import (
 	"github.com/charmbracelet/bubbles/cursor"
 	"github.com/charmbracelet/bubbles/textinput"
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/x/ansi"
 )
 
 // overlay is a modal window drawn instead of the host list.
@@ -90,12 +91,13 @@ func (p *prompt) update(m *model, msg tea.Msg) tea.Cmd {
 }
 
 func (p *prompt) view(w, h int) []string {
-	p.in.Width = max(10, w-len(p.label)-6)
+	label := ansi.Truncate(p.label, w-14, "…")
+	setInputWidth(&p.in, w-ansi.StringWidth(label)-4)
 	out := []string{""}
 	if len(p.text) > 0 {
 		out = append(append(out, p.text...), "")
 	}
-	out = append(out, stMark.Render(p.label+": ")+inputView(p.in), "")
+	out = append(out, stMark.Render(label+": ")+inputView(p.in), "")
 	if p.busy {
 		out = append(out, stDim.Render("checking…"))
 	} else if p.err != "" {

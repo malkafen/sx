@@ -1752,7 +1752,7 @@ func (m *model) listView() string {
 		body = append(body, m.statusLine())
 		return frame(w, title+stDim.Render(" · ")+stTitle.Render(m.ov.title()), "", body, m.ov.hints())
 	}
-	m.filter.Width = inner - lipgloss.Width(m.filter.Prompt) - 1
+	setInputWidth(&m.filter, inner-lipgloss.Width(m.filter.Prompt)-1)
 	rule := stBorder.Render(strings.Repeat("─", inner))
 	body = append(body, inputView(m.filter), rule)
 	if m.cur < m.top {
