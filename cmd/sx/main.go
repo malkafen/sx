@@ -25,7 +25,7 @@ var version = "dev"
 const usage = `usage: sx [-t tenant] [--preset name] [-f filter] [-n name] [-g groups] [target [ssh-options]]
        sx [-t tenant] [--preset name] target [ssh-options] -- command
        sx -l [--json] [-t tenant] [filter]
-       sx run [--dry-run] [-t tenant] [--preset name] [--json|--ndjson] [-T time] [-M size] [-P n]
+       sx run [--dry-run|--diff] [-t tenant] [--preset name] [--json|--ndjson] [-T time] [-M size] [-P n]
               (target | -g groups | --regex pattern | --hosts names) [--and groups] [--exclude groups] -- command
        sx cp [-t tenant] [--preset name] [-r] [-p] source... target
 

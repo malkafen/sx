@@ -51,8 +51,15 @@ func writeJSONResult(w io.Writer, r *runResult, pretty bool) error {
 		}
 	}
 	field := func(name string) { write(sep + `"` + name + `"` + colon) }
-	write(open + `"host"` + colon)
-	value(r.Host)
+	if len(r.hosts) > 0 {
+		write(open + `"count"` + colon)
+		value(len(r.hosts))
+		field("hosts")
+		value(r.hosts)
+	} else {
+		write(open + `"host"` + colon)
+		value(r.Host)
+	}
 	field("exit")
 	value(r.Exit)
 	field("stdout")
@@ -63,8 +70,10 @@ func writeJSONResult(w io.Writer, r *runResult, pretty bool) error {
 	if writeErr == nil {
 		writeErr = writeJSONString(w, r.errData, r.Stderr)
 	}
-	field("duration_ms")
-	value(r.DurationMs)
+	if len(r.hosts) == 0 {
+		field("duration_ms")
+		value(r.DurationMs)
+	}
 	if r.TimedOut {
 		field("timed_out")
 		write("true")

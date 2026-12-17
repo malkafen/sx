@@ -63,6 +63,7 @@ Servers are reached with `sx` (never plain ssh/scp):
 - `sx run --regex 'web[0-9]+' -- uptime` selects full saved names in group mode.
 - `sx run --hosts web1,web3 -- uptime` targets a list of exact saved names.
 - `sx run -g prod --and web --exclude maintenance -- uptime` narrows a group by membership.
+- `sx run --diff --json -g web -- nginx -v` groups hosts with matching output and status.
 - `sx run --dry-run --json -g web -- uptime` previews targets, jumps and vault use offline.
 - `sx run [-t tenant] HOST -- CMD` runs a command; the exit code is the command's.
 - `sx run [-t tenant] -g GROUP --json -- CMD` runs it on every host of a group in parallel:

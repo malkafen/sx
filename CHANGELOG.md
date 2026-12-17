@@ -8,6 +8,7 @@ history.
 
 ### Added
 
+- Compare group results in text or JSON with `sx run --diff`.
 - Run on exact host lists with `--hosts` and filter selections with `--and` and `--exclude`.
 - Select saved hosts by full name with `sx run --regex 'web[0-9]+' -- uptime`.
 - Preview targets, jump chains, presets and vault use with `sx run --dry-run`.
