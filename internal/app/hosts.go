@@ -81,9 +81,9 @@ func Filter(q string, hosts []HostView) []HostView {
 		ms = fuzzy.Find(q, src)
 	}
 	sort.SliceStable(ms, func(i, j int) bool { return ms[i].Score > ms[j].Score })
-	out := []HostView{}
-	for _, x := range ms {
-		out = append(out, hosts[x.Index])
+	out := make([]HostView, len(ms))
+	for i, x := range ms {
+		out[i] = hosts[x.Index]
 	}
 	return out
 }

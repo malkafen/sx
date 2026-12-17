@@ -190,6 +190,10 @@ on as typed), menus, confirmations, text overlays, scroll mode and an exited pan
 the search line, forms, prompts or session input. The prefix itself (ctrl+и) arrives as its
 control byte from the terminal, so it needs nothing.
 
+The host list measures name and address widths once per result set. `apply` resets
+both measurements whenever it replaces the matches, including on a tenant reload.
+Each draw limits the full widths to the current window so resizing needs no rescan.
+
 The USED column is "open" for a host with a live session in any tab (any pane whose ssh has
 not exited yet), even before that session ends and is written to history; otherwise it is how
 long ago the last recorded session for that host ended.
