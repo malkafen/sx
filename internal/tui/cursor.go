@@ -66,7 +66,27 @@ func inputView(in textinput.Model) string {
 		in.Cursor.TextStyle = in.Cursor.TextStyle.Transform(mark)
 		in.PlaceholderStyle = in.PlaceholderStyle.Transform(mark)
 	}
-	return in.View()
+	v := in.View()
+	if !in.Focused() || in.Width <= 0 || in.Position() == 0 ||
+		ansi.StringWidth(v) <= ansi.StringWidth(in.Prompt)+in.Width+1 {
+		return v
+	}
+	// Bubbles can start its visible range inside a flag. Rebuild the tail
+	// from the complete rendered value to preserve graphemes and masking.
+	prompt := in.PromptStyle.Render(in.Prompt)
+	pos, width := in.Position(), in.Width+1
+	in.Width, in.Prompt = 0, ""
+	in.CursorEnd()
+	if pos != in.Position() {
+		return v
+	}
+	full := in.View()
+	cut := ansi.StringWidth(full) - width
+	tail := ansi.TruncateLeft(full, cut, "")
+	if ansi.StringWidth(tail) > width {
+		tail = ansi.TruncateLeft(full, cut+1, "")
+	}
+	return prompt + tail
 }
 
 const (

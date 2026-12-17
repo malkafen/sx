@@ -9,6 +9,31 @@ import (
 	"github.com/charmbracelet/bubbles/textinput"
 )
 
+func TestInputViewGraphemes(t *testing.T) {
+	in := newPrompt("rename", "name", false).in
+	in.Prompt = "search: "
+	for _, tc := range []struct {
+		unit  string
+		cells int
+	}{{"a", 1}, {"Ж", 1}, {"界", 2}, {"🇦🇶", 2}} {
+		in.SetValue(strings.Repeat(tc.unit, 64) + "xy")
+		in.CursorEnd()
+		for _, w := range []int{5, 6, 7, 8, 9, 11, 21, 61, 62} {
+			setInputWidth(&in, w)
+			want := in.Prompt + strings.Repeat(tc.unit, (w-2)/tc.cells) + "xy" + cellMark(0)
+			if got := strings.TrimRight(inputView(in), " "); got != want {
+				t.Errorf("width %d: got %q, want %q", w, got, want)
+			}
+		}
+	}
+	in.EchoMode = textinput.EchoPassword
+	in.EchoCharacter = '•'
+	setInputWidth(&in, 5)
+	if v := inputView(in); v != in.Prompt+strings.Repeat("•", 5)+cellMark(0)+" " {
+		t.Fatalf("masked input: %q", v)
+	}
+}
+
 func TestWithCursor(t *testing.T) {
 	v := withCursor("tabs\n\x1b[1mab\x1b[m" + cellMark(5) + "c" + cellMark(0) + "\nend")
 	if v != "\x1b_sxp;1;2;5\x1b\\tabs\n\x1b[1mab\x1b[mc\nend" {
