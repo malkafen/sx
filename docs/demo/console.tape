@@ -20,10 +20,10 @@ Sleep 400ms
 Space@400ms 3
 Sleep 1s
 Enter
-Sleep 1.8s
+Sleep 1.5s
 Ctrl+B
 Type "a"
-Sleep 750ms
-Type@130ms "cat VERSION"
+Sleep 600ms
+Type@110ms "cat VERSION"
 Enter
-Sleep 2.6s
+Sleep 2.25s

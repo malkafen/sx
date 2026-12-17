@@ -29,8 +29,15 @@ os.chdir("/tmp")
 status("Waiting for a shared pane...")
 with open("/tmp/clipboard") as clipboard:
     link = clipboard.read().split()[-1]
-if not re.fullmatch(r"http://127\.0\.0\.1:\d+/[\w-]+/", link):
+address = re.fullmatch(r"(http://127\.0\.0\.1:\d+/)([\w-]+)/", link)
+if not address:
     raise SystemExit("Unexpected share address")
+visible = address[1] + "•" * len(address[2]) + "/"
+if visible != Path("/tmp/visible-link").read_text():
+    raise SystemExit("The masked link does not match the clipboard")
+message = f"\033[2J\033[H\033[1;34mYou\033[0m   Read this pane on web3:\n      {visible}"
+print(message)
+input("\nPress Enter to send the link to the demo agent ")
 client = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
 
@@ -56,12 +63,14 @@ def observe():
 
 feed = observe()
 version = next(line for line in next(feed) if re.fullmatch(r"\d+\.\d+\.\d+", line))
-status("Connected to web3 via Unison · read-only")
-print(f"\nI see version {version}. Can you show me deploy.log?")
+print(message)
+status("Link received · reading web3 · read-only", clear=False)
+print(f"I see version {version}. Can you show me deploy.log?")
 lines = next(rows for rows in feed if rows and any("Rollback complete" in row for row in rows))
 failure = next(line.split()[0] for line in lines if "Health check failed" in line)
 rollback = next(line.split()[0] for line in lines if "Rollback complete" in line)
-time.sleep(0.5)
+time.sleep(0.35)
+status("Reading deploy.log on web3 · read-only")
 print(f"\n{failure} failed its health check. web3 rolled back to {rollback}.")
 
 next(rows for rows in feed if rows is None)
@@ -81,7 +90,7 @@ if input("Compare the web servers and save the log? [y/N] ") != "y":
     raise SystemExit(1)
 status("Running commands from the local shell")
 run("sx", "run", "-g", "web", "--diff", "--", "cat", "VERSION")
-time.sleep(2.1)
+time.sleep(1.85)
 run("sx", "cp", "web3:deploy.log", "./web3.log")
 log = Path("web3.log").read_text()
 if not all(line in lines for line in log.splitlines()) or "Rollback complete" not in log:
