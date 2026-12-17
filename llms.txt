@@ -1,0 +1,19 @@
+# sx - SSH manager for humans and AI agents
+
+> sx is an Apache-2.0 SSH connection manager for Linux and macOS. It combines an interactive SSH TUI, a non-interactive CLI with JSON and NDJSON output, and read-only terminal sharing. It uses system OpenSSH.
+
+Choose a workflow based on who controls the session.
+
+- Human at the keyboard — Run `sx` to search saved hosts, connect through jump hosts, arrange tabs and split panes, detach or reattach.
+- Agent observing a human — The user shares a pane or tab with Unison. The link permits reading the screen and history. Keep the link private.
+- Authorized automation — Start with `sx -l --json -t lab` to inspect saved hosts. Check `sx run -h` for flags in the installed version. With preview support, `sx run --dry-run --json -t lab -g web -- uptime` resolves routes locally without connecting.
+
+The examples use a tenant called lab and a group called web. Tenants organize hosts. They do not enforce access controls. The vault master password can unlock saved credentials across all tenants.
+
+## Documentation
+
+- [Project and installation](https://github.com/malkafen/sx#install) — Homebrew, release binaries and Go.
+- [SSH command reference](https://raw.githubusercontent.com/malkafen/sx/main/docs/cli.md) — Exact targets, parallel SSH, result formats, timeouts, exit codes and SCP.
+- [Terminal UI and Unison](https://raw.githubusercontent.com/malkafen/sx/main/docs/tui.md) — Key bindings, session management and the read-only HTTP API.
+- [Configuration](https://raw.githubusercontent.com/malkafen/sx/main/docs/configuration.md) — Host groups, presets, jump hosts, SSH keys and password vault.
+- [Release notes](https://github.com/malkafen/sx/releases) — Shipped features and downloads. The documentation on main may describe unreleased flags.

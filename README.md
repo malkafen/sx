@@ -1,34 +1,33 @@
-# sx: SSH manager for humans and AI agents
+# sx - SSH manager and TUI for humans and AI agents
 
-**sx** is an SSH connection manager and terminal UI for Linux and macOS that works the same
-for a person at the keyboard and for an AI coding agent (GitHub Copilot CLI, Claude Code,
-Codex, Cursor, Aider, or any script). One static Go binary on top of the system OpenSSH.
+**sx** is an open-source SSH connection manager for Linux and macOS. Find a host in
+the terminal UI, open a shell in a tab or split pane, and use the same saved name
+in a script or an AI coding agent. One Go binary uses your system OpenSSH client.
 
-- **For humans:** type an address, log in, and the host is saved. Hosts are grouped into
-  tenants (projects, clients), passwords live in an encrypted vault, and sessions open in
-  tabs and panes with a prefix key, as in tmux, but without tmux; sx keeps running in the
-  background when its terminal closes (`sx` attaches again), with host load and uptime in
-  the tab bar.
-- **For AI agents and automation:** the same saved hosts from the command line with plain
-  or JSON output, no terminal needed: list hosts (`sx -l --json`), run a command on a host or
-  in parallel on a group (`sx run -g prod --json -- df -h`), copy files (`sx cp`). Jump hosts
-  (bastions), keys and vault passwords are applied by sx; the agent never sees a password.
-- **Together, in Unison:** share a session with an agent read-only; you type, it reads the
-  screen, explains and suggests, and every command stays in plain sight.
+- **SSH TUI** — Search hosts by name, group or note. Open several servers side by
+  side, detach and reconnect. Keep projects in separate tenants.
+- **Parallel SSH** — Run a command on a group, compare results or stream JSON
+  as each host finishes. Copy files with `sx cp`. The CLI works without a TTY.
+- **Read-only sharing** — Let an agent watch one pane through [Unison](#unison-you-type-the-agent-watches).
+  You type the commands and can pause or stop sharing at any time.
 
 ![sx: a pane shared with codex through a read-only link and its answer, the prod hosts and a group command from the console, the search line and one command in three panes](docs/demo.gif)
 
-## Why
+## One host list for people and agents
 
-Agents and scripts struggle with SSH: interactive password prompts, unknown host keys,
-ProxyJump chains, a TTY that is not there. sx keeps the hosts, the way to reach each of them
-and the secrets in one place, and gives both a person and an agent the same short names:
-`sx web1` opens a session in the TUI, `sx run web1 -- uptime` runs a command and returns its
-exit code. A failed login never waits for input, so an agent does not hang.
+sx saves a new host after your first successful login. SSH keys, jump hosts and the encrypted
+password vault work across the TUI and CLI. For example, after saving `web1` in
+the `web` group, try these commands individually.
 
-sx is one self-contained tool for both: the host list with ready connection settings, the
-sessions, and a way to let an agent watch a session. Tabs and panes are there for working
-with hosts; sx is not meant to replace tmux.
+```sh
+sx web1                         # open an interactive SSH session
+sx -l --json                    # list saved hosts for a script or agent
+sx run web1 -- uptime           # return the remote exit code
+sx run -g web --ndjson -- df -h # stream one result per host
+```
+
+[Install](#install) · [TUI keys](docs/tui.md) · [CLI reference](docs/cli.md) ·
+[Agent instructions](#for-ai-agents) · [Documentation index for agents](llms.txt)
 
 ## Install
 
@@ -50,14 +49,17 @@ sudo install -m 755 sx /usr/local/bin/sx
 Checksums are in `checksums.txt` of each release. With Go 1.25+:
 `go install github.com/malkafen/sx/cmd/sx@latest`.
 
-Requirements: OpenSSH 8.4 or newer (`SSH_ASKPASS_REQUIRE`), a terminal.
+Use OpenSSH 8.4 or newer. The interactive UI needs a terminal. Run `sx -v`
+and `sx run -h` to check your installed version and flags. The demo and docs
+follow `main`, which can include [unreleased features](CHANGELOG.md#unreleased).
 
 ## For AI agents
 
-Tell the agent (in `AGENTS.md`, `.github/copilot-instructions.md`, `CLAUDE.md` or a prompt):
+For Codex, Claude Code, Cursor, GitHub Copilot CLI or Aider, add the relevant
+lines to your project instructions or prompt.
 
 ```md
-Servers are reached with `sx` (never plain ssh/scp):
+Use `sx` for SSH and SCP on authorized hosts. Check `sx run -h` for supported flags.
 - `sx -l --json [-t tenant] [filter]` lists the hosts: name, address, groups, note, jump.
 - Use exact saved names. For a new address use an IP, `user@host` or `host:port`.
 - `sx run --regex 'web[0-9]+' -- uptime` selects full saved names in group mode.
@@ -75,7 +77,8 @@ Servers are reached with `sx` (never plain ssh/scp):
   `-M 64k` keeps the first
   64 KiB of stdout and of stderr of each host, so a large log does not flood the context.
 - `sx cp [-t tenant] [-r] SRC HOST:PATH` / `sx cp HOST:PATH DST` copies files.
-- Exit 2 means sx could not run the command (unknown host, master password needed); 255 is ssh.
+- sx exits 2 on preparation errors and 64 on usage errors. A remote command
+  can return the same codes. Check stderr and the JSON result when available.
 ```
 
 - Nothing waits for an answer without a terminal: an unknown host key or a password that
@@ -83,8 +86,8 @@ Servers are reached with `sx` (never plain ssh/scp):
 - Hosts with a stored password need the vault's master password: set `SX_MASTER` in the
   agent's environment (sx removes it from its own environment at start and passes passwords
   to ssh only through askpass), or keep such hosts out of the agent's reach.
-- The agent and the person share the same hosts and history; `sx -l` shows what the agent
-  may reach, `-t` keeps clients or environments apart.
+- `sx -l` shows the saved hosts of one tenant. Access depends on the credentials
+  available to the process. Use `-t` to specify the tenant explicitly.
 
 ### Unison: you type, the agent watches
 
