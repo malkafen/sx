@@ -4,7 +4,7 @@
 sx [-t tenant] [--preset name] [-f filter] [-n name] [-g groups] [target [ssh options]]
 sx [-t tenant] [--preset name] target [ssh options] -- command
 sx -l [--json] [-t tenant] [filter]
-sx run [-t tenant] [--preset name] [--json|--ndjson] [-T time] [-M size] [-P n] (target [ssh options] | -g groups) -- command
+sx run [--dry-run] [-t tenant] [--preset name] [--json|--ndjson] [-T time] [-M size] [-P n] (target [ssh options] | -g groups) -- command
 sx cp [-t tenant] [--preset name] [-r] [-p] source... target
 ```
 
@@ -90,6 +90,16 @@ sx run -M 64k --json -g web -- cat /var/log/syslog   # the first 64 KiB of each 
 sx run --ndjson -g prod -- apt-get -s upgrade  # a JSON line per host as it is done
 ```
 
+Preview the destination list before a run with `sx run --dry-run -g web --json -- uptime`.
+Text shows the tenant, target count, routes from the first gateway to each target
+and whether sx would ask to unlock an existing vault. JSON gives
+`{tenant, count, hosts}`; each route contains the destination, its assigned `preset`,
+any `--preset` override, `jumps` in connection order and `needs_vault`.
+`--ndjson` prints one route per line. The preview uses sx settings only. An empty
+user means OpenSSH chooses it, and the default port is shown as 22. External SSH
+configuration can change the result. No SSH process starts, no command runs and
+the vault stays closed. A subsequent run reads the configuration again.
+
 - `-g` takes the saved hosts in any of the groups, by name; each line of their output comes
   with the host name in front (`web1 | active`), stderr to stderr. stdin is not passed on and
   ssh questions are refused; the master password, if a host needs the vault, is asked once
@@ -110,7 +120,7 @@ sx run --ndjson -g prod -- apt-get -s upgrade  # a JSON line per host as it is d
   of each host (cut at a whole UTF-8 character) and drops the rest; the command runs to its
   end. The cut is reported as `sx: web1: stdout cut at 64 KiB` on stderr (`web1 | sx: …` for a
   group) and as `"truncated": true` in JSON.
-- Options of `sx run` go before the target or `--`. A `--json` (or `--ndjson`) after `--`
+- Options of `sx run` go before the target or `--`. A `--json`, `--ndjson` or `--dry-run` after `--`
   (`sx run -g prod -- cat /etc/passwd --json`) is a usage error instead of text output; to pass
   it to the remote command, quote the command: `sx run -g prod -- 'lsblk --json'`.
   `--tenant`, `--groups`, `--parallel`, `--timeout`, `--max-output`, `--json` or `--ndjson`

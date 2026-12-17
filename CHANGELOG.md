@@ -8,6 +8,7 @@ history.
 
 ### Added
 
+- Preview targets, jump chains, presets and vault use with `sx run --dry-run`.
 - Type `+` after a target in the search line to see the current tenant's groups.
   Tab completes the first match.
 - Per-tenant SSH defaults and named presets for user, port, key and jump hosts.

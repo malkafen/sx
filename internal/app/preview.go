@@ -1,0 +1,81 @@
+package app
+
+import (
+	"fmt"
+	"strings"
+
+	"github.com/malkafen/sx/internal/config"
+)
+
+// Hop contains the non-secret route settings supplied by sx for one host.
+type Hop struct {
+	Name   string `json:"name,omitempty"`
+	Host   string `json:"host"`
+	User   string `json:"user"`
+	Port   int    `json:"port"`
+	Preset string `json:"preset,omitempty"`
+}
+
+// Route describes a destination and its gateways in connection order.
+type Route struct {
+	Hop
+	Override   string `json:"override,omitempty"`
+	Jumps      []Hop  `json:"jumps"`
+	NeedsVault bool   `json:"needs_vault"`
+}
+
+func hop(h config.Host) Hop {
+	if h.Port == 0 {
+		h.Port = 22
+	}
+	return Hop{Name: h.Name, Host: h.Host, User: h.User, Port: h.Port, Preset: h.Preset}
+}
+
+// Preview resolves a target or groups without syncing SSH configuration,
+// invoking OpenSSH or reading credentials.
+func Preview(r Request, groups []string) ([]Route, error) {
+	f, err := config.LoadHosts(r.Tenant)
+	if err != nil {
+		return nil, err
+	}
+	names := []string{r.Target}
+	if len(groups) > 0 {
+		names = groupNames(f, groups)
+		if len(names) == 0 {
+			return nil, fmt.Errorf("no hosts in the groups %s of tenant %s", strings.Join(groups, ","), r.Tenant)
+		}
+	}
+	routes := make([]Route, 0, len(names))
+	for _, name := range names {
+		r.Target = name
+		s, err := prepare(r, f, func() ([]string, error) { return nil, nil })
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", name, err)
+		}
+		route := Route{NeedsVault: s.NeedsVault(), Jumps: []Hop{}}
+		chain := s.chain
+		if s.addr != nil {
+			route.Hop = hop(f.ResolveHost(s.addr.rawHost()))
+		} else {
+			route.Hop = hop(*chain[0])
+			chain = chain[1:]
+			if s.named {
+				route.Override = r.Preset
+			}
+		}
+		for i := len(chain) - 1; i >= 0; i-- {
+			route.Jumps = append(route.Jumps, hop(*chain[i]))
+		}
+		if s.rawJump != "" {
+			for _, raw := range strings.Split(s.rawJump, ",") {
+				user, host, port, ok := parseJumpAddr(raw)
+				if !ok {
+					return nil, fmt.Errorf("invalid jump %q", raw)
+				}
+				route.Jumps = append(route.Jumps, hop(config.Host{Host: host, User: user, Port: port}))
+			}
+		}
+		routes = append(routes, route)
+	}
+	return routes, nil
+}

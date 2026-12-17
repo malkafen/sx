@@ -266,6 +266,7 @@ type Session struct {
 	Timeout      time.Duration // Run: stop ssh after this long, see runner.Spec
 	addr         *adhoc
 	chain        []*config.Host
+	rawJump      string
 	base         []string
 	opts         []string
 	command      []string
@@ -325,13 +326,7 @@ func PrepareGroup(t, preset string, groups, command []string) ([]Prepared, error
 	if err != nil {
 		return nil, err
 	}
-	var names []string
-	for i := range f.Hosts {
-		if slices.ContainsFunc(groups, f.Hosts[i].InGroup) {
-			names = append(names, f.Hosts[i].Name)
-		}
-	}
-	slices.Sort(names)
+	names := groupNames(f, groups)
 	baseArgs := sync.OnceValues(runner.BaseArgs)
 	args := append([]string{"--"}, command...)
 	jobs := make([]Prepared, 0, len(names))
@@ -340,6 +335,17 @@ func PrepareGroup(t, preset string, groups, command []string) ([]Prepared, error
 		jobs = append(jobs, Prepared{Host: name, Session: s, Err: err})
 	}
 	return jobs, nil
+}
+
+func groupNames(f *config.HostsFile, groups []string) []string {
+	var names []string
+	for i := range f.Hosts {
+		if slices.ContainsFunc(groups, f.Hosts[i].InGroup) {
+			names = append(names, f.Hosts[i].Name)
+		}
+	}
+	slices.Sort(names)
+	return names
 }
 
 func prepare(r Request, f *config.HostsFile, baseArgs func() ([]string, error)) (*Session, error) {
@@ -376,6 +382,7 @@ func prepare(r Request, f *config.HostsFile, baseArgs func() ([]string, error)) 
 		if err != nil {
 			return nil, err
 		}
+		s.rawJump = flags.foreignJmp
 		extra = flags.missing(preset)
 		base := f.ResolveHost(*saved)
 		h := flags.rawHost().Settings().Apply(extra.Apply(base))
@@ -407,6 +414,7 @@ func prepare(r Request, f *config.HostsFile, baseArgs func() ([]string, error)) 
 			jump = c.Jump
 		} else {
 			s.addr = a
+			s.rawJump = a.foreignJmp
 			h := f.ResolveHost(a.rawHost())
 			jump = h.Jump
 			extra = a.missing(h.Settings())

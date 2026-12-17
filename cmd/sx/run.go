@@ -19,15 +19,17 @@ import (
 	"github.com/malkafen/sx/internal/app"
 	"github.com/malkafen/sx/internal/config"
 	"github.com/malkafen/sx/internal/runner"
+	"github.com/malkafen/sx/internal/sshconfig"
 )
 
-const runUsage = `usage: sx run [-t tenant] [--preset name] [--json|--ndjson] [-T time] [-M size] target [ssh-options] -- command
-       sx run [-t tenant] [--preset name] [--json|--ndjson] [-T time] [-M size] [-P n] -g groups -- command
+const runUsage = `usage: sx run [--dry-run] [-t tenant] [--preset name] [--json|--ndjson] [-T time] [-M size] target [ssh-options] -- command
+       sx run [--dry-run] [-t tenant] [--preset name] [--json|--ndjson] [-T time] [-M size] [-P n] -g groups -- command
 
 Runs a command without the TUI on one host or, in parallel, on the hosts of
 groups; group lines start with "host | ". Options of sx run go before the
 target or --.
 
+      --dry-run        preview routes without ssh or vault access
       --preset <name>  use a connection preset of this tenant
   -t, --tenant <t>     tenant (default: last used, else global)
   -g, --groups <g>     hosts in any of these groups, comma-separated
@@ -215,7 +217,7 @@ func runSub(args []string, stdout, stderr io.Writer) int {
 	var preset string
 	registerPreset(fs, &preset)
 	var tenant, groups string
-	var asJSON, ndjson bool
+	var asJSON, ndjson, dryRun bool
 	var timeout timeoutFlag
 	var maxOut sizeFlag
 	parallel := 10
@@ -234,6 +236,7 @@ func runSub(args []string, stdout, stderr io.Writer) int {
 	for _, n := range []string{"M", "max-output"} {
 		fs.Var(&maxOut, n, "")
 	}
+	fs.BoolVar(&dryRun, "dry-run", false, "")
 	fs.BoolVar(&asJSON, "json", false, "")
 	fs.BoolVar(&ndjson, "ndjson", false, "")
 	usageErr := func(msg string) int {
@@ -288,9 +291,13 @@ func runSub(args []string, stdout, stderr io.Writer) int {
 			return usageErr(f + " goes before the target")
 		}
 	}
-	if f := runFlag(remote, []string{"json", "ndjson"}, false); f != "" {
+	if f := runFlag(remote, []string{"json", "ndjson", "dry-run"}, false); f != "" {
 		return usageErr(f + " goes before --")
 	}
+	if dryRun {
+		return previewRun(tenant, preset, gs, rest, asJSON, ndjson, stdout, stderr)
+	}
+	_ = sshconfig.Sync()
 	t, code := commandTenant(tenant, stderr)
 	if code != 0 {
 		return code
@@ -347,7 +354,7 @@ func runSub(args []string, stdout, stderr io.Writer) int {
 	return 1
 }
 
-var runLongFlags = []string{"json", "ndjson", "tenant", "preset", "groups", "parallel", "timeout", "max-output"}
+var runLongFlags = []string{"dry-run", "json", "ndjson", "tenant", "preset", "groups", "parallel", "timeout", "max-output"}
 
 // runShortFlags are options of sx run that are also ssh options without a
 // value; ssh would take their value as the remote command.
