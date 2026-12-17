@@ -188,8 +188,9 @@ Focus changes reach remote programs that request them, such as tmux with `set -g
 When sx runs inside tmux, enable `focus-events` in that tmux too.
 
 Multi-input: keys typed in a marked (`≡`) pane go to every marked pane of the tab, e.g. the same
-command on several servers. An unmarked pane still gets only its own input; the tab shows `≡`
-while it has marked panes, and the right end of the tab bar while the focused pane is marked.
+command on several servers. An unmarked pane still gets only its own input. The tab shows
+`≡` while it has marked panes. The `≡` beside the keyboard icon means the focused pane is
+marked in this tab. It stays visible when zoomed because hidden marked panes still receive input.
 
 ### Guest panes
 

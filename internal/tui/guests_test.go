@@ -283,6 +283,20 @@ func TestGuestMultiInput(t *testing.T) {
 	if got := web.targets(); len(got) != 1 || got[0] != agent {
 		t.Fatalf("guest targets: %v", got)
 	}
+	m.prefixCmd(digitKey("z"))
+	if bar := ansi.Strip(m.barRight()); strings.Contains(bar, "≡") {
+		t.Fatalf("zoomed guest shows multi-input: %q", bar)
+	}
+	m.prefixCmd(digitKey("o"))
+	m.prefixCmd(digitKey("z"))
+	m.Update(statusExpireMsg{gen: m.statusGen})
+	if bar := ansi.Strip(m.tabBar()); !web.zoom || !strings.Contains(bar, "≡ ⌨") || len(web.targets()) != 2 {
+		t.Fatalf("zoomed multi-input: %q", bar)
+	}
+	m.prefixCmd(digitKey("s"))
+	if bar := ansi.Strip(m.barRight()); strings.Contains(bar, "≡") || len(web.targets()) != 1 {
+		t.Fatalf("unmarked focus shows multi-input: %q", bar)
+	}
 }
 
 // TestGuestTile: tiling a tab lays out the panes of its own and keeps the
