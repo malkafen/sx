@@ -30,6 +30,10 @@ its default) and [hosts.example.yaml](hosts.example.yaml).
 hosts.yaml can be edited by hand: sx rewrites ssh_config from it at start and before every
 connection. A tenant whose hosts.yaml does not parse is omitted until fixed; other tenants
 remain available with their current configuration.
+The generated alias `lab.web` always refers to `web` in tenant `lab` when that host
+exists. A short alias is available only if it is unique across tenants and does
+not match a qualified alias. For a host named `lab.web` in tenant `ops`, use
+`ssh ops.lab.web`.
 Adding the `Include` (ctrl+x) backs up `~/.ssh/config` first; when it is a symlink (e.g.
 into a dotfiles repository) the file it points to is changed and the link stays.
 
