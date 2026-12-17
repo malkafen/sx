@@ -177,6 +177,11 @@ shown (`menu.top`, also for mouse clicks). Text overlays (help, import, doctor) 
 mode: `j` `k`, PgUp PgDn / `b` `f` / ctrl+b ctrl+f, ctrl+u ctrl+d half a page, `g` `G`;
 Esc, `q`, Enter close. Forms keep letters as text.
 
+The host list omits its horizontal rules when the frame has seven or eight rows.
+Rendering and mouse hit testing use the same height below the tab bar. Below
+18 columns or seven available rows the list and overlays wait for a resize
+with keyboard and mouse input disabled. Session panes keep their own geometry.
+
 Russian layout (`qwerty`, `layout.go`): a command key with ЙЦУКЕН letters is read as the
 QWERTY keys they are on (`ruKeys`: letters, shifted too, and `х ъ ж э б ю`; `ё` and keys that
 give ASCII in both layouts stay). It is applied where a key is a command: the list outside

@@ -913,8 +913,8 @@ func (m *model) hit(x, y int) target {
 		y-- // below the tab bar
 	}
 	if u, ok := m.ov.(*menu); ok {
-		// the frame and an empty line; listView shows listHeight()+5 lines
-		if row := y - 2; row >= 0 && row < m.listHeight()+4 && u.top+row < len(u.items) {
+		// The menu reserves its first row above the items.
+		if row := y - 2; row >= 0 && row < m.overlayHeight()-1 && u.top+row < len(u.items) {
 			h.item = u.top + row
 		}
 		return h
@@ -926,7 +926,10 @@ func (m *model) hit(x, y int) target {
 		h.pane = m.paneAt(t, x, y)
 		return h
 	}
-	row := y - 4 // the frame, search line, rule and header
+	row := y - 3 // frame, search line and header
+	if m.listRules() {
+		row--
+	}
 	if i := m.top + row; row >= 0 && row < m.listHeight() && i < len(m.shown) {
 		h.host = i
 	}

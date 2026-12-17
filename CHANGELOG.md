@@ -57,6 +57,7 @@ history.
 - Show `not this one` when multi-input excludes a focused guest marked in its own tab.
 - Keep the lower-right corner of the host list and dialogs visible after a resize
   or a switch from a session.
+- Keep the search line, form cursor and mouse targets aligned in short windows.
 - Esc at a host key prompt stops the remaining restore attempts.
 - A short SSH alias such as `lab.web` can no longer redirect a connection to
   another tenant's host when `web` exists in `lab`.

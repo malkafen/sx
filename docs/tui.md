@@ -21,7 +21,10 @@
 | Esc | clear the filter, unmark, close a window, quit |
 
 When space permits, the row below the frame stays blank so that clearing a previous
-session leaves the bottom border intact.
+session leaves the bottom border intact. The host list and dialogs need 18 columns
+and 7 rows, plus one row when the tab bar is visible. Below that size, sx shows
+`Enlarge window` and ignores keys and clicks on the hidden controls. You can
+still use a session in a smaller window.
 
 The list has the focus: letters do not filter, they are commands; press `/` first to type or
 paste into the search line. Pasting with ctrl+v selects the best match just like typing.

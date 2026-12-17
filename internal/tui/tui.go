@@ -594,6 +594,10 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.WindowSizeMsg:
 		m.w, m.h, m.sized = msg.Width, msg.Height, true
 		m.hold = nil // the held frame has the old geometry
+		m.down, m.clickAt = nil, time.Time{}
+		if m.frameTooSmall() {
+			m.prefix, m.pending = false, ""
+		}
 		w, h := m.sessionSize()
 		if m.conn != nil && m.conn.s != nil {
 			m.conn.s.Resize(h, w)
@@ -627,6 +631,9 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.via = msg.via
 		return m, nil
 	case tea.MouseMsg:
+		if m.frameTooSmall() {
+			return m, nil
+		}
 		return m, m.pointer(msg)
 	case dragTickMsg:
 		if m.drag != nil && msg.gen == m.tickGen {
@@ -650,6 +657,9 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 	case tea.KeyMsg:
 		m.border = nil // its release was lost
+		if m.frameTooSmall() {
+			return m, nil
+		}
 		if m.drag != nil {
 			// the release was lost, e.g. over tmux's status line
 			done := m.endDrag()
@@ -1653,16 +1663,27 @@ const helpEnd = `Any address you log in to is saved to the current tenant.
 Passwords of all tenants are kept in one vault; its master password is
 asked once and remembered until sx exits (ctrl+t: lock vault).`
 
-// listHeight: rows for hosts; the rest is frame(2), search, rule, header, rule, detail, status.
-func (m *model) listHeight() int { return max(1, m.viewH()-9) }
-
-// viewH is the height below the tab bar (shown when the tenant has tabs).
-func (m *model) viewH() int {
+// Keep one row below the frame when the full list fits without it.
+func (m *model) frameHeight() int {
+	h := m.h
 	if m.hasTabs() {
-		return m.h - 1
+		h--
 	}
-	return m.h
+	if h > 9 {
+		h--
+	}
+	return h
 }
+
+func (m *model) frameTooSmall() bool {
+	return m.sized && (m.tab() == nil || m.ov != nil) && (m.w < 18 || m.frameHeight() < 7)
+}
+
+func (m *model) overlayHeight() int { return max(4, m.frameHeight()-3) }
+
+func (m *model) listHeight() int { return max(1, m.frameHeight()-8) }
+
+func (m *model) listRules() bool { return m.frameHeight() >= 9 }
 
 func ago(t time.Time) string {
 	if t.IsZero() {
@@ -1751,6 +1772,9 @@ func (m *model) View() string {
 }
 
 func (m *model) view() string {
+	if m.frameTooSmall() {
+		return ansi.Truncate("Enlarge window", m.w, "")
+	}
 	if !m.hasTabs() {
 		return m.listView()
 	}
@@ -1767,20 +1791,25 @@ func (m *model) listView() string {
 	if mark := m.shareMark(); mark != "" && !m.hasTabs() {
 		title += " " + mark
 	}
-	n := m.listHeight()
 	var body []string
 	if m.ov != nil {
-		ov := m.ov.view(inner, n+5)
-		for len(ov) < n+5 {
+		h := m.overlayHeight()
+		ov := m.ov.view(inner, h)
+		for len(ov) < h {
 			ov = append(ov, "")
 		}
-		body = append(body, ov[:n+5]...)
+		body = append(body, ov[:h]...)
 		body = append(body, m.statusLine())
 		return frame(w, title+stDim.Render(" · ")+stTitle.Render(m.ov.title()), "", body, m.ov.hints())
 	}
 	setInputWidth(&m.filter, inner-lipgloss.Width(m.filter.Prompt)-1)
 	rule := stBorder.Render(strings.Repeat("─", inner))
-	body = append(body, inputView(m.filter), rule)
+	body = append(body, inputView(m.filter))
+	rules := m.listRules()
+	if rules {
+		body = append(body, rule)
+	}
+	n := m.listHeight()
 	if m.cur < m.top {
 		m.top = m.cur
 	}
@@ -1829,8 +1858,10 @@ func (m *model) listView() string {
 	if c := m.searchCompletion(); len(c.matches) > 0 {
 		body[list] = stMark.Render("  "+strings.Join(c.matches, "  ")) + stDim.Render("  · tab complete")
 	}
-	body = append(body, rule, m.detail())
-	body = append(body, m.statusLine())
+	if rules {
+		body = append(body, rule)
+	}
+	body = append(body, m.detail(), m.statusLine())
 	right := fmt.Sprintf("%d hosts", len(m.all))
 	if len(m.all) == 1 {
 		right = "1 host"
