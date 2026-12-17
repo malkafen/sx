@@ -12,6 +12,8 @@ Set Theme { "background": "#101925", "foreground": "#dfebf2", "cursor": "#99d9ce
 Hide
 Type "clear && sx web3" Enter
 Sleep 2s
+Type@10ms "cat VERSION" Enter
+Sleep 450ms
 Ctrl+B
 Type '"'
 Sleep 400ms
@@ -24,21 +26,59 @@ Ctrl+B
 Type "o"
 Sleep 400ms
 Show
-Sleep 300ms
-Type@65ms "cat deploy.log"
-Enter
-Sleep 1.3s
+Sleep 900ms
 Ctrl+B
 Type "A"
-Sleep 1.8s
-# The address shown after choosing the pane is private.
+Sleep 1.9s
+
+# The share window contains the private URL, including when paused.
 Hide
 Enter
 Sleep 650ms
 Enter
 Sleep 400ms
 Show
-Sleep 3.9s
+Sleep 2.7s
+Type@75ms "cat deploy.log"
+Enter
+Sleep 3.2s
+
+Hide
+Ctrl+B
+Type "A"
+Sleep 450ms
+Type "p"
+Sleep 200ms
+Escape
+Sleep 350ms
+Show
+Sleep 600ms
+Type@65ms "echo 'private note'"
+Enter
+Sleep 1.6s
+
+Hide
+Ctrl+B
+Type "A"
+Sleep 450ms
+Type "p"
+Sleep 200ms
+Escape
+Sleep 400ms
+Show
+Sleep 1.1s
+Type@55ms "echo 'public note'"
+Enter
+Sleep 2.2s
+
+Hide
+Ctrl+B
+Type "A"
+Sleep 450ms
+Type "s"
+Sleep 400ms
+Show
+Sleep 1.3s
 Ctrl+B
 Type "o"
 Sleep 350ms
