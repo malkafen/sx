@@ -16,6 +16,24 @@ import (
 
 func digitKey(s string) tea.KeyMsg { return tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(s)} }
 
+func TestSwitchTabCancelsSplit(t *testing.T) {
+	m, mk := guestModel(t)
+	first, second := mk("first", "app1"), mk("second", "app1")
+	m.switchTab(m.tabIndex(second))
+	m.prefixCmd(digitKey("%"))
+	if m.picking == nil || m.tab() != nil {
+		t.Fatal("split picker did not open")
+	}
+	m.prefixCmd(digitKey("1"))
+	if m.tab() != first || m.picking != nil || strings.Contains(m.status, "choose the host") {
+		t.Fatalf("switched with pending split: %v, status %q", m.picking, m.status)
+	}
+	m.prefixCmd(digitKey("0"))
+	if m.tab() != nil || m.picking != nil {
+		t.Fatal("host list still targets the old split")
+	}
+}
+
 func TestFastKeysEnterModal(t *testing.T) {
 	m, mk := guestModel(t)
 	tb := mk("web", "app1")

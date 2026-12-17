@@ -43,6 +43,7 @@ history.
   or a switch from a session.
 - A short SSH alias such as `lab.web` can no longer redirect a connection to
   another tenant's host when `web` exists in `lab`.
+- Switching tabs by keyboard cancels a pending split just like clicking a tab.
 - An empty target in a command can no longer select the only saved host of a tenant.
 
 ## [0.47.0] - 2026-12-16

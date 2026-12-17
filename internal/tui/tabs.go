@@ -170,6 +170,10 @@ func (m *model) switchTab(i int) {
 	if i < 0 || i > len(m.tabs) || i == m.active {
 		return
 	}
+	if i > 0 && m.picking != nil {
+		m.picking = nil
+		m.setStatus("", false)
+	}
 	prev := m.active
 	if i > 0 && m.tabs[i-1].tenant != m.tenant {
 		m.enterTenant(m.tabs[i-1].tenant)
