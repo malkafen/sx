@@ -1144,7 +1144,7 @@ func TestPrepareGroup(t *testing.T) {
 		if err := config.SaveHosts("lab", &f); err != nil {
 			t.Fatal(err)
 		}
-		jobs, err := PrepareGroup("lab", "vpn", groups, command)
+		jobs, err := PrepareGroup("lab", "vpn", Selection{Groups: groups}, command)
 		if err != nil || len(jobs) != 2 || jobs[0].Host != "gateway" || jobs[1].Host != "web" {
 			t.Fatalf("got %+v, %v", jobs, err)
 		}

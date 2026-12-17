@@ -5,6 +5,7 @@ package app
 import (
 	"errors"
 	"fmt"
+	"net"
 	"sort"
 	"strconv"
 	"strings"
@@ -225,32 +226,26 @@ func SetAuth(t, name, auth string) error {
 	})
 }
 
-// ResolveTarget returns what a target from the command line connects to: the
-// saved host named q, else the address q. A q that is part of saved host
-// names connects to the name if it is the only one; several names are
-// returned with no target.
-func ResolveTarget(q, name string, hosts []HostView) (string, []string) {
-	for _, h := range hosts {
-		if h.Name == q {
-			return q, nil
-		}
-	}
-	if q == "" || name != "" || strings.ContainsAny(q, "@:") {
-		return q, nil
+// ExplicitAddress reports an IP literal or a target with a login or port.
+func ExplicitAddress(q string) bool {
+	return strings.ContainsAny(q, "@:") || net.ParseIP(q) != nil
+}
+
+// Suggestions returns similar names for the TUI when a startup target is missing.
+func Suggestions(q, name string, hosts []HostView) ([]string, bool) {
+	if q == "" || name != "" || ExplicitAddress(q) {
+		return nil, false
 	}
 	var names []string
 	for _, h := range hosts {
+		if h.Name == q {
+			return nil, false
+		}
 		if strings.Contains(strings.ToLower(h.Name), strings.ToLower(q)) {
 			names = append(names, h.Name)
 		}
 	}
-	switch len(names) {
-	case 0:
-		return q, nil
-	case 1:
-		return names[0], nil
-	}
-	return "", names
+	return names, true
 }
 
 // SavePreset updates tenant defaults (empty name) or a named preset.

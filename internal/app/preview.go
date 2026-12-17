@@ -33,16 +33,16 @@ func hop(h config.Host) Hop {
 
 // Preview resolves a target or groups without syncing SSH configuration,
 // invoking OpenSSH or reading credentials.
-func Preview(r Request, groups []string) ([]Route, error) {
+func Preview(r Request, sel Selection) ([]Route, error) {
 	f, err := config.LoadHosts(r.Tenant)
 	if err != nil {
 		return nil, err
 	}
 	names := []string{r.Target}
-	if len(groups) > 0 {
-		names = groupNames(f, groups)
-		if len(names) == 0 {
-			return nil, fmt.Errorf("no hosts in the groups %s of tenant %s", strings.Join(groups, ","), r.Tenant)
+	if sel.Active() {
+		names, err = sel.names(f, r.Tenant)
+		if err != nil {
+			return nil, err
 		}
 	}
 	routes := make([]Route, 0, len(names))

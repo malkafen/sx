@@ -32,7 +32,7 @@ func TestCommandErrors(t *testing.T) {
 	}{
 		{[]string{"-t", "lab", "--preset", "missing", "web1", "--", "uptime"}, exitNotRun, "unknown preset"},
 		{[]string{"-t", "lab", "--preset", "vpn"}, exitUsage, "needs a target"},
-		{[]string{"-t", "lab", "web", "--", "uptime"}, exitNotRun, `2 hosts match "web": web1, web2`},
+		{[]string{"-t", "lab", "web", "--", "uptime"}, exitNotRun, `"web" is not a saved host`},
 		{[]string{"-t", "nosuch", "web1", "--", "uptime"}, exitNotRun, "not found"},
 		{[]string{"-t", "lab", "-n", "x", "web1", "--", "uptime"}, exitNotRun, "not with a command"},
 		{[]string{"-t", "lab", "-g", "prod", "web1", "--", "uptime"}, exitNotRun, "not with a command"},
@@ -234,6 +234,13 @@ func TestRun(t *testing.T) {
 		}
 	}
 	var out, errOut bytes.Buffer
+	for _, flags := range [][]string{{"--json"}, {"--dry-run", "--json"}} {
+		args := append([]string{"run", "-t", "lab", "--regex", "web|web[12]"}, flags...)
+		if code := run(append(args, "--", "uptime"), &out, &errOut); code != 0 || !strings.Contains(out.String(), "web1") || !strings.Contains(out.String(), "web2") || strings.Contains(out.String(), "db1") {
+			t.Fatalf("regex: %d %s %s", code, out.String(), errOut.String())
+		}
+		out.Reset()
+	}
 	code := run([]string{"run", "-t", "lab", "-g", "web", "--", "uptime"}, &out, &errOut)
 	o := out.String()
 	if code != 0 || !strings.Contains(o, "web1 | on lab.web1: uptime\n") || !strings.Contains(o, "web1 | no newline\n") ||
@@ -348,6 +355,12 @@ func TestRun(t *testing.T) {
 		code int
 		err  string
 	}{
+		{[]string{"run", "-t", "lab", "--regex", "web1)|db(", "--", "x"}, exitUsage, "bad value"},
+		{[]string{"run", "-t", "lab", "--regex", "[", "--", "x"}, exitUsage, "bad value"},
+		{[]string{"run", "--regex", "", "--", "x"}, exitUsage, "bad value"},
+		{[]string{"run", "--regex", "web", "-g", "web", "--", "x"}, exitUsage, "choose"},
+		{[]string{"run", "--regex", "web", "web1", "--", "x"}, exitUsage, "needs --"},
+		{[]string{"run", "-t", "lab", "--regex", "web", "--", "x"}, exitNotRun, "no hosts match"},
 		{[]string{"run", "-t", "lab", "web1"}, exitUsage, "a command is needed"},
 		{[]string{"run", "-t", "lab", "-g", "web"}, exitUsage, "a command is needed"},
 		{[]string{"run", "-t", "lab", "-g", "web", "web1", "--", "x"}, exitUsage, "-g goes without a target"},
@@ -408,7 +421,7 @@ func TestCp(t *testing.T) {
 		}
 	}
 	var out, errOut bytes.Buffer
-	code := run([]string{"cp", "-t", "lab", "-r", "./a:b", "dir", "db:/tmp/x"}, &out, &errOut)
+	code := run([]string{"cp", "-t", "lab", "-r", "./a:b", "dir", "db1:/tmp/x"}, &out, &errOut)
 	if code != 5 || !strings.HasSuffix(out.String(), " -r -- ./a:b dir lab.db1:/tmp/x\n") {
 		t.Fatalf("exit %d, out %q, err %q", code, out.String(), errOut.String())
 	}
@@ -425,7 +438,7 @@ func TestCp(t *testing.T) {
 		{[]string{"cp", "-t", "lab", "a"}, exitUsage, "a source and a target"},
 		{[]string{"cp", "-t", "lab", "a", "b"}, exitUsage, "no remote path"},
 		{[]string{"cp", "-x", "a", "b"}, exitUsage, "sx cp: unknown option -x\nusage: sx cp"},
-		{[]string{"cp", "-t", "lab", "a", "web:/x"}, exitNotRun, `2 hosts match "web"`},
+		{[]string{"cp", "-t", "lab", "a", "web:/x"}, exitNotRun, `"web" is not a saved host`},
 		{[]string{"cp", "-t", "lab", "a", "u@192.0.2.9:/x"}, exitNotRun, "not a saved host"},
 		{[]string{"cp", "-t", "lab", "web1:/a", "db1:/b"}, exitNotRun, "one remote host per copy"},
 	} {
@@ -496,6 +509,27 @@ func TestPresetCLI(t *testing.T) {
 		var out, stderr bytes.Buffer
 		if code := run(strings.Fields(line), &out, &stderr); code != 0 || !strings.Contains(out.String(), "User=deploy") || !strings.Contains(out.String(), "ProxyJump=lab.gateway") {
 			t.Errorf("%s: exit %d, %s %s", line, code, out.String(), stderr.String())
+		}
+	}
+}
+
+func TestMissingExactName(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("HOME", dir)
+	t.Setenv("XDG_CONFIG_HOME", dir)
+	t.Setenv("XDG_STATE_HOME", dir)
+	if err := config.SaveHosts("lab", &config.HostsFile{Hosts: []config.Host{{Name: "web10", Host: "192.0.2.1"}}}); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir)
+	for _, args := range []string{
+		"-t lab web1 -- uptime", "run -t lab web1 -- uptime", "run -t lab --json web1 -- uptime",
+		"run -t lab --dry-run web1 -- uptime", "cp -t lab file web1:/tmp/",
+		"run -t lab WEB10 -- uptime", "run -t lab missing -- uptime",
+	} {
+		var out, stderr bytes.Buffer
+		if code := run(strings.Fields(args), &out, &stderr); code != 2 || out.Len() != 0 || !strings.Contains(stderr.String(), "not a saved host") {
+			t.Errorf("%s: exit %d, %s %s", args, code, out.String(), stderr.String())
 		}
 	}
 }

@@ -38,15 +38,7 @@ func runCommand(t, preset, target string, args []string, timeout time.Duration, 
 		fmt.Fprintln(stderr, "sx:", err)
 		return exitNotRun
 	}
-	hosts, err := app.Hosts(t)
-	if err != nil {
-		return fail(err)
-	}
-	q, names := app.ResolveTarget(target, "", hosts)
-	if len(names) > 1 {
-		return fail(fmt.Errorf("%d hosts match %q: %s", len(names), target, strings.Join(names, ", ")))
-	}
-	s, err := app.Prepare(app.Request{Tenant: t, Preset: preset, Target: q, Args: args})
+	s, err := app.Prepare(commandRequest(t, preset, target, args))
 	if err != nil {
 		return fail(err)
 	}
@@ -114,4 +106,8 @@ func askPasswords(t string, hosts []string) (map[string]string, error) {
 		}
 		fmt.Fprintf(tty, "sx: wrong master password, attempts left: %d\n", app.MaxMasterAttempts-attempt)
 	}
+}
+
+func commandRequest(t, preset, target string, args []string) app.Request {
+	return app.Request{Tenant: t, Preset: preset, Target: target, Args: args, SavedOnly: !app.ExplicitAddress(target)}
 }

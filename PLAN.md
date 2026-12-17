@@ -85,7 +85,7 @@ The person opts in per pane or tab, sees it, and the agent only reads.
 ```
 sx [-t tenant] [--preset name] [-f filter] [-n name] [-g groups] [target [ssh options] [-- command]]
 sx -l [--json] [-t tenant] [filter]
-sx run [--dry-run] [-t tenant] [--preset name] [--json|--ndjson] [-T time] [-M size] [-P n] (target [ssh options] | -g groups) -- command
+sx run [--dry-run] [-t tenant] [--preset name] [--json|--ndjson] [-T time] [-M size] [-P n] (target [ssh options] | -g groups | --regex pattern) -- command
 sx cp [-t tenant] [--preset name] [-r] [-p] source... target
 
   -t, --tenant <t>   tenant (default: the last used one, else global);
@@ -94,7 +94,7 @@ sx cp [-t tenant] [--preset name] [-r] [-p] source... target
   -n, --name <name>  name to save a new address under (default: the address)
   -g, --groups <g>   comma-separated groups: a new address is saved with them, a
                      saved host gets the missing ones; only after a successful login
-  target             saved host (web1), a unique part of its name (web), or address [user@]host[:port]:
+  target             exact saved name or explicit address (IP, user@host, host:port or -n):
                      connect at once, then open the TUI on that host
   -- command         with a target: run once without the TUI (no tty needed), exit with
                      ssh's code; new addresses are not saved; exit 2 if sx fails first;
@@ -118,6 +118,8 @@ host, cut at a UTF-8 character, the rest dropped while the command runs on. -g g
 time (10), no stdin, ssh questions refused, one master password for all (tty or SX_MASTER).
 --dry-run resolves the same destinations and jumps without generating ssh_config,
 calling ssh or unlocking the vault. Only explicit route fields are serialized.
+Missing names never connect automatically. The TUI offers suggestions. For commands,
+--regex selects full saved names with a Go regexp and uses group semantics.
 Group preparation reuses the tenant settings and SSH base arguments within one invocation.
 Lines prefixed "name | ". Exit 0 if all exited 0, else 1 (2: nothing ran). Usage error
 (64): --json as a word of the command (a quoted command passes it on), or a long sx run

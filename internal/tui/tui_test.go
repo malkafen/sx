@@ -581,29 +581,14 @@ func TestStartTargetAndNewTenant(t *testing.T) {
 	}
 }
 
-func TestResolveTarget(t *testing.T) {
-	var hs []app.HostView
-	for _, n := range []string{"web-frontend", "web-backend", "db1", "Web"} {
-		hs = append(hs, app.HostView{Host: config.Host{Name: n, Host: "10.0.1.15"}})
+func TestStartTargetSingleSuggestion(t *testing.T) {
+	setup(t, "lab")
+	if err := app.AddHost("lab", config.Host{Name: "web10", Host: "192.0.2.1"}); err != nil {
+		t.Fatal(err)
 	}
-	for _, c := range []struct {
-		q, name, target string
-		matches         []string
-	}{
-		{q: "db1", target: "db1"}, // exact name
-		{q: "Web", target: "Web"}, // exact name wins over substring
-		{q: "db", target: "db1"},  // unique substring
-		{q: "FRONT", target: "web-frontend"},
-		{q: "web", matches: []string{"web-frontend", "web-backend", "Web"}},
-		{q: "web", name: "new", target: "web"},      // -n: new address
-		{q: "web@10.0.1.1", target: "web@10.0.1.1"}, // address
-		{q: "10.0.1.15:2222", target: "10.0.1.15:2222"},
-		{q: "ops", target: "ops"}, // no match: new address
-	} {
-		target, matches := app.ResolveTarget(c.q, c.name, hs)
-		if target != c.target || strings.Join(matches, ",") != strings.Join(c.matches, ",") {
-			t.Errorf("ResolveTarget(%q, %q) = %q, %v; want %q, %v", c.q, c.name, target, matches, c.target, c.matches)
-		}
+	m := New(Options{Tenant: "lab", Target: "web1"}).(*model)
+	if cmd := m.startTarget(); cmd != nil || m.conn != nil || !strings.Contains(m.status, "not found") || m.filter.Value() != "web1" {
+		t.Fatalf("unexpected connection or status: %s", m.status)
 	}
 }
 
@@ -619,7 +604,7 @@ func TestStartTargetSeveralMatches(t *testing.T) {
 	tm.Quit()
 	tm.WaitFinished(t, finalOpt())
 	out := tm.FinalModel(t).(*model)
-	if out.status != `2 hosts match "web": choose one, or use user@web for a new address` || !out.isErr {
+	if out.status != `host "web" not found; use user@web for a new address` || !out.isErr {
 		t.Fatalf("status %q", out.status)
 	}
 	if out.filter.Value() != "web" || len(out.shown) != 2 || out.conn != nil {

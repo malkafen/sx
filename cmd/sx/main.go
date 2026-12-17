@@ -26,11 +26,11 @@ const usage = `usage: sx [-t tenant] [--preset name] [-f filter] [-n name] [-g g
        sx [-t tenant] [--preset name] target [ssh-options] -- command
        sx -l [--json] [-t tenant] [filter]
        sx run [--dry-run] [-t tenant] [--preset name] [--json|--ndjson] [-T time] [-M size] [-P n]
-              (target | -g groups) -- command
+              (target | -g groups | --regex pattern) -- command
        sx cp [-t tenant] [--preset name] [-r] [-p] source... target
 
-Terminal UI for SSH hosts. A target is a saved host, a unique part of its
-name, or a new [user@]host[:port], saved after the login. With -- command
+Terminal UI for SSH hosts. Use an exact saved name or an explicit
+address (IP, user@host or host:port), saved after the login. With -- command
 sx runs it once without the TUI and exits with its code.
 
       --preset <name>  use a connection preset of this tenant
