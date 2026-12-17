@@ -77,3 +77,18 @@ func TestCursorOut(t *testing.T) {
 		t.Fatalf("restore %q", got)
 	}
 }
+
+func TestListFrameClearsBelowBorder(t *testing.T) {
+	setup(t, "lab")
+	m := New(Options{Tenant: "lab"}).(*model)
+	for _, h := range []int{24, 11, 9} {
+		sized(m, 60, h)
+		v := m.View()
+		if got := strings.Count(v, "\n") + 1; got != h {
+			t.Fatalf("frame has %d rows, want %d", got, h)
+		}
+		if h > 9 && !strings.HasSuffix(v, "\n") {
+			t.Fatal("no blank row below the bottom border")
+		}
+	}
+}

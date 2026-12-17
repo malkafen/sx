@@ -20,6 +20,9 @@
 | F1, `?` | all keys |
 | Esc | clear the filter, unmark, close a window, quit |
 
+When space permits, the row below the frame stays blank so that clearing a previous
+session leaves the bottom border intact.
+
 The list has the focus: letters do not filter, they are commands; press `/` first to type or
 paste into the search line.
 

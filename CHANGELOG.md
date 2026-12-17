@@ -26,6 +26,8 @@ history.
   Pane output alone no longer makes sx check every tab for layout changes.
 - If the newest snapshot is damaged, sx saves the recovered layout again before
   cleanup can discard the only readable copy.
+- Keep the lower-right corner of the host list and dialogs visible after a resize
+  or a switch from a session.
 - A short SSH alias such as `lab.web` can no longer redirect a connection to
   another tenant's host when `web` exists in `lab`.
 - An empty target in a command can no longer select the only saved host of a tenant.
