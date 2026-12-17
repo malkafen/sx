@@ -28,7 +28,8 @@ with `restore_text: true` (below).
   `restored 2 tabs · 3 of 3 panes connected`; it goes away after a few seconds, also when some
   panes did not connect.
 - A saved host deleted or renamed since is not tried as an address: its pane says
-  `web1: host not found · r reconnect · enter close`.
+  `web1: host not found · r reconnect · enter close`. This also applies to reconnecting
+  a disconnected pane before restarting sx.
 - A pane that ran a remote command (`sx web1 -- reboot`) is never run again by itself: `r`
   runs it on purpose.
 - A target on the command line that starts sx (`sx web1`), and `sx` command lines given

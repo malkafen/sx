@@ -293,6 +293,30 @@ func TestRestoreOpenQueueAcceptsRequestsDuringConfirmation(t *testing.T) {
 	}
 }
 
+func TestReconnectDeletedHost(t *testing.T) {
+	setup(t, "lab")
+	const name = "lost.example.com"
+	if err := app.AddHost("lab", config.Host{Name: name, Host: "192.0.2.17"}); err != nil {
+		t.Fatal(err)
+	}
+	s, err := app.Prepare(app.Request{Tenant: "lab", Target: name})
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := New(Options{Tenant: "lab"}).(*model)
+	t.Cleanup(m.shutdown)
+	p := &pane{s: s, done: true}
+	if err := app.RemoveHost("lab", name); err != nil {
+		t.Fatal(err)
+	}
+	if cmd := m.reconnect(p); cmd != nil || !p.missing || m.conn != nil || m.batch != nil || m.status != name+": host not found" {
+		t.Fatalf("missing %v, status %q", p.missing, m.status)
+	}
+	if _, err := app.Prepare(s.Retry()); err == nil {
+		t.Fatal("retry accepted the deleted name as an address")
+	}
+}
+
 // TestRestoreHostGone: a restored pane of a saved host deleted since stays
 // with a hint instead of trying its name as an address; an address saved
 // as such connects; the final status counts the connected panes.

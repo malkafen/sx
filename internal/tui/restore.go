@@ -237,11 +237,9 @@ func (m *model) begin() tea.Cmd {
 // requests wait for them.
 func (m *model) restoring() bool { return m.redo != nil || m.batch != nil && m.batch.keep }
 
-// hostGone: a restored pane of a saved host that its tenant no longer has;
-// the name is not tried as an address.
 func hostGone(p *pane) bool {
 	r := p.s.Retry()
-	return p.s.Restored() && p.s.NamedHost() && !app.HostExists(r.Tenant, r.Target)
+	return p.s.NamedHost() && !app.HostExists(r.Tenant, r.Target)
 }
 
 // nextOpen opens what waits while nothing connects: the start target, then
