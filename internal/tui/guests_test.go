@@ -274,6 +274,15 @@ func TestGuestMultiInput(t *testing.T) {
 	if !web.own()[0].sync || !q.sync || agent.sync {
 		t.Fatal("a on a guest does not mark the own panes only")
 	}
+	m.prefixCmd(digitKey("a"))
+	agent.sync = true
+	m.prefixCmd(digitKey("a"))
+	if m.status != "multi-input: 2 panes, not this one" {
+		t.Fatalf("guest status: %q", m.status)
+	}
+	if got := web.targets(); len(got) != 1 || got[0] != agent {
+		t.Fatalf("guest targets: %v", got)
+	}
 }
 
 // TestGuestTile: tiling a tab lays out the panes of its own and keeps the

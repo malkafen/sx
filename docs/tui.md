@@ -202,7 +202,8 @@ not hidden that way, unpin it by choosing it in the `G` list. Closing the pane i
 removes it everywhere.
 Multi-input, `&`, agent access to a tab and the saved layout
 (see [Restore](restore.md)) take a tab's own panes only: a restart brings the panes back in
-their own tabs, without guests or pins.
+their own tabs, without guests or pins. With a guest focused, prefix `a` marks the
+tab's own panes and reports `not this one`. Only the guest receives your input.
 
 Passthrough: prefix F12 sends all keys, including the prefix, to the focused pane, useful for
 tmux on the remote host. Plain F12 returns to sx keys. The setting follows the pane when you
