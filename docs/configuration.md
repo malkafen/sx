@@ -1,4 +1,4 @@
-# Files and configuration
+# SSH host configuration and password vault
 
 ```
 ~/.config/sx/config.yaml             last tenant, prefix, detach, stats, osc52, renumber_tabs, close_to_last, restore, share_listen

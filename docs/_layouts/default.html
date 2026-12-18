@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  {% assign home = '/' | absolute_url %}
+  {% assign canonical = page.url | replace: 'index.html', '' | absolute_url %}
+  {% assign description = site.descriptions[page.name] %}
+  {% capture title %}{% if canonical == home %}sx - {{ page.title }}{% else %}{{ page.title }} | sx{% endif %}{% endcapture %}
+  <title>{{ title | escape }}</title>
+  <meta name="description" content="{{ description | escape }}">
+  <link rel="canonical" href="{{ canonical }}">
+  <meta property="og:title" content="{{ title | escape }}">
+  <meta property="og:description" content="{{ description | escape }}">
+  <meta property="og:url" content="{{ canonical }}">
+  <meta property="og:type" content="website">
+  <meta property="og:image" content="{{ '/demo.gif' | absolute_url }}">
+  <meta property="og:image:alt" content="Three SSH sessions side by side in sx">
+  <link rel="stylesheet" href="{{ '/style.css' | relative_url }}">
+  {% if canonical == home %}
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    "name": "sx",
+    "url": {{ home | jsonify }},
+    "description": {{ description | jsonify }},
+    "operatingSystem": ["Linux", "macOS"],
+    "applicationCategory": "DeveloperApplication",
+    "license": "https://www.apache.org/licenses/LICENSE-2.0",
+    "downloadUrl": "https://github.com/malkafen/sx/releases/latest",
+    "offers": {"@type": "Offer", "price": 0, "priceCurrency": "USD"}
+  }
+  </script>
+  {% endif %}
+</head>
+<body>
+  <header>
+    <nav aria-label="Main">
+      <a class="logo" href="{{ home }}" aria-label="sx home">sx</a>
+      <a href="{{ home }}#guides">Guides</a>
+      <a href="{{ home }}#reference">Reference</a>
+      <a href="https://github.com/malkafen/sx">GitHub</a>
+    </nav>
+  </header>
+  <main>{{ content }}</main>
+  <footer>
+    <a href="{{ home }}#install">Install sx</a>
+    <a href="https://github.com/malkafen/sx/releases">Releases</a>
+    <a href="{{ '/sitemap.xml' | relative_url }}">Sitemap</a>
+    <a href="{{ '/llms.txt' | relative_url }}">llms.txt</a>
+    <a href="https://github.com/malkafen/sx/blob/main/docs/{{ page.path }}">Source</a>
+  </footer>
+</body>
+</html>

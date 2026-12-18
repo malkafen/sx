@@ -1,8 +1,10 @@
-# sx - SSH manager and TUI for humans and AI agents
+# sx - SSH connection manager and TUI for Linux and macOS
 
 **sx** is an open-source SSH connection manager for Linux and macOS. Find a host in
 the terminal UI, open a shell in a tab or split pane, and use the same saved name
 in a script or an AI coding agent. One Go binary uses your system OpenSSH client.
+
+[Install](#install) · [SSH guides](docs/index.md#guides) · [CLI reference](docs/cli.md) · [Keyboard shortcuts](docs/tui.md)
 
 - **SSH TUI** — Search hosts by name, group or note. Open several servers side by
   side, detach and reconnect. Keep projects in separate tenants.
@@ -26,7 +28,6 @@ sx run web1 -- uptime           # return the remote exit code
 sx run -g web --ndjson -- df -h # stream one result per host
 ```
 
-[Install](#install) · [TUI keys](docs/tui.md) · [CLI reference](docs/cli.md) ·
 [Agent instructions](#for-ai-agents) · [Documentation index for agents](llms.txt)
 
 ## Install
@@ -126,6 +127,14 @@ sx -l --json                         the same as JSON, for scripts and AI agents
 Set a different SSH login per tenant with **ctrl+t → connection defaults & presets**.
 Save routes such as `vpn` there and use `web1 @vpn` in the search line or
 `sx --preset vpn web1` on the command line. See [connection presets](docs/configuration.md#connection-defaults-and-presets).
+
+## SSH guides
+
+- [Open multiple SSH sessions in tabs and split panes](docs/ssh-tabs.md)
+- [Run commands on multiple servers and compare output](docs/parallel-ssh.md)
+- [Import ~/.ssh/config and copy files through a ProxyJump bastion](docs/ssh-config.md)
+- [Share a read-only SSH terminal with an AI coding agent](docs/ssh-agents.md)
+- [Handle SSH errors and timeouts in scripts and CI](docs/ssh-scripts.md)
 
 ## Documentation
 

@@ -1,4 +1,4 @@
-# tmux
+# Using tmux over SSH and running sx inside tmux
 
 ## tmux on the remote host
 

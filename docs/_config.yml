@@ -1,0 +1,35 @@
+title: sx
+url: https://malkafen.github.io
+baseurl: /sx
+repository: malkafen/sx
+theme: null
+plugins:
+  - jekyll-relative-links
+  - jekyll-sitemap
+exclude:
+  - demo/
+  - "*.mp4"
+  - releasing.md
+optional_front_matter:
+  remove_originals: true
+titles_from_headings:
+  strip_title: false
+defaults:
+  - scope:
+      path: ""
+      type: pages
+    values:
+      layout: default
+
+descriptions:
+  index.md: Manage SSH connections on Linux and macOS with sx. Search hosts, open split panes, run commands in parallel and share a read-only terminal with an AI agent.
+  ssh-tabs.md: Open several SSH sessions in one terminal, broadcast input to selected panes and return to a running session after closing the terminal.
+  parallel-ssh.md: Run a command on multiple servers with sx run. Preview the host list, compare output, limit concurrency and stream one JSON result per host.
+  ssh-config.md: Import OpenSSH hosts into sx, connect through a ProxyJump bastion and reuse the same route for SSH commands and SCP file transfers.
+  ssh-agents.md: Share one SSH pane with a local AI coding agent using Unison. Check what the agent can read, pause before sensitive output and revoke the link.
+  ssh-scripts.md: Use SSH in shell scripts and CI without a terminal. Check host keys, handle exit codes and timeouts, and detect failed hosts in JSON output.
+  cli.md: Look up sx command syntax, host selection, parallel execution, dry runs, JSON and NDJSON results, file transfers and exit codes.
+  tui.md: Find sx keyboard shortcuts for host search, SSH tabs, split panes, scrollback, clipboard, reconnecting and read-only terminal sharing.
+  configuration.md: Configure SSH keys, jump hosts, connection presets, per-tenant defaults and the encrypted password vault in sx.
+  restore.md: Learn what sx saves in encrypted snapshots, how SSH panes reconnect after a restart and when to enable scrollback recovery.
+  tmux.md: Pass the prefix key to remote tmux over SSH or run sx inside tmux. Configure mouse support, clipboard integration and focus events.

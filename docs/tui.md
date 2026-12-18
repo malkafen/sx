@@ -1,4 +1,4 @@
-# Terminal UI
+# SSH terminal UI and keyboard shortcuts
 
 ## Host list
 
