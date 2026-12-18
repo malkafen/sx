@@ -6,6 +6,10 @@ history.
 
 ## [Unreleased]
 
+### Added
+
+- SSH guides for split panes, parallel commands, jump hosts, read-only agent access and CI.
+
 ## [0.48.0] - 2026-12-17
 
 ### Added

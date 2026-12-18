@@ -1,4 +1,4 @@
-# Restoring tabs after a restart
+# Restoring SSH tabs and panes after a restart
 
 sx saves its tabs and panes, like tmux-resurrect with tmux-continuum, and brings them back
 the next time it starts, also after a reboot. What is saved: every tab with its tenant, number,

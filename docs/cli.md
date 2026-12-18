@@ -1,4 +1,4 @@
-# Command line
+# sx CLI reference for SSH and SCP
 
 ```
 sx [-t tenant] [--preset name] [-f filter] [-n name] [-g groups] [target [ssh options]]

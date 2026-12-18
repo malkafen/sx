@@ -10,10 +10,20 @@ Choose a workflow based on who controls the session.
 
 The examples use a tenant called lab and a group called web. Tenants organize hosts. They do not enforce access controls. The vault master password can unlock saved credentials across all tenants.
 
+## Guides
+
+- [Multiple SSH sessions](https://raw.githubusercontent.com/malkafen/sx/main/docs/ssh-tabs.md) — Split panes, broadcast input and detach.
+- [Parallel SSH](https://raw.githubusercontent.com/malkafen/sx/main/docs/parallel-ssh.md) — Preview targets, compare results and stream NDJSON.
+- [OpenSSH config](https://raw.githubusercontent.com/malkafen/sx/main/docs/ssh-config.md) — Import ProxyJump routes and copy files through a bastion.
+- [Read-only terminal sharing](https://raw.githubusercontent.com/malkafen/sx/main/docs/ssh-agents.md) — Share one pane with an AI agent and revoke access.
+- [SSH in CI](https://raw.githubusercontent.com/malkafen/sx/main/docs/ssh-scripts.md) — Preserve failure status when processing JSON.
+
 ## Documentation
 
 - [Project and installation](https://github.com/malkafen/sx#install) — Homebrew, release binaries and Go.
 - [SSH command reference](https://raw.githubusercontent.com/malkafen/sx/main/docs/cli.md) — Exact targets, parallel SSH, result formats, timeouts, exit codes and SCP.
 - [Terminal UI and Unison](https://raw.githubusercontent.com/malkafen/sx/main/docs/tui.md) — Key bindings, session management and the read-only HTTP API.
 - [Configuration](https://raw.githubusercontent.com/malkafen/sx/main/docs/configuration.md) — Host groups, presets, jump hosts, SSH keys and password vault.
+- [Session recovery](https://raw.githubusercontent.com/malkafen/sx/main/docs/restore.md) — Restore a saved layout after a restart.
+- [tmux](https://raw.githubusercontent.com/malkafen/sx/main/docs/tmux.md) — Key passthrough, mouse and clipboard.
 - [Release notes](https://github.com/malkafen/sx/releases) — Shipped features and downloads. The documentation on main may describe unreleased flags.

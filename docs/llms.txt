@@ -1,0 +1,14 @@
+---
+layout: null
+---
+# sx - SSH connection manager for Linux and macOS
+
+> sx uses system OpenSSH for interactive sessions and command-line automation. Unison provides read-only access to shared terminal output.
+
+## Documentation
+{% assign pages = site.pages | sort: "name" -%}
+{% for doc in pages -%}
+{% if site.descriptions[doc.name] -%}
+- [{{ doc.title }}]({{ doc.url | replace: 'index.html', '' | absolute_url }}) — {{ site.descriptions[doc.name] }}
+{% endif -%}
+{% endfor -%}
