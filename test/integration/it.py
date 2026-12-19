@@ -16,7 +16,7 @@ fails = 0
 ANSI = re.compile(r"\x1b\[[0-9;?<>=]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(\x07|\x1b\\)|\x1b[()][0-9A-Za-z]|\x1b[=>78DEHM]")
 
 UP, DOWN, ENTER, TAB, STAB = "\x1b[A", "\x1b[B", "\r", "\t", "\x1b[Z"
-CTRL = {c: chr(ord(c) - 96) for c in "adeptsxy"}
+CTRL = {c: chr(ord(c) - 96) for c in "adepqtsxy"}
 
 
 def ok(cond, what, extra=""):
@@ -149,6 +149,10 @@ t.send("echo NOUP-$((5+5))" + ENTER)
 ok(t.expect(r"NOUP-10"), "the wheel sent no arrow key to ssh")
 t.send("\x02" + "m")  # ctrl+b m: the host list, the session stays open
 ok(t.expect(r"enter opens the host in a new tab"), "prefix m shows the list")
+t.esc()
+t.send("echo ESC-$((2+3))" + ENTER)
+ok(t.expect(r"ESC-5"), "esc returns to the live session")
+t.send("\x02" + "m")
 t.send("\x02" + "1")
 t.send("echo TAB-$((1+2))" + ENTER)
 ok(t.expect(r"TAB-3"), "prefix 1 returns to the live session")
@@ -259,8 +263,8 @@ t.send("/bastion" + ENTER + ENTER)  # lab/bastion: stored password, master remem
 ok(t.expect(r"pwuser@bastion:~\$|\$ $", 20), "lab/bastion with the stored password, no prompts")
 t.send("exit" + ENTER)
 ok(t.expect(r"bastion closed"), "back from lab/bastion")
-t.esc()
-ok(t.wait() == 0, "esc quits with 0")
+t.send(CTRL["q"])
+ok(t.wait() == 0, "ctrl+q quits with 0")
 ok("current: lab" in open(f"{CFG}/config.yaml").read(), "last tenant remembered")
 
 # --- start with -t (new tenant) and -n: connects, saved under the name ---
@@ -271,7 +275,7 @@ ok(t.expect(r"keyuser@bastion:~\$|\$ $", 20), "-t/-n target: logged in")
 t.send("exit" + ENTER)
 ok(t.expect(r"saved as jump"), "saved under -n name")
 ok("name: jump" in hosts("ops"), "ops/jump in hosts.yaml", hosts("ops"))
-t.esc()
+t.send(CTRL["q"])
 ok(t.wait() == 0, "quit")
 
 

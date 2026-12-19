@@ -17,6 +17,44 @@ import (
 
 func digitKey(s string) tea.KeyMsg { return tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(s)} }
 
+func TestHostListEsc(t *testing.T) {
+	m, mk := guestModel(t)
+	esc := tea.KeyMsg{Type: tea.KeyEsc}
+	if cmd := m.key(esc); cmd != nil || m.ov != nil {
+		t.Fatal("esc tried to quit without tabs")
+	}
+	first, second := mk("first", "app1"), mk("second", "app1")
+	m.switchTab(m.tabIndex(second))
+	m.switchTab(m.tabIndex(first))
+	m.switchTab(0)
+	m.filter.SetValue("web")
+	m.toggleMark("web")
+	m.Update(esc)
+	if m.filter.Value() != "" || len(m.marked) != 1 || m.tab() != nil {
+		t.Fatal("esc should clear the filter first")
+	}
+	m.Update(esc)
+	if len(m.marked) != 0 || m.tab() != nil {
+		t.Fatal("esc should clear marks before leaving the list")
+	}
+	m.Update(esc)
+	if m.tab() != first || m.ov != nil {
+		t.Fatal("esc did not return to the last viewed tab")
+	}
+	m.switchTab(0)
+	m.dropTab(first)
+	m.Update(esc)
+	if m.tab() != second {
+		t.Fatal("esc did not skip the closed tab")
+	}
+	m.switchTab(0)
+	m.enterTenant("app2")
+	m.Update(esc)
+	if m.tab() != nil || m.ov != nil || m.tenant != "app2" {
+		t.Fatal("esc left the current tenant's host list")
+	}
+}
+
 func TestSwitchTabCancelsSplit(t *testing.T) {
 	m, mk := guestModel(t)
 	first, second := mk("first", "app1"), mk("second", "app1")

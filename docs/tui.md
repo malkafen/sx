@@ -18,7 +18,8 @@
 | ctrl+t | switch, create or delete tenants, edit [connection defaults and presets](configuration.md#connection-defaults-and-presets), change or lock the master password |
 | ctrl+x | import `~/.ssh/config`, add the Include to `~/.ssh/config`, diagnostics |
 | F1, `?` | all keys |
-| Esc | clear the filter, unmark, close a window, quit |
+| Esc | close a window, clear the filter or unmark hosts. Otherwise return to the last tab viewed in this tenant, or stay on the list if there is none |
+| ctrl+q / ctrl+c | quit sx. If sessions are open, confirm with `y` |
 
 When space permits, the row below the frame stays blank so that clearing a previous
 session leaves the bottom border intact. The host list and dialogs need 18 columns
@@ -290,7 +291,7 @@ read earlier output or to see the output in a one-row pane. A dropped connection
 with 255 after login) also keeps the pane. The message
 `web1: connection lost (timeout) · r reconnect · enter close` includes ssh's
 reason in short (`closed by remote host`, `timeout`, `broken pipe`, …). `r` connects to the
-same host again, with the same options, in the same pane. Esc on the host list asks before closing open sessions.
+same host again, with the same options, in the same pane.
 
 Detach, as in tmux or dtach: sx runs in the background (a server on
 `$XDG_RUNTIME_DIR/sx/server.sock`, the user's alone), the terminal only shows it. Prefix `d`
@@ -299,7 +300,7 @@ attaches again from any terminal (another attached terminal is detached then). A
 that takes no output for 10 seconds (its connection hung) is detached too, so the sessions go
 on and another terminal can attach. `sx web1`,
 `sx -t lab` or `sx -f prod` with sx already running opens that in the running sx. Quitting sx
-(Esc on the host list) ends the server and all live sessions. Panes showing the output
+(ctrl+q on the host list) ends the server and all live sessions. Panes showing the output
 of completed commands receive no further signals. sx started inside a local shell of sx
 runs on its own, without the server. `detach: false` in `config.yaml` turns this off: then
 closing the terminal (SIGHUP) closes the sessions without asking and restores the terminal; a
