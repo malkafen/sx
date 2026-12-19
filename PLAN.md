@@ -168,7 +168,8 @@ work without one.
 | ctrl+t | tenants, connection defaults and presets, vault and master password |
 | ctrl+x | tools: import `~/.ssh/config`, add the Include to `~/.ssh/config`, diagnostics (doctor) |
 | F1, ? | key help (`?` not in the search line) |
-| Esc | clear the filter / unmark / close a form / quit |
+| Esc | close a form / clear the filter / unmark / return to the last viewed tab of the current tenant |
+| ctrl+q / ctrl+c | quit sx from the host list or search line |
 
 Every menu overlay (tenants, tools, tabs, password) uses the same keys: ↑ ↓ / `j` `k` /
 ctrl+k ctrl+j / shift+Tab Tab move (wrapping), `g` `G` / Home End first / last, Enter
@@ -472,7 +473,7 @@ status line. The prefix key shows the load at once. Messages are short: `X close
 - ssh prompts in a running session (e.g. a second password through ProxyJump) still open TUI
   windows.
 - Keys typed while a login completes go to the new session (not the prefix and its command).
-- Quit (Esc/ctrl+c on the list) with live sessions asks `N ssh sessions are open. Close and
+- Quit (ctrl+q/ctrl+c on the list) with live sessions asks `N ssh sessions are open. Close and
   quit? [y/N]`; the sessions are closed and still recorded in history.
 - Closing a session (pane/tab `x`/`&`, quit) sends SIGHUP to ssh's process group so it shuts
   down the connection on its own; only if it is still around after ~500ms does sx SIGKILL the
@@ -487,7 +488,8 @@ stacked ones, joined with `┼ ├ ┤ ┬ ┴` from a cell grid; border cells n
 (diagonals included) are green (114). Exit marks stay in the tab bar and the pane's last line. Every pane's virtual terminal and pty get the size of its area.
 
 - Space in the list marks hosts (in the search line it is typed). Enter opens the marked hosts in one new
-  tab as an even grid (`ceil(sqrt(n))` columns). Esc: filter, then marks, then quit.
+  tab as an even grid (`ceil(sqrt(n))` columns). Esc clears the filter, then the marks, then
+  returns to the most recently viewed tab still open in this tenant, if any.
 - Prefix `%` / `"` shows the list in pick mode (`new pane in TAB`); Enter splits the focused
   pane right / below with the chosen host, several marked hosts are tiled into the tab.
   Esc returns to the tab.

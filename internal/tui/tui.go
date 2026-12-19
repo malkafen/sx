@@ -765,7 +765,7 @@ func (m *model) key(k tea.KeyMsg) tea.Cmd {
 		return m.paste()
 	case "!":
 		return m.openLocal()
-	case "ctrl+c":
+	case "ctrl+q", "ctrl+c":
 		return m.quit()
 	case "/":
 		m.search(true)
@@ -780,7 +780,7 @@ func (m *model) key(k tea.KeyMsg) tea.Cmd {
 		case m.picking != nil:
 			m.cancelPick()
 		default:
-			return m.quit()
+			m.switchTab(m.lastSeenTab())
 		}
 		return nil
 	case " ":
@@ -961,7 +961,7 @@ func (m *model) searchKey(k tea.KeyMsg) (cmd tea.Cmd, done bool) {
 		m.apply()
 		m.search(false)
 		return nil, true
-	case "up", "down", "ctrl+k", "ctrl+j", "pgup", "pgdown", "tab", "shift+tab", "f1", "ctrl+c",
+	case "up", "down", "ctrl+k", "ctrl+j", "pgup", "pgdown", "tab", "shift+tab", "f1", "ctrl+q", "ctrl+c",
 		"ctrl+a", "ctrl+e", "ctrl+y", "ctrl+d", "ctrl+p", "ctrl+t", "ctrl+x":
 		return nil, false
 	}
@@ -1604,7 +1604,8 @@ tab shift+tab next / previous tenant
 ctrl+t        tenants, connection defaults & presets, vault master password
 ctrl+x        tools: import ~/.ssh/config, Include in ~/.ssh/config, doctor
 f1, ?         this help (? not in the search line)
-esc           clear the filter / unmark / close / quit
+esc           clear the filter / unmark / close / return to the last tab
+ctrl+q        quit (asks before closing live sessions)
 
 menus (tenants, tools, tabs): ↑↓ j k move, g G first / last, enter choose,
 esc q close; windows like this one: j k, pgup pgdn, ctrl+u ctrl+d, g G
@@ -1867,9 +1868,15 @@ func (m *model) listView() string {
 	if len(m.shown) != len(m.all) {
 		right = fmt.Sprintf("%d/%d hosts", len(m.shown), len(m.all))
 	}
-	hints := "enter connect · / search · space mark · ^a add · ^e edit · ^t tenants · f1 help · esc quit"
+	hints := "enter connect · / search · space mark"
+	if m.filter.Value() != "" {
+		hints += " · esc clear"
+	} else if m.lastSeenTab() > 0 {
+		hints += " · esc last tab"
+	}
+	hints += " · ^q quit · f1 help · ^a add · ^e edit · ^t tenants"
 	if len(m.shown) == 0 && m.filter.Value() != "" {
-		hints = "/ search · esc clear"
+		hints = "/ search · esc clear · ^q quit"
 	}
 	if n := len(m.marked); n > 0 {
 		right = fmt.Sprintf("%d marked · ", n) + right

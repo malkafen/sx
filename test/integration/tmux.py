@@ -138,7 +138,7 @@ def host(h):
     t.drain(0.5)
     t.send("exit" + ENTER)
     ok(t.expect(r"enter connect"), tag + "back to the list")
-    t.send("\x1b", 0.5)
+    t.send("\x11")
     ok(t.wait() == 0, tag + "quit")
 
 

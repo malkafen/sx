@@ -746,7 +746,9 @@ func TestHelpAndFilter(t *testing.T) {
 	tm.Type("?")
 	waitFor(t, tm, "this help")
 	key(tm, tea.KeyEsc)
-	key(tm, tea.KeyEsc)
+	tm.Type("/")
+	waitFor(t, tm, "enter back to the list")
+	key(tm, tea.KeyCtrlQ)
 	tm.WaitFinished(t, finalOpt())
 	out, _ := tm.FinalModel(t).(*model)
 	if out == nil || !strings.Contains(out.View(), "tenant: lab") {
@@ -1270,7 +1272,7 @@ func TestTabs(t *testing.T) {
 	key(tm, tea.KeyEnter)
 	waitAll(t, tm, "PROMPT$", " 1 one.shell ")
 	prefix(tm, "0")
-	key(tm, tea.KeyEsc)
+	key(tm, tea.KeyCtrlQ)
 	waitFor(t, tm, "1 ssh session is open")
 	tm.Type("y")
 	tm.WaitFinished(t, finalOpt())
@@ -1358,7 +1360,7 @@ func TestPanes(t *testing.T) {
 	waitFor(t, tm, "got:solo")
 
 	prefix(tm, "0")
-	key(tm, tea.KeyEsc)
+	key(tm, tea.KeyCtrlQ)
 	waitFor(t, tm, "2 ssh sessions are open")
 	tm.Type("y")
 	m, _ := tm.FinalModel(t, finalOpt()).(*model)
@@ -1440,7 +1442,7 @@ func TestFilterClearedWhenConnecting(t *testing.T) {
 	waitAll(t, tm, "PROMPT$", " 2 two.shell ")
 
 	prefix(tm, "0")
-	key(tm, tea.KeyEsc)
+	key(tm, tea.KeyCtrlQ)
 	waitFor(t, tm, "2 ssh sessions are open")
 	tm.Type("y")
 	m, _ := tm.FinalModel(t, finalOpt()).(*model)
@@ -1477,7 +1479,7 @@ func TestFilterClearedWhenPickingAgain(t *testing.T) {
 			waitOpts()...)
 	}
 	prefix(tm, "0")
-	key(tm, tea.KeyEsc)
+	key(tm, tea.KeyCtrlQ)
 	waitFor(t, tm, "3 ssh sessions are open")
 	tm.Type("y")
 	m, _ := tm.FinalModel(t, finalOpt()).(*model)

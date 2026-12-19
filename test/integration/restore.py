@@ -95,7 +95,7 @@ def shown(t, keys):
 
 def quit(t, sessions, tag):
     t.send("\x020")
-    t.send("\x1b", 0.5)
+    t.send("\x11")
     ok(t.expect(r"%d ssh sessions are open" % sessions), tag + ": quit asks")
     t.send("y")
     ok(t.wait() == 0, tag + ": quit")
@@ -158,7 +158,7 @@ ok(t.expect(r"tenant: rs"), "start with restore: false")
 t.drain(3)
 plain = ANSI.sub("", t.raw)
 ok("restored" not in plain and "connecting" not in plain and " 1 bastion" not in plain, "nothing restored", plain[-600:])
-t.send("\x1b", 0.5)
+t.send("\x11")
 ok(t.wait() == 0, "quit without sessions")
 ok(snaps() == before, "snapshots left as they were")
 open(cfg, "w").write(orig)

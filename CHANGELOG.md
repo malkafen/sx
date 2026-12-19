@@ -10,6 +10,10 @@ history.
 
 - SSH guides for split panes, parallel commands, jump hosts, read-only agent access and CI.
 
+### Changed
+
+- Esc on the host list returns to the last viewed tab in the current tenant. Press ctrl+q to quit.
+
 ## [0.48.0] - 2026-12-17
 
 ### Added
