@@ -17,6 +17,7 @@ history.
 
 - With `sx run --json` or `--ndjson`, a run-wide preparation failure ends stderr with a JSON object.
 - Report SSH diagnostics for exit 255 as optional `ssh_hint` values in JSON and NDJSON.
+- Run `sx run --script -` without a pseudo-terminal even with `RequestTTY force`.
 - Esc on the host list returns to the last viewed tab in the current tenant. Press ctrl+q to quit.
 
 ### Fixed

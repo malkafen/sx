@@ -321,6 +321,18 @@ r = subprocess.run([SX, "run", "-t", "global", "-g", "it", "--script", "-", "--n
 rows = [json.loads(line) for line in r.stdout.splitlines()] if r.returncode == 0 else []
 ok(sorted(row["stdout"] for row in rows) == ["check-bastion\n", "check-target\n"],
    "sx run --script - sends the whole script to both hosts", r)
+path = f"{CFG}/tenants/global/hosts.yaml"
+forced = re.sub(r"(?m)^( *)- name: target$", r"\g<0>\n\1  options: {RequestTTY: force}", y)
+open(path, "w").write(forced)
+try:
+    r = subprocess.run([SX, "run", "-t", "global", "target", "--", "test -t 0"],
+                       stdin=subprocess.DEVNULL, capture_output=True, timeout=40, env=env)
+    ok(r.returncode == 0, "target requests a tty through the bastion", r)
+    r = subprocess.run([SX, "run", "-t", "global", "--script", "-", "target"],
+                       input=b"echo SCRIPT-OK\nexit 7\n", capture_output=True, timeout=40, env=env)
+    ok(r.returncode == 7 and r.stdout == b"SCRIPT-OK\n", "script overrides RequestTTY force through the bastion", r)
+finally:
+    open(path, "w").write(y)
 src = HOME + "/cp-src.txt"
 open(src, "w").write("CP-DATA\n")
 r = subprocess.run([SX, "cp", "-t", "global", src, "target:/tmp/cp.txt"],

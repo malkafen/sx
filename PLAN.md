@@ -123,7 +123,7 @@ Run-wide preparation failures keep stdout empty and end stderr with a JSON error
 --summary discards both streams, --only-failed drops successes on completion,
 and --tail retains the last N lines per stream after hashing for --diff.
 --script - reads stdin once (1 byte to 8 MiB), then gives each sh -s an independent
-reader over the shared bytes. Preview skips the read.
+reader over the shared bytes, with ssh -T so RequestTTY cannot add a pty. Preview skips the read.
 --dry-run resolves the same destinations and jumps without generating ssh_config,
 calling ssh or unlocking the vault. Only explicit route fields are serialized.
 Missing names never connect automatically. The TUI offers suggestions. For commands,
