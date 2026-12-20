@@ -116,6 +116,8 @@ releases a host's blocks after writing it. -T time (30, 90s, 5m): SIGTERM to ssh
 SIGKILL and closed pipes 2 s later, exit 124 (`timeout(1)`), output so far kept. -M size (65536, 64k, 1m): the first bytes of stdout and of stderr of a
 host, cut at a UTF-8 character, the rest dropped while the command runs on. -g groups: the hosts in any of the groups, sorted by name, -P at a
 time (10), no stdin by default, ssh questions refused, one master password for all (tty or SX_MASTER).
+--summary discards both streams, --only-failed drops successes on completion,
+and --tail retains the last N lines per stream after hashing for --diff.
 --script - reads stdin once (1 byte to 8 MiB), then gives each sh -s an independent
 reader over the shared bytes. Preview skips the read.
 --dry-run resolves the same destinations and jumps without generating ssh_config,

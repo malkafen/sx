@@ -33,6 +33,9 @@ Runs a command without the TUI on one host or, in parallel, on the hosts of
 groups; group lines start with "host | ". Options of sx run go before the
 target or --.
 
+      --only-failed    show only hosts with nonzero exit status
+      --summary        show counts and failed host names only
+      --tail <n>       keep the last n lines of each stream per host
       --script -       read up to 8 MiB from stdin and run sh -s on each host
       --diff           group matching results in text or JSON
       --dry-run        preview routes without ssh or vault access
@@ -76,6 +79,7 @@ type runResult struct {
 	TimedOut         bool   `json:"timed_out,omitempty"`
 	Truncated        bool   `json:"truncated,omitempty"`
 	Error            string `json:"error,omitempty"`
+	prefix           string
 	hosts            []string
 	outHash, errHash [sha256.Size]byte
 	outData          *outputChunks
@@ -274,6 +278,17 @@ func runSub(args []string, stdout, stderr io.Writer) int {
 		script = true
 		return nil
 	})
+	var mode outputMode
+	fs.BoolVar(&mode.onlyFailed, "only-failed", false, "")
+	fs.BoolVar(&mode.summary, "summary", false, "")
+	fs.Func("tail", "", func(v string) error {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 1 {
+			return errors.New("expected a positive number")
+		}
+		mode.tail = n
+		return nil
+	})
 	var asJSON, ndjson, dryRun, diff bool
 	var timeout timeoutFlag
 	var maxOut sizeFlag
@@ -315,6 +330,16 @@ func runSub(args []string, stdout, stderr io.Writer) int {
 	sep := len(rest) < len(args) && args[len(args)-len(rest)-1] == "--"
 	if asJSON && ndjson {
 		return usageErr("--json or --ndjson, not both")
+	}
+	if mode.summary && (ndjson || diff || mode.onlyFailed || mode.tail > 0 || maxOut > 0) {
+		return usageErr("--summary conflicts with output filters, --diff and --ndjson")
+	}
+	if mode.tail > 0 && maxOut > 0 {
+		return usageErr("choose --tail or -M")
+	}
+	compact := mode != (outputMode{})
+	if compact && dryRun {
+		return usageErr("--dry-run has no results to filter")
 	}
 	if parallel < 1 {
 		return usageErr("-P needs a number from 1")
@@ -406,7 +431,7 @@ func runSub(args []string, stdout, stderr io.Writer) int {
 	if code != 0 {
 		return code
 	}
-	if !sel.Active() && !asJSON && !ndjson && !script {
+	if !sel.Active() && !asJSON && !ndjson && !script && !compact {
 		return runCommand(t, preset, rest[0], rest[1:], time.Duration(timeout), int64(maxOut), stdout, stderr)
 	}
 	jobs, code := runJobs(t, preset, sel, rest, command, time.Duration(timeout), stderr)
@@ -415,12 +440,15 @@ func runSub(args []string, stdout, stderr io.Writer) int {
 	}
 	var emit func(*runResult)
 	var emitErr error
-	if ndjson {
+	capture := asJSON || ndjson || diff || compact
+	if ndjson || (compact && !asJSON && !diff && !mode.summary) {
 		var mu sync.Mutex
 		emit = func(r *runResult) {
 			mu.Lock()
 			defer mu.Unlock()
-			if emitErr == nil {
+			if emitErr == nil && !ndjson {
+				emitErr = writeCaptured(stdout, stderr, r, mode.tail == 0)
+			} else if emitErr == nil {
 				emitErr = writeJSONResult(stdout, r, false)
 				if emitErr == nil {
 					_, emitErr = io.WriteString(stdout, "\n")
@@ -429,11 +457,17 @@ func runSub(args []string, stdout, stderr io.Writer) int {
 			r.outData, r.errData = nil, nil
 		}
 	}
-	results := runAll(jobs, input, parallel, int64(maxOut), asJSON || ndjson || diff, diff, sel.Active(), emit, stdout, stderr)
-	if diff {
-		emitErr = writeDiff(stdout, results, asJSON)
+	results := runAll(jobs, input, parallel, int64(maxOut), mode, capture, diff, sel.Active(), emit, stdout, stderr)
+	shown := results
+	if mode.onlyFailed && (asJSON || diff) {
+		shown = slices.DeleteFunc(slices.Clone(results), func(r runResult) bool { return r.Exit == 0 })
+	}
+	if mode.summary {
+		emitErr = writeSummary(stdout, results, asJSON)
+	} else if diff {
+		emitErr = writeDiff(stdout, shown, asJSON)
 	} else if asJSON {
-		emitErr = writeJSONResults(stdout, results)
+		emitErr = writeJSONResults(stdout, shown)
 	}
 	if emitErr != nil {
 		fmt.Fprintln(stderr, "sx:", emitErr)
@@ -454,13 +488,13 @@ func runSub(args []string, stdout, stderr io.Writer) int {
 	if len(failed) == 0 {
 		return 0
 	}
-	if !asJSON && !ndjson && !diff {
+	if !asJSON && !ndjson && !diff && !mode.summary {
 		fmt.Fprintf(stderr, "sx: %d of %d hosts failed: %s\n", len(failed), len(results), strings.Join(failed, ", "))
 	}
 	return 1
 }
 
-var runLongFlags = []string{"script", "diff", "dry-run", "json", "ndjson", "tenant", "preset", "groups", "regex", "hosts", "and", "exclude", "parallel", "timeout", "max-output"}
+var runLongFlags = []string{"only-failed", "summary", "tail", "script", "diff", "dry-run", "json", "ndjson", "tenant", "preset", "groups", "regex", "hosts", "and", "exclude", "parallel", "timeout", "max-output"}
 
 // runShortFlags are options of sx run that are also ssh options without a
 // value; ssh would take their value as the remote command.
@@ -559,7 +593,7 @@ func runJobs(t, preset string, sel app.Selection, rest, command []string, timeou
 
 func stdinTerminal() bool { return term.IsTerminal(int(os.Stdin.Fd())) }
 
-func runAll(jobs []app.Prepared, input []byte, parallel int, maxOut int64, capture, diff, prefix bool, emit func(*runResult), stdout, stderr io.Writer) []runResult {
+func runAll(jobs []app.Prepared, input []byte, parallel int, maxOut int64, mode outputMode, capture, diff, prefix bool, emit func(*runResult), stdout, stderr io.Writer) []runResult {
 	results := make([]runResult, len(jobs))
 	width := 0
 	for _, j := range jobs {
@@ -571,6 +605,9 @@ func runAll(jobs []app.Prepared, input []byte, parallel int, maxOut int64, captu
 	for i, j := range jobs {
 		r := &results[i]
 		r.Host = j.Host
+		if prefix && (!capture || emit != nil) {
+			r.prefix = fmt.Sprintf("%-*s | ", width, j.Host)
+		}
 		if j.Err != nil {
 			r.Exit, r.Error = exitNotRun, j.Err.Error()
 			if !capture {
@@ -591,11 +628,16 @@ func runAll(jobs []app.Prepared, input []byte, parallel int, maxOut int64, captu
 			var out, errOut io.Writer
 			var ob, eb outputChunks
 			var po, pe *lineWriter
+			ot, et := tailWriter{limit: mode.tail}, tailWriter{limit: mode.tail}
 			switch {
+			case mode.summary:
+				out, errOut = io.Discard, io.Discard
+			case mode.tail > 0:
+				out, errOut = &ot, &et
 			case capture:
 				out, errOut = &ob, &eb
 			case prefix:
-				p := fmt.Sprintf("%-*s | ", width, j.Host)
+				p := r.prefix
 				po, pe = &lineWriter{mu: &mu, w: stdout, pfx: p}, &lineWriter{mu: &mu, w: stderr, pfx: p}
 				out, errOut = po, pe
 			default:
@@ -620,7 +662,12 @@ func runAll(jobs []app.Prepared, input []byte, parallel int, maxOut int64, captu
 				eh.Sum(r.errHash[:0])
 			}
 			r.Exit = code
-			if capture {
+			if mode.tail > 0 {
+				ob.Write(ot.buf.Bytes())
+				eb.Write(et.buf.Bytes())
+				r.Truncated = ot.cut || et.cut
+			}
+			if capture && !mode.summary {
 				r.outData, r.errData = &ob, &eb
 			}
 			if po != nil {
@@ -641,7 +688,9 @@ func runAll(jobs []app.Prepared, input []byte, parallel int, maxOut int64, captu
 			if err != nil && !capture {
 				fmt.Fprintf(errOut, "sx: %s\n", r.Error)
 			}
-			if emit != nil {
+			if mode.onlyFailed && r.Exit == 0 {
+				r.outData, r.errData = nil, nil
+			} else if emit != nil {
 				emit(r)
 			}
 		}()

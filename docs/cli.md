@@ -140,6 +140,32 @@ the vault stays closed. A subsequent run reads the configuration again.
   there (ssh's `-T` would run `30` on the host).
 - A saved host named `run` is reached as `sx -t tenant run`.
 
+### Compact output
+
+```sh
+sx run -g web --only-failed --json -- systemctl is-active nginx
+sx run -g web --summary --json -- uptime
+sx run --tail 50 web1 -- journalctl -u nginx
+```
+
+- `--only-failed` keeps results with nonzero exit status. A successful run
+  prints an empty JSON array or no text or NDJSON records. Output is
+  buffered until each host finishes. Use `-M` or `--tail` for large logs.
+- `--summary` discards both streams and reports totals and failed names.
+  With `--json` the result is one object, for example
+  `{"total":3,"success":2,"failed":1,"failed_hosts":["web2"]}`.
+  This includes preparation failures and timeouts in the failure count but
+  omits per-host diagnostics. Use it alone or with `--json`, without other filters on output.
+- `--tail N` keeps the last N lines of stdout and stderr separately per host.
+  An unfinished last line counts. JSON marks omitted lines with `truncated`.
+  Plain text shows the tail without a separate notice.
+  Long lines can still use a lot of memory. Choose either `-M` or `--tail`.
+  With `--diff`, comparison still uses all bytes.
+
+Put these flags before the target. They preserve exit codes and require a real
+run. Like JSON, compact text output waits for each host to finish and does
+not forward stdin (except for `--script -`). They do not reduce SSH traffic.
+
 ### Running a script from stdin
 
 Use `--script -` instead of `-- command` to send the same shell script to each
