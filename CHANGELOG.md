@@ -27,6 +27,7 @@ history.
 - Empty group lists in `sx run` exit 64 before host resolution.
 - Repeated `-g` or `--groups` in `sx run` exit 64 instead of keeping only the last list.
 - Stop `sx run` before connecting if another option takes `--dry-run` as its value or preview flags conflict.
+- Preserve redirected stdin for a single target with JSON, NDJSON and compact output.
 - Reject unknown groups in `sx run -g` and `--and` before connecting.
 
 ## [0.48.0] - 2026-12-17

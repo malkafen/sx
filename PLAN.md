@@ -117,6 +117,7 @@ releases a host's blocks after writing it. -T time (30, 90s, 5m): SIGTERM to ssh
 SIGKILL and closed pipes 2 s later, exit 124 (`timeout(1)`), output so far kept. -M size (65536, 64k, 1m): the first bytes of stdout and of stderr of a
 host, cut at a UTF-8 character, the rest dropped while the command runs on. -g groups: the hosts in any of the groups, sorted by name, -P at a
 time (10), no stdin by default, ssh questions refused, one master password for all (tty or SX_MASTER).
+Captured runs of one target pass redirected stdin to ssh and leave terminal input alone.
 JSON failure results include error_kind and stage. Exit 255 is ambiguous, so it is always
 ssh_or_remote_exit; an optional, untrusted ssh_hint names an OpenSSH diagnostic found in the
 first 4 KiB of unfiltered stderr.
