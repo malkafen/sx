@@ -10,6 +10,7 @@ import (
 
 	"github.com/malkafen/sx/internal/app"
 	"github.com/malkafen/sx/internal/config"
+	"github.com/malkafen/sx/internal/sshconfig"
 )
 
 type listedHost struct {
@@ -25,12 +26,12 @@ func listHosts(t, filter string, asJSON bool, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "sx: tenant %q not found\n", t)
 		return exitNotRun
 	}
-	hosts, err := app.Hosts(t)
+	f, err := sshconfig.SyncTenant(t)
 	if err != nil {
 		fmt.Fprintln(stderr, "sx:", err)
 		return exitNotRun
 	}
-	hosts = app.Filter(filter, hosts)
+	hosts := app.Filter(filter, app.HostViews(t, f))
 	if asJSON {
 		out := make([]listedHost, 0, len(hosts))
 		for _, h := range hosts {

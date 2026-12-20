@@ -27,9 +27,11 @@ with the defaults (and does not remember the last tenant) until it is fixed.
 Commented examples: [config.example.yaml](config.example.yaml) (every key with
 its default) and [hosts.example.yaml](hosts.example.yaml).
 
-hosts.yaml can be edited by hand: sx rewrites ssh_config from it at start and before every
-connection. A tenant whose hosts.yaml does not parse is omitted until fixed; other tenants
-remain available with their current configuration.
+After you edit `hosts.yaml`, sx refreshes `ssh_config` when the TUI starts, before each
+connection and when you list hosts with `sx -l` or `sx -l --json`. Even a filtered list
+refreshes all aliases. If sx cannot update the file, listing exits 2 before printing any
+hosts. A tenant with an invalid `hosts.yaml` is omitted until fixed. Other tenants
+remain available. `sx run --dry-run` leaves the generated file untouched.
 The generated alias `lab.web` always refers to `web` in tenant `lab` when that host
 exists. A short alias is available only if it is unique across tenants and does
 not match a qualified alias. For a host named `lab.web` in tenant `ops`, use

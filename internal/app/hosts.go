@@ -47,6 +47,11 @@ func Hosts(t string) ([]HostView, error) {
 	if err != nil {
 		return nil, err
 	}
+	return HostViews(t, f), nil
+}
+
+// HostViews resolves an inventory and sorts the hosts by name, case-insensitively.
+func HostViews(t string, f *config.HostsFile) []HostView {
 	last := history.Last(history.Read(t))
 	out := make([]HostView, 0, len(f.Hosts))
 	for _, h := range f.Hosts {
@@ -58,7 +63,7 @@ func Hosts(t string) ([]HostView, error) {
 		}
 		return out[i].Name < out[j].Name
 	})
-	return out, nil
+	return out
 }
 
 // Filter returns the hosts matching q by name, address, groups and note, the
