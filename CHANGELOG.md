@@ -15,6 +15,7 @@ history.
 
 ### Changed
 
+- Reject blank remote commands and trailing `--` with exit 64.
 - With `sx run --json` or `--ndjson`, a run-wide preparation failure ends stderr with a JSON object.
 - Esc on the host list returns to the last viewed tab in the current tenant. Press ctrl+q to quit.
 

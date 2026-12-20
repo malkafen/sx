@@ -66,6 +66,10 @@ sx web1 -- 'cat > /tmp/motd' < motd.txt
 
 - The target resolves as above. An empty target (such as an empty `"$HOST"` argument)
   or a missing name stops the command with exit code 2.
+- Both `sx` and `sx run` reject a blank command or a trailing `--` with exit 64.
+  This includes selections and previews. An empty command could let a remote
+  login shell execute stdin. Empty arguments in a nonempty command are allowed.
+  Use `sx web1` without `--` for an interactive session.
 - With a terminal ssh questions (host key, password) and the master password are asked in
   it; without one they are refused at once, so an unknown host key fails instead of waiting.
   Hosts with keys and known host keys work.

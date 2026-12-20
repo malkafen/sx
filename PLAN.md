@@ -135,6 +135,8 @@ Group preparation reuses the tenant settings and SSH base arguments within one i
 Lines prefixed "name | ". Exit 0 if all exited 0, else 1 (2: nothing ran). Usage error
 (64): --json as a word of the command (a quoted command passes it on), or a long sx run
 option (-json, --tenant, ...) among the ssh options of a target.
+For sx run and the target shorthand, a trailing -- or a blank command exits 64
+before ssh can open a login shell and run stdin.
 
 sx cp: scp -F <generated ssh_config> -- <operands>, host:path (host without "/") resolved
 like a target but only to saved hosts (the alias carries user, port, key, jump); one remote

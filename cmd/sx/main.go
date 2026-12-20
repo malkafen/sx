@@ -148,6 +148,12 @@ func run(args []string, stdout, stderr io.Writer) int {
 		}
 		return listHosts(t, strings.TrimSpace(filter+" "+strings.Join(rest, " ")), asJSON, stdout, stderr)
 	}
+	if len(rest) > 0 {
+		if msg := commandError(rest[1:]); msg != "" {
+			fmt.Fprintln(stderr, "sx:", msg)
+			return exitUsage
+		}
+	}
 	command := len(rest) > 0 && hasCommand(rest[1:])
 	listFlag := false
 	fs.Visit(func(f *flag.Flag) {
