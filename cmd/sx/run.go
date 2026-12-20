@@ -232,105 +232,26 @@ func capped(limit int64, stdout, stderr io.Writer) (out, errOut io.Writer, done 
 	}
 }
 
+type runOptions struct {
+	preset, tenant               string
+	sel                          app.Selection
+	script                       bool
+	mode                         outputMode
+	asJSON, ndjson, dryRun, diff bool
+	timeout                      timeoutFlag
+	maxOut                       sizeFlag
+	parallel                     int
+	groupLists                   []string
+	dryRunFlags                  int
+	conflictingDryRun            bool
+
+	compact       bool
+	rest, command []string
+}
+
 func runSub(args []string, stdout, stderr io.Writer) int {
-	fs := flag.NewFlagSet("sx run", flag.ContinueOnError)
-	fs.SetOutput(io.Discard)
-	var preset string
-	registerPreset(fs, &preset)
-	var tenant string
-	var sel app.Selection
-	fs.Func("hosts", "", func(v string) error {
-		for _, part := range strings.Split(v, ",") {
-			name := strings.TrimSpace(part)
-			if name == "" {
-				return errors.New("empty host")
-			}
-			sel.Hosts = append(sel.Hosts, name)
-		}
-		return nil
-	})
-	for name, dst := range map[string]*[]string{"and": &sel.Require, "exclude": &sel.Exclude} {
-		fs.Func(name, "", func(v string) error {
-			gs, err := config.ParseGroups(v)
-			if err != nil {
-				return err
-			}
-			if len(gs) == 0 {
-				return errors.New("empty group list")
-			}
-			*dst = append(*dst, gs...)
-			return nil
-		})
-	}
-	fs.Func("regex", "", func(v string) error {
-		if v == "" || sel.Pattern != nil {
-			return errors.New("expected one nonempty pattern")
-		}
-		re, err := regexp.Compile(v)
-		if err != nil {
-			return err
-		}
-		re.Longest()
-		sel.Pattern = re
-		return nil
-	})
-	var script bool
-	fs.Func("script", "", func(v string) error {
-		if v != "-" || script {
-			return errors.New("expected -")
-		}
-		script = true
-		return nil
-	})
-	var mode outputMode
-	fs.BoolVar(&mode.onlyFailed, "only-failed", false, "")
-	fs.BoolVar(&mode.summary, "summary", false, "")
-	fs.Func("tail", "", func(v string) error {
-		n, err := strconv.Atoi(v)
-		if err != nil || n < 1 {
-			return errors.New("expected a positive number")
-		}
-		mode.tail = n
-		return nil
-	})
-	var asJSON, ndjson, dryRun, diff bool
-	var timeout timeoutFlag
-	var maxOut sizeFlag
-	parallel := 10
-	registerTenant(fs, &tenant)
-	var groupLists []string
-	for _, n := range []string{"g", "groups"} {
-		fs.Func(n, "", func(v string) error {
-			groupLists = append(groupLists, v)
-			return nil
-		})
-	}
-	for _, n := range []string{"P", "parallel"} {
-		fs.IntVar(&parallel, n, 10, "")
-	}
-	for _, n := range []string{"T", "timeout"} {
-		fs.Var(&timeout, n, "")
-	}
-	for _, n := range []string{"M", "max-output"} {
-		fs.Var(&maxOut, n, "")
-	}
-	fs.BoolVar(&diff, "diff", false, "")
-	var dryRunFlags int
-	var conflictingDryRun bool
-	fs.BoolFunc("dry-run", "", func(v string) error {
-		enabled, err := strconv.ParseBool(v)
-		if err != nil {
-			return err
-		}
-		if dryRunFlags > 0 && dryRun != enabled {
-			conflictingDryRun = true
-		}
-		dryRunFlags++
-		dryRun = enabled
-		return nil
-	})
-	fs.BoolVar(&asJSON, "json", false, "")
-	fs.BoolVar(&ndjson, "ndjson", false, "")
+	var o runOptions
+	fs := o.flags()
 	usageErr := func(msg string) int {
 		fmt.Fprintf(stderr, "sx run: %s\n%s", msg, synopsis(runUsage))
 		return exitUsage
@@ -342,121 +263,16 @@ func runSub(args []string, stdout, stderr io.Writer) int {
 		}
 		return usageErr(flagMsg(err))
 	}
-	rest := fs.Args()
-	if conflictingDryRun {
-		return usageErr("conflicting --dry-run values")
+	o.rest = fs.Args()
+	if msg := o.validate(args); msg != "" {
+		return usageErr(msg)
 	}
-	// flag can consume a standalone --dry-run as another option's value.
-	// Only inspect the parsed prefix, leaving SSH and remote arguments alone.
-	for _, arg := range args[:len(args)-len(rest)] {
-		name, _, _ := strings.Cut(arg, "=")
-		if name == "--dry-run" || name == "-dry-run" {
-			dryRunFlags--
-		}
+	if o.dryRun {
+		return previewRun(o.tenant, o.preset, o.sel, o.rest, o.asJSON, o.ndjson, stdout, stderr)
 	}
-	if dryRunFlags != 0 {
-		return usageErr("use option=--dry-run for a literal value")
-	}
-	// flag takes the -- that ends its arguments out of rest, so rest is a
-	// tail of args and the token before it is that --; a -- left in rest was
-	// written after a target or inside the command.
-	sep := len(rest) < len(args) && args[len(args)-len(rest)-1] == "--"
-	if asJSON && ndjson {
-		return usageErr("--json or --ndjson, not both")
-	}
-	if mode.summary && (ndjson || diff || mode.onlyFailed || mode.tail > 0 || maxOut > 0) {
-		return usageErr("--summary conflicts with output filters, --diff and --ndjson")
-	}
-	if mode.tail > 0 && maxOut > 0 {
-		return usageErr("choose --tail or -M")
-	}
-	compact := mode != (outputMode{})
-	if compact && dryRun {
-		return usageErr("--dry-run has no results to filter")
-	}
-	if parallel < 1 {
-		return usageErr("-P needs a number from 1")
-	}
-	for _, list := range groupLists {
-		gs, err := config.ParseGroups(list)
-		if err != nil {
-			return usageErr(err.Error())
-		}
-		if len(gs) == 0 {
-			return usageErr("-g needs a group name")
-		}
-		sel.Groups = gs
-	}
-	if len(groupLists) > 1 {
-		return usageErr("repeated -g: use one comma-separated list")
-	}
-	if len(sel.Hosts) > 0 && (len(sel.Groups) > 0 || sel.Pattern != nil) {
-		return usageErr("choose --hosts, -g or --regex")
-	}
-	if sel.Pattern != nil && len(sel.Groups) > 0 {
-		return usageErr("choose -g or --regex")
-	}
-	filtered := len(sel.Require)+len(sel.Exclude) > 0
-	if filtered && !sel.Active() {
-		return usageErr("--and and --exclude need -g, --hosts or --regex")
-	}
-	if script {
-		if sep || sel.Active() && len(rest) != 0 || !sel.Active() && len(rest) != 1 {
-			return usageErr("--script - needs one target or selection and no command")
-		}
-		if sel.Active() {
-			rest, sep = []string{"sh", "-s"}, true
-		} else {
-			rest = append(rest, "--", "sh", "-s")
-		}
-	}
-	if (filtered || len(sel.Hosts) > 0 || sel.Pattern != nil) && !sep {
-		return usageErr("selection needs -- before the command")
-	}
-	if diff && !sel.Active() {
-		return usageErr("--diff needs -g, --hosts or --regex")
-	}
-	if diff && (dryRun || ndjson) {
-		return usageErr("--diff conflicts with --dry-run and --ndjson")
-	}
-	var command []string
-	if sel.Active() {
-		if !sep && slices.Contains(rest, "--") {
-			return usageErr("-g goes without a target")
-		}
-		command = rest
-		if len(command) > 0 && command[0] == "--" {
-			command = command[1:]
-		}
-	} else if len(rest) > 0 && hasCommand(rest[1:]) {
-		command = rest[1:]
-	}
-	if len(command) == 0 {
-		return usageErr("a command is needed after --")
-	}
-	remote := command
-	if !sel.Active() {
-		var opts []string
-		opts, remote = runner.SplitSSHArgs(rest[1:])
-		if f := runFlag(opts, runLongFlags, true); f != "" {
-			return usageErr(f + " goes before the target")
-		}
-		if f := valueAfterTarget(rest[1:]); f != "" {
-			return usageErr(f + " goes before the target")
-		}
-	}
-	if blankCommand(remote) {
-		return usageErr("the command is empty")
-	}
-	if f := runFlag(remote, []string{"json", "ndjson", "dry-run"}, false); f != "" {
-		return usageErr(f + " goes before --")
-	}
-	if dryRun {
-		return previewRun(tenant, preset, sel, rest, asJSON, ndjson, stdout, stderr)
-	}
-	diag := runDiagnostics{stderr, asJSON || ndjson}
+	diag := runDiagnostics{stderr, o.asJSON || o.ndjson}
 	var input []byte
-	if script {
+	if o.script {
 		if stdinTerminal() {
 			return usageErr("--script - needs redirected stdin")
 		}
@@ -471,31 +287,245 @@ func runSub(args []string, stdout, stderr io.Writer) int {
 		}
 	}
 	var stdin io.Reader
-	if !sel.Active() && !script && !stdinTerminal() {
+	if !o.sel.Active() && !o.script && !stdinTerminal() {
 		stdin = os.Stdin
 	}
 	_ = sshconfig.Sync()
-	t, code := commandTenant(tenant, diag)
+	t, code := commandTenant(o.tenant, diag)
 	if code != 0 {
 		return code
 	}
-	if !sel.Active() && !asJSON && !ndjson && !script && !compact {
-		return runCommand(t, preset, rest[0], rest[1:], time.Duration(timeout), int64(maxOut), stdout, stderr)
+	if !o.sel.Active() && !o.asJSON && !o.ndjson && !o.script && !o.compact {
+		return runCommand(t, o.preset, o.rest[0], o.rest[1:], time.Duration(o.timeout), int64(o.maxOut), stdout, stderr)
 	}
-	jobs, code := runJobs(t, preset, sel, rest, command, time.Duration(timeout), script, diag)
+	jobs, code := runJobs(t, o.preset, o.sel, o.rest, o.command, time.Duration(o.timeout), o.script, diag)
 	if code != 0 {
 		return code
 	}
+	return o.runPrepared(jobs, input, stdin, stdout, stderr)
+}
+
+func (o *runOptions) flags() *flag.FlagSet {
+	fs := flag.NewFlagSet("sx run", flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	registerPreset(fs, &o.preset)
+	o.registerSelectionFlags(fs)
+	fs.Func("script", "", func(v string) error {
+		if v != "-" || o.script {
+			return errors.New("expected -")
+		}
+		o.script = true
+		return nil
+	})
+	fs.BoolVar(&o.mode.onlyFailed, "only-failed", false, "")
+	fs.BoolVar(&o.mode.summary, "summary", false, "")
+	fs.Func("tail", "", func(v string) error {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 1 {
+			return errors.New("expected a positive number")
+		}
+		o.mode.tail = n
+		return nil
+	})
+	o.parallel = 10
+	registerTenant(fs, &o.tenant)
+	for _, n := range []string{"g", "groups"} {
+		fs.Func(n, "", func(v string) error {
+			o.groupLists = append(o.groupLists, v)
+			return nil
+		})
+	}
+	for _, n := range []string{"P", "parallel"} {
+		fs.IntVar(&o.parallel, n, 10, "")
+	}
+	for _, n := range []string{"T", "timeout"} {
+		fs.Var(&o.timeout, n, "")
+	}
+	for _, n := range []string{"M", "max-output"} {
+		fs.Var(&o.maxOut, n, "")
+	}
+	fs.BoolVar(&o.diff, "diff", false, "")
+	fs.BoolFunc("dry-run", "", func(v string) error {
+		enabled, err := strconv.ParseBool(v)
+		if err != nil {
+			return err
+		}
+		if o.dryRunFlags > 0 && o.dryRun != enabled {
+			o.conflictingDryRun = true
+		}
+		o.dryRunFlags++
+		o.dryRun = enabled
+		return nil
+	})
+	fs.BoolVar(&o.asJSON, "json", false, "")
+	fs.BoolVar(&o.ndjson, "ndjson", false, "")
+	return fs
+}
+
+func (o *runOptions) registerSelectionFlags(fs *flag.FlagSet) {
+	fs.Func("hosts", "", func(v string) error {
+		for _, part := range strings.Split(v, ",") {
+			name := strings.TrimSpace(part)
+			if name == "" {
+				return errors.New("empty host")
+			}
+			o.sel.Hosts = append(o.sel.Hosts, name)
+		}
+		return nil
+	})
+	for name, dst := range map[string]*[]string{"and": &o.sel.Require, "exclude": &o.sel.Exclude} {
+		fs.Func(name, "", func(v string) error {
+			gs, err := config.ParseGroups(v)
+			if err != nil {
+				return err
+			}
+			if len(gs) == 0 {
+				return errors.New("empty group list")
+			}
+			*dst = append(*dst, gs...)
+			return nil
+		})
+	}
+	fs.Func("regex", "", func(v string) error {
+		if v == "" || o.sel.Pattern != nil {
+			return errors.New("expected one nonempty pattern")
+		}
+		re, err := regexp.Compile(v)
+		if err != nil {
+			return err
+		}
+		re.Longest()
+		o.sel.Pattern = re
+		return nil
+	})
+}
+
+func (o *runOptions) validate(args []string) string {
+	if o.conflictingDryRun {
+		return "conflicting --dry-run values"
+	}
+	// flag can consume a standalone --dry-run as another option's value.
+	// Only inspect the parsed prefix, leaving SSH and remote arguments alone.
+	for _, arg := range args[:len(args)-len(o.rest)] {
+		name, _, _ := strings.Cut(arg, "=")
+		if name == "--dry-run" || name == "-dry-run" {
+			o.dryRunFlags--
+		}
+	}
+	if o.dryRunFlags != 0 {
+		return "use option=--dry-run for a literal value"
+	}
+	// flag takes the -- that ends its arguments out of rest, so rest is a
+	// tail of args and the token before it is that --; a -- left in rest was
+	// written after a target or inside the command.
+	sep := len(o.rest) < len(args) && args[len(args)-len(o.rest)-1] == "--"
+	if o.asJSON && o.ndjson {
+		return "--json or --ndjson, not both"
+	}
+	if o.mode.summary && (o.ndjson || o.diff || o.mode.onlyFailed || o.mode.tail > 0 || o.maxOut > 0) {
+		return "--summary conflicts with output filters, --diff and --ndjson"
+	}
+	if o.mode.tail > 0 && o.maxOut > 0 {
+		return "choose --tail or -M"
+	}
+	o.compact = o.mode != (outputMode{})
+	if o.compact && o.dryRun {
+		return "--dry-run has no results to filter"
+	}
+	if o.parallel < 1 {
+		return "-P needs a number from 1"
+	}
+	for _, list := range o.groupLists {
+		gs, err := config.ParseGroups(list)
+		if err != nil {
+			return err.Error()
+		}
+		if len(gs) == 0 {
+			return "-g needs a group name"
+		}
+		o.sel.Groups = gs
+	}
+	if len(o.groupLists) > 1 {
+		return "repeated -g: use one comma-separated list"
+	}
+	if len(o.sel.Hosts) > 0 && (len(o.sel.Groups) > 0 || o.sel.Pattern != nil) {
+		return "choose --hosts, -g or --regex"
+	}
+	if o.sel.Pattern != nil && len(o.sel.Groups) > 0 {
+		return "choose -g or --regex"
+	}
+	filtered := len(o.sel.Require)+len(o.sel.Exclude) > 0
+	if filtered && !o.sel.Active() {
+		return "--and and --exclude need -g, --hosts or --regex"
+	}
+	return o.validateCommand(sep, filtered)
+}
+
+func (o *runOptions) validateCommand(sep, filtered bool) string {
+	if o.script {
+		if sep || o.sel.Active() && len(o.rest) != 0 || !o.sel.Active() && len(o.rest) != 1 {
+			return "--script - needs one target or selection and no command"
+		}
+		if o.sel.Active() {
+			o.rest, sep = []string{"sh", "-s"}, true
+		} else {
+			o.rest = append(o.rest, "--", "sh", "-s")
+		}
+	}
+	if (filtered || len(o.sel.Hosts) > 0 || o.sel.Pattern != nil) && !sep {
+		return "selection needs -- before the command"
+	}
+	if o.diff && !o.sel.Active() {
+		return "--diff needs -g, --hosts or --regex"
+	}
+	if o.diff && (o.dryRun || o.ndjson) {
+		return "--diff conflicts with --dry-run and --ndjson"
+	}
+	if o.sel.Active() {
+		if !sep && slices.Contains(o.rest, "--") {
+			return "-g goes without a target"
+		}
+		o.command = o.rest
+		if len(o.command) > 0 && o.command[0] == "--" {
+			o.command = o.command[1:]
+		}
+	} else if len(o.rest) > 0 && hasCommand(o.rest[1:]) {
+		o.command = o.rest[1:]
+	}
+	if len(o.command) == 0 {
+		return "a command is needed after --"
+	}
+	remote := o.command
+	if !o.sel.Active() {
+		var opts []string
+		opts, remote = runner.SplitSSHArgs(o.rest[1:])
+		if f := runFlag(opts, runLongFlags, true); f != "" {
+			return f + " goes before the target"
+		}
+		if f := valueAfterTarget(o.rest[1:]); f != "" {
+			return f + " goes before the target"
+		}
+	}
+	if blankCommand(remote) {
+		return "the command is empty"
+	}
+	if f := runFlag(remote, []string{"json", "ndjson", "dry-run"}, false); f != "" {
+		return f + " goes before --"
+	}
+	return ""
+}
+
+func (o *runOptions) runPrepared(jobs []app.Prepared, input []byte, stdin io.Reader, stdout, stderr io.Writer) int {
 	var emit func(*runResult)
 	var emitErr error
-	capture := asJSON || ndjson || diff || compact
-	if ndjson || (compact && !asJSON && !diff && !mode.summary) {
+	capture := o.asJSON || o.ndjson || o.diff || o.compact
+	if o.ndjson || (o.compact && !o.asJSON && !o.diff && !o.mode.summary) {
 		var mu sync.Mutex
 		emit = func(r *runResult) {
 			mu.Lock()
 			defer mu.Unlock()
-			if emitErr == nil && !ndjson {
-				emitErr = writeCaptured(stdout, stderr, r, mode.tail == 0)
+			if emitErr == nil && !o.ndjson {
+				emitErr = writeCaptured(stdout, stderr, r, o.mode.tail == 0)
 			} else if emitErr == nil {
 				emitErr = writeJSONResult(stdout, r, false)
 				if emitErr == nil {
@@ -505,23 +535,23 @@ func runSub(args []string, stdout, stderr io.Writer) int {
 			r.outData, r.errData = nil, nil
 		}
 	}
-	results := runAll(jobs, input, stdin, parallel, int64(maxOut), mode, capture, diff, sel.Active(), emit, stdout, stderr)
+	results := runAll(jobs, input, stdin, o.parallel, int64(o.maxOut), o.mode, capture, o.diff, o.sel.Active(), emit, stdout, stderr)
 	shown := results
-	if mode.onlyFailed && (asJSON || diff) {
+	if o.mode.onlyFailed && (o.asJSON || o.diff) {
 		shown = slices.DeleteFunc(slices.Clone(results), func(r runResult) bool { return r.Exit == 0 })
 	}
-	if mode.summary {
-		emitErr = writeSummary(stdout, results, asJSON)
-	} else if diff {
-		emitErr = writeDiff(stdout, shown, asJSON)
-	} else if asJSON {
+	if o.mode.summary {
+		emitErr = writeSummary(stdout, results, o.asJSON)
+	} else if o.diff {
+		emitErr = writeDiff(stdout, shown, o.asJSON)
+	} else if o.asJSON {
 		emitErr = writeJSONResults(stdout, shown)
 	}
 	if emitErr != nil {
 		fmt.Fprintln(stderr, "sx:", emitErr)
 		return 1
 	}
-	if !sel.Active() {
+	if !o.sel.Active() {
 		return results[0].Exit
 	}
 	var failed []string
@@ -536,7 +566,7 @@ func runSub(args []string, stdout, stderr io.Writer) int {
 	if len(failed) == 0 {
 		return 0
 	}
-	if !asJSON && !ndjson && !diff && !mode.summary {
+	if !o.asJSON && !o.ndjson && !o.diff && !o.mode.summary {
 		fmt.Fprintf(stderr, "sx: %d of %d hosts failed: %s\n", len(failed), len(results), strings.Join(failed, ", "))
 	}
 	return 1
