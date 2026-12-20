@@ -444,6 +444,9 @@ func runSub(args []string, stdout, stderr io.Writer) int {
 			return usageErr(f + " goes before the target")
 		}
 	}
+	if blankCommand(remote) {
+		return usageErr("the command is empty")
+	}
 	if f := runFlag(remote, []string{"json", "ndjson", "dry-run"}, false); f != "" {
 		return usageErr(f + " goes before --")
 	}

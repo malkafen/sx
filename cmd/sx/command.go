@@ -33,6 +33,27 @@ func hasCommand(args []string) bool {
 	return len(cmd) > 0
 }
 
+// blankCommand reports whether the remote command cmd is empty or only
+// whitespace. ssh starts a login shell for an empty command and feeds it
+// stdin, so sx must not pass one on.
+func blankCommand(cmd []string) bool {
+	return strings.TrimSpace(strings.Join(cmd, "")) == ""
+}
+
+// commandError checks the arguments after the target: a -- that ends the
+// ssh options needs a command after it, and the command must not be blank.
+// An operand of an ssh option, as in -l --, is not a separator.
+func commandError(args []string) string {
+	opts, cmd := runner.SplitSSHArgs(args)
+	switch {
+	case len(cmd) > 0 && blankCommand(cmd):
+		return "the command is empty"
+	case len(cmd) == 0 && len(opts) < len(args):
+		return "a command is needed after --"
+	}
+	return ""
+}
+
 func runCommand(t, preset, target string, args []string, timeout time.Duration, maxOut int64, stdout, stderr io.Writer) int {
 	fail := func(err error) int {
 		fmt.Fprintln(stderr, "sx:", err)
