@@ -8,6 +8,7 @@ history.
 
 ### Added
 
+- Limit `sx run` output with `--only-failed`, `--summary` and `--tail N`.
 - Run the same shell script on one or more hosts with `sx run --script -`.
 - SSH guides for split panes, parallel commands, jump hosts, read-only agent access and CI.
 
