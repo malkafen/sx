@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/malkafen/sx/internal/share"
@@ -64,6 +65,46 @@ func get(t *testing.T, url string, v any) int {
 		}
 	}
 	return resp.StatusCode
+}
+
+func TestShareDialogClosesWithPane(t *testing.T) {
+	setup(t, "lab")
+	m := twoTabs(t)
+	m.switchTab(1)
+	m.tab().zoom = false
+	p := m.tab().focus
+	m.startShare(m.tab(), p)
+	defer m.shareSrv.Close()
+	if !strings.Contains(m.View(), "curl -s") {
+		t.Fatal("missing link")
+	}
+	p.done = true
+	m.closePane(p)
+	cmd := m.syncShares()
+	if m.ov != nil || len(m.shares) != 0 || !strings.Contains(m.status, "agent access ended") {
+		t.Fatalf("after exit: overlay %T, %d shares, status %q", m.ov, len(m.shares), m.status)
+	}
+	if strings.Contains(m.View(), "curl -s") {
+		t.Fatal("closed link remains in the held frame")
+	}
+	if cmd == nil || cmd() != tea.EnableMouseCellMotion() {
+		t.Fatal("mouse reporting was not restored")
+	}
+}
+
+func TestShareExitShowsQueuedOffer(t *testing.T) {
+	setup(t, "lab")
+	m := twoTabs(t)
+	m.shareMenu()
+	defer m.shareSrv.Close()
+	offer := &confirm{ttl: "password"}
+	m.offers = []*confirm{offer}
+	p := m.tab().focus
+	p.done = true
+	m.Update(applyMsg(func(m *model) tea.Cmd { return m.closePane(p) }))
+	if m.ov != offer || len(m.offers) != 0 {
+		t.Fatalf("after exit: overlay %T, %d pending offers", m.ov, len(m.offers))
+	}
 }
 
 func TestShare(t *testing.T) {
