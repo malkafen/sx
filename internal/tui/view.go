@@ -174,47 +174,7 @@ func (m *model) listView() string {
 	if rules {
 		body = append(body, rule)
 	}
-	n := m.listHeight()
-	if m.cur < m.top {
-		m.top = m.cur
-	}
-	if m.cur >= m.top+n {
-		m.top = m.cur - n + 1
-	}
-	m.top = max(0, min(m.top, len(m.shown)-n))
-	if m.nameMax == 0 {
-		m.nameMax, m.addrMax = 8, 12
-		for i := range m.shown {
-			h := &m.shown[i]
-			m.nameMax = max(m.nameMax, lipgloss.Width(h.Name))
-			m.addrMax = max(m.addrMax, lipgloss.Width(app.Addr(&h.Host)))
-		}
-	}
-	nameW, addrW := min(m.nameMax, inner/3), min(m.addrMax, inner/3)
-	rest := max(0, inner-2-nameW-addrW-4-9)
-	body = append(body, stHead.Render("  "+pad("NAME", nameW)+"  "+pad("ADDRESS", addrW)+"  "+pad("GROUPS", rest)+" "+fmt.Sprintf("%8s", "USED")))
-	list := len(body)
-	open := m.openHostNames()
-	for i := m.top; i < m.top+n; i++ {
-		if i >= len(m.shown) {
-			body = append(body, "")
-			continue
-		}
-		h := m.shown[i]
-		row := pad(h.Name, nameW) + "  " + pad(app.Addr(&h.Host), addrW) + "  " + pad(strings.Join(h.Groups, ","), rest) + " " + usedCell(open[h.Name], h.LastUsed)
-		mark := "  "
-		if m.isMarked(h.Name) {
-			mark = stMark.Render("● ")
-		}
-		switch {
-		case i == m.cur && mark != "  ":
-			body = append(body, stSel.Render(pad("● "+ansi.Strip(row), inner)))
-		case i == m.cur:
-			body = append(body, stSel.Render(pad("▸ "+ansi.Strip(row), inner)))
-		default:
-			body = append(body, mark+row)
-		}
-	}
+	body, list := m.appendHostRows(body, inner)
 	connects := m.searchConnects()
 	if len(m.all) == 0 && m.filter.Value() == "" {
 		body[list] = stDim.Render("  no hosts yet: press /, type user@host and enter, or ctrl+a")
@@ -265,6 +225,51 @@ func (m *model) listView() string {
 		}
 	}
 	return frame(w, title, right, body, hints)
+}
+
+func (m *model) appendHostRows(body []string, inner int) ([]string, int) {
+	n := m.listHeight()
+	if m.cur < m.top {
+		m.top = m.cur
+	}
+	if m.cur >= m.top+n {
+		m.top = m.cur - n + 1
+	}
+	m.top = max(0, min(m.top, len(m.shown)-n))
+	if m.nameMax == 0 {
+		m.nameMax, m.addrMax = 8, 12
+		for i := range m.shown {
+			h := &m.shown[i]
+			m.nameMax = max(m.nameMax, lipgloss.Width(h.Name))
+			m.addrMax = max(m.addrMax, lipgloss.Width(app.Addr(&h.Host)))
+		}
+	}
+	nameW, addrW := min(m.nameMax, inner/3), min(m.addrMax, inner/3)
+	rest := max(0, inner-2-nameW-addrW-4-9)
+	body = append(body, stHead.Render("  "+pad("NAME", nameW)+"  "+pad("ADDRESS", addrW)+"  "+pad("GROUPS", rest)+" "+fmt.Sprintf("%8s", "USED")))
+	list := len(body)
+	open := m.openHostNames()
+	for i := m.top; i < m.top+n; i++ {
+		if i >= len(m.shown) {
+			body = append(body, "")
+			continue
+		}
+		h := m.shown[i]
+		row := pad(h.Name, nameW) + "  " + pad(app.Addr(&h.Host), addrW) + "  " + pad(strings.Join(h.Groups, ","), rest) + " " + usedCell(open[h.Name], h.LastUsed)
+		mark := "  "
+		if m.isMarked(h.Name) {
+			mark = stMark.Render("● ")
+		}
+		switch {
+		case i == m.cur && mark != "  ":
+			body = append(body, stSel.Render(pad("● "+ansi.Strip(row), inner)))
+		case i == m.cur:
+			body = append(body, stSel.Render(pad("▸ "+ansi.Strip(row), inner)))
+		default:
+			body = append(body, mark+row)
+		}
+	}
+	return body, list
 }
 
 func (m *model) detail() string {

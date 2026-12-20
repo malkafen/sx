@@ -95,6 +95,45 @@ func (m *model) tenantMenu() overlay {
 		return textinput.Blink
 	}})
 	cur := m.tenant
+	m.appendVaultItems(u)
+	u.items = append(u.items, menuItem{"connection defaults & presets…", func(m *model) tea.Cmd {
+		return m.connectionMenu()
+	}})
+	u.items = append(u.items, menuItem{"delete tenant " + cur + "…", func(m *model) tea.Cmd {
+		if n := m.tabsUsing(cur); n > 0 {
+			what := fmt.Sprintf("%d open tabs: close them first", n)
+			if n == 1 {
+				what = "an open tab: close it first"
+			}
+			m.setStatus("tenant "+cur+" has "+what, true)
+			return nil
+		}
+		m.ov = &confirm{ttl: "delete tenant",
+			text: []string{fmt.Sprintf("Delete tenant %s with all its hosts, passwords and history? [y/N]", cur)},
+			yes: func(m *model) tea.Cmd {
+				if err := app.RemoveTenant(cur); err != nil && !app.IsWarning(err) {
+					m.setErr(err)
+					return nil
+				}
+				next := config.DefaultTenant
+				if ts := app.Tenants(); len(ts) > 0 && cur == config.DefaultTenant {
+					next = ts[0]
+				}
+				if !app.TenantExists(next) {
+					if err := app.CreateTenant(next); err != nil {
+						m.setErr(err)
+					}
+				}
+				m.enterTenant(next)
+				m.setStatus("deleted tenant "+cur, false)
+				return m.prune()
+			}}
+		return nil
+	}})
+	return u
+}
+
+func (m *model) appendVaultItems(u *menu) {
 	if app.VaultExists() {
 		u.items = append(u.items, menuItem{"change master password…", func(m *model) tea.Cmd {
 			var old string
@@ -139,41 +178,6 @@ func (m *model) tenantMenu() overlay {
 				})
 		}})
 	}
-	u.items = append(u.items, menuItem{"connection defaults & presets…", func(m *model) tea.Cmd {
-		return m.connectionMenu()
-	}})
-	u.items = append(u.items, menuItem{"delete tenant " + cur + "…", func(m *model) tea.Cmd {
-		if n := m.tabsUsing(cur); n > 0 {
-			what := fmt.Sprintf("%d open tabs: close them first", n)
-			if n == 1 {
-				what = "an open tab: close it first"
-			}
-			m.setStatus("tenant "+cur+" has "+what, true)
-			return nil
-		}
-		m.ov = &confirm{ttl: "delete tenant",
-			text: []string{fmt.Sprintf("Delete tenant %s with all its hosts, passwords and history? [y/N]", cur)},
-			yes: func(m *model) tea.Cmd {
-				if err := app.RemoveTenant(cur); err != nil && !app.IsWarning(err) {
-					m.setErr(err)
-					return nil
-				}
-				next := config.DefaultTenant
-				if ts := app.Tenants(); len(ts) > 0 && cur == config.DefaultTenant {
-					next = ts[0]
-				}
-				if !app.TenantExists(next) {
-					if err := app.CreateTenant(next); err != nil {
-						m.setErr(err)
-					}
-				}
-				m.enterTenant(next)
-				m.setStatus("deleted tenant "+cur, false)
-				return m.prune()
-			}}
-		return nil
-	}})
-	return u
 }
 
 func (m *model) toolsMenu() overlay {
