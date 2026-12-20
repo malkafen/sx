@@ -68,11 +68,25 @@ sx web1 -- systemctl is-active nginx || echo down
 sx web1 -- 'cat > /tmp/motd' < motd.txt
 ```
 
+For both `sx` and `sx run`, OpenSSH joins the arguments after `--` with spaces.
+The remote shell parses the resulting command string. Your local shell removes
+its own quotes, so a local argument like `'a b'` can become two words and `''`
+can disappear. To preserve both arguments, pass one command string with quotes
+for the remote shell.
+
+```sh
+sx run -t lab web1 -- "printf '[%s]\n' 'a b' ''"
+```
+
+With a POSIX shell, this prints `[a b]` and `[]` on separate lines. For multiline
+commands or complex quoting, use [`sx run --script -`](#running-a-script-from-stdin)
+with a quoted here-document delimiter.
+
 - The target resolves as above. An empty target (such as an empty `"$HOST"` argument)
   or a missing name stops the command with exit code 2.
 - Both `sx` and `sx run` reject a blank command or a trailing `--` with exit 64.
   This includes selections and previews. An empty command could let a remote
-  login shell execute stdin. Empty arguments in a nonempty command are allowed.
+  login shell execute stdin. sx accepts empty arguments locally in a nonempty command.
   Use `sx web1` without `--` for an interactive session.
 - With a terminal ssh questions (host key, password) and the master password are asked in
   it; without one they are refused at once, so an unknown host key fails instead of waiting.

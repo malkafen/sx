@@ -16,6 +16,7 @@ history.
 ### Changed
 
 - Reject blank remote commands and trailing `--` with exit 64.
+- Clarify how to quote remote command arguments containing spaces or empty strings.
 - With `sx run --json` or `--ndjson`, a run-wide preparation failure ends stderr with a JSON object.
 - Group runs stop before remote execution if any host fails local preparation.
 - Report SSH diagnostics for exit 255 as optional `ssh_hint` values in JSON and NDJSON.
