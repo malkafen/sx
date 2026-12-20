@@ -1,12 +1,7 @@
 # sx - design
 
-A terminal UI and command line for SSH on Linux and macOS: one Go binary `sx` over the
-system OpenSSH. It keeps hosts grouped into tenants, passwords in an encrypted vault and the
-connection history; every successful login is saved. A person works in the TUI: a host list
-with fuzzy search, sessions in tabs and panes. An AI agent or a script uses the same hosts
-from the command line (`sx -l`, `sx run`, `sx cp`) and can read a session the person shares.
-
-User documentation is `README.md` and `docs/`; this file is the idea of sx and how it works.
+One Go binary for Linux and macOS, built on system OpenSSH. See the
+[README](README.md) and [guides](docs/index.md) for installation and usage.
 
 ## Idea
 
@@ -54,11 +49,12 @@ modes above.
 
 ## Unison (agent access)
 
-The person opts in per pane or tab, sees it, and the agent only reads.
+See [Unison](docs/tui.md#unison-you-type-the-agent-watches) for sharing controls,
+the link and the read API. Access is read-only and requires explicit consent
+per pane or tab. A tab share follows its owned panes, including later splits.
+Detach, loss of the terminal and elapsed time leave shares unchanged. Restore must
+never recreate a share.
 
-- Prefix `A`: menu to share the focused pane or its tab (all panes, later splits join), and
-  per share the link window, pause / resume, stop. Explicit only: detaching, a lost terminal
-  or time change nothing; no expiry. Shares are not saved for restore.
 - Indicator: a red (`#d75f5f`, 167, 1) `◉ AI` block first at the right end of the tab bar
   (also in the host list title without tabs): `reading` for 2 s after a request, `paused`; the
   shared tab's label red with `◉`; border cells next to a shared pane red, over the green
@@ -83,76 +79,40 @@ The person opts in per pane or tab, sees it, and the agent only reads.
 
 ## Start
 
-```
-sx [-t tenant] [--preset name] [-f filter] [-n name] [-g groups] [target [ssh options] [-- command]]
-sx -l [--json] [-t tenant] [filter]
-sx run [--dry-run|--diff] [-t tenant] [--preset name] [--json|--ndjson] [-T time] [-M size] [-P n] (target [ssh options] | -g groups | --regex pattern | --hosts names) [--and groups] [--exclude groups] -- command
-sx cp [-t tenant] [--preset name] [-r] [-p] source... target
+See the [CLI reference](docs/cli.md) for invocation and flags,
+[listing hosts](docs/cli.md#listing-hosts) for inventory output,
+[running a command](docs/cli.md#running-a-command) for selection and exit codes,
+and [copying files](docs/cli.md#copying-files) for SCP operands.
 
-  -t, --tenant <t>   tenant (default: the last used one, else global);
-                     a missing tenant is created after a confirmation in the TUI;
-                     an empty or blank value is a usage error
-  -f, --filter <q>   initial filter text
-  -n, --name <name>  name to save a new address under (default: the address)
-  -g, --groups <g>   comma-separated groups: a new address is saved with them, a
-                     saved host gets the missing ones; only after a successful login
-  target             exact saved name or explicit address (IP, user@host, host:port or -n):
-                     connect at once, then open the TUI on that host
-  -- command         with a target: run once without the TUI (no tty needed), exit with
-                     ssh's code; new addresses are not saved; exit 2 if sx fails first;
-                     the vault's master password: asked on a tty, else from SX_MASTER
-                     (removed from sx's environment at start, never passed on)
-  ssh options        -l user, -p port, -i key, -J jump (jump = host of the same tenant),
-                     -o Key=Value (whitelist), anything else is passed to ssh as is
-  -l, --list         print the tenant's hosts matching the filter (the TUI's fuzzy match on
-                     name, address, groups, note; by name) and exit, no tty needed
-  --json             with -l: an array of {tenant, alias, address, name, host, port, user,
-                     identity, jump, auth, groups, note, options, last_used}
-  -v, --version | -h, --help
-
-sx run: the first word "run" (a host named run: sx -t t run). One target: as `target --
-command`; --json collects stdout/stderr and prints [{host, exit, stdout, stderr,
-duration_ms, timed_out, truncated, error, error_kind, stage, ssh_hint}]; --ndjson prints each object on a line when its
-host is done. Output is held in fixed-size blocks and encoded incrementally; --ndjson
-releases a host's blocks after writing it. -T time (30, 90s, 5m): SIGTERM to ssh when it runs out,
-SIGKILL and closed pipes 2 s later, exit 124 (`timeout(1)`), output so far kept. -M size (65536, 64k, 1m): the first bytes of stdout and of stderr of a
-host, cut at a UTF-8 character, the rest dropped while the command runs on. -g groups: the hosts in any of the groups, sorted by name, -P at a
-time (10), no stdin by default, ssh questions refused, one master password for all (tty or SX_MASTER).
-Captured runs of one target pass redirected stdin to ssh and leave terminal input alone.
-JSON failure results include error_kind and stage. Exit 255 is ambiguous, so it is always
-ssh_or_remote_exit; an optional, untrusted ssh_hint names an OpenSSH diagnostic found in the
-first 4 KiB of unfiltered stderr.
-Run-wide preparation failures keep stdout empty and end stderr with a JSON error.
---summary discards both streams, --only-failed drops successes on completion,
-and --tail retains the last N lines per stream after hashing for --diff.
---script - reads stdin once (1 byte to 8 MiB), then gives each sh -s an independent
-reader over the shared bytes, with ssh -T so RequestTTY cannot add a pty. Preview skips the read.
---dry-run resolves the same destinations and jumps without generating ssh_config,
-calling ssh or unlocking the vault. Only explicit route fields are serialized.
-Missing names never connect automatically. The TUI offers suggestions. For commands,
---regex selects full saved names with a Go regexp and uses group semantics.
---hosts selects exact names. --and requires all named groups, --exclude skips any
-listed group. Every group in -g, --and and --exclude must have a saved host in the
-tenant, or nothing runs. Preview and execution use the same sorted, deduplicated selection.
---diff groups results by SHA-256 of each complete output stream, exit code, timeout,
-truncation and sx error. It buffers the retained output until all hosts finish.
-Group preparation reuses the tenant settings and SSH base arguments within one invocation.
-Every selected host, including vault askpass setup, must prepare successfully before any
-remote command starts; preparation errors retain the failing host in diagnostics. Failures
-after launch remain per-host results.
-Lines prefixed "name | ". Exit 0 if all exited 0, else 1 (2: nothing ran). Usage error
-(64): --json as a word of the command (a quoted command passes it on), or a long sx run
-option (-json, --tenant, ...) among the ssh options of a target.
-For sx run and the target shorthand, a trailing -- or a blank command exits 64
-before ssh can open a login shell and run stdin.
-
-sx cp: scp -F <generated ssh_config> -- <operands>, host:path (host without "/") resolved
-like a target but only to saved hosts (the alias carries user, port, key, jump); one remote
-host per copy; vault passwords through askpass as for ssh; exit: scp's (2: sx failed).
-```
-
-Without a tty (pipe, cron) the TUI exits with code 64; `-l`, `run`, `cp` and `-- command`
-work without one.
+- The TUI requires a terminal. Keep noninteractive dispatch ahead of that check.
+  Reject an empty remote command before ssh can start a login shell and read stdin.
+- Preserve the order of validation. The flag parser can swallow a preview flag as
+  another option's value or consume the separator. Inspect only the parsed prefix
+  for swallowed flags. Keep SSH options and remote arguments separate.
+- Preview and execution share sorted, deduplicated selection. Preview resolves
+  routes without generating ssh_config, invoking ssh, reading a script or opening
+  the vault. Serialize only explicit route fields.
+- Never connect automatically to a missing name. Validate every requested group,
+  including required and excluded groups, before any host can run.
+- Reuse tenant settings and SSH base arguments within a group invocation.
+  Prepare every selected host, including askpass, before starting any command.
+  Keep the failing host in preparation diagnostics. After launch report failures
+  per host. A single captured target inherits redirected input only. Group jobs
+  share one master prompt, refuse SSH questions and get no stdin except scripts.
+- [Script mode](docs/cli.md#running-a-script-from-stdin) reads once. Give each
+  host an independent reader over the bytes and force ssh -T to override RequestTTY.
+- Retain output in fixed-size blocks and encode incrementally. Release each
+  NDJSON result after writing it. On timeout terminate ssh, then kill it and
+  close its pipes after the grace period. Preserve output already captured.
+- For comparison, hash both complete streams before truncation or
+  [output filtering](docs/cli.md#compact-output).
+  [Comparison](docs/cli.md#comparing-results) also needs exit, timeout, truncation
+  and local error. Keep retained data until grouping finishes.
+- Exit 255 cannot distinguish transport failure from a remote exit. Derive only
+  an untrusted hint from the first 4 KiB of unfiltered stderr. Keep run-wide
+  errors off stdout for [machine readers](docs/cli.md#machine-readable-failures).
+- For SCP, resolve saved hosts through the generated aliases and put the operands
+  after `--`. Use the same askpass path as SSH.
 
 ## TUI
 
@@ -604,16 +564,18 @@ stacked ones, joined with `┼ ├ ┤ ┬ ┴` from a cell grid; border cells n
 
 ## Auto-save
 
-- Every address that was logged into successfully is saved to the current tenant. No setting.
+See [Connecting](docs/tui.md#connecting) for outcomes and [jump hosts](docs/ssh-config.md)
+for saved routes. The TUI saves new addresses on login. Non-TUI commands never add them.
+
 - "Logged in" = ssh reported `Authenticated to ...` (sx adds `-E <log> -o LogLevel=VERBOSE`; the
   log is 0600 in the runtime directory). Lines that only appear because of LogLevel=VERBOSE are
   hidden; everything else (host-key warnings, errors, banners) reaches the terminal unchanged.
   So a host is saved even if the session drops after login (`reboot`, exit 255), but not on
   access denied or an unreachable host. If the user set `-v/-q/-E/-y/LogLevel`, the criterion
   is an ssh exit code other than 255.
-- Name = `-n` or the address (`192.0.2.41`; `192.0.2.41-2` if taken); rename with ctrl+e.
-- Saved options: `-l`, `-p`, `-i`, `-J` (a host of the same tenant, or a single foreign
-  `[user@]host[:port]` address, auto-saved as its own host too).
+- Keep the naming and collision rules in [HostsFile.FreeName](internal/config/config.go).
+  Derive the name from the requested name or host and nonstandard port.
+  Persist the login, port, identity and supported jump settings.
 - If the address (user, host, port) is already saved and `-i`/`-J` do not contradict it, the
   saved host is used and no duplicate is created.
 - Default `ConnectTimeout`: sx runs `ssh -G` once per connection (also used to detect a live
@@ -624,15 +586,13 @@ stacked ones, joined with `┼ ├ ┤ ┬ ┴` from a cell grid; border cells n
   `-o ServerAliveInterval=10`, so a host gone from the network ends the session in about 30s
   (ssh's `ServerAliveCountMax` 3) with "connection lost (timeout)" instead of a frozen pane
   until the OS TCP timeout. `sx run` and `sx cp` do not get it.
-- A live ControlMaster (socket from `ssh -G`'s `controlpath`) logs no "Authenticated to": an
-  interactive session over it opens at its first output instead of at once, and one silent
-  for `ConnectTimeout` (15s) is killed and reported as not logged in, since a master on a
-  dead connection makes ssh wait forever. A session with a remote command still opens at once.
-- A batch of several hosts collects the failures and reports them at its end: one in the
-  status line, more in a `not connected` text window; a restore keeps its own summary.
-- A password typed by hand at login is not saved right away; after ssh exits the TUI offers to
-  store it in the vault (`y` stores the same password, no need to type it again).
-- The host form has an `options` field (`K=V; K2=V2`, same whitelist).
+- A reused ControlMaster produces no authentication log entry. With auth watching
+  enabled, wait for the first output of an interactive session. Stop a silent
+  session after `muxWait` (15 s) and report a failed login because ssh can wait
+  indefinitely on a dead master.
+  Remote commands over a master still attach immediately.
+- Collect batch failures until the last attempt. Restore owns its own summary.
+- Offer to store a manually entered password only after ssh exits.
 - `-J` with a tenant host name is replaced with its alias; a foreign single address is saved
   as its own host (reusing a compatible one) and linked as `jump`; a multi-hop list (`a,b`) is
   passed through but not saved, with a warning in the status line; an ad-hoc address without
@@ -646,7 +606,8 @@ stacked ones, joined with `┼ ├ ┤ ┬ ┴` from a cell grid; border cells n
    children (`SX_MASTER` is read and removed at start).
 4. **No network** except the ssh that sx starts and the share server, which listens
    (on loopback by default) only while a share exists.
-5. **No shell** on the local side.
+5. Never interpolate SSH arguments into a local shell command. Launch ssh
+   directly, keeping explicit local shell sessions separate.
 6. Atomic writes (temp + fsync + rename), files 0600, directories 0700. Every
    read-modify-write of a hosts.yaml or the vault holds an exclusive `flock` on
    `~/.config/sx/.lock`, so several sx processes (a TUI, `sx run`, `sx cp`) never lose
@@ -657,30 +618,21 @@ stacked ones, joined with `┼ ├ ┤ ┬ ┴` from a cell grid; border cells n
 
 ## Tenants
 
-An independent space (for example `lc`, `lab`): its own hosts and history. The vault and the
-master password are shared by all tenants.
-
-```
-~/.config/sx/
-  config.yaml                 last tenant (no secrets)
-  ssh_config                  all tenants (included from ~/.ssh/config)
-  vault.age                   encrypted passwords of all tenants
-  tenants/<t>/
-    hosts.yaml                hosts (no secrets)
-~/.local/state/sx/<t>/
-  history.jsonl               connections (last use)
-$XDG_RUNTIME_DIR/sx/          askpass sockets and ssh logs, 0700
-```
+See [Configuration](docs/configuration.md) for paths, tenant settings and alias
+resolution. Keep hosts and history separate per tenant. The vault and master
+password span all tenants. Runtime sockets and logs need a private directory.
+Use [the config validators](internal/config/config.go) for tenant and host names.
 
 - Choice at start: `-t` > last used (`config.yaml: current`) > `global`.
 - Migration: if an old tenant `default` exists and `global` does not, `tenants/default` and
   `~/.local/state/sx/default` are renamed to `global` and `current` is updated. After that
   `default` is an ordinary name.
-- Aliases in ssh_config: `lab.web1`; the short `web1` if the name is unique across tenants.
-- Tenant names `[a-z0-9-]+`; host names `[A-Za-z0-9_-][A-Za-z0-9._-]*`.
+- Reserve qualified SSH aliases before offering short names. A short name must
+  be unique across tenants and must not collide with a qualified alias.
 
 ## Connection presets
 
+See [Connection defaults and presets](docs/configuration.md#connection-defaults-and-presets).
 Tenant defaults and named presets in hosts.yaml let people and scripts use the same
 login and jump chain for a new address or a saved host. `HostsFile.ResolveHost` merges
 defaults, assigned preset and explicit host fields. Editing and auto-save keep the source
@@ -692,43 +644,28 @@ A one-off login change disables password reuse and storage for that destination.
 
 ## Host model
 
-```yaml
-version: 1
-hosts:
-  - name: web1
-    host: 10.0.1.15
-    port: 22
-    user: deploy
-    identity: ~/.ssh/deploy_ed25519
-    jump: bastion              # a host of the same tenant
-    auth: key                  # key | password
-    groups: [prod, web]
-    note: nginx front
-    options: {ServerAliveInterval: "30"}   # whitelisted ssh_config keys
-```
-
+See the [host example](docs/hosts.example.yaml) and [configuration example](docs/config.example.yaml).
 `options` must not contain `ProxyCommand`, `LocalCommand`, `PermitLocalCommand`,
 `KnownHostsCommand`, `Match`, `Include`.
 
-`docs/hosts.example.yaml` and `docs/config.example.yaml` are commented examples; a config
-test decodes them with known fields only, validates the hosts and checks that the config
-example states the defaults, so a new or renamed key has to be added there.
+The config tests decode both examples with known fields only, validate the hosts
+and check the documented defaults. Update them whenever a key changes.
 
 ## Passwords (vault + askpass)
 
-- Vault: one shared `age` file (scrypt) `~/.config/sx/vault.age`, JSON
-  `{"version":1,"tenants":{"<t>":{"<host>":"<pw>"}}}`. Created with the first stored password
-  (or ctrl+t -> create vault). The master password has at least 12 characters, 3 attempts, is
-  entered once (see principle 7) and kept in memory until sx exits (ctrl+t -> lock vault forgets
-  it). The decrypted vault is cached for as long as the master password and the file (the same
-  inode, mtime and size: another sx saving with rename may leave mtime and size as they were)
-  are unchanged, one scrypt run per process instead of one per connection (~0.5 s CPU and
-  256 MiB each); callers get a copy, a save replaces the cache, and every path that forgets the
-  master password (lock vault, a refused master, a new vault) calls `vault.Forget`, so nothing
-  decrypted outlives it: a decrypt or a save still in flight when `Forget` runs sees the
-  changed generation and does not refill the cache. The scrypt workspace is given back to the OS right after the
-  derivation, `PR_SET_DUMPABLE=0`.
-  Passwords of deleted tenants/hosts are purged on the next vault write.
+See [Configuration](docs/configuration.md) for vault use. Keep the shared age
+file encrypted with scrypt. `vault.Data` holds per-tenant passwords and optional
+login bindings. The first password can create the vault. Enforce the 12-character
+minimum and three prompt attempts. Keep the master in memory until exit or lock.
+
+- Keep decrypted data cached only while the master and file identity match.
+  Compare inode, mtime and size because atomic replacement can preserve both
+  mtime and size. Cache hits save roughly 0.5 s CPU and 256 MiB
+  per subsequent connection. Give callers a copy and replace the cache on save.
+  Every path that forgets the master must call `vault.Forget`. A generation
+  change prevents in-flight decrypts or saves from repopulating the cache.
+  Release the scrypt workspace to the OS immediately after derivation. Keep
+  `PR_SET_DUMPABLE=0`. Purge deleted hosts and tenants on the next vault write.
 - askpass: `ssh` runs with `SSH_ASKPASS=<sx>`, `SSH_ASKPASS_REQUIRE=force`, `SX_ASKPASS_SOCK`,
   `SX_ASKPASS_TOKEN`. The `sx` binary started by ssh with these variables acts as the askpass
   client (not a subcommand). A stored password is given only to a password prompt that exactly
@@ -740,8 +677,11 @@ example states the defaults, so a new or renamed key has to be added there.
 ```
 cmd/sx              start flags, askpass mode by env, TUI start; run.go, cp.go, -l and JSON
 internal/app        connect (saved host or address, auto-save), add/edit/rm, tenants, vault
-internal/tui        bubbletea: list, search, forms, menus, ssh prompts, tabs, panes, a
-                    virtual terminal and scrollback per pane, shares, restore, load
+internal/tui        tui.go for model, event loop and key dispatch
+                    search.go, menus.go, passwords.go, help.go and view.go for the host list
+                    tabs.go for sessions and prefix commands, panes.go for layout and mouse
+                    term.go and hist.go for terminal emulation and scrollback
+                    share.go, restore.go and stats.go for session services
 internal/server     detach: the background server and the attaching client
 internal/share      read-only HTTP access of an agent to shared panes
 internal/resurrect  encrypted snapshots of tabs and panes
