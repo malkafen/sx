@@ -101,6 +101,11 @@ user means OpenSSH chooses it, and the default port is shown as 22. External SSH
 configuration can change the result. No SSH process starts, no command runs and
 the vault stays closed. A subsequent run reads the configuration again.
 
+If another option consumes a separate `--dry-run` argument as its value, sx
+exits 64 before connecting. For a group literally named `--dry-run`, use
+`--groups=--dry-run`. Repeated preview flags must agree. For example,
+`--dry-run --dry-run=false` exits 64.
+
 - Select a list of exact saved names with `--hosts web1,web3,web7`. A missing name
   stops the entire run before any connection. Repeated names run once.
 - Choose one of `--hosts`, `-g` or `--regex`. Add `--and web,linux` to require both

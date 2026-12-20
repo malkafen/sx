@@ -312,7 +312,20 @@ func runSub(args []string, stdout, stderr io.Writer) int {
 		fs.Var(&maxOut, n, "")
 	}
 	fs.BoolVar(&diff, "diff", false, "")
-	fs.BoolVar(&dryRun, "dry-run", false, "")
+	var dryRunFlags int
+	var conflictingDryRun bool
+	fs.BoolFunc("dry-run", "", func(v string) error {
+		enabled, err := strconv.ParseBool(v)
+		if err != nil {
+			return err
+		}
+		if dryRunFlags > 0 && dryRun != enabled {
+			conflictingDryRun = true
+		}
+		dryRunFlags++
+		dryRun = enabled
+		return nil
+	})
 	fs.BoolVar(&asJSON, "json", false, "")
 	fs.BoolVar(&ndjson, "ndjson", false, "")
 	usageErr := func(msg string) int {
@@ -327,6 +340,20 @@ func runSub(args []string, stdout, stderr io.Writer) int {
 		return usageErr(flagMsg(err))
 	}
 	rest := fs.Args()
+	if conflictingDryRun {
+		return usageErr("conflicting --dry-run values")
+	}
+	// flag can consume a standalone --dry-run as another option's value.
+	// Only inspect the parsed prefix, leaving SSH and remote arguments alone.
+	for _, arg := range args[:len(args)-len(rest)] {
+		name, _, _ := strings.Cut(arg, "=")
+		if name == "--dry-run" || name == "-dry-run" {
+			dryRunFlags--
+		}
+	}
+	if dryRunFlags != 0 {
+		return usageErr("use option=--dry-run for a literal value")
+	}
 	// flag takes the -- that ends its arguments out of rest, so rest is a
 	// tail of args and the token before it is that --; a -- left in rest was
 	// written after a target or inside the command.

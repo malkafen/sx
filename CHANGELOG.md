@@ -18,6 +18,10 @@ history.
 - With `sx run --json` or `--ndjson`, a run-wide preparation failure ends stderr with a JSON object.
 - Esc on the host list returns to the last viewed tab in the current tenant. Press ctrl+q to quit.
 
+### Fixed
+
+- Stop `sx run` before connecting if another option takes `--dry-run` as its value or preview flags conflict.
+
 ## [0.48.0] - 2026-12-17
 
 ### Added
