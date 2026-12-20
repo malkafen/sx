@@ -29,6 +29,10 @@ the filtered list with an error. Commands and copies fail before connecting.
 For a new address, use an IP literal, `user@host`, `host:port` or (in the TUI) `-n name host`.
 This applies to DNS names too. Search with `sx -l web` to find a saved name.
 
+For a saved name starting with a hyphen, end the options before the name, e.g.
+`sx run -- -edge -- uptime` or `sx cp -- -edge:/tmp/log .`. To select it in a host
+list, use `sx run --hosts=-edge,web1 -- uptime`.
+
 A new address is `[user@]host[:port]`, IPv6 as `[addr]:port`; sx passes the port to ssh as
 `-p`, and an explicit `-p` wins over the port in the address.
 If `@` is present, the user must be nonempty and cannot contain another `@`.

@@ -347,9 +347,6 @@ func prepare(r Request, f *config.HostsFile, baseArgs func() ([]string, error)) 
 	if r.Target == "" {
 		return nil, fmt.Errorf("nothing to connect to")
 	}
-	if strings.HasPrefix(r.Target, "-") {
-		return nil, fmt.Errorf("invalid target %q", r.Target)
-	}
 	var err error
 	if f == nil {
 		f, err = config.LoadHosts(r.Tenant)
@@ -370,6 +367,9 @@ func prepare(r Request, f *config.HostsFile, baseArgs func() ([]string, error)) 
 	var extra config.Preset
 	var jump string
 	saved := f.Find(r.Target)
+	if saved == nil && strings.HasPrefix(r.Target, "-") {
+		return nil, fmt.Errorf("invalid target %q", r.Target)
+	}
 	if saved == nil && r.SavedOnly {
 		return nil, &MissingHostError{r.Target, r.Tenant}
 	}

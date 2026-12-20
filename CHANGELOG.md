@@ -25,6 +25,7 @@ history.
 
 ### Fixed
 
+- Allow saved host names starting with a hyphen in commands, previews and copies.
 - Reject explicit empty or blank tenant names in all modes.
 - Empty group lists in `sx run` exit 64 before host resolution.
 - Repeated `-g` or `--groups` in `sx run` exit 64 instead of keeping only the last list.
