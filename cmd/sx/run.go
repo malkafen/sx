@@ -236,7 +236,7 @@ func runSub(args []string, stdout, stderr io.Writer) int {
 	fs.SetOutput(io.Discard)
 	var preset string
 	registerPreset(fs, &preset)
-	var tenant, groups string
+	var tenant string
 	var sel app.Selection
 	fs.Func("hosts", "", func(v string) error {
 		for _, part := range strings.Split(v, ",") {
@@ -299,8 +299,12 @@ func runSub(args []string, stdout, stderr io.Writer) int {
 	for _, n := range []string{"t", "tenant"} {
 		fs.StringVar(&tenant, n, "", "")
 	}
+	var groupLists []string
 	for _, n := range []string{"g", "groups"} {
-		fs.StringVar(&groups, n, "", "")
+		fs.Func(n, "", func(v string) error {
+			groupLists = append(groupLists, v)
+			return nil
+		})
 	}
 	for _, n := range []string{"P", "parallel"} {
 		fs.IntVar(&parallel, n, 10, "")
@@ -374,15 +378,20 @@ func runSub(args []string, stdout, stderr io.Writer) int {
 	if parallel < 1 {
 		return usageErr("-P needs a number from 1")
 	}
-	gs, err := config.ParseGroups(groups)
-	if err != nil {
-		return usageErr(err.Error())
+	for _, list := range groupLists {
+		gs, err := config.ParseGroups(list)
+		if err != nil {
+			return usageErr(err.Error())
+		}
+		if len(gs) == 0 {
+			return usageErr("-g needs a group name")
+		}
+		sel.Groups = gs
 	}
-	sel.Groups = gs
-	if len(sel.Hosts) > 0 && (len(gs) > 0 || sel.Pattern != nil) {
+	if len(sel.Hosts) > 0 && (len(sel.Groups) > 0 || sel.Pattern != nil) {
 		return usageErr("choose --hosts, -g or --regex")
 	}
-	if sel.Pattern != nil && len(gs) > 0 {
+	if sel.Pattern != nil && len(sel.Groups) > 0 {
 		return usageErr("choose -g or --regex")
 	}
 	filtered := len(sel.Require)+len(sel.Exclude) > 0
@@ -447,6 +456,7 @@ func runSub(args []string, stdout, stderr io.Writer) int {
 			return usageErr("--script - needs redirected stdin")
 		}
 		const limit = 8 << 20
+		var err error
 		input, err = io.ReadAll(io.LimitReader(os.Stdin, limit+1))
 		if err != nil {
 			return diag.fail("script_error", fmt.Errorf("read script: %w", err))

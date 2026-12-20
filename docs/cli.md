@@ -117,6 +117,7 @@ exits 64 before connecting. For a group literally named `--dry-run`, use
   Use `.*web.*` for a substring. The pattern is case-sensitive by default. Use
   `--` before the command. This runs in group mode even with one match.
   No matches exit 2. An empty or invalid pattern exits 64.
+- An empty group list (`-g ''`, `--groups=` or `-g ,`) exits 64 before host resolution.
 - `-g` takes the saved hosts in any of the groups, by name; each line of their output comes
   with the host name in front (`web1 | active`), stderr to stderr. stdin is not passed on and
   ssh questions are refused; the master password, if a host needs the vault, is asked once

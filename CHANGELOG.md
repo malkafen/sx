@@ -20,6 +20,7 @@ history.
 
 ### Fixed
 
+- Empty group lists in `sx run` exit 64 before host resolution.
 - Stop `sx run` before connecting if another option takes `--dry-run` as its value or preview flags conflict.
 
 ## [0.48.0] - 2026-12-17
