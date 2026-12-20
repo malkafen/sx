@@ -456,6 +456,10 @@ func runSub(args []string, stdout, stderr io.Writer) int {
 			return diag.fail("script_error", errors.New("script must be 1 byte to 8 MiB"))
 		}
 	}
+	var stdin io.Reader
+	if !sel.Active() && !script && !stdinTerminal() {
+		stdin = os.Stdin
+	}
 	_ = sshconfig.Sync()
 	t, code := commandTenant(tenant, diag)
 	if code != 0 {
@@ -487,7 +491,7 @@ func runSub(args []string, stdout, stderr io.Writer) int {
 			r.outData, r.errData = nil, nil
 		}
 	}
-	results := runAll(jobs, input, parallel, int64(maxOut), mode, capture, diff, sel.Active(), emit, stdout, stderr)
+	results := runAll(jobs, input, stdin, parallel, int64(maxOut), mode, capture, diff, sel.Active(), emit, stdout, stderr)
 	shown := results
 	if mode.onlyFailed && (asJSON || diff) {
 		shown = slices.DeleteFunc(slices.Clone(results), func(r runResult) bool { return r.Exit == 0 })
@@ -625,7 +629,7 @@ func runJobs(t, preset string, sel app.Selection, rest, command []string, timeou
 
 func stdinTerminal() bool { return term.IsTerminal(int(os.Stdin.Fd())) }
 
-func runAll(jobs []app.Prepared, input []byte, parallel int, maxOut int64, mode outputMode, capture, diff, prefix bool, emit func(*runResult), stdout, stderr io.Writer) []runResult {
+func runAll(jobs []app.Prepared, input []byte, stdin io.Reader, parallel int, maxOut int64, mode outputMode, capture, diff, prefix bool, emit func(*runResult), stdout, stderr io.Writer) []runResult {
 	results := make([]runResult, len(jobs))
 	width := 0
 	for _, j := range jobs {
@@ -687,11 +691,11 @@ func runAll(jobs []app.Prepared, input []byte, parallel int, maxOut int64, mode 
 				cerr = io.MultiWriter(&capWriter{w: &diagnostic, left: 4096}, cerr)
 			}
 			start := time.Now()
-			var stdin io.Reader
+			in := stdin
 			if input != nil {
-				stdin = bytes.NewReader(input)
+				in = bytes.NewReader(input)
 			}
-			code, err := j.Session.Run(stdin, cout, cerr, false)
+			code, err := j.Session.Run(in, cout, cerr, false)
 			r.DurationMs = time.Since(start).Milliseconds()
 			c := done()
 			if diff {

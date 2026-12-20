@@ -195,8 +195,13 @@ sx run --tail 50 web1 -- journalctl -u nginx
   With `--diff`, comparison still uses all bytes.
 
 Put these flags before the target. They preserve exit codes and require a real
-run. Like JSON, compact text output waits for each host to finish and does
-not forward stdin (except for `--script -`). They do not reduce SSH traffic.
+run. Like JSON, compact text output waits for each host to finish. They do not
+reduce SSH traffic.
+
+With one target, `--json`, `--ndjson` and compact output pass redirected stdin
+to ssh. For example, `sx run --json web1 -- sh -s < checks.sh`. A terminal
+on stdin is never read there, and `-g`, `--hosts` and `--regex` never pass
+stdin on (except for `--script -`).
 
 ### Running a script from stdin
 
