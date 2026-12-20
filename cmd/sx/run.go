@@ -41,7 +41,7 @@ target or --.
       --dry-run        preview routes without ssh or vault access
       --preset <name>  use a connection preset of this tenant
   -t, --tenant <t>     tenant (default: last used, else global)
-  -g, --groups <g>     hosts in any of these groups, comma-separated
+  -g, --groups <g>     one comma-separated list, match any group
       --hosts <names>  exact saved names, comma-separated
       --and <groups>   require every listed group
       --exclude <groups> skip hosts in any listed group
@@ -386,6 +386,9 @@ func runSub(args []string, stdout, stderr io.Writer) int {
 			return usageErr("-g needs a group name")
 		}
 		sel.Groups = gs
+	}
+	if len(groupLists) > 1 {
+		return usageErr("repeated -g: use one comma-separated list")
 	}
 	if len(sel.Hosts) > 0 && (len(sel.Groups) > 0 || sel.Pattern != nil) {
 		return usageErr("choose --hosts, -g or --regex")
