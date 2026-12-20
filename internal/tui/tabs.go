@@ -776,36 +776,7 @@ func (m *model) prefixCmd(k tea.KeyMsg) tea.Cmd {
 			}
 		}
 	case "s", "a":
-		if t == nil || len(t.own()) < 2 {
-			m.setSlip("multi-input needs panes: split with " + m.prefixHint() + " % or " + m.prefixHint() + " \"")
-			return nil
-		}
-		if s == "s" && t.isGuest(p) {
-			m.setSlip("multi-input: " + p.label() + " is a guest here")
-			return nil
-		}
-		on := !p.sync
-		if s == "a" {
-			on = t.syncCount() < len(t.own())
-			for _, q := range t.own() {
-				q.sync = on
-			}
-		} else {
-			p.sync = on
-		}
-		n := t.syncCount()
-		what := fmt.Sprintf("%d panes", n)
-		if n == 1 {
-			what = "1 pane"
-		}
-		switch {
-		case n == 0:
-			m.setStatus("multi-input off", false)
-		case p.sync && !t.isGuest(p):
-			m.setStatus("multi-input: "+what, false)
-		default:
-			m.setStatus("multi-input: "+what+", not this one", false)
-		}
+		return m.multiInput(t, p, s)
 	case "m", "0":
 		m.switchTab(0)
 		if m.hasTabs() {
@@ -816,19 +787,7 @@ func (m *model) prefixCmd(k tea.KeyMsg) tea.Cmd {
 	case "p", "shift+tab":
 		m.stepTab(-1)
 	case "left", "right", "up", "down", "h", "j", "k", "l":
-		s = vimDir[s]
-		if !panes || t.zoom {
-			switch s {
-			case "right":
-				m.stepTab(1)
-			case "left":
-				m.stepTab(-1)
-			}
-			return nil
-		}
-		if q := m.neighbour(t, s); q != nil {
-			t.focus = q
-		}
+		return m.moveFocus(t, panes, s)
 	case "ctrl+left", "ctrl+down", "ctrl+up", "ctrl+right", "alt+left", "alt+down", "alt+up", "alt+right", "H", "J", "K", "L":
 		m.resizeKey(t, []resize{resizeKeys[s]})
 	case "o":
@@ -867,37 +826,106 @@ func (m *model) prefixCmd(k tea.KeyMsg) tea.Cmd {
 		}
 		return m.renameTab(t)
 	case "x":
-		if p == nil {
-			return nil
-		}
-		if t.isGuest(p) {
-			if m.isPinned(p) {
-				m.setSlip(guestName(p) + " is pinned in every tab · " + m.prefixHint() + " G to unpin")
-				return nil
-			}
-			m.hideGuest(t, p)
-			return nil
-		}
-		if p.done {
-			return m.closePane(p)
-		}
-		what := "tab " + t.name
-		if panes {
-			what = "pane " + p.label()
-		}
-		m.ov = &confirm{ttl: "close", text: []string{fmt.Sprintf("Close %s and its ssh session? [y/N]", what)},
-			yes: func(m *model) tea.Cmd { return m.endPane(p) }}
+		return m.closePaneKey(t, p, panes)
 	case "&":
-		if t == nil {
+		return m.closeTabKey(t)
+	default:
+		return m.prefixMenuOrNumber(s)
+	}
+	return nil
+}
+
+func (m *model) multiInput(t *tab, p *pane, s string) tea.Cmd {
+	if t == nil || len(t.own()) < 2 {
+		m.setSlip("multi-input needs panes: split with " + m.prefixHint() + " % or " + m.prefixHint() + " \"")
+		return nil
+	}
+	if s == "s" && t.isGuest(p) {
+		m.setSlip("multi-input: " + p.label() + " is a guest here")
+		return nil
+	}
+	on := !p.sync
+	if s == "a" {
+		on = t.syncCount() < len(t.own())
+		for _, q := range t.own() {
+			q.sync = on
+		}
+	} else {
+		p.sync = on
+	}
+	n := t.syncCount()
+	what := fmt.Sprintf("%d panes", n)
+	if n == 1 {
+		what = "1 pane"
+	}
+	switch {
+	case n == 0:
+		m.setStatus("multi-input off", false)
+	case p.sync && !t.isGuest(p):
+		m.setStatus("multi-input: "+what, false)
+	default:
+		m.setStatus("multi-input: "+what+", not this one", false)
+	}
+	return nil
+}
+
+func (m *model) moveFocus(t *tab, panes bool, s string) tea.Cmd {
+	s = vimDir[s]
+	if !panes || t.zoom {
+		switch s {
+		case "right":
+			m.stepTab(1)
+		case "left":
+			m.stepTab(-1)
+		}
+		return nil
+	}
+	if q := m.neighbour(t, s); q != nil {
+		t.focus = q
+	}
+	return nil
+}
+
+func (m *model) closePaneKey(t *tab, p *pane, panes bool) tea.Cmd {
+	if p == nil {
+		return nil
+	}
+	if t.isGuest(p) {
+		if m.isPinned(p) {
+			m.setSlip(guestName(p) + " is pinned in every tab · " + m.prefixHint() + " G to unpin")
 			return nil
 		}
-		n := len(t.own())
-		what := "its ssh session"
-		if n > 1 {
-			what = fmt.Sprintf("its %d ssh sessions", n)
-		}
-		m.ov = &confirm{ttl: "close tab", text: []string{fmt.Sprintf("Close tab %s and %s? [y/N]", t.name, what)},
-			yes: func(m *model) tea.Cmd { return m.endTab(t) }}
+		m.hideGuest(t, p)
+		return nil
+	}
+	if p.done {
+		return m.closePane(p)
+	}
+	what := "tab " + t.name
+	if panes {
+		what = "pane " + p.label()
+	}
+	m.ov = &confirm{ttl: "close", text: []string{fmt.Sprintf("Close %s and its ssh session? [y/N]", what)},
+		yes: func(m *model) tea.Cmd { return m.endPane(p) }}
+	return nil
+}
+
+func (m *model) closeTabKey(t *tab) tea.Cmd {
+	if t == nil {
+		return nil
+	}
+	n := len(t.own())
+	what := "its ssh session"
+	if n > 1 {
+		what = fmt.Sprintf("its %d ssh sessions", n)
+	}
+	m.ov = &confirm{ttl: "close tab", text: []string{fmt.Sprintf("Close tab %s and %s? [y/N]", t.name, what)},
+		yes: func(m *model) tea.Cmd { return m.endTab(t) }}
+	return nil
+}
+
+func (m *model) prefixMenuOrNumber(s string) tea.Cmd {
+	switch s {
 	case "A":
 		return m.shareMenu()
 	case "g":
