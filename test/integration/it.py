@@ -316,6 +316,11 @@ r = subprocess.run([SX, "run", "-t", "global", "--hosts", "target,bastion", "--a
 groups = json.loads(r.stdout) if r.returncode == 0 else []
 ok(len(groups) == 1 and groups[0]["hosts"] == ["bastion", "target"] and groups[0]["stdout"] == "SAME\n",
    "sx run --diff groups matching results through the bastion", r)
+r = subprocess.run([SX, "run", "-t", "global", "-g", "it", "--script", "-", "--ndjson"],
+                   input='x=check\necho "$x-$(hostname)"\n', capture_output=True, text=True, timeout=60, env=env)
+rows = [json.loads(line) for line in r.stdout.splitlines()] if r.returncode == 0 else []
+ok(sorted(row["stdout"] for row in rows) == ["check-bastion\n", "check-target\n"],
+   "sx run --script - sends the whole script to both hosts", r)
 src = HOME + "/cp-src.txt"
 open(src, "w").write("CP-DATA\n")
 r = subprocess.run([SX, "cp", "-t", "global", src, "target:/tmp/cp.txt"],

@@ -27,11 +27,13 @@ import (
 
 const runUsage = `usage: sx run [--dry-run] [-t tenant] [--preset name] [--json|--ndjson] [-T time] [-M size] target [ssh-options] -- command
        sx run [--dry-run] [-t tenant] [--preset name] [--json|--ndjson] [-T time] [-M size] [--diff] [-P n] (-g groups | --regex pattern | --hosts names) [--and groups] [--exclude groups] -- command
+       sx run [options] --script - (target | -g groups | --regex pattern | --hosts names)
 
 Runs a command without the TUI on one host or, in parallel, on the hosts of
 groups; group lines start with "host | ". Options of sx run go before the
 target or --.
 
+      --script -       read up to 8 MiB from stdin and run sh -s on each host
       --diff           group matching results in text or JSON
       --dry-run        preview routes without ssh or vault access
       --preset <name>  use a connection preset of this tenant
@@ -53,6 +55,7 @@ target or --.
 
 Examples:
   sx run web1 -- uptime
+  sx run -g web --json --script - < checks.sh
   sx run -g web,db -P 4 -- systemctl is-active nginx
   sx run -g prod --json -- df -h /
   sx run -T 30s web1 -- journalctl -f
@@ -263,6 +266,14 @@ func runSub(args []string, stdout, stderr io.Writer) int {
 		sel.Pattern = re
 		return nil
 	})
+	var script bool
+	fs.Func("script", "", func(v string) error {
+		if v != "-" || script {
+			return errors.New("expected -")
+		}
+		script = true
+		return nil
+	})
 	var asJSON, ndjson, dryRun, diff bool
 	var timeout timeoutFlag
 	var maxOut sizeFlag
@@ -323,6 +334,16 @@ func runSub(args []string, stdout, stderr io.Writer) int {
 	if filtered && !sel.Active() {
 		return usageErr("--and and --exclude need -g, --hosts or --regex")
 	}
+	if script {
+		if sep || sel.Active() && len(rest) != 0 || !sel.Active() && len(rest) != 1 {
+			return usageErr("--script - needs one target or selection and no command")
+		}
+		if sel.Active() {
+			rest, sep = []string{"sh", "-s"}, true
+		} else {
+			rest = append(rest, "--", "sh", "-s")
+		}
+	}
 	if (filtered || len(sel.Hosts) > 0 || sel.Pattern != nil) && !sep {
 		return usageErr("selection needs -- before the command")
 	}
@@ -364,12 +385,28 @@ func runSub(args []string, stdout, stderr io.Writer) int {
 	if dryRun {
 		return previewRun(tenant, preset, sel, rest, asJSON, ndjson, stdout, stderr)
 	}
+	var input []byte
+	if script {
+		if stdinTerminal() {
+			return usageErr("--script - needs redirected stdin")
+		}
+		const limit = 8 << 20
+		input, err = io.ReadAll(io.LimitReader(os.Stdin, limit+1))
+		if err != nil {
+			fmt.Fprintln(stderr, "sx: read script:", err)
+			return exitNotRun
+		}
+		if len(input) == 0 || len(input) > limit {
+			fmt.Fprintln(stderr, "sx: script must be 1 byte to 8 MiB")
+			return exitNotRun
+		}
+	}
 	_ = sshconfig.Sync()
 	t, code := commandTenant(tenant, stderr)
 	if code != 0 {
 		return code
 	}
-	if !sel.Active() && !asJSON && !ndjson {
+	if !sel.Active() && !asJSON && !ndjson && !script {
 		return runCommand(t, preset, rest[0], rest[1:], time.Duration(timeout), int64(maxOut), stdout, stderr)
 	}
 	jobs, code := runJobs(t, preset, sel, rest, command, time.Duration(timeout), stderr)
@@ -392,7 +429,7 @@ func runSub(args []string, stdout, stderr io.Writer) int {
 			r.outData, r.errData = nil, nil
 		}
 	}
-	results := runAll(jobs, parallel, int64(maxOut), asJSON || ndjson || diff, diff, sel.Active(), emit, stdout, stderr)
+	results := runAll(jobs, input, parallel, int64(maxOut), asJSON || ndjson || diff, diff, sel.Active(), emit, stdout, stderr)
 	if diff {
 		emitErr = writeDiff(stdout, results, asJSON)
 	} else if asJSON {
@@ -423,7 +460,7 @@ func runSub(args []string, stdout, stderr io.Writer) int {
 	return 1
 }
 
-var runLongFlags = []string{"diff", "dry-run", "json", "ndjson", "tenant", "preset", "groups", "regex", "hosts", "and", "exclude", "parallel", "timeout", "max-output"}
+var runLongFlags = []string{"script", "diff", "dry-run", "json", "ndjson", "tenant", "preset", "groups", "regex", "hosts", "and", "exclude", "parallel", "timeout", "max-output"}
 
 // runShortFlags are options of sx run that are also ssh options without a
 // value; ssh would take their value as the remote command.
@@ -522,11 +559,7 @@ func runJobs(t, preset string, sel app.Selection, rest, command []string, timeou
 
 func stdinTerminal() bool { return term.IsTerminal(int(os.Stdin.Fd())) }
 
-// runAll runs the jobs, at most parallel at a time, without stdin and with
-// ssh questions refused. Output is collected for JSON or --diff, else streamed line
-// by line, with the host name in front for a group. emit, if set, gets each
-// result as soon as it is final.
-func runAll(jobs []app.Prepared, parallel int, maxOut int64, capture, diff, prefix bool, emit func(*runResult), stdout, stderr io.Writer) []runResult {
+func runAll(jobs []app.Prepared, input []byte, parallel int, maxOut int64, capture, diff, prefix bool, emit func(*runResult), stdout, stderr io.Writer) []runResult {
 	results := make([]runResult, len(jobs))
 	width := 0
 	for _, j := range jobs {
@@ -575,7 +608,11 @@ func runAll(jobs []app.Prepared, parallel int, maxOut int64, capture, diff, pref
 				cout, cerr = io.MultiWriter(oh, cout), io.MultiWriter(eh, cerr)
 			}
 			start := time.Now()
-			code, err := j.Session.Run(nil, cout, cerr, false)
+			var stdin io.Reader
+			if input != nil {
+				stdin = bytes.NewReader(input)
+			}
+			code, err := j.Session.Run(stdin, cout, cerr, false)
 			r.DurationMs = time.Since(start).Milliseconds()
 			c := done()
 			if diff {

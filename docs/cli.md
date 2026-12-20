@@ -140,6 +140,27 @@ the vault stays closed. A subsequent run reads the configuration again.
   there (ssh's `-T` would run `30` on the host).
 - A saved host named `run` is reached as `sx -t tenant run`.
 
+### Running a script from stdin
+
+Use `--script -` instead of `-- command` to send the same shell script to each
+host, including with JSON output. Quote the delimiter to keep variables and
+command substitutions for the remote shell.
+
+```sh
+sx run -g web --json --script - <<'EOF'
+hostname
+df -h /
+EOF
+sx run --script - web1 < checks.sh
+```
+
+Choose one target without extra SSH options or a group, regex or host list.
+sx reads the entire script once (1 byte to 8 MiB) before launching commands.
+Each host runs `sh -s` with its own copy on stdin. The shell's exit status is
+the result. Redirect commands that read stdin (for example, `ssh`) from
+`/dev/null` so they cannot consume the script. Redirected stdin is required,
+so vault passwords need `SX_MASTER`. A dry run skips stdin.
+
 ### Comparing results
 
 ```sh
