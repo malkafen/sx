@@ -74,10 +74,11 @@ The person opts in per pane or tab, sees it, and the agent only reads.
   `Wait()` the change counter (global `seqGen`, so a reconnected pane's screen never repeats a
   number) and a channel closed at the next change. The TUI hands each share its panes
   (`syncShares`, after every Update) with ids stable for the share; a reconnect keeps the id.
-- Pause: the screen is photographed at pause and resume; a line reads as hidden while it is
-  new (below the screen at pause, or added meanwhile) or its text changed, so what was already
-  on the screen stays. Hidden until it scrolls away or the screen is cleared (a full-screen
-  program quitting). The server closes when the last share ends, so a refused connection means
+- Pause: each shared source masks rows under the terminal lock. Absolute line numbers
+  keep the mask with rows as they scroll into history. Alternate screen rows are tracked
+  separately. When a terminal operation makes row contents uncertain, mask the affected
+  output conservatively. Fresh output on a clean row is readable immediately after resume.
+  The server closes when the last share ends, so a refused connection means
   sharing has ended; 404 only covers an unknown token while sx runs.
 
 ## Start

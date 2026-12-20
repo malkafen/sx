@@ -1,0 +1,193 @@
+package tui
+
+import (
+	"slices"
+
+	"github.com/charmbracelet/x/ansi"
+	"github.com/charmbracelet/x/ansi/parser"
+
+	"github.com/malkafen/sx/internal/share"
+)
+
+// sharedScreen keeps the private rows of one share under the terminal lock.
+// Main screen and history use absolute line numbers. Alternate rows use -1-y.
+type sharedScreen struct {
+	*screen
+	private  map[int]bool
+	paused   bool
+	pending  bool
+	didPause bool
+	released bool
+}
+
+func (s *screen) share(paused bool) *sharedScreen {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	src := &sharedScreen{screen: s, private: make(map[int]bool), paused: paused, didPause: paused}
+	s.shared = append(s.shared, src)
+	if paused {
+		for line := s.added - len(s.hist); line < s.added+s.vt.Height(); line++ {
+			src.private[line] = true
+		}
+		src.maskScreen()
+	}
+	return src
+}
+
+func (s *sharedScreen) release() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	// Keep the old source safe for an HTTP request already holding it.
+	s.released = true
+	s.shared = slices.DeleteFunc(s.shared, func(src *sharedScreen) bool { return src == s })
+}
+
+func (s *sharedScreen) pause(on bool) {
+	s.paused = on
+	s.didPause = s.didPause || on
+	if !on && s.scan.State() != parser.GroundState {
+		s.pending = true
+	}
+}
+
+func (s *sharedScreen) Text(from int) share.Text {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.released {
+		return share.Text{CurX: -1, CurY: -1, Lines: []string{}}
+	}
+	return s.text(from, s.private)
+}
+
+func (s *screen) shareRow(y int) int {
+	if s.vt.IsAltScreen() {
+		return -1 - y
+	}
+	return s.added + s.vt.ScrollbackLen() + y
+}
+
+func (s *sharedScreen) switchScreen(alt bool) {
+	if alt {
+		for line := range s.private {
+			if line < 0 {
+				delete(s.private, line)
+			}
+		}
+		return
+	}
+	for y := range s.vt.Height() {
+		line := s.shareRow(y)
+		if s.private[line] && s.blankRow(y) {
+			delete(s.private, line)
+		}
+	}
+}
+
+func (s *sharedScreen) maskScreen() {
+	for y := range s.vt.Height() {
+		line := s.shareRow(y)
+		if s.blankRow(y) {
+			delete(s.private, line)
+		} else {
+			s.private[line] = true
+		}
+	}
+}
+
+func (s *sharedScreen) hasPrivateRows(alt bool, top int) bool {
+	for line := range s.private {
+		if (alt && line < 0) || (!alt && line >= top) {
+			return true
+		}
+	}
+	return false
+}
+
+// updateShared is called after an operation with the previous scrollback end
+// and cursor. Unknown row movements can retain private text at any position.
+func (s *screen) updateShared(top, y int, alt, text bool, op shareOp, ground bool) {
+	end := s.added + s.vt.ScrollbackLen()
+	for _, src := range s.shared {
+		private := src.paused || src.pending || op == shareRepeat && src.didPause
+		ambiguous := op == shareMove || op == shareRepeat
+		if src.pending && ground {
+			src.pending = false
+		}
+		if private || ambiguous && src.hasPrivateRows(alt, top) {
+			for line := top; line < end; line++ {
+				src.private[line] = true
+			}
+		}
+		if ambiguous && (private || src.hasPrivateRows(alt, top) || src.hasPrivateRows(s.vt.IsAltScreen(), end)) {
+			src.maskScreen()
+		} else if private && text {
+			for row := top + y; row <= end+s.vt.CursorPosition().Y; row++ {
+				if alt {
+					src.private[-1-(row-top)] = true
+				} else {
+					src.private[row] = true
+				}
+			}
+		}
+	}
+}
+
+type shareMargins struct {
+	vertical, horizontal bool
+}
+
+func (s *screen) activeShareMargins() *shareMargins {
+	if s.vt.IsAltScreen() {
+		return &s.shareMargin[1]
+	}
+	return &s.shareMargin[0]
+}
+
+type shareOp uint8
+
+const (
+	shareStable shareOp = iota
+	shareBoundary
+	shareIndex
+	shareMove
+	shareRepeat
+)
+
+// Ordinary main-screen scrolls preserve absolute row numbers. A restricted
+// scroll region or alternate screen can move rows without preserving them.
+func (s *screen) shareControl(state parser.State, action parser.Action, c byte) shareOp {
+	margins := s.activeShareMargins()
+	scoped := margins.vertical || margins.horizontal || s.vt.IsAltScreen()
+	if action == parser.ExecuteAction {
+		if c == ansi.RI {
+			return shareMove
+		}
+		if scoped && (c == ansi.IND || c == ansi.LF || c == ansi.VT || c == ansi.FF) {
+			if margins.vertical || margins.horizontal {
+				return shareMove
+			}
+			return shareIndex
+		}
+		return shareStable
+	}
+	switch state {
+	case parser.CsiEntryState, parser.CsiParamState, parser.CsiIntermediateState:
+		switch s.scan.Command() {
+		case 'r', 's', ansi.Command('?', 0, 'h'), ansi.Command('?', 0, 'l'):
+			return shareBoundary
+		case 'J':
+			if mode, _ := s.scan.Param(0, 0); mode == 2 || mode == 3 {
+				return shareMove
+			}
+		case 'L', 'M', 'S', 'T':
+			return shareMove
+		case 'b':
+			return shareRepeat
+		}
+	case parser.EscapeState:
+		if c == 'M' || c == 'c' || c == 'D' && scoped {
+			return shareMove
+		}
+	}
+	return shareStable
+}

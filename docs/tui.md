@@ -334,12 +334,13 @@ the agent access menu:
   tab's label is red with `◉`, the borders of shared panes are red also where they appear as
   guests, and the tab menu marks it.
 - For every share: the link again, **pause** / **resume** and **stop**. Paused, the agent gets
-  423, also for a read already in progress; the lines written during the pause, and the screen
-  lines it changed or added, read `[hidden: sharing was paused]` until they scroll away or the
-  screen is cleared—what was
-  already on the screen before the pause stays. Stop, closing the pane or tab,
-  or quitting sx ends the share and its link (404); a reconnected pane stays shared. Shares do
-  not come back after a restart. Detaching does not pause or stop them.
+  423, also for a read already in progress. After resume, fresh output on a clean row is
+  readable immediately. Rows written or changed during the pause read
+  `[hidden: sharing was paused]`, including in scrollback. A partial line can stay masked
+  after resume, and terminal operations that move rows can mask additional rows.
+  Stop, closing the pane or tab, or quitting sx ends the share and its link (404). A
+  reconnected pane stays shared. Shares do not come back after a restart. Detaching does not
+  pause or stop them.
 
 The access is read-only: there is no request that types into a pane. The agent reads with
 plain GET requests; the address of a share answers with this help:

@@ -155,13 +155,6 @@ func TestShare(t *testing.T) {
 		t.Fatalf("text: %d %q", code, body)
 	}
 
-	sh.SetPanes("pane web1", []Pane{{ID: 1, Host: "web1", State: "live", Src: f,
-		Pauses: []Pause{{From: 4, To: 5, Rows: 2, Before: map[int]string{5: "$ ls", 6: "a b"}}}}})
-	decode("lines?from=4")
-	if ans.Lines[0] != HiddenLine || ans.Lines[1] != "$ ls" {
-		t.Fatalf("hidden: %+v", ans)
-	}
-
 	// two panes: pane= is needed
 	sh.SetPanes("tab 2", []Pane{{ID: 1, Src: f}, {ID: 3, Src: &fake{screen: []string{"x"}}}})
 	if code, body := get(t, c, u+"screen"); code != 400 || !strings.Contains(body, "pane=N") {
@@ -230,7 +223,7 @@ func TestPauseDuringRead(t *testing.T) {
 				<-src.started
 				sh.SetPaused(true)
 				if resume {
-					sh.SetPanes("pane", []Pane{{ID: 1, Src: src, Pauses: []Pause{{Rows: 1}}}})
+					sh.SetPanes("pane", []Pane{{ID: 1, Src: src}})
 					sh.SetPaused(false)
 				}
 				close(src.release)
@@ -410,5 +403,59 @@ func TestWaitCloses(t *testing.T) {
 	code, body := get(t, http.DefaultClient, sh.URL()+"wait?timeout=60")
 	if d := time.Since(start); d < 400*time.Millisecond || d > 20*time.Second || code != 200 || !strings.Contains(body, `"changed":true`) {
 		t.Fatalf("%d %s after %v", code, body, d)
+	}
+}
+
+type watchedWaitSource struct {
+	fake
+	started chan struct{}
+}
+
+func (s *watchedWaitSource) Wait() (uint64, <-chan struct{}) {
+	select {
+	case s.started <- struct{}{}:
+	default:
+	}
+	return 0, nil
+}
+
+func TestStopDuringWait(t *testing.T) {
+	s := NewServer()
+	defer s.Close()
+	sh, err := s.Start("127.0.0.1:0", "first")
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, err := s.Start("ignored", "second")
+	if err != nil {
+		t.Fatal(err)
+	}
+	src := &watchedWaitSource{started: make(chan struct{}, 1)}
+	sh.SetPanes("first", []Pane{{ID: 1, Src: src}})
+	r := httptest.NewRequest("GET", "/"+sh.token+"/wait", nil)
+	r.SetPathValue("token", sh.token)
+	r.SetPathValue("op", "wait")
+	w := httptest.NewRecorder()
+	done := make(chan struct{})
+	go func() {
+		s.handle(w, r)
+		close(done)
+	}()
+	select {
+	case <-src.started:
+	case <-time.After(time.Second):
+		t.Fatal("wait did not start")
+	}
+	s.Stop(sh)
+	select {
+	case <-done:
+	case <-time.After(time.Second):
+		t.Fatal("wait did not stop")
+	}
+	if w.Code != http.StatusNotFound {
+		t.Fatalf("revoked wait: %d", w.Code)
+	}
+	if status, _ := get(t, http.DefaultClient, other.URL()); status != http.StatusOK {
+		t.Fatalf("second share: %d", status)
 	}
 }

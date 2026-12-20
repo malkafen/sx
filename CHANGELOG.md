@@ -29,6 +29,7 @@ history.
 - Stop `sx run` before connecting if another option takes `--dry-run` as its value or preview flags conflict.
 - Preserve redirected stdin for a single target with JSON, NDJSON and compact output.
 - Reject unknown groups in `sx run -g` and `--and` before connecting.
+- Unison shows fresh output after resume, keeps paused text hidden and closes pending waits on revocation.
 
 ## [0.48.0] - 2026-12-17
 
