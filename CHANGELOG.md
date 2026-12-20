@@ -31,6 +31,7 @@ history.
 - Preserve redirected stdin for a single target with JSON, NDJSON and compact output.
 - Reject unknown groups in `sx run -g` and `--and` before connecting.
 - Unison shows fresh output after resume, keeps paused text hidden and closes pending waits on revocation.
+- Refresh generated SSH aliases when listing hosts after manual edits to `hosts.yaml`.
 
 ## [0.48.0] - 2026-12-17
 

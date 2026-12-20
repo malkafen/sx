@@ -98,11 +98,12 @@ func Generate(all map[string]*config.HostsFile) []byte {
 	return b.Bytes()
 }
 
-// LoadAll loads hosts of every tenant. Broken tenants are reported in errs.
-func LoadAll() (map[string]*config.HostsFile, []error) {
-	all := map[string]*config.HostsFile{}
+func loadAll(all map[string]*config.HostsFile) []error {
 	var errs []error
 	for _, t := range config.Tenants() {
+		if all[t] != nil {
+			continue
+		}
 		f, err := config.LoadHosts(t)
 		if err != nil {
 			errs = append(errs, fmt.Errorf("tenant %s: %w", t, err))
@@ -110,12 +111,13 @@ func LoadAll() (map[string]*config.HostsFile, []error) {
 		}
 		all[t] = f
 	}
-	return all, errs
+	return errs
 }
 
 // Regenerate writes the generated ssh_config from all tenants.
 func Regenerate() error {
-	all, errs := LoadAll()
+	all := map[string]*config.HostsFile{}
+	errs := loadAll(all)
 	if err := fsutil.WriteAtomic(paths.GeneratedSSHConfig(), Generate(all), 0o600); err != nil {
 		return err
 	}
@@ -128,7 +130,28 @@ func Regenerate() error {
 // Sync rewrites ssh_config when it no longer matches hosts.yaml, e.g. after a
 // hand edit. Broken tenants are omitted and reported as ErrBrokenTenants.
 func Sync() error {
-	all, errs := LoadAll()
+	return syncHosts(map[string]*config.HostsFile{})
+}
+
+// SyncTenant refreshes the aliases and returns the same inventory used for t.
+// Unreadable tenants other than t are omitted.
+func SyncTenant(t string) (*config.HostsFile, error) {
+	f, err := config.LoadHosts(t)
+	if err != nil {
+		return nil, err
+	}
+	all := map[string]*config.HostsFile{}
+	if len(f.Hosts) > 0 || config.TenantExists(t) {
+		all[t] = f
+	}
+	if err := syncHosts(all); err != nil && !errors.Is(err, ErrBrokenTenants) {
+		return nil, err
+	}
+	return f, nil
+}
+
+func syncHosts(all map[string]*config.HostsFile) error {
+	errs := loadAll(all)
 	old, err := os.ReadFile(paths.GeneratedSSHConfig())
 	data := Generate(all)
 	if err != nil || !bytes.Equal(old, data) {
