@@ -134,6 +134,9 @@ tenant, or nothing runs. Preview and execution use the same sorted, deduplicated
 --diff groups results by SHA-256 of each complete output stream, exit code, timeout,
 truncation and sx error. It buffers the retained output until all hosts finish.
 Group preparation reuses the tenant settings and SSH base arguments within one invocation.
+Every selected host, including vault askpass setup, must prepare successfully before any
+remote command starts; preparation errors retain the failing host in diagnostics. Failures
+after launch remain per-host results.
 Lines prefixed "name | ". Exit 0 if all exited 0, else 1 (2: nothing ran). Usage error
 (64): --json as a word of the command (a quoted command passes it on), or a long sx run
 option (-json, --tenant, ...) among the ssh options of a target.

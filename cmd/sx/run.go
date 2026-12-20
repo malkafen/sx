@@ -610,10 +610,13 @@ func runJobs(t, preset string, sel app.Selection, rest, command []string, timeou
 	}
 	var need []string
 	for _, j := range jobs {
+		if j.Err != nil {
+			return fail(fmt.Errorf("%s: %w", j.Host, j.Err))
+		}
 		if j.Session != nil {
 			j.Session.Timeout = timeout
 		}
-		if j.Err == nil && j.Session.NeedsVault() {
+		if j.Session.NeedsVault() {
 			need = append(need, j.Session.PasswordHosts()...)
 		}
 	}
@@ -627,9 +630,11 @@ func runJobs(t, preset string, sel app.Selection, rest, command []string, timeou
 			}
 			return nil, diag.fail("vault_error", err)
 		}
-		for i, j := range jobs {
-			if j.Err == nil && j.Session.NeedsVault() {
-				jobs[i].Err = j.Session.UsePasswords(pw)
+		for _, j := range jobs {
+			if j.Session.NeedsVault() {
+				if err := j.Session.UsePasswords(pw); err != nil {
+					return fail(fmt.Errorf("%s: %w", j.Host, err))
+				}
 			}
 		}
 	}
@@ -652,19 +657,6 @@ func runAll(jobs []app.Prepared, input []byte, parallel int, maxOut int64, mode 
 		r.Host = j.Host
 		if prefix && (!capture || emit != nil) {
 			r.prefix = fmt.Sprintf("%-*s | ", width, j.Host)
-		}
-		if j.Err != nil {
-			r.Exit, r.Error = exitNotRun, j.Err.Error()
-			r.ErrorKind, r.Stage = "prepare_failed", "prepare"
-			if !capture {
-				mu.Lock()
-				fmt.Fprintf(stderr, "%-*s | sx: %v\n", width, j.Host, j.Err)
-				mu.Unlock()
-			}
-			if emit != nil {
-				emit(r)
-			}
-			continue
 		}
 		wg.Add(1)
 		go func() {
