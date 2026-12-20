@@ -16,6 +16,7 @@ history.
 ### Changed
 
 - With `sx run --json` or `--ndjson`, a run-wide preparation failure ends stderr with a JSON object.
+- Group runs stop before remote execution if any host fails local preparation.
 - Report SSH diagnostics for exit 255 as optional `ssh_hint` values in JSON and NDJSON.
 - Esc on the host list returns to the last viewed tab in the current tenant. Press ctrl+q to quit.
 

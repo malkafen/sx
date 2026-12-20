@@ -119,8 +119,10 @@ exits 64 before connecting. For a group literally named `--dry-run`, use
   No matches exit 2. An empty or invalid pattern exits 64.
 - `-g` takes the saved hosts in any of the groups, by name; each line of their output comes
   with the host name in front (`web1 | active`), stderr to stderr. stdin is not passed on and
-  ssh questions are refused; the master password, if a host needs the vault, is asked once
-  on a terminal or taken from `SX_MASTER`. Lines longer than 64 KiB are split.
+  ssh questions are refused. The master password, if a host needs the vault, is asked once
+  on a terminal or taken from `SX_MASTER`. All selected hosts are prepared before any command
+  starts. A local preparation failure exits 2 and runs no remote commands. SSH and command
+  failures after launch still produce per-host results. Lines longer than 64 KiB are split.
 - Exit code: the command's for one host; for a group 0 when every host exited 0, else 1 with
   `sx: 2 of 5 hosts failed: web2 (exit 3), db1 (exit 255)` on stderr; 2 when nothing ran.
 - `--json` prints the results after all hosts are done, in the order of the names.
@@ -153,7 +155,7 @@ groups. Summaries only report counts and names.
 
 | Stage | Error kinds | Meaning |
 |---|---|---|
-| `prepare` | `host_not_found`, `tenant_not_found`, `tenant_error`, `script_error`, `vault_locked`, `vault_error`, `prepare_failed` | sx could not prepare the run or this host |
+| `prepare` | `host_not_found`, `tenant_not_found`, `tenant_error`, `script_error`, `vault_locked`, `vault_error`, `prepare_failed` | sx could not prepare the run |
 | `run` | `local_error`, `timeout`, `remote_exit` | local execution error, sx deadline, or other nonzero command status except 255 |
 | `ssh` | `ssh_or_remote_exit` | SSH process exited 255: an SSH failure or a remote command that exited 255 |
 
@@ -185,7 +187,7 @@ sx run --tail 50 web1 -- journalctl -u nginx
 - `--summary` discards both streams and reports totals and failed names.
   With `--json` the result is one object, for example
   `{"total":3,"success":2,"failed":1,"failed_hosts":["web2"]}`.
-  This includes preparation failures and timeouts in the failure count but
+  This includes timeouts in the failure count but
   omits per-host diagnostics. Use it alone or with `--json`, without other filters on output.
 - `--tail N` keeps the last N lines of stdout and stderr separately per host.
   An unfinished last line counts. JSON marks omitted lines with `truncated`.
