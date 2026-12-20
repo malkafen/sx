@@ -233,7 +233,10 @@ sx run --script - web1 < checks.sh
 Choose one target without extra SSH options or a group, regex or host list.
 sx reads the entire script once (1 byte to 8 MiB) before launching commands.
 Each host runs `sh -s` with its own copy on stdin. The shell's exit status is
-the result. Redirect commands that read stdin (for example, `ssh`) from
+the result. ssh runs with `-T`, so no pseudo-terminal is allocated even with
+`RequestTTY force`. This prevents script echo and CRLF conversion.
+Commands after `--` keep the host's `RequestTTY`.
+Redirect commands that read stdin (for example, `ssh`) from
 `/dev/null` so they cannot consume the script. Redirected stdin is required,
 so vault passwords need `SX_MASTER`. A dry run skips stdin.
 

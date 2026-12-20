@@ -266,6 +266,7 @@ type Session struct {
 	req          Request
 	Host         string        // saved host name, "" for a new address
 	Timeout      time.Duration // Run: stop ssh after this long, see runner.Spec
+	NoTTY        bool          // Run: ssh -T, which wins over RequestTTY in ssh_config
 	addr         *adhoc
 	chain        []*config.Host
 	rawJump      string
@@ -688,7 +689,11 @@ func (s *Session) startLocal(rows, cols int) error {
 // without one (interactive false) they are refused, so nothing waits for an
 // answer. A new address is not saved.
 func (s *Session) Run(stdin io.Reader, stdout, stderr io.Writer, interactive bool) (int, error) {
-	dest := append(append([]string{}, s.opts...), "--", s.dest())
+	dest := append([]string{}, s.opts...)
+	if s.NoTTY {
+		dest = append(dest, "-T")
+	}
+	dest = append(dest, "--", s.dest())
 	args := append(s.timeout(dest), dest...)
 	return s.exec(SSHProg, "ssh", append(args, s.command...), stdin, stdout, stderr, interactive, s.Timeout)
 }

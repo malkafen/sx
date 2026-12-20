@@ -482,7 +482,7 @@ func runSub(args []string, stdout, stderr io.Writer) int {
 	if !sel.Active() && !asJSON && !ndjson && !script && !compact {
 		return runCommand(t, preset, rest[0], rest[1:], time.Duration(timeout), int64(maxOut), stdout, stderr)
 	}
-	jobs, code := runJobs(t, preset, sel, rest, command, time.Duration(timeout), diag)
+	jobs, code := runJobs(t, preset, sel, rest, command, time.Duration(timeout), script, diag)
 	if code != 0 {
 		return code
 	}
@@ -594,8 +594,8 @@ func commandTenant(flagT string, diag runDiagnostics) (string, int) {
 }
 
 // runJobs prepares the sessions: the selected hosts, else the target
-// in rest[0] with its ssh options.
-func runJobs(t, preset string, sel app.Selection, rest, command []string, timeout time.Duration, diag runDiagnostics) ([]app.Prepared, int) {
+// in rest[0] with its ssh options. noTTY keeps ssh from allocating a pty.
+func runJobs(t, preset string, sel app.Selection, rest, command []string, timeout time.Duration, noTTY bool, diag runDiagnostics) ([]app.Prepared, int) {
 	fail := func(err error) ([]app.Prepared, int) {
 		return nil, diag.fail("prepare_failed", err)
 	}
@@ -619,7 +619,7 @@ func runJobs(t, preset string, sel app.Selection, rest, command []string, timeou
 			return fail(fmt.Errorf("%s: %w", j.Host, j.Err))
 		}
 		if j.Session != nil {
-			j.Session.Timeout = timeout
+			j.Session.Timeout, j.Session.NoTTY = timeout, noTTY
 		}
 		if j.Session.NeedsVault() {
 			need = append(need, j.Session.PasswordHosts()...)
