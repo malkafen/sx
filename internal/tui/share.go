@@ -226,10 +226,13 @@ func (m *model) shareMenu() tea.Cmd {
 	case len(t.own()) == 1:
 		return m.startShare(t, p)
 	}
-	u := &menu{ttl: "share with an agent, read-only"}
+	panes, num := t.own(), t.num
+	u := &menu{ttl: "share with an agent, read-only", valid: func() bool {
+		return m.tab() == t && t.num == num && t.focus == p && slices.Equal(t.own(), panes)
+	}}
 	u.items = append(u.items, menuItem{"this pane: " + p.label(), func(m *model) tea.Cmd {
 		return m.startShare(t, p)
-	}}, menuItem{fmt.Sprintf("the tab %d %s: all %d panes", t.num, t.name, len(t.own())),
+	}}, menuItem{fmt.Sprintf("the tab %d %s: all %d panes", num, t.name, len(panes)),
 		func(m *model) tea.Cmd {
 			for _, a := range slices.Clone(m.shares) {
 				if a.t == t {

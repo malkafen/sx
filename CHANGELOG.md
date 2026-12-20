@@ -32,6 +32,7 @@ history.
 - Clarify how `sx -l` matches literal substrings and how to filter by exact group membership.
 - Stop `sx run` before connecting if another option takes `--dry-run` as its value or preview flags conflict.
 - Preserve redirected stdin for a single target with JSON, NDJSON and compact output.
+- Dismiss the Unison scope menu when its panes change so it cannot offer a dead link.
 - Reject unknown groups in `sx run -g` and `--and` before connecting.
 - Unison shows fresh output after resume, keeps paused text hidden and closes pending waits on revocation.
 - Refresh generated SSH aliases when listing hosts after manual edits to `hosts.yaml`.

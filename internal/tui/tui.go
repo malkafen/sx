@@ -558,6 +558,10 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if !ok {
 		_, cmd = m.update(msg)
 	}
+	if u, ok := m.ov.(*menu); ok && u.valid != nil && !u.valid() {
+		m.close(u)
+		m.hold, m.down = nil, nil
+	}
 	if c := m.statsFocus(); c != nil {
 		cmd = tea.Batch(cmd, c)
 	}

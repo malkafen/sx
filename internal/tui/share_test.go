@@ -290,6 +290,50 @@ func TestSharePaneAddedWhilePaused(t *testing.T) {
 	}
 }
 
+func TestShareScopePaneExit(t *testing.T) {
+	setup(t, "lab")
+	m := twoTabs(t)
+	m.switchTab(1)
+	web := m.tab()
+	web.zoom = false
+	m.shareMenu()
+	if _, ok := m.ov.(*menu); !ok {
+		t.Fatalf("expected scope menu, got %T", m.ov)
+	}
+	other := m.tabs[1].focus
+	other.done = true
+	m.closePane(other)
+	m.Update(shareTickMsg{})
+	if m.ov == nil {
+		t.Fatal("unrelated tab closed the scope menu")
+	}
+	p := web.focus
+	neighbor := web.own()[0]
+	neighbor.done = true
+	m.closePane(neighbor)
+	m.Update(shareTickMsg{})
+	if m.ov != nil || web.focus != p {
+		t.Fatalf("after neighbor exit: overlay %T, focus changed %t", m.ov, web.focus != p)
+	}
+	m.shareMenu()
+	if _, ok := m.ov.(*menu); !ok {
+		t.Fatalf("expected refreshed scope menu, got %T", m.ov)
+	}
+	if !strings.Contains(m.View(), "all 2 panes") {
+		t.Fatal("scope menu does not show the current pane count")
+	}
+	m.down = &point{3, 3}
+	p.done = true
+	m.closePane(p)
+	m.Update(shareTickMsg{})
+	if m.down != nil || strings.Contains(m.View(), "all 2 panes") {
+		t.Fatal("stale scope menu or pending click")
+	}
+	if m.ov != nil || m.shareSrv != nil {
+		t.Fatalf("after target exit: overlay %T, server started %t", m.ov, m.shareSrv != nil)
+	}
+}
+
 func TestShareTab(t *testing.T) {
 	setup(t, "lab")
 	m := twoTabs(t)

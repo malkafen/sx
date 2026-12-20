@@ -320,8 +320,9 @@ plain sight before it runs, which suits servers where a mistake is costly. Prefi
 the agent access menu:
 
 - **share pane web1 with an agent** or **share tab 2 … with an agent, all its panes** (a pane
-  split into that tab later joins). A window shows the command to give the agent; Enter copies
-  it:
+  split into that tab later joins). If the panes change while you choose what to share,
+  the menu closes. Press prefix `A` again to choose from the current panes.
+  A window shows the command to give the agent; Enter copies it:
 
   ```
   Read-only access to my terminal in sx (lab: pane web1 in tab 2 web1): I run the
