@@ -22,6 +22,7 @@ history.
 ### Fixed
 
 - Empty group lists in `sx run` exit 64 before host resolution.
+- Repeated `-g` or `--groups` in `sx run` exit 64 instead of keeping only the last list.
 - Stop `sx run` before connecting if another option takes `--dry-run` as its value or preview flags conflict.
 - Reject unknown groups in `sx run -g` and `--and` before connecting.
 
