@@ -205,11 +205,23 @@ func TestIncludeSymlink(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
-	_ = os.MkdirAll(filepath.Join(home, ".ssh"), 0o700)
+	if err := os.Mkdir(filepath.Join(home, ".ssh"), 0o700); err != nil {
+		t.Fatal(err)
+	}
 	dots := filepath.Join(home, "dotfiles")
-	_ = os.MkdirAll(dots, 0o755)
+	if err := os.Mkdir(dots, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(dots, 0o755); err != nil {
+		t.Fatal(err)
+	}
 	target := filepath.Join(dots, "ssh_config")
-	_ = os.WriteFile(target, []byte("Host x\n"), 0o640)
+	if err := os.WriteFile(target, []byte("Host x\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(target, 0o640); err != nil {
+		t.Fatal(err)
+	}
 	cfg := filepath.Join(home, ".ssh", "config")
 	if err := os.Symlink(target, cfg); err != nil {
 		t.Fatal(err)
