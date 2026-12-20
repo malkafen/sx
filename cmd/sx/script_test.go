@@ -1,0 +1,85 @@
+package main
+
+import (
+	"bytes"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/malkafen/sx/internal/app"
+	"github.com/malkafen/sx/internal/config"
+)
+
+func TestRunScript(t *testing.T) {
+	dir := t.TempDir()
+	for _, name := range []string{"HOME", "XDG_CONFIG_HOME", "XDG_STATE_HOME", "XDG_RUNTIME_DIR"} {
+		t.Setenv(name, dir)
+	}
+	f := config.HostsFile{Hosts: []config.Host{
+		{Name: "a", Host: "192.0.2.1", Groups: []string{"web"}},
+		{Name: "b", Host: "192.0.2.2", Groups: []string{"web"}},
+	}}
+	if err := config.SaveHosts("lab", &f); err != nil {
+		t.Fatal(err)
+	}
+	prog := filepath.Join(dir, "ssh")
+	if err := os.WriteFile(prog, []byte(`#!/bin/sh
+for arg in "$@"; do [ "$arg" = -G ] && exit 0; done
+while [ "$1" != -- ]; do shift; done
+shift 2
+[ "$*" = "sh -s" ] || exit 90
+exec "$@"
+`), 0755); err != nil {
+		t.Fatal(err)
+	}
+	oldSSH, oldIn := app.SSHProg, os.Stdin
+	app.SSHProg = prog
+	t.Cleanup(func() { app.SSHProg, os.Stdin = oldSSH, oldIn })
+	check := func(args, input string, want int) string {
+		t.Helper()
+		file, err := os.CreateTemp(dir, "input")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer file.Close()
+		if _, err := file.WriteString(input); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := file.Seek(0, 0); err != nil {
+			t.Fatal(err)
+		}
+		os.Stdin = file
+		var out, stderr bytes.Buffer
+		if code := run(strings.Fields("run -t lab "+args), &out, &stderr); code != want {
+			t.Fatalf("%s: exit %d %s %s", args, code, out.String(), stderr.String())
+		}
+		return out.String()
+	}
+	const script = "x='hello world'\necho \"$x\"\nexit 7\n"
+	for _, flags := range []string{"-g web", "--hosts a,b -P 1", "--regex a|b"} {
+		data := check(flags+" --json --script -", script, 1)
+		var rs []runResult
+		if err := json.Unmarshal([]byte(data), &rs); err != nil || len(rs) != 2 {
+			t.Fatal(data, err)
+		}
+		for _, r := range rs {
+			if r.Exit != 7 || r.Stdout != "hello world\n" {
+				t.Fatal(r)
+			}
+		}
+	}
+	if got := check("--script - a", script, 7); got != "hello world\n" {
+		t.Fatal(got)
+	}
+	if got := check("--script=- -g web", script, 1); !strings.Contains(got, "a | hello world") || !strings.Contains(got, "b | hello world") {
+		t.Fatal(got)
+	}
+	check("--dry-run --script - a", "", 0)
+	check("--script - a", "", exitNotRun)
+	check("--script - a", strings.Repeat(" ", 8<<20+1), exitNotRun)
+	for _, args := range []string{"--script -", "--script - --script - a", "--script file a", "--script - a -- x", "--script - -g web -- x", "--script - -g web a"} {
+		check(args, script, exitUsage)
+	}
+}
