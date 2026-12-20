@@ -22,6 +22,7 @@ history.
 ### Fixed
 
 - Stop `sx run` before connecting if another option takes `--dry-run` as its value or preview flags conflict.
+- Reject unknown groups in `sx run -g` and `--and` before connecting.
 
 ## [0.48.0] - 2026-12-17
 
