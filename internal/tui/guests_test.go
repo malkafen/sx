@@ -425,6 +425,33 @@ func TestShareGuest(t *testing.T) {
 	}
 }
 
+func TestGuestLabelKeepsFocusedMultiInput(t *testing.T) {
+	m, mk := guestModel(t)
+	home := mk("web", "app1")
+	other := mk("guest-observation-panel-qa-east", "app1")
+	p := home.focus
+	home.split(p, mkSession(t, "db", "app1"), true)
+	m.addGuest(other, p)
+	m.switchTab(m.tabIndex(home))
+	home.focus = p
+	m.prefixCmd(digitKey("a"))
+	m.prefixCmd(digitKey("z"))
+	m.Update(statusExpireMsg{gen: m.statusGen})
+	for _, width := range []int{140, 80, 42} {
+		m.w = width
+		bar := ansi.Strip(m.tabBar())
+		if !strings.Contains(bar, "⧉ also in") || !strings.Contains(bar, "≡ ⌨") || ansi.StringWidth(bar) != width {
+			t.Errorf("width %d: %q", width, bar)
+		}
+	}
+	m.startShare(home, p)
+	defer m.shareSrv.Close()
+	m.prefix = true
+	if bar := ansi.Strip(m.tabBar()); !strings.Contains(bar, "◉ AI") || !strings.Contains(bar, "≡ ⌨") || ansi.StringWidth(bar) != m.w {
+		t.Fatalf("sharing at width %d: %q", m.w, bar)
+	}
+}
+
 func TestGuestBorderForSharedHomeTab(t *testing.T) {
 	m, mk := guestModel(t)
 	home, web := mk("agent", "global"), mk("web", "app1")
