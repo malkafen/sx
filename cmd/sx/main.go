@@ -91,9 +91,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	registerPreset(fs, &preset)
 	var tenant, filter, name, groups string
 	var showVersion, list, asJSON bool
-	for _, n := range []string{"t", "tenant"} {
-		fs.StringVar(&tenant, n, "", "")
-	}
+	registerTenant(fs, &tenant)
 	for _, n := range []string{"f", "filter"} {
 		fs.StringVar(&filter, n, "", "")
 	}
@@ -282,6 +280,18 @@ func sshFlagError(err error) bool {
 	const prefix = "flag provided but not defined: -"
 	name, ok := strings.CutPrefix(err.Error(), prefix)
 	return ok && len(name) == 1 && strings.ContainsAny(name, "46AaBbCcDEeFfGgIiJKkLlMmNnOoPpQqRSwTtVvWwXxYy")
+}
+
+func registerTenant(fs *flag.FlagSet, tenant *string) {
+	for _, n := range []string{"t", "tenant"} {
+		fs.Func(n, "", func(v string) error {
+			if strings.TrimSpace(v) == "" {
+				return errors.New("empty tenant")
+			}
+			*tenant = v
+			return nil
+		})
+	}
 }
 
 func registerPreset(fs *flag.FlagSet, preset *string) {

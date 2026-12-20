@@ -38,9 +38,7 @@ func cpSub(args []string, stdout, stderr io.Writer) int {
 	registerPreset(fs, &preset)
 	var tenant string
 	var recursive, preserve bool
-	for _, n := range []string{"t", "tenant"} {
-		fs.StringVar(&tenant, n, "", "")
-	}
+	registerTenant(fs, &tenant)
 	fs.BoolVar(&recursive, "r", false, "")
 	fs.BoolVar(&preserve, "p", false, "")
 	usageErr := func(msg string) int {
