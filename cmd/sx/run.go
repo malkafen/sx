@@ -297,9 +297,7 @@ func runSub(args []string, stdout, stderr io.Writer) int {
 	var timeout timeoutFlag
 	var maxOut sizeFlag
 	parallel := 10
-	for _, n := range []string{"t", "tenant"} {
-		fs.StringVar(&tenant, n, "", "")
-	}
+	registerTenant(fs, &tenant)
 	var groupLists []string
 	for _, n := range []string{"g", "groups"} {
 		fs.Func(n, "", func(v string) error {

@@ -35,6 +35,10 @@ If `@` is present, the user must be nonempty and cannot contain another `@`.
 The `-l`, `-p`, `-i`, and `-J` SSH options each require a value.
 SSH options go after the target; sx options such as `-n` go before it.
 
+Without `-t`, sx uses the last tenant (first start: global). An empty or blank tenant, such as
+`-t ''` or `--tenant=`, is a usage error in every mode, including `sx -l`, `sx run` and `sx cp`.
+A `-t` after the target is the ssh option.
+
 Groups are set when the host is saved: `-g prod,web` on the command line, or `+prod +web`
 (also `+prod,web`) after the address in the search line, e.g.
 `deploy@10.0.1.16 -p 2222 +prod +web`; the `+` words are not passed to ssh. They apply only

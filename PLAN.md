@@ -89,7 +89,8 @@ sx run [--dry-run|--diff] [-t tenant] [--preset name] [--json|--ndjson] [-T time
 sx cp [-t tenant] [--preset name] [-r] [-p] source... target
 
   -t, --tenant <t>   tenant (default: the last used one, else global);
-                     a missing tenant is created after a confirmation in the TUI
+                     a missing tenant is created after a confirmation in the TUI;
+                     an empty or blank value is a usage error
   -f, --filter <q>   initial filter text
   -n, --name <name>  name to save a new address under (default: the address)
   -g, --groups <g>   comma-separated groups: a new address is saved with them, a
