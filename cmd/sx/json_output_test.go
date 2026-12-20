@@ -90,7 +90,7 @@ func TestJSONResultsMatchOriginalFormat(t *testing.T) {
 	original := []runResult{
 		{Host: "empty", Exit: 0, Stdout: "", Stderr: "", DurationMs: 0},
 		{Host: "web", Exit: 124, Stdout: strings.Repeat("x", outputChunkSize-1) + "€\n\t<>&\"", Stderr: "error\r\n", DurationMs: 123, TimedOut: true, Truncated: true, Error: "timed out: \"é\""},
-		{Host: "fail", Exit: 2, Stdout: "value", Stderr: "", DurationMs: 2, Error: "failure"},
+		{Host: "fail", Exit: 2, Stdout: "value", Stderr: "", DurationMs: 2, Error: "failure", ErrorKind: "prepare_failed", Stage: "prepare"},
 	}
 	results := append([]runResult(nil), original...)
 	var ndjsonGot, ndjsonWant bytes.Buffer

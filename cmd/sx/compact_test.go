@@ -86,7 +86,7 @@ func TestCompactOutput(t *testing.T) {
 	}
 	out, _ = check("--preset via --only-failed --json --hosts web1", 1)
 	var failed []runResult
-	if err := json.Unmarshal([]byte(out), &failed); err != nil || len(failed) != 1 || failed[0].Error == "" || failed[0].Exit != exitNotRun {
+	if err := json.Unmarshal([]byte(out), &failed); err != nil || len(failed) != 1 || failed[0].Error == "" || failed[0].ErrorKind != "prepare_failed" || failed[0].Exit != exitNotRun {
 		t.Fatal(out, err)
 	}
 	const sameTail = "#!/bin/sh\nfor arg in \"$@\"; do [ \"$arg\" = -G ] && exit 0; done\necho \"$*\"\necho end\n"

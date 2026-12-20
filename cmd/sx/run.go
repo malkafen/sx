@@ -53,7 +53,8 @@ target or --.
                        keep the first size bytes of stdout and of stderr
                        of each host, drop the rest: 65536, 64k, 1m
       --json           when all are done: [{host, exit, stdout, stderr,
-                       duration_ms, timed_out, truncated, error}]
+                       duration_ms, timed_out, truncated, error,
+                       error_kind, stage}]
       --ndjson         one such object per line as each host is done
 
 Examples:
@@ -79,6 +80,8 @@ type runResult struct {
 	TimedOut         bool   `json:"timed_out,omitempty"`
 	Truncated        bool   `json:"truncated,omitempty"`
 	Error            string `json:"error,omitempty"`
+	ErrorKind        string `json:"error_kind,omitempty"`
+	Stage            string `json:"stage,omitempty"`
 	prefix           string
 	hosts            []string
 	outHash, errHash [sha256.Size]byte
@@ -410,6 +413,7 @@ func runSub(args []string, stdout, stderr io.Writer) int {
 	if dryRun {
 		return previewRun(tenant, preset, sel, rest, asJSON, ndjson, stdout, stderr)
 	}
+	diag := runDiagnostics{stderr, asJSON || ndjson}
 	var input []byte
 	if script {
 		if stdinTerminal() {
@@ -418,23 +422,21 @@ func runSub(args []string, stdout, stderr io.Writer) int {
 		const limit = 8 << 20
 		input, err = io.ReadAll(io.LimitReader(os.Stdin, limit+1))
 		if err != nil {
-			fmt.Fprintln(stderr, "sx: read script:", err)
-			return exitNotRun
+			return diag.fail("script_error", fmt.Errorf("read script: %w", err))
 		}
 		if len(input) == 0 || len(input) > limit {
-			fmt.Fprintln(stderr, "sx: script must be 1 byte to 8 MiB")
-			return exitNotRun
+			return diag.fail("script_error", errors.New("script must be 1 byte to 8 MiB"))
 		}
 	}
 	_ = sshconfig.Sync()
-	t, code := commandTenant(tenant, stderr)
+	t, code := commandTenant(tenant, diag)
 	if code != 0 {
 		return code
 	}
 	if !sel.Active() && !asJSON && !ndjson && !script && !compact {
 		return runCommand(t, preset, rest[0], rest[1:], time.Duration(timeout), int64(maxOut), stdout, stderr)
 	}
-	jobs, code := runJobs(t, preset, sel, rest, command, time.Duration(timeout), stderr)
+	jobs, code := runJobs(t, preset, sel, rest, command, time.Duration(timeout), diag)
 	if code != 0 {
 		return code
 	}
@@ -532,26 +534,24 @@ func runFlag(args, names []string, single bool) string {
 
 // commandTenant resolves the tenant of a command; it must exist (global is
 // created when missing).
-func commandTenant(flagT string, stderr io.Writer) (string, int) {
-	warnGlobalConfig(stderr)
+func commandTenant(flagT string, diag runDiagnostics) (string, int) {
+	warnGlobalConfig(diag)
 	t := config.CurrentTenant(flagT)
 	if err := config.ValidateTenant(t); err != nil {
-		fmt.Fprintln(stderr, "sx:", err)
+		fmt.Fprintln(diag, "sx:", err)
 		return "", exitUsage
 	}
 	if err := config.EnsureTenant(t); err != nil {
-		fmt.Fprintln(stderr, "sx:", err)
-		return "", exitNotRun
+		return "", diag.fail("tenant_error", err)
 	}
 	return t, 0
 }
 
 // runJobs prepares the sessions: the selected hosts, else the target
 // in rest[0] with its ssh options.
-func runJobs(t, preset string, sel app.Selection, rest, command []string, timeout time.Duration, stderr io.Writer) ([]app.Prepared, int) {
+func runJobs(t, preset string, sel app.Selection, rest, command []string, timeout time.Duration, diag runDiagnostics) ([]app.Prepared, int) {
 	fail := func(err error) ([]app.Prepared, int) {
-		fmt.Fprintln(stderr, "sx:", err)
-		return nil, exitNotRun
+		return nil, diag.fail("prepare_failed", err)
 	}
 	var jobs []app.Prepared
 	if !sel.Active() {
@@ -578,9 +578,13 @@ func runJobs(t, preset string, sel app.Selection, rest, command []string, timeou
 	}
 	if len(need) > 0 {
 		slices.Sort(need)
-		pw, err := vaultPasswords(t, slices.Compact(need), stdinTerminal())
+		interactive := stdinTerminal()
+		pw, err := vaultPasswords(t, slices.Compact(need), interactive)
 		if err != nil {
-			return fail(err)
+			if masterEnv == "" && !interactive {
+				return nil, diag.fail("vault_locked", err)
+			}
+			return nil, diag.fail("vault_error", err)
 		}
 		for i, j := range jobs {
 			if j.Err == nil && j.Session.NeedsVault() {
@@ -610,6 +614,7 @@ func runAll(jobs []app.Prepared, input []byte, parallel int, maxOut int64, mode 
 		}
 		if j.Err != nil {
 			r.Exit, r.Error = exitNotRun, j.Err.Error()
+			r.ErrorKind, r.Stage = "prepare_failed", "prepare"
 			if !capture {
 				mu.Lock()
 				fmt.Fprintf(stderr, "%-*s | sx: %v\n", width, j.Host, j.Err)
@@ -649,6 +654,10 @@ func runAll(jobs []app.Prepared, input []byte, parallel int, maxOut int64, mode 
 				oh, eh = sha256.New(), sha256.New()
 				cout, cerr = io.MultiWriter(oh, cout), io.MultiWriter(eh, cerr)
 			}
+			var diagnostic bytes.Buffer
+			if capture && !mode.summary {
+				cerr = io.MultiWriter(&capWriter{w: &diagnostic, left: 4096}, cerr)
+			}
 			start := time.Now()
 			var stdin io.Reader
 			if input != nil {
@@ -681,9 +690,15 @@ func runAll(jobs []app.Prepared, input []byte, parallel int, maxOut int64, mode 
 				}
 			}
 			if errors.Is(err, runner.ErrTimeout) {
+				r.ErrorKind, r.Stage = "timeout", "run"
 				r.TimedOut, r.Error = true, fmt.Sprintf("timed out after %s", j.Session.Timeout)
 			} else if err != nil {
 				r.Exit, r.Error = exitNotRun, err.Error()
+				r.ErrorKind, r.Stage = "local_error", "run"
+			} else if code == 255 {
+				r.ErrorKind, r.Stage = sshErrorKind(diagnostic.String()), "ssh"
+			} else if code != 0 {
+				r.ErrorKind, r.Stage = "remote_exit", "run"
 			}
 			if err != nil && !capture {
 				fmt.Fprintf(errOut, "sx: %s\n", r.Error)

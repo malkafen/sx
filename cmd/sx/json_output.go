@@ -86,6 +86,14 @@ func writeJSONResult(w io.Writer, r *runResult, pretty bool) error {
 		field("error")
 		value(r.Error)
 	}
+	if r.ErrorKind != "" {
+		field("error_kind")
+		value(r.ErrorKind)
+	}
+	if r.Stage != "" {
+		field("stage")
+		value(r.Stage)
+	}
 	write(close)
 	return writeErr
 }
