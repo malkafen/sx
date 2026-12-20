@@ -58,10 +58,12 @@ type screen struct {
 	shape     int  // cursor shape asked for by DECSCUSR, 0 the default
 	mouse     map[ansi.Mode]bool
 	seq       uint64        // from seqGen at the last change, see Wait
-	clear     uint64        // from seqGen at the last full clear or screen switch
 	wake      chan struct{} // closed at the next change; nil while nobody waits
 	outAt     time.Time     // when output last arrived
 	closed    bool
+
+	shared      []*sharedScreen
+	shareMargin [2]shareMargins
 }
 
 // seqGen numbers the changes of all screens, so a reconnected pane's new
@@ -81,7 +83,12 @@ func newScreen(w, h int) *screen {
 	s.scan.SetParamsSize(1)
 	s.scan.SetDataSize(1)
 	s.vt.SetCallbacks(vt.Callbacks{
-		AltScreen:   func(bool) { clear(s.altWrap) },
+		AltScreen: func(on bool) {
+			clear(s.altWrap)
+			for _, src := range s.shared {
+				src.switchScreen(on)
+			}
+		},
 		EnableMode:  func(m ansi.Mode) { s.mouse[m] = true },
 		DisableMode: func(m ansi.Mode) { delete(s.mouse, m) },
 	})
@@ -108,10 +115,39 @@ func newScreen(w, h int) *screen {
 	})
 	s.vt.RegisterCsiHandler(ansi.Command(0, 0, 'J'), func(params ansi.Params) bool {
 		if n, _, ok := params.Param(0, 0); ok && (n == 2 || n == 3) {
-			s.clear = seqGen.Add(1)
 			s.clearWraps(n)
 		}
 		return false // the emulator clears the screen
+	})
+	s.vt.RegisterCsiHandler('r', func(params ansi.Params) bool {
+		top, _, _ := params.Param(0, 1)
+		bottom, _, _ := params.Param(1, s.vt.Height())
+		top = max(1, top)
+		if bottom < 1 || bottom > s.vt.Height() {
+			bottom = s.vt.Height()
+		}
+		if top < bottom {
+			s.activeShareMargins().vertical = top != 1 || bottom != s.vt.Height()
+		}
+		return false
+	})
+	s.vt.RegisterCsiHandler('s', func(params ansi.Params) bool {
+		if s.mouse[ansi.ModeLeftRightMargin] {
+			left, _, _ := params.Param(0, 1)
+			right, _, _ := params.Param(1, s.vt.Width())
+			left = max(1, left)
+			if right < 1 || right > s.vt.Width() {
+				right = s.vt.Width()
+			}
+			if left < right {
+				s.activeShareMargins().horizontal = left != 1 || right != s.vt.Width()
+			}
+		}
+		return false
+	})
+	s.vt.RegisterEscHandler('c', func() bool {
+		s.shareMargin = [2]shareMargins{}
+		return false
 	})
 	s.vt.RegisterCsiHandler(ansi.Command(0, ' ', 'q'), func(params ansi.Params) bool {
 		s.shape = 0
@@ -159,7 +195,6 @@ func (s *screen) Write(p []byte) (int, error) {
 	if alt := s.vt.IsAltScreen(); alt != s.wasAlt {
 		s.wasAlt = alt
 		s.anchored, s.sel = false, false
-		s.clear = seqGen.Add(1) // the whole screen is another one
 	}
 	s.bump()
 	s.mu.Unlock()
@@ -191,16 +226,22 @@ func (s *screen) clearWraps(mode int) {
 	for y := range s.vt.Height() {
 		w := s.wrapped[top+y]
 		delete(s.wrapped, top+y)
-		for x := range s.vt.Width() {
-			if c := s.vt.CellAt(x, y); c != nil && c.Content != "" && c.Content != " " {
-				if w > 0 {
-					s.wrapped[next] = w
-				}
-				next++
-				break
+		if !s.blankRow(y) {
+			if w > 0 {
+				s.wrapped[next] = w
 			}
+			next++
 		}
 	}
+}
+
+func (s *screen) blankRow(y int) bool {
+	for x := range s.vt.Width() {
+		if c := s.vt.CellAt(x, y); c != nil && c.Content != "" && c.Content != " " {
+			return false
+		}
+	}
+	return true
 }
 
 // vt exposes no wrap flag. Only automatic wrapping can advance the cursor to
@@ -208,36 +249,76 @@ func (s *screen) clearWraps(mode int) {
 // explicit line breaks separate, including sequences split across writes.
 func (s *screen) writeOutput(p []byte) {
 	start, text := 0, false
+	ground := s.scan.State() == parser.GroundState
 	for i, c := range p {
-		printing := c >= ansi.SP && c < ansi.DEL && s.scan.State() == parser.GroundState
+		prev := s.scan.State()
+		printing := c >= ansi.SP && c < ansi.DEL && prev == parser.GroundState
+		var action parser.Action
 		if !printing {
-			printing = s.scan.Advance(c) == parser.PrintAction || s.scan.State() == parser.Utf8State
+			action = s.scan.Advance(c)
+			printing = action == parser.PrintAction || s.scan.State() == parser.Utf8State
 		}
 		if printing != text {
-			s.writeRun(p[start:i], text)
+			s.writeRun(p[start:i], text, shareStable, ground)
 			start, text = i, printing
 		}
+		ground = s.scan.State() == parser.GroundState
+		if action == parser.DispatchAction || action == parser.ExecuteAction {
+			op := s.shareControl(prev, action, c)
+			if len(s.shared) > 0 && op != shareStable {
+				if op == shareIndex {
+					s.writeRun(p[start:i], false, shareStable, prev == parser.GroundState)
+					start = i
+					op = shareBoundary
+					if s.vt.CursorPosition().Y >= s.vt.Height()-1 {
+						op = shareMove
+					}
+				}
+				s.writeRun(p[start:i+1], text, op, ground)
+				start = i + 1
+			}
+		}
 	}
-	s.writeRun(p[start:], text)
+	s.writeRun(p[start:], text, shareStable, ground)
 }
 
-func (s *screen) writeRun(p []byte, text bool) {
+func (s *screen) writeRun(p []byte, text bool, op shareOp, ground bool) {
 	if len(p) == 0 {
 		return
 	}
-	if s.vt.ScrollbackLen() == histMax {
+	if len(s.shared) > 0 || s.vt.ScrollbackLen() == histMax {
 		s.keep()
 	}
+	top := s.added + s.vt.ScrollbackLen()
+	pos, alt := s.vt.CursorPosition(), s.vt.IsAltScreen()
+	margins := s.activeShareMargins()
+	if text && len(s.shared) > 0 {
+		remaining := s.vt.Width() - pos.X
+		if alt && !margins.vertical {
+			remaining += (s.vt.Height() - pos.Y - 1) * s.vt.Width()
+		}
+		if margins.horizontal || (alt || margins.vertical) && 2*len(p) >= remaining {
+			op = shareMove
+		}
+	}
+	_, _ = s.vt.Write(p)
+	if len(s.shared) > 0 {
+		// The main cursor can be outside the resized grid after leaving the
+		// alternate screen. In that case its old position cannot locate writes.
+		outside := pos.X < 0 || pos.X >= s.vt.Width() || pos.Y < 0 || pos.Y >= s.vt.Height()
+		if op != shareRepeat && (outside || s.vt.ScrollbackLen() == histMax) {
+			op = shareMove
+		}
+		s.updateShared(top, pos.Y, alt, text, op, ground)
+	}
 	if !text {
-		_, _ = s.vt.Write(p)
 		return
 	}
 	wrapped := s.wrapped
-	if s.vt.IsAltScreen() {
+	if alt {
 		wrapped = s.altWrap
 	}
-	first := s.added + s.vt.ScrollbackLen() + s.vt.CursorPosition().Y
-	_, _ = s.vt.Write(p)
+	first := top + pos.Y
 	last := s.added + s.vt.ScrollbackLen() + s.vt.CursorPosition().Y
 	for l := first; l < last; l++ {
 		wrapped[l] = s.vt.Width()
@@ -264,7 +345,11 @@ func (s *screen) keep() {
 		if len(s.hist) < histMax {
 			s.hist = append(s.hist, packLine(sb.Line(i)))
 		} else {
-			delete(s.wrapped, s.added+i-histMax)
+			dropped := s.added + i - histMax
+			delete(s.wrapped, dropped)
+			for _, src := range s.shared {
+				delete(src.private, dropped)
+			}
 			s.hist[s.head] = packLine(sb.Line(i))
 			s.head = (s.head + 1) % histMax
 		}
@@ -428,6 +513,8 @@ func (s *screen) fitGrid() {
 	if s.cols == s.vt.Width() && s.rows == s.vt.Height() {
 		return
 	}
+	top := s.added
+	alt := s.vt.IsAltScreen()
 	n := s.liveTop() - s.added
 	if n > 0 && !s.vt.IsAltScreen() {
 		for y := range n {
@@ -450,6 +537,10 @@ func (s *screen) fitGrid() {
 		}
 	}
 	s.vt.Resize(s.cols, s.rows)
+	s.shareMargin = [2]shareMargins{}
+	if len(s.shared) > 0 {
+		s.updateShared(top, 0, alt, false, shareMove, false)
+	}
 }
 
 func (s *screen) focus(on bool) {

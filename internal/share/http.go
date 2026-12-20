@@ -72,7 +72,7 @@ func (s *Server) handle(w http.ResponseWriter, r *http.Request) {
 	case "lines":
 		sh.lines(w, r, p, pauseGen)
 	case "wait":
-		sh.wait(w, r, p)
+		sh.wait(w, r, p, pauseGen)
 	}
 }
 
@@ -107,28 +107,13 @@ func pick(ps []Pane, q string) (Pane, error) {
 	return Pane{}, fmt.Errorf("no pane %s (see panes)", q)
 }
 
-func hide(p Pane, t *Text) {
-	for i, l := range t.Lines {
-		if l != "" && hidden(p.Pauses, t.Clear, t.First+i, l) {
-			t.Lines[i] = HiddenLine
-		}
+func (sh *Share) unchanged(w http.ResponseWriter, r *http.Request, gen uint64) bool {
+	select {
+	case <-sh.done:
+		http.NotFound(w, r)
+		return false
+	default:
 	}
-}
-
-// hidden tells whether line n with text l falls under a pause.
-func hidden(ps []Pause, clear uint64, n int, l string) bool {
-	for _, p := range ps {
-		if p.Clear != clear || n < p.From || n >= p.To+p.Rows {
-			continue
-		}
-		if n >= p.From+p.Rows || p.Before[n] != l {
-			return true
-		}
-	}
-	return false
-}
-
-func (sh *Share) unchanged(w http.ResponseWriter, gen uint64) bool {
 	sh.mu.Lock()
 	ok := !sh.paused && sh.pauseGen == gen
 	sh.mu.Unlock()
@@ -140,10 +125,9 @@ func (sh *Share) unchanged(w http.ResponseWriter, gen uint64) bool {
 
 func (sh *Share) screen(w http.ResponseWriter, r *http.Request, p Pane, gen uint64) {
 	t := p.Src.Text(math.MaxInt)
-	if !sh.unchanged(w, gen) {
+	if !sh.unchanged(w, r, gen) {
 		return
 	}
-	hide(p, &t)
 	if r.URL.Query().Get("format") == "text" {
 		writeText(w, t.Lines)
 		return
@@ -188,10 +172,9 @@ func (sh *Share) lines(w http.ResponseWriter, r *http.Request, p Pane, gen uint6
 			t.Lines, t.First = t.Lines[k:], t.First+k
 		}
 	}
-	if !sh.unchanged(w, gen) {
+	if !sh.unchanged(w, r, gen) {
 		return
 	}
-	hide(p, &t)
 	if q.Get("format") == "text" {
 		w.Header().Set("Sx-Next", strconv.Itoa(t.Screen))
 		writeText(w, t.Lines)
@@ -201,7 +184,7 @@ func (sh *Share) lines(w http.ResponseWriter, r *http.Request, p Pane, gen uint6
 		"seq": t.Seq, "reset": reset, "skipped": skipped, "lines": t.Lines})
 }
 
-func (sh *Share) wait(w http.ResponseWriter, r *http.Request, p Pane) {
+func (sh *Share) wait(w http.ResponseWriter, r *http.Request, p Pane, gen uint64) {
 	q := r.URL.Query()
 	secs := func(name string, def, hi time.Duration) (time.Duration, bool) {
 		v := q.Get(name)
@@ -234,6 +217,9 @@ func (sh *Share) wait(w http.ResponseWriter, r *http.Request, p Pane) {
 		case <-ch:
 			changed = true
 		case <-end.C:
+		case <-sh.done:
+			http.NotFound(w, r)
+			return
 		case <-r.Context().Done():
 			return
 		}
@@ -247,6 +233,10 @@ func (sh *Share) wait(w http.ResponseWriter, r *http.Request, p Pane) {
 			continue
 		case <-t.C:
 		case <-end.C:
+		case <-sh.done:
+			t.Stop()
+			http.NotFound(w, r)
+			return
 		case <-r.Context().Done():
 			t.Stop()
 			return
@@ -254,9 +244,8 @@ func (sh *Share) wait(w http.ResponseWriter, r *http.Request, p Pane) {
 		break
 	}
 	cur, _ = p.Src.Wait()
-	_, ps, paused, _ := sh.state()
-	if paused {
-		http.Error(w, "sx: the user paused sharing; try again later", http.StatusLocked)
+	_, ps, _, _ := sh.state()
+	if !sh.unchanged(w, r, gen) {
 		return
 	}
 	state := "closed"
@@ -310,10 +299,9 @@ Paths (GET), JSON unless format=text:
 404: no such token; another share of the same sx may still be live.
      After the last share ends sx closes the server: a refused connection
      means sharing has ended.
-A pause hides the lines it wrote or scrolled and the screen lines it changed
-or added: they read "` + HiddenLine + `" until they scroll away or the
-screen is cleared (a full-screen program quitting counts). Lines that were
-on the screen before the pause stay as they were.
+Fresh output appears after a pause. Lines written during the pause stay
+masked as "` + HiddenLine + `" on the screen and in history.
+A partial line remains masked if it may still contain output from the pause.
 
 Shared panes:
 `)

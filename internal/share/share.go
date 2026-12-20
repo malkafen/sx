@@ -39,7 +39,6 @@ type Text struct {
 	Alt        bool
 	Cols, Rows int
 	Seq        uint64 // changes with every change of the screen
-	Clear      uint64 // changes when the whole screen is replaced
 }
 
 // Source is the terminal of a shared pane; it is used from other
@@ -53,20 +52,6 @@ type Source interface {
 	Wait() (uint64, <-chan struct{})
 }
 
-// Pause hides the lines a pause of the share wrote or scrolled, and the
-// screen lines it changed or added, until they scroll away or the screen is
-// replaced; lines that stayed as they were before the pause stay visible.
-type Pause struct {
-	From, To int // lines [From, To) appeared or scrolled during the pause
-	Rows     int // the screen's rows when the pause began
-	// Before is the text of the lines From … From+Rows-1 then; a line not
-	// in it was not on the screen and is hidden.
-	Before map[int]string
-	// Clear is the screen's Clear at the resume: a screen replaced since
-	// takes the whole pause away.
-	Clear uint64
-}
-
 // Pane is a shared pane as the TUI describes it.
 type Pane struct {
 	ID    int // stable while the share lives
@@ -74,8 +59,6 @@ type Pane struct {
 	Tab   string
 	State string // live, exited, not connected
 	Src   Source
-	// Pauses hide what each pause of the share let onto the screen.
-	Pauses []Pause
 }
 
 // Server serves the shares of one sx.
@@ -99,6 +82,7 @@ type Share struct {
 	panes    []Pane
 	paused   bool
 	pauseGen uint64
+	done     chan struct{}
 	read     time.Time
 }
 
@@ -122,7 +106,7 @@ func (s *Server) Start(listen, what string) (*Share, error) {
 	if _, err := rand.Read(b); err != nil {
 		return nil, err
 	}
-	sh := &Share{srv: s, token: base64.RawURLEncoding.EncodeToString(b), what: what}
+	sh := &Share{srv: s, token: base64.RawURLEncoding.EncodeToString(b), what: what, done: make(chan struct{})}
 	s.shares = append(s.shares, sh)
 	return sh, nil
 }
@@ -216,6 +200,7 @@ func (s *Server) Stop(sh *Share) {
 	defer s.mu.Unlock()
 	for i, x := range s.shares {
 		if x == sh {
+			close(sh.done)
 			s.shares = append(s.shares[:i], s.shares[i+1:]...)
 			break
 		}
@@ -230,6 +215,9 @@ func (s *Server) Stop(sh *Share) {
 func (s *Server) Close() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	for _, sh := range s.shares {
+		close(sh.done)
+	}
 	s.shares = nil
 	if s.srv != nil {
 		_ = s.srv.Close()

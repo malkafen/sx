@@ -2,7 +2,6 @@ package tui
 
 import (
 	"fmt"
-	"math"
 	"slices"
 	"strconv"
 	"strings"
@@ -33,24 +32,15 @@ var (
 const readLit = 2 * time.Second
 
 type agentShare struct {
-	sh     *share.Share
-	t      *tab
-	p      *pane // the shared pane; nil: every pane of t
-	ids    map[*pane]int
-	next   int
-	paused bool
-	pauses map[*pane][]share.Pause
-	snap   map[*pane]pauseSnap // while paused: what the screen held then
-	last   []share.Pane        // as last given to sh
-	was    string              // what() then
-}
-
-// pauseSnap is the screen of a pane when its share was paused.
-type pauseSnap struct {
-	from  int // the first screen row
-	rows  int
-	clear uint64
-	text  map[int]string // line number -> text, empty lines included
+	sh      *share.Share
+	t       *tab
+	p       *pane // the shared pane; nil: every pane of t
+	ids     map[*pane]int
+	next    int
+	paused  bool
+	sources map[*pane]*sharedScreen
+	last    []share.Pane
+	was     string
 }
 
 func (a *agentShare) what() string {
@@ -81,7 +71,7 @@ func (m *model) startShare(t *tab, p *pane) tea.Cmd {
 		m.shareSrv = share.NewServer()
 		cmd = m.watchReads()
 	}
-	a := &agentShare{t: t, p: p, ids: map[*pane]int{}, pauses: map[*pane][]share.Pause{}, snap: map[*pane]pauseSnap{}}
+	a := &agentShare{t: t, p: p, ids: map[*pane]int{}, sources: map[*pane]*sharedScreen{}}
 	sh, err := m.shareSrv.Start(config.ShareListen(), a.what())
 	if err != nil {
 		m.setStatus(err.Error(), true)
@@ -95,28 +85,33 @@ func (m *model) startShare(t *tab, p *pane) tea.Cmd {
 }
 
 func (m *model) stopShare(a *agentShare, why string) {
-	m.shareSrv.Stop(a.sh)
-	m.shares = slices.DeleteFunc(m.shares, func(x *agentShare) bool { return x == a })
+	m.removeShare(a)
 	m.setStatus("agent access ended: "+a.what()+why, false)
+}
+
+func (m *model) removeShare(a *agentShare) {
+	m.shareSrv.Stop(a.sh)
+	for _, src := range a.sources {
+		src.release()
+	}
+	m.shares = slices.DeleteFunc(m.shares, func(x *agentShare) bool { return x == a })
 }
 
 func (m *model) pauseShare(a *agentShare, on bool) {
 	if on == a.paused {
 		return
 	}
-	for p := range a.ids {
-		if on {
-			a.snap[p] = snapshot(p.scr)
-		} else if sn, ok := a.snap[p]; ok {
-			tx := p.scr.Text(math.MaxInt)
-			a.pauses[p] = append(a.pauses[p], share.Pause{From: sn.from, To: tx.Screen, Rows: sn.rows,
-				Before: sn.text, Clear: tx.Clear})
-			delete(a.snap, p)
-		}
+	for _, src := range a.sources {
+		src.mu.Lock()
 	}
-	a.paused, a.last = on, nil
-	m.syncShares()
+	for _, src := range a.sources {
+		src.pause(on)
+	}
+	a.paused = on
 	a.sh.SetPaused(on)
+	for _, src := range a.sources {
+		src.mu.Unlock()
+	}
 	if on {
 		m.setStatus("agent access paused: "+a.what(), false)
 	} else {
@@ -147,23 +142,19 @@ func (m *model) syncShares() {
 				a.next++
 				id = a.next
 				a.ids[p] = id
-				if a.paused {
-					// the pane arrived during the pause: its screen is
-					// what the pause let in
-					tx := p.scr.Text(math.MaxInt)
-					a.snap[p] = pauseSnap{from: tx.Screen, rows: tx.Rows, clear: tx.Clear}
-				}
+				a.sources[p] = p.scr.share(a.paused)
 			}
 			out = append(out, share.Pane{ID: id, Host: p.label(), Tab: fmt.Sprintf("%d %s", a.t.num, a.t.name),
-				State: paneState(p), Src: p.scr, Pauses: slices.Clone(a.pauses[p])})
+				State: paneState(p), Src: a.sources[p]})
 		}
 		for p := range a.ids {
 			if !slices.Contains(ps, p) {
 				delete(a.ids, p)
-				delete(a.pauses, p)
-				delete(a.snap, p)
+				a.sources[p].release()
+				delete(a.sources, p)
 			}
 		}
+
 		if w := a.what(); w != a.was || !samePanes(out, a.last) {
 			a.sh.SetPanes(w, out)
 			a.last, a.was = out, w
@@ -173,8 +164,7 @@ func (m *model) syncShares() {
 
 func samePanes(a, b []share.Pane) bool {
 	return slices.EqualFunc(a, b, func(x, y share.Pane) bool {
-		return x.ID == y.ID && x.Host == y.Host && x.Tab == y.Tab && x.State == y.State && x.Src == y.Src &&
-			len(x.Pauses) == len(y.Pauses)
+		return x.ID == y.ID && x.Host == y.Host && x.Tab == y.Tab && x.State == y.State && x.Src == y.Src
 	})
 }
 
@@ -187,12 +177,9 @@ func (m *model) shareReplace(old, p *pane) {
 		if id, ok := a.ids[old]; ok {
 			a.ids[p] = id
 			delete(a.ids, old)
-			delete(a.pauses, old)
-			delete(a.snap, old)
-			if a.paused {
-				tx := p.scr.Text(math.MaxInt)
-				a.snap[p] = pauseSnap{from: tx.Screen, rows: tx.Rows, clear: tx.Clear}
-			}
+			a.sources[old].release()
+			delete(a.sources, old)
+			a.sources[p] = p.scr.share(a.paused)
 		}
 	}
 }
@@ -246,8 +233,7 @@ func (m *model) shareMenu() tea.Cmd {
 		func(m *model) tea.Cmd {
 			for _, a := range slices.Clone(m.shares) {
 				if a.t == t {
-					m.shareSrv.Stop(a.sh)
-					m.shares = slices.DeleteFunc(m.shares, func(x *agentShare) bool { return x == a })
+					m.removeShare(a)
 				}
 			}
 			return m.startShare(t, nil)
@@ -395,16 +381,6 @@ func wrap(s string, w int) []string {
 	return append(out, s)
 }
 
-// snapshot is the text of the lines on the screen of s now.
-func snapshot(s *screen) pauseSnap {
-	tx := s.Text(math.MaxInt)
-	sn := pauseSnap{from: tx.Screen, rows: tx.Rows, clear: tx.Clear, text: make(map[int]string, len(tx.Lines))}
-	for i, l := range tx.Lines {
-		sn.text[tx.First+i] = l
-	}
-	return sn
-}
-
 // lineCount is the number of the first screen row, see screen.
 func (s *screen) lineCount() int {
 	s.mu.Lock()
@@ -412,22 +388,19 @@ func (s *screen) lineCount() int {
 	return s.added
 }
 
-// Text implements share.Source: plain text from line from on.
-func (s *screen) Text(from int) share.Text {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	t := share.Text{CurX: -1, CurY: -1, Seq: s.seq, Clear: s.clear, Lines: []string{}}
+func (s *screen) text(from int, private map[int]bool) share.Text {
+	t := share.Text{CurX: -1, CurY: -1, Seq: s.seq, Lines: []string{}}
 	if s.closed {
 		return t
 	}
 	t.Cols, t.Rows, t.Alt, t.Screen = s.vt.Width(), s.vt.Height(), s.vt.IsAltScreen(), s.added
 	t.First = max(s.added-len(s.hist), min(from, s.added))
 	for l := t.First; l < s.added; l++ {
-		t.Lines = append(t.Lines, plainLine(s.cells(l)))
+		t.Lines = append(t.Lines, s.sharedLine(l, l, private))
 	}
 	var rows []string
 	for y := range t.Rows {
-		rows = append(rows, plainLine(s.cells(s.added+y)))
+		rows = append(rows, s.sharedLine(s.added+y, s.shareRow(y), private))
 	}
 	for len(rows) > 0 && rows[len(rows)-1] == "" {
 		rows = rows[:len(rows)-1]
@@ -440,7 +413,20 @@ func (s *screen) Text(from int) share.Text {
 	return t
 }
 
-// Wait implements share.Source.
+func (s *screen) Text(from int) share.Text {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.text(from, nil)
+}
+
+func (s *screen) sharedLine(line, key int, private map[int]bool) string {
+	text := plainLine(s.cells(line))
+	if text != "" && private[key] {
+		return share.HiddenLine
+	}
+	return text
+}
+
 func (s *screen) Wait() (uint64, <-chan struct{}) {
 	s.mu.Lock()
 	defer s.mu.Unlock()

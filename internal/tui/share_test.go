@@ -125,10 +125,23 @@ func TestShare(t *testing.T) {
 	if got := strings.Join(scr.Lines, "|"); strings.Contains(got, "secret") || !strings.Contains(got, share.HiddenLine) {
 		t.Fatalf("secret after resume: %q", got)
 	}
+	_, _ = p4.scr.Write([]byte("\r\nfresh"))
+	for _, path := range []string{"screen", "lines?from=0"} {
+		get(t, a.sh.URL()+path, &scr)
+		if got := strings.Join(scr.Lines, "|"); got != "$ uptime|up 3 days|"+share.HiddenLine+"|fresh" {
+			t.Fatalf("%s after fresh output: %q", path, got)
+		}
+	}
 	_, _ = p4.scr.Write([]byte("\x1b[H\x1b[2Jls\r\n")) // a cleared screen is served again
 	get(t, a.sh.URL()+"screen", &scr)
 	if got := strings.Join(scr.Lines, "|"); got != "ls" {
 		t.Fatalf("new output after a pause: %s", got)
+	}
+
+	get(t, a.sh.URL()+"lines?from=0", &scr)
+	if got := strings.Join(scr.Lines, "|"); strings.Contains(got, "secret") ||
+		!strings.Contains(got, share.HiddenLine) || !strings.Contains(got, "ls") {
+		t.Fatalf("history after clear: %q", got)
 	}
 
 	// a reconnect keeps the pane shared
@@ -149,6 +162,131 @@ func TestShare(t *testing.T) {
 	}
 	if _, err := http.Get(url); err == nil {
 		t.Fatal("still served")
+	}
+}
+
+func TestSharedScreenPrivacy(t *testing.T) {
+	for _, tc := range []struct {
+		name, before, paused, after, fresh string
+		width, rows                        int
+	}{
+		{"wrap and scroll", "before\r\n", "private-one/private-two", "X\r\nFRESH\r\n", "FRESH", 12, 3},
+		{"reset margins", "\x1b[2;4r\x1b[r\x1b[sbefore\r\n", "private", "\r\nFRESH\r\n", "FRESH", 30, 5},
+		{"erase below", "before\r\n", "private", "\x1b[4;1HFRESH\x1b[J", "FRESH", 20, 5},
+		{"erase above", "before\r\n", "private", "\x1b[4;1HFRESH\x1b[H\x1b[1J", "FRESH", 20, 5},
+		{"changed row", "before", "\rprivate", "append\r\nFRESH", "FRESH", 20, 4},
+		{"delete line", "before\r\n", "private", "\x1b[H\x1b[M\x1b[3;1HFRESH", "FRESH", 20, 4},
+		{"regional scroll", "", "\x1b[2;4r\x1b[3;1Hprivate", "\x1b[4;1H\n\x1b[1;1HFRESH", "FRESH", 20, 5},
+		{"alternate line feed", "\x1b[?1049h", "private", "\r\nFRESH\r\n", "FRESH", 30, 6},
+		{"switch screens", "", "private", "\x1b[?1049hFRESH\x1b[?1049l\r\nFRESH", "FRESH", 20, 4},
+		{"split UTF-8", "", "\xe3\x81", "\x82\r\nFRESH", "FRESH", 20, 4},
+		{"repeat cell", "", "privateZ", "\r\n\x1b[6b\r\nFRESH", "FRESH", 20, 5},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := newScreen(tc.width, tc.rows)
+			defer s.close()
+			src := s.share(false)
+			other := s.share(false)
+			write := func(text string) {
+				t.Helper()
+				if _, err := s.Write([]byte(text)); err != nil {
+					t.Fatal(err)
+				}
+			}
+			pause := func(on bool) {
+				s.mu.Lock()
+				defer s.mu.Unlock()
+				src.pause(on)
+			}
+			write(tc.before)
+			pause(true)
+			write(tc.paused)
+			pause(false)
+			write(tc.after)
+			got := strings.Join(src.Text(0).Lines, "|")
+			for _, secret := range []string{"private", "part", "append", "あ", "ZZZZ"} {
+				if strings.Contains(got, secret) {
+					t.Fatalf("private output leaked in %q", got)
+				}
+			}
+			if !strings.Contains(got, share.HiddenLine) || !strings.Contains(got, tc.fresh) {
+				t.Fatalf("shared output: %q", got)
+			}
+			if tc.name == "changed row" && !strings.Contains(strings.Join(other.Text(0).Lines, "|"), "private") {
+				t.Fatal("pause affected another share")
+			}
+			pause(true)
+			write("\r\nsecret-again")
+			pause(false)
+			write("\x1b[H\x1b[2JPUBLIC")
+			got = strings.Join(src.Text(0).Lines, "|")
+			if strings.Contains(got, "secret-again") || !strings.Contains(got, "PUBLIC") {
+				t.Fatalf("second pause: %q", got)
+			}
+			src.release()
+			if len(src.Text(0).Lines) != 0 {
+				t.Fatal("released source still readable")
+			}
+		})
+	}
+}
+
+func TestSharedScreenPauseAfterAlternateResize(t *testing.T) {
+	s := newScreen(10, 5)
+	defer s.close()
+	src := s.share(false)
+	_, _ = s.Write([]byte("\x1b[5;1H\x1b[?1049h"))
+	s.resize(6, 3)
+	_, _ = s.Write([]byte("\x1b[?1049l"))
+	s.mu.Lock()
+	src.pause(true)
+	s.mu.Unlock()
+	_, _ = s.Write([]byte("ZZZZZZZZZZZZZ"))
+	s.mu.Lock()
+	src.pause(false)
+	s.mu.Unlock()
+	got := strings.Join(src.Text(0).Lines, "|")
+	if strings.Contains(got, "Z") || !strings.Contains(got, share.HiddenLine) {
+		t.Fatalf("shared output: %q", got)
+	}
+}
+
+func TestSharedScreenKeepsGraphemes(t *testing.T) {
+	text := strings.Repeat("x", 496) + "👩‍💻!"
+	unshared := newScreen(80, 12)
+	defer unshared.close()
+	shared := newScreen(80, 12)
+	defer shared.close()
+	src := shared.share(false)
+	_, _ = unshared.Write([]byte(text))
+	_, _ = shared.Write([]byte(text))
+	got, want := src.Text(0), unshared.Text(0)
+	if strings.Join(got.Lines, "|") != strings.Join(want.Lines, "|") || got.CurX != want.CurX || got.CurY != want.CurY {
+		t.Fatal("sharing changed grapheme rendering or the cursor")
+	}
+}
+
+func TestSharePaneAddedWhilePaused(t *testing.T) {
+	for _, tc := range []struct {
+		name, before, after string
+	}{
+		{"main screen", "private", "\r\nfresh"},
+		{"alternate screen", "private\x1b[?1049hprivate-alt", "\x1b[?1049l\r\nfresh"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := newScreen(20, 5)
+			defer s.close()
+			_, _ = s.Write([]byte(tc.before))
+			src := s.share(true)
+			s.mu.Lock()
+			src.pause(false)
+			s.mu.Unlock()
+			_, _ = s.Write([]byte(tc.after))
+			got := strings.Join(src.Text(0).Lines, "|")
+			if got != share.HiddenLine+"|fresh" {
+				t.Fatalf("shared output: %q", got)
+			}
+		})
 	}
 }
 
