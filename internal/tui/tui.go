@@ -541,7 +541,6 @@ type statusExpireMsg struct{ gen int }
 
 func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	defer m.syncFocus()
-	defer m.syncShares()
 	defer m.cancelStalePaste()
 	if e, ok := msg.(statusExpireMsg); ok {
 		m.noteDone = max(m.noteDone, e.gen)
@@ -563,6 +562,9 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.hold, m.down = nil, nil
 	}
 	if c := m.statsFocus(); c != nil {
+		cmd = tea.Batch(cmd, c)
+	}
+	if c := m.syncShares(); c != nil {
 		cmd = tea.Batch(cmd, c)
 	}
 	m.showAsk()

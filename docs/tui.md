@@ -340,7 +340,8 @@ the agent access menu:
   `[hidden: sharing was paused]`, including in scrollback. A partial line can stay masked
   after resume, and terminal operations that move rows can mask additional rows.
   Stop, closing the pane or tab, or quitting sx ends the share and its link (404). A
-  reconnected pane stays shared. Shares do not come back after a restart. Detaching does not
+  reconnected pane stays shared. When a share ends, its link window closes and mouse control
+  returns to sx. Shares do not come back after a restart. Detaching does not
   pause or stop them.
 
 The access is read-only: there is no request that types into a pane. The agent reads with

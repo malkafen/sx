@@ -34,6 +34,7 @@ history.
 - Preserve redirected stdin for a single target with JSON, NDJSON and compact output.
 - Dismiss the Unison scope menu when its panes change so it cannot offer a dead link.
 - Reject unknown groups in `sx run -g` and `--and` before connecting.
+- Close the Unison link window and restore mouse control when the shared pane or tab closes.
 - Unison shows fresh output after resume, keeps paused text hidden and closes pending waits on revocation.
 - Refresh generated SSH aliases when listing hosts after manual edits to `hosts.yaml`.
 

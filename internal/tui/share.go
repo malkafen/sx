@@ -121,7 +121,7 @@ func (m *model) pauseShare(a *agentShare, on bool) {
 
 // syncShares gives every share its panes as they are now and ends those
 // whose pane or tab has closed.
-func (m *model) syncShares() {
+func (m *model) syncShares() tea.Cmd {
 	for _, a := range slices.Clone(m.shares) {
 		var ps []*pane
 		switch {
@@ -160,6 +160,12 @@ func (m *model) syncShares() {
 			a.last, a.was = out, w
 		}
 	}
+	if info, ok := m.ov.(*shareInfo); ok && !slices.Contains(m.shares, info.a) {
+		m.close(info)
+		m.hold = nil
+		return tea.EnableMouseCellMotion
+	}
+	return nil
 }
 
 func samePanes(a, b []share.Pane) bool {
