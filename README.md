@@ -1,4 +1,4 @@
-# sx - SSH connection manager and TUI for Linux and macOS
+# sx - SSH connection manager and TUI for AI agents and humans on Linux and macOS
 
 **sx** is an open-source SSH connection manager for Linux and macOS. Find a host in
 the terminal UI, open a shell in a tab or split pane, and use the same saved name
