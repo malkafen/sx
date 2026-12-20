@@ -70,7 +70,7 @@ Use `sx` for SSH and SCP on authorized hosts. Check `sx run -h` for supported fl
 - `sx run --dry-run --json -g web -- uptime` previews targets, jumps and vault use offline.
 - `sx run [-t tenant] HOST -- CMD` runs a command; the exit code is the command's.
 - `sx run [-t tenant] -g GROUP --json -- CMD` runs it on every host of a group in parallel:
-  [{host, exit, stdout, stderr, duration_ms, timed_out, truncated, error}]; `--ndjson` gives one
+  [{host, exit, stdout, stderr, duration_ms, timed_out, truncated, error, error_kind, stage}]; `--ndjson` gives one
   such object per line as soon as each host is done.
 - `sx run -T 60 ...` stops ssh after 60 seconds (exit 124 for one host, 1 for a group); the
   remote command may keep running, so also limit it on the host when needed, e.g.
@@ -79,7 +79,8 @@ Use `sx` for SSH and SCP on authorized hosts. Check `sx run -h` for supported fl
   64 KiB of stdout and of stderr of each host, so a large log does not flood the context.
 - `sx cp [-t tenant] [-r] SRC HOST:PATH` / `sx cp HOST:PATH DST` copies files.
 - sx exits 2 on preparation errors and 64 on usage errors. A remote command
-  can return the same codes. Check stderr and the JSON result when available.
+  can return the same codes. For JSON preparation failures, read the last stderr
+  line when stdout is empty. SSH exit 255 hints cannot establish whether a command ran.
 ```
 
 - Nothing waits for an answer without a terminal: an unknown host key or a password that

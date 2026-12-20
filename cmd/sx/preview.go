@@ -19,9 +19,9 @@ func previewRun(tenant, preset string, sel app.Selection, rest []string, asJSON,
 		fmt.Fprintln(stderr, "sx:", err)
 		return exitUsage
 	}
-	fail := func(err error) int { fmt.Fprintln(stderr, "sx:", err); return exitNotRun }
+	diag := runDiagnostics{stderr, asJSON || ndjson}
 	if t != config.DefaultTenant && !config.TenantExists(t) {
-		return fail(fmt.Errorf("tenant %q not found", t))
+		return diag.fail("tenant_not_found", fmt.Errorf("tenant %q not found", t))
 	}
 	r := app.Request{Tenant: t, Preset: preset}
 	if !sel.Active() {
@@ -29,7 +29,7 @@ func previewRun(tenant, preset string, sel app.Selection, rest []string, asJSON,
 	}
 	routes, err := app.Preview(r, sel)
 	if err != nil {
-		return fail(err)
+		return diag.fail("prepare_failed", err)
 	}
 	enc := json.NewEncoder(stdout)
 	if asJSON {

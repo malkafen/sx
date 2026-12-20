@@ -370,7 +370,7 @@ func prepare(r Request, f *config.HostsFile, baseArgs func() ([]string, error)) 
 	var jump string
 	saved := f.Find(r.Target)
 	if saved == nil && r.SavedOnly {
-		return nil, fmt.Errorf("%q is not a saved host of tenant %s", r.Target, r.Tenant)
+		return nil, &MissingHostError{r.Target, r.Tenant}
 	}
 	if saved != nil {
 		s.Host, s.named = saved.Name, true

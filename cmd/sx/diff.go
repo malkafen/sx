@@ -16,13 +16,13 @@ func writeDiff(w io.Writer, results []runResult, asJSON bool) error {
 		stdout, stderr      [sha256.Size]byte
 		exit                int
 		timedOut, truncated bool
-		err                 string
+		err, kind, stage    string
 	}
 	index := make(map[key]int)
 	var groups []runResult
 	for i := range results {
 		r := &results[i]
-		k := key{r.outHash, r.errHash, r.Exit, r.TimedOut, r.Truncated, r.Error}
+		k := key{r.outHash, r.errHash, r.Exit, r.TimedOut, r.Truncated, r.Error, r.ErrorKind, r.Stage}
 		j, ok := index[k]
 		if !ok {
 			j = len(groups)

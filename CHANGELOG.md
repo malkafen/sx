@@ -8,12 +8,14 @@ history.
 
 ### Added
 
+- Identify `sx run` failures with `error_kind` and `stage` in JSON and NDJSON.
 - Limit `sx run` output with `--only-failed`, `--summary` and `--tail N`.
 - Run the same shell script on one or more hosts with `sx run --script -`.
 - SSH guides for split panes, parallel commands, jump hosts, read-only agent access and CI.
 
 ### Changed
 
+- With `sx run --json` or `--ndjson`, a run-wide preparation failure ends stderr with a JSON object.
 - Esc on the host list returns to the last viewed tab in the current tenant. Press ctrl+q to quit.
 
 ## [0.48.0] - 2026-12-17

@@ -76,9 +76,10 @@ exit 0
 }
 
 func TestDiffErrors(t *testing.T) {
-	results := []runResult{{Host: "a", Exit: 124, TimedOut: true, Error: "timeout"}, {Host: "b", Exit: 124}, {Host: "c", Exit: 2, Error: "missing preset"}}
+	results := []runResult{{Host: "a", Exit: 124, TimedOut: true, Error: "timeout"}, {Host: "b", Exit: 124}, {Host: "c", Exit: 2, Error: "failed", ErrorKind: "prepare_failed", Stage: "prepare"},
+		{Host: "d", Exit: 2, Error: "failed", ErrorKind: "local_error", Stage: "run"}}
 	var out bytes.Buffer
-	if err := writeDiff(&out, results, true); err != nil || !json.Valid(out.Bytes()) || !strings.Contains(out.String(), `"timed_out": true`) || strings.Count(out.String(), `"count": 1`) != 3 {
+	if err := writeDiff(&out, results, true); err != nil || !json.Valid(out.Bytes()) || !strings.Contains(out.String(), `"timed_out": true`) || strings.Count(out.String(), `"count": 1`) != 4 {
 		t.Fatal(out.String(), err)
 	}
 	if err := writeDiff(failingOutput{}, results, false); err == nil {

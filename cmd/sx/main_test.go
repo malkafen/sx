@@ -276,7 +276,7 @@ func TestRun(t *testing.T) {
 	if err := json.Unmarshal(out.Bytes(), &rs); err != nil || code != 1 || len(rs) != 3 {
 		t.Fatalf("timeout json: exit %d, %v\n%s%s", code, err, out.String(), errOut.String())
 	}
-	if rs[0].Host != "slow1" || !rs[0].TimedOut || rs[0].Exit != 124 || rs[0].Error != "timed out after 1s" ||
+	if rs[0].Host != "slow1" || !rs[0].TimedOut || rs[0].ErrorKind != "timeout" || rs[0].Stage != "run" || rs[0].Exit != 124 || rs[0].Error != "timed out after 1s" ||
 		rs[0].Stdout != "on lab.slow1: x\nno newline" || rs[1].TimedOut || rs[1].Exit != 0 {
 		t.Fatalf("timeout results %+v", rs)
 	}

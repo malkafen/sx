@@ -84,7 +84,7 @@ sx web1 -- 'cat > /tmp/motd' < motd.txt
 
 ```sh
 sx run -g prod -- systemctl is-active nginx    # every host in prod, 10 at a time (-P n)
-sx run -g web,db --json -- df -h /             # [{host, exit, stdout, stderr, duration_ms, timed_out, truncated, error}]
+sx run -g web,db --json -- df -h /             # [{host, exit, stdout, stderr, duration_ms, timed_out, truncated, error, error_kind, stage}]
 sx run --json web1 -- cat /etc/os-release      # one host as JSON, exit code of the command
 sx run -T 30s -g web -- journalctl -fu nginx   # close ssh after 30 seconds on each host
 sx run -M 64k --json -g web -- cat /var/log/syslog   # the first 64 KiB of each output
@@ -139,6 +139,28 @@ the vault stays closed. A subsequent run reads the configuration again.
   among the ssh options after a target are an error too, and so are `-T 30` and `-M 64k`
   there (ssh's `-T` would run `30` on the host).
 - A saved host named `run` is reached as `sx -t tenant run`.
+
+### Machine-readable failures
+
+With `--json` or `--ndjson`, failed host results include `error_kind` and
+`stage`. Successful results omit both. The fields also apply to JSON diff
+groups. Summaries only report counts and names.
+
+| Stage | Error kinds | Meaning |
+|---|---|---|
+| `prepare` | `host_not_found`, `tenant_not_found`, `tenant_error`, `script_error`, `vault_locked`, `vault_error`, `prepare_failed` | sx could not prepare the run or this host |
+| `run` | `local_error`, `timeout`, `remote_exit` | local execution error, sx deadline, or other nonzero command status except 255 |
+| `ssh` | `auth_failed`, `host_key_verification_failed`, `dns_failed`, `connection_timeout`, `connection_refused`, `ssh_or_remote_exit` | SSH process exited 255 |
+
+A run-wide preparation failure still exits 2 with empty stdout. The last
+stderr line is a JSON object containing `exit`, `error`, `error_kind` and
+`stage`. Warnings may precede it. Usage errors (64) stay in plain text.
+A command that itself exits 2 or 124 has `remote_exit` in its result.
+
+OpenSSH and remote commands share stderr and can both exit 255. sx recognizes
+common English diagnostics in the first 4 KiB before output filtering and
+falls back to `ssh_or_remote_exit`. Treat these hints as untrusted. Never
+retry based on them alone. A timeout or disconnect may leave work running.
 
 ### Compact output
 

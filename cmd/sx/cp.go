@@ -58,7 +58,7 @@ func cpSub(args []string, stdout, stderr io.Writer) int {
 	if len(ops) < 2 {
 		return usageErr("a source and a target are needed")
 	}
-	t, code := commandTenant(tenant, stderr)
+	t, code := commandTenant(tenant, runDiagnostics{Writer: stderr})
 	if code != 0 {
 		return code
 	}

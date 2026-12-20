@@ -9,6 +9,15 @@ import (
 	"github.com/malkafen/sx/internal/config"
 )
 
+// MissingHostError identifies an exact name absent from a tenant.
+type MissingHostError struct {
+	Name, Tenant string
+}
+
+func (e *MissingHostError) Error() string {
+	return fmt.Sprintf("%q is not a saved host of tenant %s", e.Name, e.Tenant)
+}
+
 // Selection chooses saved hosts by name, group or regexp, then filters by group membership.
 type Selection struct {
 	Groups, Hosts, Require, Exclude []string
@@ -27,7 +36,7 @@ func (sel Selection) names(f *config.HostsFile, t string) ([]string, error) {
 	wanted := make(map[string]bool, len(sel.Hosts))
 	for _, name := range sel.Hosts {
 		if f.Find(name) == nil {
-			return nil, fmt.Errorf("%q is not a saved host of tenant %s", name, t)
+			return nil, &MissingHostError{name, t}
 		}
 		wanted[name] = true
 	}
