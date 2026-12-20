@@ -26,7 +26,8 @@ func TestHostSelection(t *testing.T) {
 	app.SSHProg = prog
 	t.Cleanup(func() { app.SSHProg = old })
 	f := config.HostsFile{Hosts: []config.Host{
-		{Name: "web2", Host: "192.0.2.2", Groups: []string{"prod", "web", "maintenance"}},
+		{Name: "-edge", Host: "192.0.2.5", Groups: []string{"edge"}},
+		{Name: "web2", Host: "192.0.2.2", Groups: []string{"prod", "web", "maintenance", "edge"}},
 		{Name: "web1", Host: "192.0.2.1", Groups: []string{"prod", "web", "linux"}},
 		{Name: "web3", Host: "192.0.2.3", Groups: []string{"web", "linux"}},
 		{Name: "db1", Host: "192.0.2.4", Groups: []string{"prod", "linux"}},
@@ -34,11 +35,19 @@ func TestHostSelection(t *testing.T) {
 	if err := config.SaveHosts("lab", &f); err != nil {
 		t.Fatal(err)
 	}
+	var stdout, errOut bytes.Buffer
+	if code := run(strings.Fields("-t lab -- -edge -- uptime"), &stdout, &errOut); code != 0 || !strings.Contains(stdout.String(), "on lab.-edge: uptime") {
+		t.Fatalf("saved name: exit %d, %s %s", code, stdout.String(), errOut.String())
+	}
 	for _, c := range []struct {
 		flags string
 		code  int
 		want  string
 	}{
+		{"-g edge", 0, "-edge web2"},
+		{"--hosts=-edge", 0, "-edge"},
+		{"-- -edge", 0, "-edge"},
+		{"-- -unknown:22", 2, ""},
 		{"--hosts web3,web1,web3", 0, "web1 web3"},
 		{"-g prod --and web --exclude maintenance", 0, "web1"},
 		{"--hosts web1,db1 --and web,linux", 0, "web1"},

@@ -415,7 +415,7 @@ func TestCp(t *testing.T) {
 	if err := config.CreateTenant("lab"); err != nil {
 		t.Fatal(err)
 	}
-	for _, n := range []string{"web1", "web2", "db1"} {
+	for _, n := range []string{"web1", "web2", "db1", "-edge"} {
 		if err := app.AddHost("lab", config.Host{Name: n, Host: "192.0.2.1"}); err != nil {
 			t.Fatal(err)
 		}
@@ -428,6 +428,11 @@ func TestCp(t *testing.T) {
 	out.Reset()
 	if code := run([]string{"cp", "-t", "lab", "web1:/etc/hosts", "."}, &out, &errOut); code != 5 ||
 		!strings.HasSuffix(out.String(), " -- lab.web1:/etc/hosts .\n") {
+		t.Fatalf("download: exit %d, out %q", code, out.String())
+	}
+	out.Reset()
+	if code := run([]string{"cp", "-t", "lab", "--", "-edge:/tmp/x", "."}, &out, &errOut); code != 5 ||
+		!strings.HasSuffix(out.String(), " -- lab.-edge:/tmp/x .\n") {
 		t.Fatalf("download: exit %d, out %q", code, out.String())
 	}
 	for _, c := range []struct {
