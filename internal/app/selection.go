@@ -40,8 +40,25 @@ func (sel Selection) names(f *config.HostsFile, t string) ([]string, error) {
 		}
 		wanted[name] = true
 	}
+	known := func(g string) bool {
+		return slices.ContainsFunc(f.Hosts, func(h config.Host) bool { return h.InGroup(g) })
+	}
+	var unknown []string
+	for _, g := range sel.Groups {
+		if !known(g) {
+			unknown = append(unknown, g)
+		}
+	}
+	if len(unknown) > 0 {
+		return nil, fmt.Errorf("no hosts in the groups %s of tenant %s", strings.Join(unknown, ", "), t)
+	}
+	for _, g := range sel.Require {
+		if !known(g) {
+			return nil, fmt.Errorf("unknown required group %q in tenant %s", g, t)
+		}
+	}
 	for _, g := range sel.Exclude {
-		if !slices.ContainsFunc(f.Hosts, func(h config.Host) bool { return h.InGroup(g) }) {
+		if !known(g) {
 			return nil, fmt.Errorf("unknown excluded group %q in tenant %s", g, t)
 		}
 	}

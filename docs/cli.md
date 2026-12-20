@@ -110,8 +110,9 @@ exits 64 before connecting. For a group literally named `--dry-run`, use
   stops the entire run before any connection. Repeated names run once.
 - Choose one of `--hosts`, `-g` or `--regex`. Add `--and web,linux` to require both
   groups and `--exclude maintenance,offline` to skip hosts in either group.
-  An unknown excluded group stops the run. These filters also apply to
-  `--dry-run`. Use `--` before the command. For example,
+  An unknown group in `-g`, `--and` or `--exclude` stops the run before any
+  connection; a group is known when a saved host of the tenant is in it.
+  These filters also apply to `--dry-run`. Use `--` before the command. For example,
   `sx run -g prod --and web --exclude maintenance --dry-run -- uptime`.
 - `--regex 'web[0-9]+'` matches entire saved names using Go regular expressions.
   Use `.*web.*` for a substring. The pattern is case-sensitive by default. Use

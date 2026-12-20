@@ -128,7 +128,8 @@ calling ssh or unlocking the vault. Only explicit route fields are serialized.
 Missing names never connect automatically. The TUI offers suggestions. For commands,
 --regex selects full saved names with a Go regexp and uses group semantics.
 --hosts selects exact names. --and requires all named groups, --exclude skips any
-listed group. Preview and execution use the same sorted, deduplicated selection.
+listed group. Every group in -g, --and and --exclude must have a saved host in the
+tenant, or nothing runs. Preview and execution use the same sorted, deduplicated selection.
 --diff groups results by SHA-256 of each complete output stream, exit code, timeout,
 truncation and sx error. It buffers the retained output until all hosts finish.
 Group preparation reuses the tenant settings and SSH base arguments within one invocation.
