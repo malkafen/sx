@@ -1,0 +1,212 @@
+package tui
+
+import (
+	"errors"
+	"fmt"
+
+	"github.com/charmbracelet/bubbles/textinput"
+	tea "github.com/charmbracelet/bubbletea"
+
+	"github.com/malkafen/sx/internal/app"
+	"github.com/malkafen/sx/internal/vault"
+)
+
+func (m *model) askPassword(t, host string) tea.Cmd {
+	p := newPrompt("password of "+host, "password for "+host, true)
+	p.submit = func(m *model, v string) tea.Cmd {
+		if v == "" {
+			p.err = "empty password"
+			return nil
+		}
+		m.close(p)
+		return m.storePassword(t, host, v)
+	}
+	m.ov = p
+	return textinput.Blink
+}
+
+// storePassword saves a host password, creating the vault if needed.
+func (m *model) storePassword(t, host, pw string) tea.Cmd {
+	return m.withMaster("store password of "+host,
+		func(master string) error { return app.SetPassword(t, master, host, pw) },
+		func(m *model, err error) tea.Cmd {
+			if err != nil && !app.IsWarning(err) {
+				m.setStatus("password not stored: "+err.Error(), true)
+				return nil
+			}
+			m.reload(host)
+			m.setStatus("password of "+host+" stored in the vault", false)
+			if err != nil {
+				m.setErr(err)
+			}
+			return nil
+		})
+}
+
+// passwordMenu: set or delete the stored password of a host (ctrl+p).
+func (m *model) passwordMenu(host string) tea.Cmd {
+	t := m.tenant
+	if !app.VaultExists() {
+		return m.askPassword(t, host)
+	}
+	var master string
+	var has bool
+	return m.askMaster("password of "+host, func(pw string) error {
+		var err error
+		has, err = app.HasPassword(t, pw, host)
+		master = pw
+		return err
+	}, func(m *model, err error) tea.Cmd {
+		if err != nil {
+			m.setStatus("password of "+host+": "+err.Error(), true)
+			return nil
+		}
+		items := []menuItem{{"set password", func(m *model) tea.Cmd {
+			p := newPrompt("password of "+host, "password for "+host, true)
+			p.submit = func(m *model, v string) tea.Cmd {
+				if v == "" {
+					p.err = "empty password"
+					return nil
+				}
+				p.busy = true
+				return func() tea.Msg {
+					err := app.SetPassword(t, master, host, v)
+					return applyMsg(func(m *model) tea.Cmd {
+						m.close(p)
+						m.reload(host)
+						if err != nil && !app.IsWarning(err) {
+							m.setStatus("password not stored: "+err.Error(), true)
+						} else {
+							m.setStatus("password of "+host+" stored", false)
+						}
+						return nil
+					})
+				}
+			}
+			m.ov = p
+			return textinput.Blink
+		}}}
+		if has {
+			items = append(items, menuItem{"delete stored password", func(m *model) tea.Cmd {
+				return background(func() error { return app.DeletePassword(t, master, host) },
+					func(m *model, err error) tea.Cmd {
+						if err != nil {
+							m.setStatus(err.Error(), true)
+						} else {
+							m.setStatus("password of "+host+" deleted", false)
+						}
+						return nil
+					})
+			}})
+		}
+		items = append(items, menuItem{"cancel", func(m *model) tea.Cmd { return nil }})
+		m.ov = &menu{ttl: "password of " + host, items: items}
+		return nil
+	})
+}
+
+// background runs op off the UI goroutine and passes its error to done.
+func background(op func() error, done func(m *model, err error) tea.Cmd) tea.Cmd {
+	return func() tea.Msg {
+		err := op()
+		return applyMsg(func(m *model) tea.Cmd { return done(m, err) })
+	}
+}
+
+// errCancelled is what askMaster reports when its prompt is closed.
+var errCancelled = errors.New("cancelled")
+
+// askMaster runs op with the master password in the background: the
+// remembered one, or one typed by the user (3 attempts), which is then
+// remembered until sx exits. done gets op's final error.
+func (m *model) askMaster(title string, op func(master string) error, done func(m *model, err error) tea.Cmd) tea.Cmd {
+	if m.master != "" {
+		master := m.master
+		return background(func() error { return op(master) }, func(m *model, err error) tea.Cmd {
+			if errors.Is(err, vault.ErrBadPassword) || errors.Is(err, vault.ErrNoVault) {
+				m.master = ""
+				vault.Forget()
+				if app.VaultExists() {
+					return m.askMaster(title, op, done)
+				}
+			}
+			return done(m, err)
+		})
+	}
+	attempts := 0
+	var open func(m *model, errText string) tea.Cmd
+	open = func(m *model, errText string) tea.Cmd {
+		p := newPrompt(title, "master password", true)
+		p.err = errText
+		p.cancel = func(m *model) tea.Cmd { return done(m, errCancelled) }
+		p.submit = func(m *model, v string) tea.Cmd {
+			if v == "" {
+				p.err = "empty password"
+				return nil
+			}
+			p.busy = true
+			return func() tea.Msg {
+				err := op(v)
+				return applyMsg(func(m *model) tea.Cmd {
+					m.close(p)
+					if errors.Is(err, vault.ErrBadPassword) {
+						attempts++
+						if attempts < app.MaxMasterAttempts {
+							return open(m, fmt.Sprintf("wrong master password, attempts left: %d", app.MaxMasterAttempts-attempts))
+						}
+					} else if !errors.Is(err, vault.ErrNoVault) {
+						m.master = v
+					}
+					return done(m, err)
+				})
+			}
+		}
+		m.ov = p
+		return textinput.Blink
+	}
+	return open(m, "")
+}
+
+// newMaster asks for a new master password twice and runs op with it.
+func (m *model) newMaster(title string, op func(master string) error, done func(m *model, err error) tea.Cmd) tea.Cmd {
+	p1 := newPrompt(title, fmt.Sprintf("new master password for all tenants (min %d chars)", vault.MinMasterLen), true)
+	p1.cancel = func(m *model) tea.Cmd { return done(m, errCancelled) }
+	p1.submit = func(m *model, first string) tea.Cmd {
+		if err := vault.ValidateMaster(first); err != nil {
+			p1.err = err.Error()
+			return nil
+		}
+		p2 := newPrompt(title, "repeat master password", true)
+		p2.cancel = p1.cancel
+		p2.submit = func(m *model, second string) tea.Cmd {
+			if second != first {
+				m.close(p2)
+				p1.err = "passwords do not match"
+				m.ov = p1
+				return nil
+			}
+			p2.busy = true
+			return background(func() error { return op(first) }, func(m *model, err error) tea.Cmd {
+				m.close(p2)
+				if err == nil {
+					m.master = first
+				}
+				return done(m, err)
+			})
+		}
+		m.ov = p2
+		return textinput.Blink
+	}
+	m.ov = p1
+	return textinput.Blink
+}
+
+// withMaster uses the existing vault or creates it.
+func (m *model) withMaster(title string, op func(master string) error, done func(m *model, err error) tea.Cmd) tea.Cmd {
+	if app.VaultExists() {
+		return m.askMaster(title, op, done)
+	}
+	m.master = ""
+	vault.Forget()
+	return m.newMaster(title+" · new vault", op, done)
+}
