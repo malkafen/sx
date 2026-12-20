@@ -17,12 +17,13 @@ func writeDiff(w io.Writer, results []runResult, asJSON bool) error {
 		exit                int
 		timedOut, truncated bool
 		err, kind, stage    string
+		hint                string
 	}
 	index := make(map[key]int)
 	var groups []runResult
 	for i := range results {
 		r := &results[i]
-		k := key{r.outHash, r.errHash, r.Exit, r.TimedOut, r.Truncated, r.Error, r.ErrorKind, r.Stage}
+		k := key{r.outHash, r.errHash, r.Exit, r.TimedOut, r.Truncated, r.Error, r.ErrorKind, r.Stage, r.SSHHint}
 		j, ok := index[k]
 		if !ok {
 			j = len(groups)

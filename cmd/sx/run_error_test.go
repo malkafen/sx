@@ -13,17 +13,17 @@ import (
 	"github.com/malkafen/sx/internal/paths"
 )
 
-func TestSSHErrorKind(t *testing.T) {
+func TestSSHHint(t *testing.T) {
 	for msg, want := range map[string]string{
 		"Host key verification failed.\r\n":                     "host_key_verification_failed",
 		"user@web: Permission denied (publickey).":              "auth_failed",
 		"ssh: Could not resolve hostname web: unknown":          "dns_failed",
 		"ssh: connect to host web port 22: Operation timed out": "connection_timeout",
 		"ssh: connect to host web port 22: Connection refused":  "connection_refused",
-		"cat: file: Permission denied":                          "ssh_or_remote_exit",
-		"":                                                      "ssh_or_remote_exit",
+		"cat: file: Permission denied":                          "",
+		"":                                                      "",
 	} {
-		if got := sshErrorKind(msg); got != want {
+		if got := sshHint(msg); got != want {
 			t.Errorf("%q: got %s, want %s", msg, got, want)
 		}
 	}
@@ -100,9 +100,9 @@ exit "$TEST_STATUS"
 		t.Fatal(err)
 	}
 	t.Setenv("TEST_STATUS", "255")
-	check("--json -M 1 web", 255, "auth_failed", "ssh")
-	check("--ndjson --tail 1 web", 255, "auth_failed", "ssh")
-	check("--diff --json --hosts web", 1, "auth_failed", "ssh")
+	check("--json -M 1 web", 255, "ssh_or_remote_exit", "ssh")
+	check("--ndjson --tail 1 web", 255, "ssh_or_remote_exit", "ssh")
+	check("--diff --json --hosts web", 1, "ssh_or_remote_exit", "ssh")
 	t.Setenv("TEST_STATUS", "124")
 	check("--json web", 124, "remote_exit", "run")
 	t.Setenv("TEST_STATUS", "0")
