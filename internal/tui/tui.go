@@ -695,15 +695,7 @@ func (m *model) key(k tea.KeyMsg) tea.Cmd {
 	}
 	m.repeatTill = time.Time{}
 	if m.prefix {
-		m.prefix = false
-		if k.Type == tea.KeyRunes && len(k.Runes) > 1 && !k.Paste {
-			// typed quickly after the prefix: "bc" is the command b, then c
-			first := tea.KeyMsg{Type: tea.KeyRunes, Runes: k.Runes[:1], Alt: k.Alt}
-			cmd := m.prefixCmd(qwerty(first))
-			_, rest := m.update(tea.KeyMsg{Type: tea.KeyRunes, Runes: k.Runes[1:], Alt: k.Alt})
-			return tea.Batch(cmd, rest)
-		}
-		return m.prefixCmd(qwerty(k))
+		return m.prefixedKey(k)
 	}
 	if k.String() == m.prefixKey().Key {
 		m.prefix = true
@@ -712,6 +704,22 @@ func (m *model) key(k tea.KeyMsg) tea.Cmd {
 	if t := m.tab(); t != nil {
 		return m.sessionKey(t, k)
 	}
+	return m.listKey(k)
+}
+
+func (m *model) prefixedKey(k tea.KeyMsg) tea.Cmd {
+	m.prefix = false
+	if k.Type == tea.KeyRunes && len(k.Runes) > 1 && !k.Paste {
+		// typed quickly after the prefix: "bc" is the command b, then c
+		first := tea.KeyMsg{Type: tea.KeyRunes, Runes: k.Runes[:1], Alt: k.Alt}
+		cmd := m.prefixCmd(qwerty(first))
+		_, rest := m.update(tea.KeyMsg{Type: tea.KeyRunes, Runes: k.Runes[1:], Alt: k.Alt})
+		return tea.Batch(cmd, rest)
+	}
+	return m.prefixCmd(qwerty(k))
+}
+
+func (m *model) listKey(k tea.KeyMsg) tea.Cmd {
 	if !m.typing && k.Type == tea.KeyRunes && len(k.Runes) > 1 && !k.Paste {
 		// fast typing arrives as one key: "/web" opens the search with "web"
 		var cmds []tea.Cmd
@@ -728,10 +736,14 @@ func (m *model) key(k tea.KeyMsg) tea.Cmd {
 	} else {
 		k = qwerty(k)
 	}
+	return m.listCommand(k)
+}
+
+func (m *model) listCommand(k tea.KeyMsg) tea.Cmd {
 	h := m.selected()
 	op := m.pending
 	m.pending = ""
-	switch k.String() {
+	switch key := k.String(); key {
 	case "d", "y":
 		if op != k.String() {
 			m.pending = k.String()
@@ -805,6 +817,13 @@ func (m *model) key(k tea.KeyMsg) tea.Cmd {
 		return nil
 	case "enter":
 		return m.enter()
+	default:
+		return m.listAction(key, h)
+	}
+}
+
+func (m *model) listAction(key string, h *app.HostView) tea.Cmd {
+	switch key {
 	case "ctrl+a":
 		h, err := m.formSeed()
 		if err != nil {
