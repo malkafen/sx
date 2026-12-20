@@ -185,6 +185,7 @@ type menuItem struct {
 }
 
 type menu struct {
+	valid func() bool
 	ttl   string
 	items []menuItem
 	cur   int
