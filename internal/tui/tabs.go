@@ -1158,8 +1158,13 @@ func (m *model) barRight() string {
 	if t := m.tab(); t != nil && t.focus != nil && t.focus.sync && !t.isGuest(t.focus) {
 		right = stBar.Foreground(lipgloss.Color("179")).Render(" ≡") + right
 	}
+	share := m.shareMark()
 	if g := m.guestMark(); g != "" {
-		right = stBar.Foreground(lipgloss.Color("110")).Render(" "+g) + right
+		space := m.rightMax() - lipgloss.Width(share) - lipgloss.Width(right)
+		if space > 0 {
+			label := ansi.Truncate(" "+g, space, "…")
+			right = stBar.Foreground(lipgloss.Color("110")).Render(label) + right
+		}
 	}
 	switch {
 	case m.prefix:
@@ -1177,7 +1182,7 @@ func (m *model) barRight() string {
 	case status != "":
 		right += status
 	}
-	right = m.shareMark() + right
+	right = share + right
 	if note {
 		return right
 	}
