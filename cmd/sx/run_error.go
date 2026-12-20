@@ -37,9 +37,10 @@ func (d runDiagnostics) fail(kind string, err error) int {
 	return exitNotRun
 }
 
-// OpenSSH and a remote command can both return 255 and share stderr.
-// These hints must never decide whether to retry a command.
-func sshErrorKind(stderr string) string {
+// OpenSSH and a remote command can both return 255 and share stderr, so a
+// remote command can print any of these lines. These hints must never decide
+// whether to retry a command.
+func sshHint(stderr string) string {
 	for line := range strings.SplitSeq(stderr, "\n") {
 		line = strings.TrimSpace(line)
 		switch {
@@ -58,5 +59,5 @@ func sshErrorKind(stderr string) string {
 			}
 		}
 	}
-	return "ssh_or_remote_exit"
+	return ""
 }

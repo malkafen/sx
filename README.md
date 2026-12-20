@@ -70,7 +70,7 @@ Use `sx` for SSH and SCP on authorized hosts. Check `sx run -h` for supported fl
 - `sx run --dry-run --json -g web -- uptime` previews targets, jumps and vault use offline.
 - `sx run [-t tenant] HOST -- CMD` runs a command; the exit code is the command's.
 - `sx run [-t tenant] -g GROUP --json -- CMD` runs it on every host of a group in parallel:
-  [{host, exit, stdout, stderr, duration_ms, timed_out, truncated, error, error_kind, stage}]; `--ndjson` gives one
+  [{host, exit, stdout, stderr, duration_ms, timed_out, truncated, error, error_kind, stage, ssh_hint}]; `--ndjson` gives one
   such object per line as soon as each host is done.
 - `sx run -T 60 ...` stops ssh after 60 seconds (exit 124 for one host, 1 for a group); the
   remote command may keep running, so also limit it on the host when needed, e.g.

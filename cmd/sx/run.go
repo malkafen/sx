@@ -54,7 +54,7 @@ target or --.
                        of each host, drop the rest: 65536, 64k, 1m
       --json           when all are done: [{host, exit, stdout, stderr,
                        duration_ms, timed_out, truncated, error,
-                       error_kind, stage}]
+                       error_kind, stage, ssh_hint}]
       --ndjson         one such object per line as each host is done
 
 Examples:
@@ -82,6 +82,7 @@ type runResult struct {
 	Error            string `json:"error,omitempty"`
 	ErrorKind        string `json:"error_kind,omitempty"`
 	Stage            string `json:"stage,omitempty"`
+	SSHHint          string `json:"ssh_hint,omitempty"`
 	prefix           string
 	hosts            []string
 	outHash, errHash [sha256.Size]byte
@@ -723,7 +724,8 @@ func runAll(jobs []app.Prepared, input []byte, parallel int, maxOut int64, mode 
 				r.Exit, r.Error = exitNotRun, err.Error()
 				r.ErrorKind, r.Stage = "local_error", "run"
 			} else if code == 255 {
-				r.ErrorKind, r.Stage = sshErrorKind(diagnostic.String()), "ssh"
+				r.ErrorKind, r.Stage = "ssh_or_remote_exit", "ssh"
+				r.SSHHint = sshHint(diagnostic.String())
 			} else if code != 0 {
 				r.ErrorKind, r.Stage = "remote_exit", "run"
 			}

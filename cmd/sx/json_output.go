@@ -94,6 +94,10 @@ func writeJSONResult(w io.Writer, r *runResult, pretty bool) error {
 		field("stage")
 		value(r.Stage)
 	}
+	if r.SSHHint != "" {
+		field("ssh_hint")
+		value(r.SSHHint)
+	}
 	write(close)
 	return writeErr
 }
