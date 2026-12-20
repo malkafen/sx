@@ -156,83 +156,32 @@ work without one.
 
 ## TUI
 
-```
-┌ sx · tenant: lab ───────────────────────────── 3 hosts ┐
-│ search: web█                                            │
-│ ─────────────────────────────────────────────────────── │
-│   NAME        ADDRESS               GROUPS        USED  │
-│ ▸ web1        deploy@10.0.1.15      prod,web   2m ago   │
-│   web2        deploy@10.0.1.16      prod,web   1d ago   │
-│ ─────────────────────────────────────────────────────── │
-│ web1 · deploy@10.0.1.15:22 · via bastion · auth key     │
-└ enter connect · / search · ^a add · ^e edit · f1 help ──┘
-```
+### Input and rendering
 
-| Key | Action |
-|---|---|
-| ↑ ↓ / `j` `k` | move in the list (the list has the focus; letters are commands, not filter text) |
-| ← → / `h` `l`, PgUp PgDn | a page up / down |
-| `g` / `G`, Home / End | first / last host |
-| `/` | search line: fuzzy filter by name, address, groups, note, applied while typing; a word starting with `'` turns the line into words that must all match, `'word` as a case-insensitive substring, the rest fuzzily (`app.Filter`), and such a line is never an address; Enter returns to the list with the filter, Esc clears it and returns. A line `[user@]host[:port] [-p ..] [-i ..] [-J ..] [@preset] [-n name] [+group ..]` (with `@` or a space, or with no match) connects on Enter and is saved; `+prod +web` (or `+prod,web`) among the ssh options are groups and `-n name` the name of a new address, not ssh arguments, as `-g` and `-n` on the command line (`app.Request.SplitLine`). The search line is cleared when the connection starts (the list and the pick mode open empty afterwards) and comes back, open, if the login fails |
-| Enter | in the list, connect to marked hosts or the selected row with `SavedOnly`. Double-click uses the same path. Only Enter in active search submits the line as a connection request |
-| ctrl+a | "new host" form: name, address, port, user, key, jump, groups, note, auth, password - **saves without connecting** |
-| ctrl+e | the same form for the selected host (rename, change address, key, groups) |
-| ctrl+d | delete the host (confirm with `y`) |
-| ctrl+p | set / delete the host password (shared vault) |
-| ctrl+y | copy the host (duplicate in the form) |
-| `yy` / `dd` / `p` | vim-style register in memory: yank the host / delete it (confirm with `y`) and yank it / paste a copy into the current tenant right away, under a free name (`CopyName`), without the stored password |
-| Tab / shift+Tab | next / previous tenant |
-| ctrl+t | tenants, connection defaults and presets, vault and master password |
-| ctrl+x | tools: import `~/.ssh/config`, add the Include to `~/.ssh/config`, diagnostics (doctor) |
-| F1, ? | key help (`?` not in the search line) |
-| Esc | close a form / clear the filter / unmark / return to the last viewed tab of the current tenant |
-| ctrl+q / ctrl+c | quit sx from the host list or search line |
+See [Host list](docs/tui.md#host-list) for the keys, search syntax, forms and menus.
 
-Every menu overlay (tenants, tools, tabs, password) uses the same keys: ↑ ↓ / `j` `k` /
-ctrl+k ctrl+j / shift+Tab Tab move (wrapping), `g` `G` / Home End first / last, Enter
-chooses, Esc / `q` closes; a longer menu than the window scrolls to keep the chosen item
-shown (`menu.top`, also for mouse clicks). Text overlays (help, import, doctor) scroll like the pane scroll
-mode: `j` `k`, PgUp PgDn / `b` `f` / ctrl+b ctrl+f, ctrl+u ctrl+d half a page, `g` `G`;
-Esc, `q`, Enter close. Forms keep letters as text.
+- Route input to the overlay before interpreting commands. A command may arrive
+  in the same key event as the following text. Translate Russian layout only for
+  the command, then dispatch the remaining runes as typed. The prefix arrives as
+  a control byte. Keep the form, prompt, session and search text unchanged.
+- Only active search can submit a typed address. The list and double-click use
+  saved rows. Preserve a copy of the submitted line so a failed
+  login can restore the exact input, including one-off options.
+- Drawing and hit testing share the height below the tab bar and the menu scroll
+  offset. Drop horizontal rules at seven or eight rows. Below 18 columns
+  or seven available rows, suspend list and overlay input until resize. Session
+  panes have independent geometry.
+- Measure names and addresses once per result set. Invalidate both widths in
+  `apply`, including on tenant reload. Clamp at draw time so resize avoids a scan.
 
-The host list omits its horizontal rules when the frame has seven or eight rows.
-Rendering and mouse hit testing use the same height below the tab bar. Below
-18 columns or seven available rows the list and overlays wait for a resize
-with keyboard and mouse input disabled. Session panes keep their own geometry.
-
-Russian layout (`qwerty`, `layout.go`): a command key with ЙЦУКЕН letters is read as the
-QWERTY keys they are on (`ruKeys`: letters, shifted too, and `х ъ ж э б ю`; `ё` and keys that
-give ASCII in both layouts stay). It is applied where a key is a command: the list outside
-the search line, after the prefix (also the resize keys; the rest of a fast-typed key goes
-on as typed), menus, confirmations, text overlays, scroll mode and an exited pane; never to
-the search line, forms, prompts or session input. The prefix itself (ctrl+и) arrives as its
-control byte from the terminal, so it needs nothing.
-
-The host list measures name and address widths once per result set. `apply` resets
-both measurements whenever it replaces the matches, including on a tenant reload.
-Each draw limits the full widths to the current window so resizing needs no rescan.
-
-The USED column is "open" for a host with a live session in any tab (any pane whose ssh has
-not exited yet), even before that session ends and is written to history; otherwise it is how
-long ago the last recorded session for that host ended.
-
-The form always starts focused on `name` (first field); `auth` is a key/password
-toggle, not free text (space, arrows, `k`/`p`); Esc on a touched form asks to
-discard changes; a failed save refocuses the offending field.
-
-Connecting has two stages:
-1. A "connecting to X… Ns" screen (spinner, last line of ssh output, Esc cancels). ssh already
-   runs on sx's own pty; every ssh question (host key `yes/no/fingerprint`, password,
-   keyboard-interactive, OTP) arrives through askpass and is shown as a TUI window.
-2. After `Authenticated to` the session opens in a new tab: buffered output (the banner) is
-   fed to the tab's virtual terminal, keys and window size are forwarded. A new address is
-   saved at this moment, not at the end of the session.
-
-A failed login does not leave the TUI: the error goes to the status line. The tab opens at
-once (no waiting screen) if the user passed `-v/-q/-E/-y/LogLevel` or a live ControlMaster
-  socket exists for the host (`ssh -G` -> `controlpath`).
-When sx stops (quit, SIGHUP, SIGTERM) while a login is in progress, the login is cancelled like
-Esc, so its ssh does not outlive sx and its askpass socket and `-E` log are removed.
+See [Connecting](docs/tui.md#connecting). During login
+ssh already has a pty. Normally `Authenticated to` triggers the handoff. Explicit
+logging flags that disable `CanWatchAuth` open the pane immediately. For a reused
+ControlMaster see [Auto-save](#auto-save). Askpass serializes questions even from
+running sessions. Feed buffered output into the new terminal before forwarding
+live output. Keys arriving at login completion belong to the new session except
+for the prefix and its command. Shutdown must cancel a pending login and clean up
+its child process, askpass socket and log.
 
 ### Detach
 
@@ -266,9 +215,9 @@ shell runs without the server instead of attaching to itself.
 
 ### Restore
 
-Like tmux-resurrect + tmux-continuum: sx saves the tabs (tenant, number, name, zoom), the pane tree of
-each tab (splits, ratios, focus) and every pane's connect request (tenant, target, ssh args,
-local shell), optionally its last lines, and brings them back at start (`internal/resurrect`).
+See [Restoring tabs and panes](docs/restore.md) for settings, reconnect order and
+saved text. Keep the following constraints in `internal/resurrect` and the TUI.
+
 - Storage: `~/.local/state/sx/resurrect/snap-<UTC 20060102T150405.000000000Z>.age` (0600, dir
   0700, atomic writes; sorting by name = by time). JSON, `version: 1`, encrypted with age to an
   X25519 identity in `~/.config/sx/session.key` (0600, created on the first save, never
@@ -279,27 +228,19 @@ local shell), optionally its last lines, and brings them back at start (`interna
   the next save writes a fresh snapshot even when the layout is unchanged. After every save,
   including one that wrote nothing, sx deletes snapshots older than `restore_days` and then
   the oldest beyond `restore_max_mb` in total. It always keeps the newest file.
-- Lock: a non-blocking flock on `resurrect/lock`, held for the life of the process. Only the
-  holder restores and saves; a second sx (`detach: false`, or sx in a local shell) does neither.
-- config.yaml: `restore` (default true), `restore_text` (false), `restore_lines` (100, 1..1000),
-  `restore_interval` (minutes, 30, at most 10080; 0 = only on exit and on demand),
-  `restore_max_mb` (10, at most 10240), `restore_days` (30, at most 3650). Absent, negative,
-  zero (except `restore_interval: 0`) or ill-typed values take the default, each key on its own;
-  larger values are cut to the maximum.
+- With restore enabled, take the non-blocking flock on `resurrect/lock` just
+  before `tui.Run`. Only the interactive process (the `SX_ROLE=tui` child when
+  detached) owns the store. Hold the lock for its lifetime and exclude the store
+  from open requests. Any lock failure disables both restore and saving. Stay
+  silent on `ErrLocked`, otherwise show `restore off: <err>`.
+- Validate each setting independently, default invalid values and clamp high
+  values. Zero disables the periodic timer only for `restore_interval`.
 - The key's directory is fsynced after the key is linked in place, before a snapshot is
   encrypted to it. The cached key is re-checked on every use (permissions, same file); a `Store`
   is safe for concurrent use.
-- Owner: `cmd/sx` locks the store right before `tui.Run`, so only the interactive TUI
-  (with detach the `SX_ROLE=tui` child, not the client or the server; not `run`, `cp`,
-  `-- cmd`, askpass) and only with `restore` on; it passes it as `tui.Options.Restore`
-  (`json:"-"`: not in open requests). `ErrLocked`: no restore, no saving, silently; other
-  errors: the same with `restore off: <err>` in the status line.
-- Restore at start (`tui.New`, so before any session tab): the newest snapshot gives its tabs
-  (number, name, zoom, tree with ratios and parent links, focus, the shown tab) with
-  *restored panes*: exited panes (`done`) with an empty screen and a placeholder session
-  (`app.Restored`: label, retry, tenant and command from the request; close, cancel, resize,
-  finish, sample, output do nothing), `name: not connected · r reconnect · enter close`,
-  not live (quit, the "open" column). Sync and passthrough come back. Status `restored N tabs`.
+- Build the layout before the first login. A restored pane has an empty screen
+  and an inert `app.Restored` session. It can be closed, saved and retried but
+  must never count as live. Rebuild parent links, focus, sync and passthrough.
 - Tab tenant: `Tab.Tenant` (`omitempty`; older snapshots: the tenant of the first pane,
   `Tab.TenantOf`); `Valid` checks the numbers per tenant; `Active` and `ActiveTenant` name the
   shown tab, restored as shown only when sx starts in its tenant (older snapshots without
@@ -307,34 +248,24 @@ local shell), optionally its last lines, and brings them back at start (`interna
   longer exists join the current tenant with the next free numbers; their addresses and local
   shells connect in the current tenant, their saved hosts keep the old tenant and stay
   `host not found`.
-- Then a batch reconnects them (`batch.queue`, `keep`: the shown tab stays): the shown tab's
-  panes, then the other tabs of the current tenant by number, then the other tenants' tabs,
-  each tab's panes in tree order; the usual connecting
-  window with `(i/n)`, ssh questions and the master password. After the login the session takes
-  the pane's place as for `r` (no `X reconnected` per pane); a failure, a Prepare error or Esc
-  leaves restored panes. A pane with a remote command is skipped (`r` runs it); a pane whose
-  tab closed meanwhile too (not counted). A pane saved with `saved: true` (its target named a
-  saved host, `Session.NamedHost`) whose tenant has no such host any more is not tried as an
-  address, also not by `r` until the host is back: `name: host not found · r reconnect ·
-  enter close`. At the end the status says
-  `restored N tabs · C of Q panes connected` (an error when C < Q, cleared after `statusTTL`
-  as a slip; command panes are not queued). The start target and open requests that arrive
-  meanwhile are queued (`m.opens`) and opened afterwards, the start target first in its own
-  tenant; after every finished login, and after a request that connects nothing (an ambiguous target), the next one goes while
-  no batch and no login runs. Requests arriving while the queue is not empty join it.
+- Use a serial reconnect batch that keeps the shown tab. Skip remote commands
+  and panes closed in the meantime. Never reinterpret a missing saved host as
+  an address, even on manual retry. A failure or cancellation leaves placeholders
+  in place. Keep one summary for the batch, with a transient error on partial failure.
+- Queue startup and subsequent open requests in order. Start with the startup
+  target in its own tenant. After each login or request that opens nothing,
+  drain the queue until another batch, login or prompt needs control. New requests
+  cannot overtake queued ones.
 - `Update` checks the layout signature after running queued requests, which may switch tabs.
   Pane output alone skips this check because the signature excludes screen contents.
-- Saving (all in `Update`, the write in a `tea.Cmd`, ordered by a sequence number so a late
-  older write is dropped): 2 s after an update that changed the layout's signature (JSON of the
-  snapshot; a generation counter keeps one save per burst), every `restore_interval` (each save
-  starts the period again), prefix `ctrl+s` (`layout saved` / `layout unchanged` / the error;
-  a `ctrl+s` prefix sends itself as for every key), and synchronously in `tui.Run` after the
-  program stopped, before the sessions are closed (quit, SIGHUP, SIGTERM, SIGINT: `tui.Run`
-  handles them alone with `tea.WithoutSignalHandler`, Bubble Tea's handler could block the
-  shutdown; ctrl+c in raw mode stays a key). A background error is
-  shown once until it changes. A pane is saved as `Retry()` (no groups) plus `HasCommand`,
-  `NamedHost`, focus, sync, passthrough; exited and restored panes too; `Active` is the shown
-  tab's number.
+- Debounce layout changes with a generation counter. Order asynchronous writes
+  by sequence number so a late command cannot overwrite a newer snapshot. Restart
+  the periodic timer on save. Report a background error once until it changes.
+  Save synchronously after the program stops and before closing sessions.
+  `tui.Run` owns signal handling via `tea.WithoutSignalHandler` because a competing
+  Bubble Tea handler can block shutdown. Ctrl+C in raw mode remains a key.
+- Persist `Retry()` without groups, plus `HasCommand`, `NamedHost`, focus, sync
+  and passthrough, including exited and restored panes.
 - Text (`restore_text`, off by default): the saves (not the signature, so text alone never
   starts the 2 s save) put each pane's last `restore_lines` lines in `Pane.Text`, oldest
   first: history, then the screen rows (the alternate screen when shown) without trailing
@@ -352,35 +283,71 @@ local shell), optionally its last lines, and brings them back at start (`interna
 
 ### Tabs and panes
 
-One sx process holds many ssh sessions, like tmux windows. The first tab is always the host
-list (a short `sx` label on its own copper background); Enter there opens a new tab. Bar
-blocks are bold `#111111` text, as in a tmux status line, on `#b07040` for the host list (named after the tenant), `#888888` for
-the current tab and the prefix; each with an explicit 256-/16-colour fallback (copper is 173, the nearest match would
-be a dull red). The
-top line is the tab bar (`global │ 1 web1 │
-2 db1 Z •`, no pane count, `Z` = zoomed, `•` = new output, `✓`/`✗` = every session of the
-tab exited, success/failure, a timed-out error on the right); it is shown only while tabs exist,
-so the host list looks as before. Every tab keeps the number it was given (lowest free ≥ 1)
-until it closes, so `prefix N` always means the same tab even after others close; the bar and
-the tab menu are ordered by that number.
+See [Tabs and panes](docs/tui.md#tabs-and-panes) for commands and indicators,
+[Guest panes](docs/tui.md#guest-panes) for sharing a pane across tabs and
+[Closing and reconnecting](docs/tui.md#closing-reconnecting-and-detach) for exit behavior.
 
-Status messages (status line of the list): an informational one is cleared 3.5 s after it was
-set unless a newer one replaced it (a generation counter; the pane-pick hint stays while
-picking); an error stays until the next message, except a slip of a prefix key (unknown
-command, no such tab, nothing to split or rename, multi-input without panes: `setSlip`), which
-goes like an informational one. While tabs exist a message takes the right end of the tab
-bar for those 3.5 s in place of the load: plain text on the bar, 187 for a message, 174 for an error, up to all but
-12 columns; nothing covers the terminal or changes its size. A session tab's lasting error
-then stays there before the load; in the host list errors and the pick hint stay in its
-status line. The prefix key shows the load at once. Messages are short: `X closed`,
-`X: exit N`, `no key ^B q · ^B ? help`.
+#### Ownership and focus
 
-- Every tab owns a virtual terminal (`charmbracelet/x/vt`) of the window size minus the tab
-  bar. ssh writes into it and the TUI draws its cells. One emulator parses at a time, as
-  tmux's single thread does: a flood of output (`cat /dev/urandom`) in many panes takes one
-  core and the full pty makes the programs wait. Every output notification redraws the whole
-  window, so a shown pane's are taken every 10 ms, a hidden tab's (its activity mark, clipboard
-  requests) every 200 ms or as soon as the tab is shown.
+- The opening tenant owns the tab regardless of later splits. Keep all tabs in
+  `m.tabs`, but scope numbers, navigation, renumbering and the bar to the current
+  tenant. Allocate the lowest free positive number. The menu spans all tenants.
+- Entering a tenant clears foreign active and last tabs. Explicit cross-tenant
+  tab switches retain the previous tab in `m.last` so switching back works.
+  Background exits cannot change the tenant. A failed login without a pane can.
+  A tenant with a tab or a pane in another tenant's tab cannot be deleted.
+- Closing the last-switch target resets it to the list. On closing the visible
+  tab, prefer the right neighbour unless `close_to_last` selects a surviving tab
+  from `m.seen` in this tenant. Fall back to the neighbour, then the list. Keep
+  the preceding seen tab as the new last-switch target.
+- A guest is another leaf pointing at the same pane. `p.t` stays its home.
+  Tiling preserves a right column for guests, initially 40% wide. Split later
+  guests below the last. Apply pinned guests to new tabs as well.
+  One pty can have only one size. Hidden layouts must leave a visible pane alone.
+  Recompute geometry on activation for panes that have roamed, including after
+  a close. Zoom hides other panes. A share follows the pane across tabs.
+  A failed guest reconnect must keep the current tenant.
+- Only owned panes count for multi-input, whole-tab closure, exit status, tab
+  shares, snapshots and enumeration across tabs. Remove guest references before
+  closing the pane. Drop a tab when it loses its last owned pane. A successful
+  reconnect replaces guest references too, preserving focus, sync, passthrough
+  and the shown guest tab. A failed reconnect leaves the old screen intact.
+- Serialize batch logins so questions never overlap. Each live multi-input target
+  encodes the same key for its own terminal mode. Passthrough on the focused live
+  pane takes priority over the prefix and scroll keys, including after mouse scroll.
+- On exit 255 after login keep the screen. Infer a short reason from the closing
+  messages in the pty output and ssh log. A bare connection-closed line gives no reason.
+- Closing a session (pane/tab `x`/`&`, quit) sends SIGHUP to ssh's process group so it shuts
+  down the connection on its own; only if it is still around after ~500ms does sx SIGKILL the
+  group. Before each signal sx checks whether the session has finished, because a later
+  process may reuse the group ID. The kill runs in the background and callers only wait
+  on the normal exit.
+
+#### Layout and redraw
+
+- Each pane owns a virtual terminal (`charmbracelet/x/vt`) sized to its area.
+  A binary split stores the first child's share. Reserve a cell for each border,
+  join borders on a cell grid and include diagonals when highlighting focus.
+  Tile marked hosts in a grid with `ceil(sqrt(n))` columns.
+- Resize the nearest ancestor split along the requested axis. Respect the
+  recursive minimum of one cell per pane and border where space permits.
+  Arm repeat even when no matching split exists. Preserve any text following
+  a burst of resize keys. Each border cell belongs to one split. Stop dragging
+  if the split disappears or a key or wheel reveals a lost release.
+- Hold (`internal/tui/hold.go`): a program redraws after SIGWINCH, usually clearing first, so
+  the frames in between blink. `relayout` of the active tab that resizes live panes keeps the
+  last frame (`m.frame`, `m.hold`) until each of them has written since the resize and been
+  quiet 15 ms, or wrote nothing for 50 ms (a shell), at most 200 ms; `holdTickMsg` checks every
+  5 ms; repeated resizes keep the deadline of the first. Border drags, resize keys and window
+  resizes use `resizePanes` without a hold and end an existing hold, so they do not lag behind a
+  frame with the old geometry. Switching to a tab or list that needs no pane resized ends a hold.
+- Serialize emulator parsing to bound CPU use under floods. Full ptys provide
+  backpressure. A notification redraws the whole window, so coalesce visible
+  updates at 10 ms and hidden ones at 200 ms or until the tab becomes visible.
+- Use explicit colour fallbacks because nearest-colour conversion turns copper
+  (`#b07040`, index 173) dull red. Generation counters keep stale timers from clearing newer messages.
+  The pick hint survives expiry. Transient messages replace load without resizing
+  the terminal. Persistent errors survive until replaced, unlike key slips.
 - Cursor: the terminal's real one, so its own shape and blinking stay. A view puts an APC mark
   (`ESC _sxc;N ESC \`, N the DECSCUSR shape a pane asked for, 0 default) in the cursor cell
   (focused pane, focused text input); `View` turns the first into a position mark at the start
@@ -394,21 +361,6 @@ status line. The prefix key shows the load at once. Messages are short: `X close
   environment (ssh started in it asks on its own terminal), nothing saved, no history; label
   `local`. It ends like an interactive ssh session: exit closes the pane.
 - ssh runs with `TERM=xterm-256color` (what the emulator understands), not the outer TERM.
-- Load in the tab bar (`internal/sysstat`, `tui/stats.go`): the uptime of the focused pane's
-  host (in the host list: of this machine) comes with every sample and
-  is extrapolated between them; with `stats` off or hidden the focused pane is sampled only
-  for it: until it is known (at most 12 tries, 5 s apart: a new session's ControlMaster may
-  not be up yet), then every 5 minutes. With `stats` on (config.yaml, default on; prefix `i` toggles) the focused pane is
-  sampled every 5 s, other panes never. A local shell reads `/proc` and statfs(`/`); on macOS
-  `host_statistics(HOST_CPU_LOAD_INFO)` (libSystem through a trampoline as in x/sys, no
-  cgo) and the `vm.page_*` sysctls (available = free + external + purgeable + speculative). An ssh
-  session gets `-o ControlMaster=auto -o ControlPath=<runtime>/cm-<random> -o
-  ControlPersist=no` unless `ssh -G` reports a ControlPath of the user's; a sample is `ssh -F
-  /dev/null -o ControlMaster=no -o ControlPath=… -o BatchMode=yes -T` with a fixed `sh -c`
-  command that reads `/proc` (uptime, stat, meminfo) and `df`, only while the socket exists (no new connection, no
-  login, 4 s timeout). CPU use is the difference of two samples (a second one follows the
-  first after 1 s). Text only: `cpu N% mem N% disk N% ↑ U`; the tab bar
-  shows a grey `⌨`, lit while the prefix is armed.
 - Robustness: cell content with non-graphic runes (C1 controls glued to a grapheme) becomes
   `\ufffd` before rendering, links with control characters are dropped; the emulator's query
   answers go to the pty through a bounded queue and are dropped when it is full, so a flood
@@ -422,121 +374,34 @@ status line. The prefix key shows the load at once. Messages are short: `X close
   update the active tab's focused pane receives focus, or blur when the terminal loses focus,
   the list or an overlay is shown, or another pane takes focus. The emulator sends events only
   when the remote program enabled DECSET 1004; a closed pane needs no blur.
-- Prefix (`prefix:` in config.yaml: `ctrl+`/`C-`/`^` with a letter except h i m, or `\ ] ^ _ @`
-  space; default `ctrl+b` as in tmux; inside a tmux with the same
-  `prefix`/`prefix2` sx asks tmux in the background and passes it as tmux-prefix `b`, binding a
-  free `b` to `send-prefix` [`-2`], else as the prefix twice if that is bound; hints say so), then: `m`/`0` the `sx` list tab, `1`..`9` tab by its stable number (`no tab N` if none
-  has it; `renumber_tabs: true` numbers the tabs 1..n again after a close and a restore), `n`/`p` next/previous, `;` or Tab last (also of another tenant), `,` rename (empty = host name), `x` close the
-  pane, `&` the tab (with a confirmation), `w` tab menu (a tree of all tenants' tabs), `g` guest panes (see below), `t` the tenant menu (a choice shows that tenant's list tab), `F12` enables passthrough, `ctrl+s` saves the layout (see Restore), `?` help, the prefix again or `b` sends its byte (to a tmux in the session, as tmux's `send-prefix`).
-- Tabs per tenant: `tab.tenant` is the tenant of the session that opened the tab (a pane split
-  in later from another tenant does not move it). `m.tabs` keeps all tabs; the tab bar, mouse
-  clicks on it, `1`..`9`, `n`/`p`/arrows and `renumber_tabs` use the tabs of
-  `m.tenant` only (`tenantTabs`), numbers are unique per tenant. The tab menu (`tabMenu`) is a
-  tree of all tenants' tabs: every tenant in alphabetical order, as in the tenant menu, the
-  current one marked `●` (`menuTenants`); a tenant line shows its host list (`showTenant`), a tab
-  line shows the tab via `switchTab`, entering its tenant; `✓`/`✗`/`•` as in the tab bar. `enterTenant` drops a shown or
-  last tab of another tenant to the host list; `switchTab` to a tab of another tenant (a new
-  pane, a reconnect) enters its tenant and keeps the tab it left as `m.last`, so `;` goes back
-  across tenants. The tab bar is shown while the current tenant has tabs.
-  A session ending in a tab of another tenant reports in the status line but does not change the
-  tenant (only a login that never got a pane enters its tenant, as before). The tenant menu
-  shows the tab count per tenant; deleting a tenant with tabs, or with a pane in a tab of
-  another tenant, is refused. A closed tab that `;` would go back to resets `m.last` to the
-  host list (the tab before it may be another tenant's). `m.seen` keeps the session tabs in the
-  order they were last shown; closing the shown tab (`dropTab`) shows its neighbour of the
-  current tenant in the bar, the right one first (`afterClose`), with `close_to_last: true`
-  (`m.toLast`) the latest seen tab of the current tenant, else the neighbour; the host list only
-  when the tenant has no tabs left, and `m.last` becomes the seen tab before the new one.
-- Guest panes (`internal/tui/guests.go`): a pane may be a leaf of the trees of other tabs too;
-  `p.t` stays its home tab, `t.isGuest(p)` tells the others. Prefix `g` (`guestMenu`): the
-  panes of the other tabs of all tenants as a tree (headings are menu items without `run`,
-  the cursor skips them), the cursor at the focused guest, else `m.guest`; a `✓` item
-  hides the guest, the last item opens a local shell in a new tab (`batch.guestOf`) and shows
-  it as a guest. Prefix `G` opens the same list in pin mode: choosing a pane pins it in every
-  session tab (`m.pinned`, `pinGuest`, also in new tabs via `addPinnedGuests`), or unpins it
-  (`unpinGuest`); a pinned guest is marked `⚑`, is not hidden by `x`, and shows its own
-  section in the `g` list of its home tab. `addGuest`:
-  the first guest is a wide split of the root with 40 % on the right,
-  the next ones split the last guest below; `tile` lays out the own panes and keeps that
-  column. One pty, one size: `relayout` of a tab leaves a pane
-  shown in the active tab alone; `switchTab` and the tab shown after a close relayout a tab
-  with a pane that has been a guest (`p.roams`). A guest is on screen (`onScreen`) only when
-  the active tab's areas hold it, not behind a zoom; its share's red border shows in every tab.
-  A failed reconnect (`batch.redo`) does not enter the pane's tenant.
-  `t.own()` is what multi-input (`targets`, `syncCount`, `s`/`a`, two own panes needed), `&`, `done`/`ok`,
-  `allPanes`, tab shares and the snapshot (`ownTree`) see. `closePane` drops the pane from its
-  guest tabs first, a tab without own panes goes; `replacePane` puts the new session in the
-  guest leaves too and stays in a guest tab that showed it; `x` on a guest only hides it
-  (`hideGuest`); its output on screen marks no tab. `⧉` in the tab label (not for a pinned
-  pane) and `guestMark` at the right of the bar.
-- Hold (`internal/tui/hold.go`): a program redraws after SIGWINCH, usually clearing first, so
-  the frames in between blink. `relayout` of the active tab that resizes live panes keeps the
-  last frame (`m.frame`, `m.hold`) until each of them has written since the resize and been
-  quiet 15 ms, or wrote nothing for 50 ms (a shell), at most 200 ms; `holdTickMsg` checks every
-  5 ms; repeated resizes keep the deadline of the first. Border drags, resize keys and window
-  resizes use `resizePanes` without a hold and end an existing hold, so they do not lag behind a
-  frame with the old geometry. Switching to a tab or list that needs no pane resized ends a hold.
-- After ssh exits: an interactive session that logged in closes its tab and the status says
-  `back from X`; a remote command or a failure keeps the tab with `X: exit N · r reconnect ·
-  enter close`. A session that logged in and then exits with 255 (ssh's own error: dropped
-  connection, server timeout, closed by the remote host) keeps its pane and screen too, with
-  `X: connection lost (<reason>) · r reconnect · enter close`; the reason is a short form
-  (`closed by remote host`, `reset by peer`, `timeout`, `broken pipe`, `disconnected`) of
-  ssh's last closing message found in the last lines of the session output (the pty and the
-  `-E` log both end up there); a bare `Connection to … closed.` gives no reason.
-- `r` on an exited pane connects again with the same request (target, ssh options, command;
-  not the +groups); after the login the new session takes the pane's place (its focus and
-  sync and passthrough stay) and the status says `X reconnected`. A failed login leaves the old pane as it was.
-- ssh prompts in a running session (e.g. a second password through ProxyJump) still open TUI
-  windows.
-- Keys typed while a login completes go to the new session (not the prefix and its command).
-- Quit (ctrl+q/ctrl+c on the list) with live sessions asks `N ssh sessions are open. Close and
-  quit? [y/N]`; the sessions are closed and still recorded in history.
-- Closing a session (pane/tab `x`/`&`, quit) sends SIGHUP to ssh's process group so it shuts
-  down the connection on its own; only if it is still around after ~500ms does sx SIGKILL the
-  group. Before each signal sx checks whether the session has finished, because a later
-  process may reuse the group ID. The kill runs in the background and callers only wait
-  on the normal exit.
 
-Panes, like tmux: a tab is a binary tree; a split node holds two subtrees side by side or one
-above the other with a share (`ratio`) for the first. Panes are parted by tmux-like
-borders: a column between side-by-side panes, a row between
-stacked ones, joined with `┼ ├ ┤ ┬ ┴` from a cell grid; border cells next to the focused pane
-(diagonals included) are green (114). Exit marks stay in the tab bar and the pane's last line. Every pane's virtual terminal and pty get the size of its area.
+See [tmux](docs/tmux.md#sx-inside-tmux) for nested prefixes. Detect a shared
+prefix in the background. Preserve existing bindings and distinguish `prefix2`
+when sending the outer prefix.
 
-- Space in the list marks hosts (in the search line it is typed). Enter opens the marked hosts in one new
-  tab as an even grid (`ceil(sqrt(n))` columns). Esc clears the filter, then the marks, then
-  returns to the most recently viewed tab still open in this tenant, if any.
-- Prefix `%` / `"` shows the list in pick mode (`new pane in TAB`); Enter splits the focused
-  pane right / below with the chosen host, several marked hosts are tiled into the tab.
-  Esc returns to the tab.
-- Logins of a batch run one after another through the usual connecting window
-  (`connecting to web2 (2/5)`), so ssh questions never overlap; a failure is reported and the
-  next host goes on, Esc cancels the rest.
-- Prefix arrows or vim `h` `j` `k` `l` move the focus to the neighbouring pane (with one pane
-  ← → / `h` `l` switch tabs), `o` the
-  next pane, `z` zoom, `x` closes the pane, `&` the tab with all panes.
-- Resizing as tmux's `resize-pane`: prefix `ctrl`+arrow moves the border of the nearest
-  ancestor split of the focused pane that parts panes across that direction by a cell,
-  `alt`+arrow and `H` `J` `K` `L` by 5; it changes that split's `ratio` and leaves the zoom.
-  Like tmux's `bind -r` every resize key in a tab with panes (even with no split that way)
-  allows more within 500 ms without the prefix; any other key or a mouse press ends that.
-  Letters typed quickly arrive as one key: `HHx` resizes twice and passes `x` on. A left press
-  on a border cell (each belongs to exactly one split) drags that border; motion moves it,
-  the release ends it, a key or wheel ends a drag whose release was lost, and a closed pane
-  that replaced the split's children stops it. Layout keeps every side at least `least` cells
-  (a cell per pane and border that way) when the area has them.
-- When a pane's ssh exits the same rules as for tabs apply; the last pane closes the tab.
-- Multi-input: prefix `s` toggles the focused pane's sync flag, `a` all panes of the tab
-  (all on, or off when all are on). A key typed in a sync pane is sent to every live sync pane
-  of the same tab, each encoding it for its own terminal mode; a key in a pane without the flag
-  goes only there. Only within one tab. The tab shows `≡` in the bar, and the bar's right end while the
-  focused pane is a sync pane.
-- Passthrough: prefix F12 enables a per-pane flag and leaves scroll mode. While its live pane
-  is focused, keys including the prefix use the normal ssh and multi-input path; plain F12
-  disables it. Mouse focus and scrolling stay unchanged, including scroll mode entered by the
-  mouse, where keys still go to ssh. An exited pane ignores the flag. The tab label shows `⇣`
-  for its focused live pane and the bar shows `keys → web1 · F12 back` when active.
+#### Sampling
+
+See [Load](docs/tui.md#load) for the display and sampling intervals.
+
+- Load in the tab bar (`internal/sysstat`, `tui/stats.go`): the uptime of the focused pane's
+  host (in the host list: of this machine) comes with every sample and
+  is extrapolated between them; with `stats` off or hidden the focused pane is sampled only
+  for it: until it is known (at most 12 tries, 5 s apart: a new session's ControlMaster may
+  not be up yet), then every 5 minutes. With `stats` on (config.yaml, default on; prefix `i` toggles) the focused pane is
+  sampled every 5 s, other panes never. A local shell reads `/proc` and statfs(`/`); on macOS
+  `host_statistics(HOST_CPU_LOAD_INFO)` (libSystem through a trampoline as in x/sys, no
+  cgo) and the `vm.page_*` sysctls (available = free + external + purgeable + speculative). An ssh
+  session gets `-o ControlMaster=auto -o ControlPath=<runtime>/cm-<random> -o
+  ControlPersist=no` unless `ssh -G` reports a ControlPath of the user's; a sample is `ssh -F
+  /dev/null -o ControlMaster=no -o ControlPath=… -o BatchMode=yes -T` with a fixed `sh -c`
+  command that reads `/proc` (uptime, stat, meminfo) and `df`, only while the socket exists (no new connection, no
+  login, 4 s timeout). CPU use needs two samples, so take the second after 1 s.
+
+#### Scrollback, mouse and clipboard
+
+See [Scrollback, mouse and clipboard](docs/tui.md#scrollback-mouse-and-clipboard)
+for gestures, key bindings and clipboard configuration.
+
 - Scrollback: after every write the lines the vt emulator moved to its main-screen
   scrollback (the alternate screen has its own, ignored) go into a ring of 1000 lines per pane,
   numbered by a running count. The ring keeps each line packed in a string (`hist.go`): a
@@ -561,46 +426,30 @@ stacked ones, joined with `┼ ├ ┤ ┬ ┴` from a cell grid; border cells n
   modifiers. A press focuses the pane and binds motion and release to it, clamping coordinates
   at its edges; motion with a button held is forwarded (sx asks the terminal for cell motion only, so a remote mode 1003 gets no motion without a button). Alt and sx scroll mode keep the
   existing selection and wheel behaviour. Mode callbacks track the emulator's state.
-  A wheel notch scrolls 3 lines of the pane under the pointer (entering scroll mode, leaving it
-  at the bottom); on a remote alternate screen it sends 3 arrow keys to that pane only. The host
-  list moves its cursor, text windows scroll. Text selection in panes is sx's own: tmux's copy
-  mode only knows sx's alternate screen and the tmux history from before sx started, not a
-  pane's history. The selection lives in the pane's screen as anchor and head (line number,
-  column) in the same numbering as the scrollback (history line i < added, screen row y is
-  added+y), so it stays on its text when output arrives or the view scrolls; selected cells are
-  drawn on the grey background of the list selection (256-colour 238), keeping their text
-  colour. A left press on a pane focuses it and anchors a selection at the cell (other
-  selections of the tab are dropped); motion with the button held moves the head, the column
-  clamped into the pane. Above the pane each motion scrolls one line into the history (entering
-  scroll mode; not on a remote alternate screen) with the head on the top row, below it scrolls
-  down (leaving scroll mode at the bottom) with the head on the last row; while the pointer stays
-  outside a 50 ms tick keeps scrolling (terminals send no motion while the mouse stands still), a
-  generation counter stops stale ticks. A pane that ends at the bottom of the terminal scrolls
-  down already on its last row (terminals clamp the pointer there, tmux reports nothing over its
-  status line). A release tmux never reported (over its status line) is made up for by the next
-  press, wheel notch or key, which copies the selection first. `copied N characters` takes
-  the tab bar like any status. The scroll position and key hints then return. A release copies
-  cell contents, skipping the right half of wide characters. The emulator exposes no wrap flag,
-  so sx records the wrap column by absolute line number when printable text advances to another
-  row. Control sequences and line breaks are handled separately. Copy joins wrapped rows,
-  restoring spaces trimmed by scrollback, and trims trailing spaces at hard line breaks and
-  the end of the selection. A click without a drag selects nothing. Two
-  and three presses on the same cell within 400 ms select and copy a word (run of non-space
-  cells) and the line. The release of the button drops the highlight once the text is copied;
-  before that the selection is dropped by the next press, a key sent to that pane's
-  ssh (scroll-mode keys keep it), a switch between main and alternate screen, a resize, or the
-  pane closing. Clipboard: inside tmux `tmux load-buffer -w -` (tmux 3.2+ also sets the outer
-  terminal's clipboard), falling back to `tmux load-buffer -`; outside tmux OSC 52 in one write;
-  in addition `pbcopy` on macOS, `wl-copy` (Wayland) or `xclip` / `xsel` (X11) on Linux, each
-  with a 2 s timeout. Remote OSC 52 writes use the same clipboard path: the pane emulator
-  validates the selection and base64, ignores queries and clears, and caps decoded data at 1 MiB.
-  The latest copy waits with the screen's output notification, never blocking its writer; the
-  status names the source pane. Copies and remote writes are numbered when made and an older one
-  never replaces a newer one (copies run as concurrent commands, a hidden tab's are taken late). `osc52: false` in config.yaml disables these writes (default on).
-  Elsewhere a press on a host row moves the cursor. A release without a drag
-  (motion of at most one cell along the row) switches the tab of a tab bar label (leaving a pane
-  pick), runs a shown menu item, or connects on a second click on the same host within 400 ms;
-  other overlays ignore clicks, and a drag that starts outside a pane does nothing.
+  Keep wheel events local to the pane under the pointer. On an alternate screen
+  without mouse tracking, send arrow keys only to that pane.
+- A pane needs its own selection because tmux cannot see its history. Anchor
+  both ends by absolute line and column so new output cannot move the selection.
+  Use the same numbering for history and screen rows. Clamp columns to the pane.
+  Keep scrolling on a timer when the pointer stops outside the pane, and reject
+  stale ticks by generation. At the terminal bottom start on the final row because
+  the pointer cannot move farther. Recover a missing release before processing the
+  next press, wheel event or key. On release, capture the selected text before
+  clearing the highlight. A click without a drag must not copy.
+- Skip the second cell of wide characters. The emulator exposes no wrap flag.
+  Record the wrap column by absolute line number when printable text advances
+  to a new row. Distinguish control sequences and explicit breaks. Reconstruct
+  spaces trimmed by scrollback when joining soft wraps, and trim trailing spaces
+  at hard breaks and the selection end.
+- Clear selection on input to the pane, screen changes, resize or close. Scrolling
+  alone preserves it. For clicks outside panes use release coordinates and reject
+  drags, allowing one cell of horizontal movement.
+- Inside tmux use `load-buffer -w -` with a fallback to `load-buffer -`.
+  Outside tmux send OSC 52 in one write. Bound external clipboard commands to 2 s.
+  Validate remote OSC 52 selection and base64, ignore queries and clears, and cap
+  the decoded data at 1 MiB. Queue only the latest copy with the output notification
+  so the writer never blocks. Number local and remote copies at creation. Commands
+  run concurrently and hidden panes deliver late, so stale copies must never win.
 
 ## Auto-save
 
