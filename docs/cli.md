@@ -292,13 +292,20 @@ A host named `cp` is reached as `sx -t tenant cp`.
 ## Listing hosts
 
 `sx -l [--json] [-t tenant] [filter]` prints the hosts of a tenant and exits, no terminal
-needed. The filter is the same match as the search line (name, address, groups, note), fuzzy,
-with `'word` for an exact word (`sx -l "'prod"`);
-hosts are sorted by name, the best match first with a filter. The table has `NAME ADDRESS JUMP GROUPS NOTE`; `--json` gives an array
+needed. The filter works like the search line and checks the name, address, groups and note.
+Matching is fuzzy by default. Prefix a word with an apostrophe to match it as a
+case-insensitive literal substring. For example, `sx -l "'prod"` matches `prod`,
+`production` and `Prod` in any of those fields. If any word starts with an apostrophe,
+every word must match. Words without an apostrophe still match fuzzily.
+
+Hosts are sorted by name, with the best matches first when filtering.
+The table has `NAME ADDRESS JUMP GROUPS NOTE`. `--json` gives an array
 of objects with `tenant`, `alias` (the `ssh_config` alias, so `ssh lab.web1` works too),
 `address`, `name`, `host`, `port`, `user`, `identity`, `jump`, `auth`, `groups`, `note`,
 `options` and `last_used`. Passwords are never printed.
 
+To list only hosts in the group named exactly `prod`, check the `groups` array with `jq`.
+
 ```sh
-sx -l --json -t lab | jq -r '.[] | select(.groups | index("prod")) | .name'
+sx -l --json -t lab | jq -r '.[] | select((.groups // []) | index("prod")) | .name'
 ```
