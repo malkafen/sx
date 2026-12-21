@@ -169,9 +169,10 @@ exits 64 before connecting. For a group literally named `--dry-run`, use
   `"timed_out": true` in JSON, with the output it gave so far. ssh closes the connection, but
   a remote command that neither reads nor writes may go on running on the host; to be sure,
   also limit it there: `sx run -T 70 web1 -- timeout 60 ./job`.
-- `-M` / `--max-output` (`65536`, `64k`, `1m`) keeps the first bytes of stdout and of stderr
-  of each host (cut at a whole UTF-8 character) and drops the rest; the command runs to its
-  end. The cut is reported as `sx: web1: stdout cut at 64 KiB` on stderr (`web1 | sx: …` for a
+- `-M` / `--max-output` (`65536`, `64k`, `1m`) limits stdout and stderr separately per host.
+  sx keeps the first bytes up to the limit and backs up only if the cut would split a valid
+  UTF-8 character. The command runs to completion. A cut is reported as
+  `sx: web1: stdout cut at 64 KiB` on stderr (`web1 | sx: …` for a
   group) and as `"truncated": true` in JSON.
 - Options of `sx run` go before the target or `--`. A `--json`, `--ndjson` or `--dry-run` after `--`
   (`sx run -g prod -- cat /etc/passwd --json`) is a usage error instead of text output; to pass

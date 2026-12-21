@@ -466,6 +466,14 @@ func TestCapWriter(t *testing.T) {
 		{10, []string{"a\xd0", "\xafb"}, "aЯb", false},
 		{10, []string{"a\xd0"}, "a\xd0", false},
 		{2, []string{"\xff\xfe\xfd"}, "\xff\xfe", true},
+		{3, []string{"abc\x80def"}, "abc", true},
+		{3, []string{"abc", "\x80def"}, "abc", true},
+		{3, []string{"aЯ\x80"}, "aЯ", true},
+		{3, []string{"ab\xe2\x82\xac"}, "ab", true},
+		{3, []string{"ab\xe2", "\x82", "\xac"}, "ab", true},
+		{3, []string{"ab\xe2\x82x"}, "ab\xe2", true},
+		{3, []string{"ab\xe2", "\x82", "x"}, "ab\xe2", true},
+		{3, []string{"ab\xe2", "\x82"}, "ab\xe2", true},
 	} {
 		var b bytes.Buffer
 		w := &capWriter{w: &b, left: c.left}

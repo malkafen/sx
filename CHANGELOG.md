@@ -13,6 +13,7 @@ history.
 - Keep Enter from submitting a filter as an address when reattaching with `-f` or an unknown host name.
 - Generate a valid `LocalForward` so OpenSSH can read all aliases in the example configuration.
 - Match OpenSSH login, port and jump selection for combined or repeated options in previews and connections.
+- Keep all bytes that fit `sx run -M` when malformed UTF-8 follows the limit.
 - Preserve the destination of `RemoteForward` in the generated SSH configuration.
 - Apply the per-host `sx run -T` deadline to the SSH configuration probe and command startup.
 

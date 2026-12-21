@@ -155,20 +155,25 @@ type capWriter struct {
 }
 
 func (c *capWriter) Write(p []byte) (int, error) {
-	if c.cut {
+	if c.cut && len(c.held) == 0 {
 		return len(p), nil
 	}
-	q := append(c.held, p...)
-	c.held = nil
-	if int64(len(q)) <= c.left {
-		n := len(q) - partial(q)
-		c.held = append([]byte(nil), q[n:]...)
-		return len(p), c.pass(q[:n])
+	q := p
+	if len(c.held) > 0 {
+		q = append(c.held, p...)
+		c.held = nil
 	}
-	c.cut = true
-	n := int(c.left)
-	for n > 0 && !utf8.RuneStart(q[n]) {
-		n--
+	n := int(min(c.left, int64(len(q))))
+	c.cut = n < len(q)
+	if k := partial(q[:n]); k > 0 {
+		// Bytes past the limit may complete a rune or reveal malformed input.
+		tail := q[n-k:]
+		if !utf8.FullRune(tail) {
+			c.held = bytes.Clone(tail)
+			n -= k
+		} else if _, size := utf8.DecodeRune(tail); size > k {
+			n -= k
+		}
 	}
 	return len(p), c.pass(q[:n])
 }
@@ -184,9 +189,7 @@ func (c *capWriter) pass(b []byte) error {
 }
 
 func (c *capWriter) close() {
-	if !c.cut {
-		_ = c.pass(c.held)
-	}
+	_ = c.pass(c.held[:min(c.left, int64(len(c.held)))])
 	c.held = nil
 }
 
