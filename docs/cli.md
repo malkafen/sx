@@ -151,7 +151,8 @@ exits 64 before connecting. For a group literally named `--dry-run`, use
   `--groups`, in any mix of the two, exits 64 before host resolution.
 - `-g` takes the saved hosts in any of the groups, by name; each line of their output comes
   with the host name in front (`web1 | active`), stderr to stderr. stdin is not passed on and
-  ssh questions are refused. The master password, if a host needs the vault, is asked once
+  ssh questions are refused. With `-P 1`, hosts run one at a time in the same name order
+  shown by `--dry-run`. The master password, if a host needs the vault, is asked once
   on a terminal or taken from `SX_MASTER`. All selected hosts are prepared before any command
   starts. A local preparation failure exits 2 and runs no remote commands. SSH and command
   failures after launch still produce per-host results. Lines longer than 64 KiB are split.

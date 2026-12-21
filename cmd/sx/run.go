@@ -697,10 +697,10 @@ func runAll(jobs []app.Prepared, input []byte, stdin io.Reader, parallel int, ma
 		if prefix && (!capture || emit != nil) {
 			r.prefix = fmt.Sprintf("%-*s | ", width, j.Host)
 		}
+		sem <- struct{}{}
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			sem <- struct{}{}
 			defer func() { <-sem }()
 			var out, errOut io.Writer
 			var ob, eb outputChunks

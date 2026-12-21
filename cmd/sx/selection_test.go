@@ -35,6 +35,23 @@ func TestHostSelection(t *testing.T) {
 	if err := config.SaveHosts("lab", &f); err != nil {
 		t.Fatal(err)
 	}
+	t.Run("serial execution follows name order", func(t *testing.T) {
+		var out, stderr bytes.Buffer
+		args := strings.Fields("run -t lab -P 1 --ndjson --hosts web3,web1,web2 -- uptime")
+		if code := run(args, &out, &stderr); code != 0 {
+			t.Fatalf("exit %d: %s", code, stderr.String())
+		}
+		dec := json.NewDecoder(&out)
+		for _, want := range []string{"web1", "web2", "web3"} {
+			var result runResult
+			if err := dec.Decode(&result); err != nil {
+				t.Fatal(err)
+			}
+			if result.Host != want {
+				t.Fatalf("got %q, want %q", result.Host, want)
+			}
+		}
+	})
 	var stdout, errOut bytes.Buffer
 	if code := run(strings.Fields("-t lab -- -edge -- uptime"), &stdout, &errOut); code != 0 || !strings.Contains(stdout.String(), "on lab.-edge: uptime") {
 		t.Fatalf("saved name: exit %d, %s %s", code, stdout.String(), errOut.String())
