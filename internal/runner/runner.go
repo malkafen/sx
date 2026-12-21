@@ -4,6 +4,7 @@ package runner
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -135,8 +136,13 @@ type GInfo struct {
 // what sx needs to know before starting it. ok is false if ssh -G failed
 // (e.g. a very old ssh); callers must then add nothing and assume no live
 // ControlMaster.
-func ProbeG(prog string, args []string) (info GInfo, ok bool) {
-	out, err := exec.Command(prog, append([]string{"-G"}, args...)...).Output()
+func ProbeG(ctx context.Context, prog string, args []string) (info GInfo, ok bool) {
+	cmd := exec.CommandContext(ctx, prog, append([]string{"-G"}, args...)...)
+	if _, ok := ctx.Deadline(); ok {
+		// A Match exec child can keep the probe's output pipes open.
+		cmd.WaitDelay = timeoutGrace
+	}
+	out, err := cmd.Output()
 	if err != nil {
 		return GInfo{}, false
 	}

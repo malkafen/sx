@@ -13,6 +13,7 @@ history.
 - Generate a valid `LocalForward` so OpenSSH can read all aliases in the example configuration.
 - Match OpenSSH login, port and jump selection for combined or repeated options in previews and connections.
 - Preserve the destination of `RemoteForward` in the generated SSH configuration.
+- Apply the per-host `sx run -T` deadline to the SSH configuration probe and command startup.
 
 ## [0.49.0] - 2026-12-20
 

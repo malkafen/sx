@@ -102,8 +102,10 @@ and [copying files](docs/cli.md#copying-files) for SCP operands.
 - [Script mode](docs/cli.md#running-a-script-from-stdin) reads once. Give each
   host an independent reader over the bytes and force ssh -T to override RequestTTY.
 - Retain output in fixed-size blocks and encode incrementally. Release each
-  NDJSON result after writing it. On timeout terminate ssh, then kill it and
-  close its pipes after the grace period. Preserve output already captured.
+  NDJSON result after writing it. Start one deadline per host after acquiring a
+  worker slot. Share it between the ConnectTimeout probe and the command.
+  On timeout terminate ssh, then kill it and close its pipes after the grace
+  period. Preserve output already captured.
 - For comparison, hash both complete streams before truncation or
   [output filtering](docs/cli.md#compact-output).
   [Comparison](docs/cli.md#comparing-results) also needs exit, timeout, truncation

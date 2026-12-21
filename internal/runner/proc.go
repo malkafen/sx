@@ -26,15 +26,14 @@ type Spec struct {
 	Creds      []askpass.Cred
 	Ask        askpass.AskFunc
 	Rows, Cols int
-	Out        *Sink         // pty output; nil: discarded until Attach
-	Local      bool          // a local shell: no askpass, ssh inside it asks on its terminal
-	Timeout    time.Duration // Exec: stop the program after this long; 0: no limit
+	Out        *Sink // pty output; nil: discarded until Attach
+	Local      bool  // a local shell: no askpass, ssh inside it asks on its terminal
 }
 
-// ErrTimeout is returned by Exec, with ExitTimeout, when Spec.Timeout ran out.
+// ErrTimeout is returned by Exec, with ExitTimeout, when the deadline expires.
 var ErrTimeout = errors.New("timed out")
 
-// ExitTimeout is the exit code of a program stopped by Spec.Timeout, as of
+// ExitTimeout is the exit code of a program stopped by the deadline, as of
 // timeout(1).
 const ExitTimeout = 124
 
@@ -77,9 +76,12 @@ func sessionEnv(env []string) []string {
 // Exec runs s.Prog in the foreground on stdin, stdout and stderr with sx as
 // its askpass program and returns its exit code. The outer TERM is kept: the
 // outer terminal shows the output. SIGINT, SIGTERM and SIGHUP go to the child,
-// so sx outlives it and removes the askpass socket. With s.Timeout the program
-// gets SIGTERM when it runs out, then SIGKILL, and Exec returns ErrTimeout.
-func Exec(s Spec, stdin io.Reader, stdout, stderr io.Writer) (int, error) {
+// so sx outlives it and removes the askpass socket. At the deadline the program
+// gets SIGTERM, then SIGKILL, and Exec returns ErrTimeout.
+func Exec(ctx context.Context, s Spec, stdin io.Reader, stdout, stderr io.Writer) (int, error) {
+	if ctx.Err() == context.DeadlineExceeded {
+		return ExitTimeout, ErrTimeout
+	}
 	self, err := os.Executable()
 	if err != nil {
 		return 1, err
@@ -89,15 +91,9 @@ func Exec(s Spec, stdin io.Reader, stdout, stderr io.Writer) (int, error) {
 		return 1, err
 	}
 	defer srv.Close()
-	ctx := context.Background()
-	if s.Timeout > 0 {
-		var cancel context.CancelFunc
-		ctx, cancel = context.WithTimeout(ctx, s.Timeout)
-		defer cancel()
-	}
 	cmd := exec.CommandContext(ctx, s.Prog, s.Args...)
 	var timedOut atomic.Bool
-	if s.Timeout > 0 {
+	if _, ok := ctx.Deadline(); ok {
 		cmd.Cancel = func() error {
 			timedOut.Store(true)
 			return cmd.Process.Signal(syscall.SIGTERM)
@@ -111,6 +107,9 @@ func Exec(s Spec, stdin io.Reader, stdout, stderr io.Writer) (int, error) {
 	signal.Notify(sig, syscall.SIGINT, syscall.SIGTERM, syscall.SIGHUP)
 	defer signal.Stop(sig)
 	if err := cmd.Start(); err != nil {
+		if errors.Is(err, context.DeadlineExceeded) {
+			return ExitTimeout, ErrTimeout
+		}
 		return 1, err
 	}
 	done := make(chan struct{})
