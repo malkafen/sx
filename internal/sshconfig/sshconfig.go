@@ -32,6 +32,17 @@ func q(v string) string {
 	return v
 }
 
+func optionValue(key, value string) string {
+	if key == "LocalForward" {
+		// OpenSSH expects the listener and destination as separate arguments.
+		value = strings.Trim(value, " \t")
+		if i := strings.IndexAny(value, " \t"); i >= 0 {
+			return value[:i] + " " + q(strings.TrimLeft(value[i:], " \t"))
+		}
+	}
+	return q(value)
+}
+
 // Generate renders ssh_config for all tenants. Short aliases are added only for
 // names that are unique across tenants and do not match a qualified alias.
 func Generate(all map[string]*config.HostsFile) []byte {
@@ -91,7 +102,7 @@ func Generate(all map[string]*config.HostsFile) []byte {
 			}
 			sort.Strings(keys)
 			for _, k := range keys {
-				fmt.Fprintf(&b, "  %s %s\n", k, q(h.Options[k]))
+				fmt.Fprintf(&b, "  %s %s\n", k, optionValue(k, h.Options[k]))
 			}
 		}
 	}

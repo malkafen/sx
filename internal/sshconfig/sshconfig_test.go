@@ -2,10 +2,14 @@ package sshconfig
 
 import (
 	"errors"
+	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"gopkg.in/yaml.v3"
 
 	"github.com/malkafen/sx/internal/config"
 )
@@ -31,6 +35,48 @@ func TestGenerate(t *testing.T) {
 	if strings.Contains(out, "Host a.web web") {
 		t.Error("ambiguous short alias must not be generated")
 	}
+}
+
+func effectiveConfig(t *testing.T, generated []byte, alias string) string {
+	t.Helper()
+	if _, err := exec.LookPath("ssh"); err != nil {
+		t.Skip("OpenSSH unavailable")
+	}
+	path := filepath.Join(t.TempDir(), "ssh_config")
+	if err := os.WriteFile(path, generated, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	out, err := exec.Command("ssh", "-G", "-T", "-F", path, alias).CombinedOutput()
+	if err != nil {
+		if strings.TrimSpace(string(out)) == fmt.Sprintf("No user exists for uid %d", os.Getuid()) {
+			t.Skip("OpenSSH requires a local account for the current UID")
+		}
+		t.Fatalf("ssh -G %s: %v\n%s", alias, err, out)
+	}
+	return string(out)
+}
+
+func TestExampleLocalForward(t *testing.T) {
+	data, err := os.ReadFile("../../docs/hosts.example.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var f config.HostsFile
+	if err := yaml.Unmarshal(data, &f); err != nil {
+		t.Fatal(err)
+	}
+	generated := Generate(map[string]*config.HostsFile{"global": &f})
+	if !strings.Contains(string(generated), "\n  LocalForward 8080 127.0.0.1:80\n") {
+		t.Fatal("expected separate LocalForward arguments")
+	}
+	t.Run("ssh -G", func(t *testing.T) {
+		if out := effectiveConfig(t, generated, "global.db1"); strings.Contains(out, "localforward ") {
+			t.Error("db1 inherited web1's forward")
+		}
+		if out := effectiveConfig(t, generated, "global.web1"); !strings.Contains(out, "localforward 8080 [127.0.0.1]:80") {
+			t.Error("web1 has no forward from port 8080 to 127.0.0.1:80")
+		}
+	})
 }
 
 func TestGenerateReservesTenantAliases(t *testing.T) {
