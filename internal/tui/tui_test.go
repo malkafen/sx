@@ -1501,6 +1501,28 @@ func TestInitialFilterKept(t *testing.T) {
 	}
 }
 
+func TestReattachFilterLeavesSearch(t *testing.T) {
+	setup(t, "lab")
+	const filter = "missing.example.com"
+	for _, opts := range []Options{{Filter: filter}, {Target: filter}} {
+		m := New(Options{Tenant: "lab"}).(*model)
+		t.Cleanup(m.shutdown)
+		m.Update(digitKey("/web10"))
+		m.Update(openMsg{Options{}})
+		if !m.typing || m.filter.Value() != "web10" {
+			t.Fatal("plain reattach interrupted search")
+		}
+		m.Update(openMsg{opts})
+		if m.typing || m.filter.Focused() {
+			t.Fatalf("reattaching with %+v left search active", opts)
+		}
+		m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+		if m.conn != nil || m.filter.Value() != filter {
+			t.Fatalf("Enter submitted the unmatched filter from %+v as an address", opts)
+		}
+	}
+}
+
 func TestExactNameFilterFollowsSelection(t *testing.T) {
 	setup(t, "lab")
 	for _, h := range []config.Host{

@@ -301,8 +301,10 @@ attaches again from any terminal (another attached terminal is detached then). A
 that takes no output for 10 seconds (its connection hung) is detached too, so the sessions go
 on and another terminal can attach. `sx web1`,
 `sx -t lab` or `sx -f prod` with sx already running opens that in the running sx.
-Reattaching with `-f` selects the first match and scrolls to the top of the list.
-Reattaching with just `sx` keeps the current selection.
+When you reattach with `-f` or sx uses an unknown host name as a filter, sx focuses
+the list, selects the first match and scrolls to the top. Enter in the list never
+submits the filter as an address. Press `/` to edit it.
+Reattaching with just `sx` keeps the current selection and any search in progress.
 
 Quitting sx (ctrl+q on the host list) ends the server and all live sessions. Panes showing the output
 of completed commands receive no further signals. sx started inside a local shell of sx

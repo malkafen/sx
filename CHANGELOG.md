@@ -9,6 +9,7 @@ history.
 ### Fixed
 
 - Select the first match when reattaching with `sx -f` even if another row was selected.
+- Keep Enter from submitting a filter as an address when reattaching with `-f` or an unknown host name.
 - Generate a valid `LocalForward` so OpenSSH can read all aliases in the example configuration.
 - Preserve the destination of `RemoteForward` in the generated SSH configuration.
 
