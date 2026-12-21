@@ -320,8 +320,7 @@ func (m *model) startTarget() tea.Cmd {
 			m.ov = u
 			return nil
 		}
-		m.filter.SetValue(o.Target)
-		m.apply()
+		m.showFilter(o.Target)
 		return nil
 	}
 	return m.connect(app.Request{Tenant: m.tenant, Target: o.Target, SavedOnly: o.Name == "" && !app.ExplicitAddress(o.Target), Preset: o.Preset, Args: o.Args, Name: o.Name, Groups: o.Groups})
@@ -395,16 +394,21 @@ func (m *model) openNow(o Options) tea.Cmd {
 		}
 		m.enterTenant(o.Tenant)
 	}
-	if o.Target == "" || o.Filter != "" {
-		m.switchTab(0)
-	}
 	if o.Filter != "" {
-		m.filter.SetValue(o.Filter)
-		m.cur, m.top = 0, 0
-		m.apply()
+		m.showFilter(o.Filter)
+	} else if o.Target == "" {
+		m.switchTab(0)
 	}
 	m.start = o
 	return m.startTarget()
+}
+
+func (m *model) showFilter(q string) {
+	m.switchTab(0)
+	m.filter.SetValue(q)
+	m.search(false)
+	m.cur, m.top = 0, 0
+	m.apply()
 }
 
 // detach asks the server to let the terminal go; sx keeps running.
