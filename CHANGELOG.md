@@ -6,6 +6,10 @@ history.
 
 ## [Unreleased]
 
+### Fixed
+
+- Generate a valid `LocalForward` so OpenSSH can read all aliases in the example configuration.
+
 ## [0.49.0] - 2026-12-20
 
 ### Added
