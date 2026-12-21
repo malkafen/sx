@@ -265,7 +265,7 @@ type Session struct {
 	changedLogin bool
 	req          Request
 	Host         string        // saved host name, "" for a new address
-	Timeout      time.Duration // Run: stop ssh after this long, see runner.Spec
+	Timeout      time.Duration // Run: deadline for the probe and ssh, 0 for no limit
 	NoTTY        bool          // Run: ssh -T, which wins over RequestTTY in ssh_config
 	addr         *adhoc
 	chain        []*config.Host
@@ -536,7 +536,7 @@ func (s *Session) Start(rows, cols int) error {
 	// login cannot be observed) and whether some ConnectTimeout or
 	// ServerAliveInterval already applies, so sx adds its defaults only when
 	// nothing else set them.
-	info, ok := runner.ProbeG(SSHProg, append(append([]string{}, s.base...), dest...))
+	info, ok := runner.ProbeG(context.Background(), SSHProg, append(append([]string{}, s.base...), dest...))
 	var logPath string
 	if s.watch {
 		p, err := newLogFile()
@@ -694,8 +694,14 @@ func (s *Session) Run(stdin io.Reader, stdout, stderr io.Writer, interactive boo
 		dest = append(dest, "-T")
 	}
 	dest = append(dest, "--", s.dest())
-	args := append(s.timeout(dest), dest...)
-	return s.exec(SSHProg, "ssh", append(args, s.command...), stdin, stdout, stderr, interactive, s.Timeout)
+	ctx := context.Background()
+	if s.Timeout > 0 {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, s.Timeout)
+		defer cancel()
+	}
+	args := append(s.timeout(ctx, dest), dest...)
+	return s.exec(ctx, SSHProg, "ssh", append(args, s.command...), stdin, stdout, stderr, interactive)
 }
 
 // SCPProg is the scp binary; replaced in tests.
@@ -708,15 +714,16 @@ func (s *Session) RemotePath(path string) string { return s.dest() + ":" + path 
 // the way Run runs ssh: with the session's ssh_config and stored passwords.
 func (s *Session) Copy(args []string, stdout, stderr io.Writer, interactive bool) (int, error) {
 	dest := append(slices.Clone(s.opts), s.dest())
-	base := append(s.timeout(dest), s.opts...)
-	return s.exec(SCPProg, "scp", append(base, args...), nil, stdout, stderr, interactive, 0)
+	ctx := context.Background()
+	base := append(s.timeout(ctx, dest), s.opts...)
+	return s.exec(ctx, SCPProg, "scp", append(base, args...), nil, stdout, stderr, interactive)
 }
 
 // timeout is the base arguments plus a ConnectTimeout unless the ssh
 // configuration for dest sets one.
-func (s *Session) timeout(dest []string) []string {
+func (s *Session) timeout(ctx context.Context, dest []string) []string {
 	args := append([]string{}, s.base...)
-	if info, ok := runner.ProbeG(SSHProg, append(append([]string{}, s.base...), dest...)); ok && !info.ConnectTimeout {
+	if info, ok := runner.ProbeG(ctx, SSHProg, append(append([]string{}, s.base...), dest...)); ok && !info.ConnectTimeout {
 		args = append(args, "-o", fmt.Sprintf("ConnectTimeout=%d", runner.DefaultConnectTimeout))
 	}
 	return args
@@ -724,13 +731,13 @@ func (s *Session) timeout(dest []string) []string {
 
 // exec runs prog with the session's stored passwords through askpass and
 // records the use of a saved host as op.
-func (s *Session) exec(prog, op string, args []string, stdin io.Reader, stdout, stderr io.Writer, interactive bool, timeout time.Duration) (int, error) {
+func (s *Session) exec(ctx context.Context, prog, op string, args []string, stdin io.Reader, stdout, stderr io.Writer, interactive bool) (int, error) {
 	var ask askpass.AskFunc
 	if !interactive {
 		ask = func(askpass.Prompt) (string, bool, bool) { return "", false, true }
 	}
 	started := time.Now()
-	code, err := runner.Exec(runner.Spec{Prog: prog, Args: args, Creds: s.creds, Ask: ask, Timeout: timeout}, stdin, stdout, stderr)
+	code, err := runner.Exec(ctx, runner.Spec{Prog: prog, Args: args, Creds: s.creds, Ask: ask}, stdin, stdout, stderr)
 	for i := range s.creds {
 		s.creds[i].Password = ""
 	}

@@ -2,6 +2,7 @@ package runner
 
 import (
 	"bytes"
+	"context"
 	"os"
 	"os/signal"
 	"strings"
@@ -122,7 +123,9 @@ func TestExecTimeout(t *testing.T) {
 	for _, script := range []string{"echo started; exec sleep 30", "echo started; sleep 30 & wait"} {
 		var out bytes.Buffer
 		start := time.Now()
-		code, err := Exec(Spec{Prog: "sh", Args: []string{"-c", script}, Timeout: 300 * time.Millisecond}, nil, &out, &out)
+		ctx, cancel := context.WithTimeout(t.Context(), 300*time.Millisecond)
+		code, err := Exec(ctx, Spec{Prog: "sh", Args: []string{"-c", script}}, nil, &out, &out)
+		cancel()
 		if code != ExitTimeout || err != ErrTimeout || out.String() != "started\n" {
 			t.Errorf("%q: exit %d, %v, output %q", script, code, err, out.String())
 		}
@@ -130,7 +133,9 @@ func TestExecTimeout(t *testing.T) {
 			t.Errorf("%q: took %s", script, d)
 		}
 	}
-	code, err := Exec(Spec{Prog: "sh", Args: []string{"-c", "exit 3"}, Timeout: time.Minute}, nil, nil, nil)
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	defer cancel()
+	code, err := Exec(ctx, Spec{Prog: "sh", Args: []string{"-c", "exit 3"}}, nil, nil, nil)
 	if code != 3 || err != nil {
 		t.Errorf("in time: exit %d, %v", code, err)
 	}

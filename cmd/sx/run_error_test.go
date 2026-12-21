@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/malkafen/sx/internal/app"
 	"github.com/malkafen/sx/internal/config"
@@ -78,7 +79,8 @@ func TestRunErrors(t *testing.T) {
 			data = rows[0]
 		}
 		var r runResult
-		if err := json.Unmarshal(data, &r); err != nil || code != want || r.ErrorKind != kind || r.Stage != stage {
+		if err := json.Unmarshal(data, &r); err != nil || code != want || r.ErrorKind != kind || r.Stage != stage ||
+			r.TimedOut != (kind == "timeout") || (r.TimedOut && r.Exit != 124) {
 			t.Fatalf("%s: exit %d %s %s %v", flags, code, out.String(), stderr.String(), err)
 		}
 	}
@@ -104,7 +106,23 @@ exit "$TEST_STATUS"
 	check("--ndjson --tail 1 web", 255, "ssh_or_remote_exit", "ssh")
 	check("--diff --json --hosts web", 1, "ssh_or_remote_exit", "ssh")
 	t.Setenv("TEST_STATUS", "124")
-	check("--json web", 124, "remote_exit", "run")
+	check("--json -T 1m web", 124, "remote_exit", "run")
 	t.Setenv("TEST_STATUS", "0")
 	check("--json web", 0, "", "")
+
+	if err := os.WriteFile(app.SSHProg, []byte(`#!/bin/sh
+if [ "$1" = -G ]; then exec sleep 15; fi
+touch "$HOME/started"
+`), 0755); err != nil {
+		t.Fatal(err)
+	}
+	start := time.Now()
+	check("--json -T 100ms web", 124, "timeout", "run")
+	if time.Since(start) > 10*time.Second {
+		t.Fatal("waited for the probe to finish")
+	}
+	check("--ndjson -T 1ns --hosts web", 1, "timeout", "run")
+	if _, err := os.Stat(filepath.Join(dir, "started")); !os.IsNotExist(err) {
+		t.Fatal("command started after the probe timed out")
+	}
 }
