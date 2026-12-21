@@ -463,10 +463,11 @@ func (o *runOptions) validate(args []string) string {
 
 func (o *runOptions) validateCommand(sep, filtered bool) string {
 	if o.script {
-		if sep || o.sel.Active() && len(o.rest) != 0 || !o.sel.Active() && len(o.rest) != 1 {
+		selection := o.sel.Active()
+		if selection && (sep || len(o.rest) != 0) || !selection && len(o.rest) != 1 {
 			return "--script - needs one target or selection and no command"
 		}
-		if o.sel.Active() {
+		if selection {
 			o.rest, sep = []string{"sh", "-s"}, true
 		} else {
 			o.rest = append(o.rest, "--", "sh", "-s")
