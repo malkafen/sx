@@ -578,6 +578,9 @@ func (m *model) dropTab(t *tab) {
 		return
 	}
 	m.tabs = slices.Delete(m.tabs, i-1, i)
+	if m.picking != nil && m.picking.t == t {
+		m.cancelPick()
+	}
 	m.seen = slices.DeleteFunc(m.seen, func(x *tab) bool { return x == t })
 	switch {
 	case m.last == i:

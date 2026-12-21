@@ -8,6 +8,7 @@ history.
 
 ### Fixed
 
+- Cancel the split picker when its destination tab closes.
 - Select the first match when reattaching with `sx -f` even if another row was selected.
 - Generate a valid `LocalForward` so OpenSSH can read all aliases in the example configuration.
 - Preserve the destination of `RemoteForward` in the generated SSH configuration.
