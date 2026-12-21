@@ -79,6 +79,25 @@ func TestExampleLocalForward(t *testing.T) {
 	})
 }
 
+func TestRemoteForward(t *testing.T) {
+	for _, tc := range []struct{ value, want string }{
+		{"8080 127.0.0.1:80", "remoteforward 8080 [127.0.0.1]:80"},
+		{"8080", "remoteforward 8080 [socks]:0"},
+	} {
+		h := config.Host{Name: "web1", Host: "192.0.2.1", Options: map[string]string{"RemoteForward": tc.value}}
+		generated := Generate(map[string]*config.HostsFile{"global": {Hosts: []config.Host{h}}})
+		if !strings.Contains(string(generated), "\n  RemoteForward "+tc.value+"\n") {
+			t.Errorf("expected RemoteForward %s in generated config", tc.value)
+		}
+		t.Run(tc.value, func(t *testing.T) {
+			out := effectiveConfig(t, generated, "global.web1")
+			if !strings.Contains(out, tc.want+"\n") {
+				t.Errorf("RemoteForward %q: expected %q in ssh -G", tc.value, tc.want)
+			}
+		})
+	}
+}
+
 func TestGenerateReservesTenantAliases(t *testing.T) {
 	all := map[string]*config.HostsFile{
 		"a": {Hosts: []config.Host{

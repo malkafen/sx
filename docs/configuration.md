@@ -30,6 +30,9 @@ its default) and [hosts.example.yaml](hosts.example.yaml).
 Under a host's `options`, set `LocalForward: "8080 127.0.0.1:80"` to forward local
 port 8080 to port 80 on the remote loopback interface. sx passes the listener and
 destination to OpenSSH as separate arguments.
+Use `RemoteForward: "8080 127.0.0.1:80"` to forward remote port 8080 to port 80
+on the local loopback interface. With only a listener, `RemoteForward: "8080"`
+opens a SOCKS proxy on the remote host.
 
 After you edit `hosts.yaml`, sx refreshes `ssh_config` when the TUI starts, before each
 connection and when you list hosts with `sx -l` or `sx -l --json`. Even a filtered list

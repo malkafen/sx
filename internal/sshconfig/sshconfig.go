@@ -33,7 +33,7 @@ func q(v string) string {
 }
 
 func optionValue(key, value string) string {
-	if key == "LocalForward" {
+	if key == "LocalForward" || key == "RemoteForward" {
 		// OpenSSH expects the listener and destination as separate arguments.
 		value = strings.Trim(value, " \t")
 		if i := strings.IndexAny(value, " \t"); i >= 0 {
