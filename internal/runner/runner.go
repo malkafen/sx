@@ -45,12 +45,19 @@ func SplitSSHArgs(args []string) (opts, command []string) {
 // TakesArg reports whether the ssh option word a (such as -p or -vJ) needs
 // the next word as its value.
 func TakesArg(a string) bool {
+	j := ArgOption(a)
+	return j > 0 && j == len(a)-1
+}
+
+// ArgOption returns the index of the option taking a value in a short
+// option word, or zero if none does. In -vp2222 the index is 2.
+func ArgOption(a string) int {
 	for j := 1; j < len(a); j++ {
 		if strings.IndexByte(sshArgOpts, a[j]) >= 0 {
-			return j == len(a)-1
+			return j
 		}
 	}
-	return false
+	return 0
 }
 
 // BaseArgs selects the config: ~/.ssh/config if it includes sx's file,
