@@ -20,6 +20,7 @@ func TestRunScript(t *testing.T) {
 	f := config.HostsFile{Hosts: []config.Host{
 		{Name: "a", Host: "192.0.2.1", Groups: []string{"web"}},
 		{Name: "b", Host: "192.0.2.2", Groups: []string{"web"}},
+		{Name: "-edge", Host: "192.0.2.3"},
 	}}
 	if err := config.SaveHosts("lab", &f); err != nil {
 		t.Fatal(err)
@@ -70,16 +71,22 @@ exec "$@"
 			}
 		}
 	}
-	if got := check("--script - a", script, 7); got != "hello world\n" {
-		t.Fatal(got)
+	for _, target := range []string{"a", "-- -edge"} {
+		if got := check("--script - "+target, script, 7); got != "hello world\n" {
+			t.Fatal(got)
+		}
+		check("--dry-run --script - "+target, "", 0)
 	}
 	if got := check("--script=- -g web", script, 1); !strings.Contains(got, "a | hello world") || !strings.Contains(got, "b | hello world") {
 		t.Fatal(got)
 	}
-	check("--dry-run --script - a", "", 0)
 	check("--script - a", "", exitNotRun)
 	check("--script - a", strings.Repeat(" ", 8<<20+1), exitNotRun)
-	for _, args := range []string{"--script -", "--script - --script - a", "--script file a", "--script - a -- x", "--script - -g web -- x", "--script - -g web a"} {
+	for _, args := range []string{
+		"--script -", "--script - --script - a", "--script file a", "--script - a -- x",
+		"--script - --", "--script - -- -edge -- x", "--script - -- -edge -p 22",
+		"--script - -g web --", "--script - -g web -- x", "--script - -g web a",
+	} {
 		check(args, script, exitUsage)
 	}
 }
