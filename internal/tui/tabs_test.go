@@ -73,6 +73,24 @@ func TestSwitchTabCancelsSplit(t *testing.T) {
 	}
 }
 
+func TestSplitPickerTargetCloses(t *testing.T) {
+	m, mk := guestModel(t)
+	other, target := mk("other", "app1"), mk("target", "app1")
+	m.switchTab(m.tabIndex(target))
+	m.prefixCmd(digitKey("%"))
+	m.dropTab(other)
+	if m.picking == nil || m.picking.t != target {
+		t.Fatal("closing another tab cancelled the split")
+	}
+	m.dropTab(target)
+	if m.picking != nil || m.tab() != nil || strings.Contains(m.status, "choose the host") {
+		t.Fatal("split picker stayed open after its target closed")
+	}
+	if view := ansi.Strip(m.View()); strings.Contains(view, "new pane in") || !strings.Contains(view, "enter connect") {
+		t.Fatal("host list did not return to its normal hints")
+	}
+}
+
 func TestFastKeysEnterModal(t *testing.T) {
 	m, mk := guestModel(t)
 	tb := mk("web", "app1")
