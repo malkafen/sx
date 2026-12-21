@@ -8,6 +8,7 @@ history.
 
 ### Fixed
 
+- Run hosts in preview order with `sx run -P 1`.
 - Cancel the split picker when its destination tab closes.
 - Select the first match when reattaching with `sx -f` even if another row was selected.
 - Keep Enter from submitting a filter as an address when reattaching with `-f` or an unknown host name.
