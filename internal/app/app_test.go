@@ -299,6 +299,43 @@ func TestAdhocOptionNeedsValue(t *testing.T) {
 	}
 }
 
+func TestSSHRouteOptions(t *testing.T) {
+	e := setup(t)
+	for _, h := range []config.Host{
+		{Name: "gate", Host: "192.0.2.1"},
+		{Name: "web1", Host: "192.0.2.2", User: "user"},
+	} {
+		if err := AddHost("lab", h); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, tc := range []struct{ target, args, want string }{
+		{"web1", "-vp 2222 -vl deploy -vJ gate", "-v -p 2222 -v -l deploy -v -J lab.gate"},
+		{"web1", "-p 2222 -p2323 -ldeploy -l user -Jgate", "-p 2222 -p 2323 -l deploy -l user -Jlab.gate"},
+		{"user@192.0.2.3:2200", "-vvp2222 -p 2323 -vldeploy -l user -vJgate", "-vv -p 2222 -p 2323 -v -l deploy -l user -v -Jlab.gate"},
+	} {
+		r := Request{Tenant: "lab", Target: tc.target, Args: strings.Fields(tc.args)}
+		routes, err := Preview(r, Selection{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := routes[0]
+		if got.User != "deploy" || got.Port != 2222 || len(got.Jumps) != 1 || got.Jumps[0].Name != "gate" {
+			t.Errorf("%s: preview %+v", tc.args, got)
+		}
+		e.connectReq("key", r)
+		if args := strings.Join(e.argv(), " "); !strings.Contains(args, tc.want+" -- ") {
+			t.Errorf("%s: ssh arguments %s", tc.args, args)
+		}
+	}
+	for _, args := range []string{"-vJ none -Jgate", "-vvp", "-vl", "-vi", "-vJ", "-vo User=deploy"} {
+		r := Request{Tenant: "lab", Target: "web1", Args: strings.Fields(args)}
+		if _, err := Prepare(r); err == nil {
+			t.Errorf("accepted %s", args)
+		}
+	}
+}
+
 func TestAdhocInvalidUser(t *testing.T) {
 	for target, want := range map[string]string{
 		"@host": "empty user", "user@@host": "invalid user", "a b@c": "invalid user",

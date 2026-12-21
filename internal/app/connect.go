@@ -361,9 +361,6 @@ func prepare(r Request, f *config.HostsFile, baseArgs func() ([]string, error)) 
 	if r.Preset != "" && !ok {
 		return nil, fmt.Errorf("unknown preset %q", r.Preset)
 	}
-	if err := checkOptions(opts); err != nil {
-		return nil, err
-	}
 	var extra config.Preset
 	var jump string
 	saved := f.Find(r.Target)
@@ -1121,36 +1118,57 @@ func jumpAlias(f *config.HostsFile, t, val string) (alias, name string) {
 
 func (a *adhoc) parseOptions(f *config.HostsFile, t string, opts []string) ([]string, error) {
 	out := make([]string, 0, len(opts)+2)
+	loginSet := false
 	for i := 0; i < len(opts); i++ {
 		o := opts[i]
-		if len(o) < 2 || o[0] != '-' || !strings.ContainsAny(o[1:2], "lpiJ") {
+		j := runner.ArgOption(o)
+		if j == 0 {
 			out = append(out, o)
-			if runner.TakesArg(o) && i+1 < len(opts) {
-				i++
-				out = append(out, opts[i])
-			}
 			continue
 		}
-		flag, val := o[:2], o[2:]
+		start := i
+		flag, val := o[j], o[j+1:]
 		if val == "" && i+1 < len(opts) {
 			i++
 			val = opts[i]
 		}
-		if val == "" {
-			return nil, fmt.Errorf("option %s needs a value", flag)
+		if flag == 'o' {
+			k, _, _ := strings.Cut(val, "=")
+			k, _, _ = strings.Cut(strings.TrimSpace(k), " ")
+			if _, ok := config.CanonicalOption(k); !ok {
+				return nil, fmt.Errorf("ssh option %q is not allowed", k)
+			}
 		}
+		if strings.IndexByte("lpiJ", flag) < 0 {
+			out = append(out, opts[start:i+1]...)
+			continue
+		}
+		if val == "" {
+			return nil, fmt.Errorf("option -%c needs a value", flag)
+		}
+		if j > 1 {
+			out = append(out, o[:j])
+		}
+		// OpenSSH uses the first -l and -p, overriding user@host:port.
 		switch flag {
-		case "-l":
-			a.user = val // ssh: -l wins over user@
-		case "-p":
+		case 'l':
+			if !loginSet {
+				a.user, loginSet = val, true
+			}
+		case 'p':
 			p, err := strconv.Atoi(val)
 			if err != nil || p < 1 || p > 65535 {
 				return nil, fmt.Errorf("invalid port %q", val)
 			}
-			a.port = p
-		case "-i":
+			if a.port == 0 {
+				a.port = p
+			}
+		case 'i':
 			a.identity = val
-		case "-J":
+		case 'J':
+			if a.jump != "" || a.foreignJmp != "" || a.direct {
+				return nil, fmt.Errorf("use -J once")
+			}
 			if val == "none" && f.Find(val) == nil {
 				a.direct = true
 			} else if alias, name := jumpAlias(f, t, val); name != "" {
@@ -1159,10 +1177,10 @@ func (a *adhoc) parseOptions(f *config.HostsFile, t string, opts []string) ([]st
 				a.foreignJmp = val
 			}
 		}
-		if flag == "-J" && len(o) > 2 {
-			out = append(out, flag+val)
+		if flag == 'J' && i == start {
+			out = append(out, "-J"+val)
 		} else {
-			out = append(out, flag, val)
+			out = append(out, "-"+string(flag), val)
 		}
 	}
 	return out, nil
@@ -1193,27 +1211,6 @@ func parseJumpAddr(raw string) (user, host string, port int, ok bool) {
 	}
 	user, host, port, err := config.ParseAddress(raw)
 	return user, host, port, err == nil
-}
-
-// checkOptions applies the ssh_config whitelist to -o options.
-func checkOptions(opts []string) error {
-	for i := 0; i < len(opts); i++ {
-		o := opts[i]
-		if !strings.HasPrefix(o, "-o") {
-			continue
-		}
-		val := o[2:]
-		if val == "" && i+1 < len(opts) {
-			i++
-			val = opts[i]
-		}
-		k, _, _ := strings.Cut(val, "=")
-		k, _, _ = strings.Cut(strings.TrimSpace(k), " ")
-		if _, ok := config.CanonicalOption(k); !ok {
-			return fmt.Errorf("ssh option %q is not allowed", k)
-		}
-	}
-	return nil
 }
 
 // newMuxPath is a fresh ControlPath in the runtime directory; ssh creates

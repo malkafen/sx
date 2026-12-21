@@ -36,7 +36,9 @@ list, use `sx run --hosts=-edge,web1 -- uptime`.
 A new address is `[user@]host[:port]`, IPv6 as `[addr]:port`; sx passes the port to ssh as
 `-p`, and an explicit `-p` wins over the port in the address.
 If `@` is present, the user must be nonempty and cannot contain another `@`.
-The `-l`, `-p`, `-i`, and `-J` SSH options each require a value.
+The `-l`, `-p`, `-i`, and `-J` SSH options each require a value. You can combine
+short options, for example `-vp 2222` or `-vJgate`. As in OpenSSH, the first
+`-l` and the first `-p` win if repeated. Use `-J` only once.
 SSH options go after the target; sx options such as `-n` go before it.
 
 Without `-t`, sx uses the last tenant (first start: global). An empty or blank tenant, such as

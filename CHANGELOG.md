@@ -10,6 +10,7 @@ history.
 
 - Select the first match when reattaching with `sx -f` even if another row was selected.
 - Generate a valid `LocalForward` so OpenSSH can read all aliases in the example configuration.
+- Match OpenSSH login, port and jump selection for combined or repeated options in previews and connections.
 - Preserve the destination of `RemoteForward` in the generated SSH configuration.
 
 ## [0.49.0] - 2026-12-20
