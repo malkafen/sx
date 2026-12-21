@@ -400,6 +400,7 @@ func (m *model) openNow(o Options) tea.Cmd {
 	}
 	if o.Filter != "" {
 		m.filter.SetValue(o.Filter)
+		m.cur, m.top = 0, 0
 		m.apply()
 	}
 	m.start = o

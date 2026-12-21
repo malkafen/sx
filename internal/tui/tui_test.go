@@ -1529,6 +1529,19 @@ func TestExactNameFilterFollowsSelection(t *testing.T) {
 	check("web10")
 	m.press(5, 6)
 	check("web11")
+
+	m.Update(tea.WindowSizeMsg{Width: 80, Height: 8})
+	_ = m.View()
+	m.Update(openMsg{Options{}})
+	check("web11")
+	if m.top == 0 {
+		t.Fatal("lost scroll position on reattach")
+	}
+	m.Update(openMsg{Options{Filter: "web1"}})
+	check("web1")
+	if m.top != 0 {
+		t.Fatal("new filter did not scroll to the first result")
+	}
 }
 
 func TestDoubleClickIgnoresSearchArguments(t *testing.T) {

@@ -300,8 +300,11 @@ detaches, and so does closing the terminal: sessions, tabs and the unlocked vaul
 attaches again from any terminal (another attached terminal is detached then). A terminal
 that takes no output for 10 seconds (its connection hung) is detached too, so the sessions go
 on and another terminal can attach. `sx web1`,
-`sx -t lab` or `sx -f prod` with sx already running opens that in the running sx. Quitting sx
-(ctrl+q on the host list) ends the server and all live sessions. Panes showing the output
+`sx -t lab` or `sx -f prod` with sx already running opens that in the running sx.
+Reattaching with `-f` selects the first match and scrolls to the top of the list.
+Reattaching with just `sx` keeps the current selection.
+
+Quitting sx (ctrl+q on the host list) ends the server and all live sessions. Panes showing the output
 of completed commands receive no further signals. sx started inside a local shell of sx
 runs on its own, without the server. `detach: false` in `config.yaml` turns this off: then
 closing the terminal (SIGHUP) closes the sessions without asking and restores the terminal; a
