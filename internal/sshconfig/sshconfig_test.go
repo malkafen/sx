@@ -339,6 +339,9 @@ func TestMultiArgumentOptions(t *testing.T) {
 		{"SendEnv", "LANG LC_*", "sendenv LANG\nsendenv LC_*"},
 		{"SetEnv", "FOO=one BAR=two", "setenv FOO=one\nsetenv BAR=two"},
 		{"SetEnv", "FOO=one two", "setenv FOO=one two"},
+		{"SetEnv", "LABEL=one #two", "setenv LABEL=one #two"},
+		{"SetEnv", "LABEL=one #id=2", "setenv LABEL=one #id=2"},
+		{"SetEnv", "LABEL='one #two' MODE=test", "setenv LABEL=one #two\nsetenv MODE=test"},
 		{"UserKnownHostsFile", "/tmp/one /tmp/two", "userknownhostsfile /tmp/one /tmp/two"},
 	} {
 		t.Run(tc.key, func(t *testing.T) {
@@ -360,6 +363,33 @@ func TestMultiArgumentOptions(t *testing.T) {
 				t.Errorf("ssh -G: missing %q", tc.want)
 			}
 		})
+	}
+}
+
+func TestKnownHostsPaths(t *testing.T) {
+	for _, tc := range []struct{ value, want string }{
+		{"/tmp/my hosts", `"/tmp/my hosts"`},
+		{"~/.ssh/hosts #1", `"~/.ssh/hosts #1"`},
+		{"my hosts", `"my hosts"`},
+		{"/tmp/one ~/.ssh/two", "/tmp/one ~/.ssh/two"},
+		{"'/tmp/my hosts' /tmp/other", `"/tmp/my hosts" /tmp/other`},
+		{"'one' 'two'", "one two"},
+	} {
+		if got := optionValue("UserKnownHostsFile", tc.value); got != tc.want {
+			t.Errorf("UserKnownHostsFile %q: got %q, want %q", tc.value, got, tc.want)
+		}
+	}
+}
+
+func TestImportRelativeKnownHosts(t *testing.T) {
+	hosts, _ := Parse(strings.NewReader("Host web\n  UserKnownHostsFile one two # comment\n"))
+	if len(hosts) != 1 {
+		t.Fatalf("got %d hosts, want 1", len(hosts))
+	}
+	h := hosts[0].Host
+	generated := Generate(map[string]*config.HostsFile{"lab": {Hosts: []config.Host{h}}})
+	if !strings.Contains(string(generated), "\n  UserKnownHostsFile one two\n") {
+		t.Fatalf("lost relative paths in\n%s", generated)
 	}
 }
 
