@@ -186,10 +186,15 @@ func TestChain(t *testing.T) {
 
 func TestParseAddress(t *testing.T) {
 	cases := map[string][3]any{
-		"h":                {"", "h", 0},
-		"u@h:2222":         {"u", "h", 2222},
-		"[fe80::1]:22":     {"", "fe80::1", 22},
-		"root@example.com": {"root", "example.com", 0},
+		"h":                   {"", "h", 0},
+		"u@h:2222":            {"u", "h", 2222},
+		"h:1":                 {"", "h", 1},
+		"h:65535":             {"", "h", 65535},
+		"[2001:db8::1]":       {"", "2001:db8::1", 0},
+		"[2001:db8::1]:1":     {"", "2001:db8::1", 1},
+		"[2001:db8::1]:65535": {"", "2001:db8::1", 65535},
+		"[fe80::1]:22":        {"", "fe80::1", 22},
+		"root@example.com":    {"root", "example.com", 0},
 	}
 	for in, w := range cases {
 		u, h, p, err := ParseAddress(in)
@@ -197,7 +202,9 @@ func TestParseAddress(t *testing.T) {
 			t.Errorf("%s -> %q %q %d %v", in, u, h, p, err)
 		}
 	}
-	for _, in := range []string{"", "u@h:99999", "u@h:x", "[2001:db8::1]suffix", "user@[2001:db8::1]suffix", "[2001:db8::1]:"} {
+	for _, in := range []string{
+		"h:0", "u@h:0", "h:65536", "[2001:db8::1]:0", "[2001:db8::1]:65536",
+		"", "u@h:99999", "u@h:x", "[2001:db8::1]suffix", "user@[2001:db8::1]suffix", "[2001:db8::1]:"} {
 		if _, _, _, err := ParseAddress(in); err == nil {
 			t.Errorf("%q: expected error", in)
 		}
