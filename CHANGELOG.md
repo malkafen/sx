@@ -9,7 +9,8 @@ history.
 ### Fixed
 
 - Reject port 0 in explicit addresses before connecting or showing a preview.
-- Write multi-argument SSH options such as `IPQoS: "af21 cs1"` as separate arguments, so one host cannot break all connections. A path with spaces in `UserKnownHostsFile` now needs single quotes inside the value.
+- Write multi-argument SSH options such as `IPQoS: "af21 cs1"` as separate arguments, so one host cannot break all connections.
+- Preserve literal `#` in `SetEnv` values and single paths with spaces in `UserKnownHostsFile`.
 - Limit peak memory when several sx processes open or save the vault at once.
 - Run hosts in preview order with `sx run -P 1`.
 - Cancel the split picker when its destination tab closes.

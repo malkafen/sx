@@ -42,15 +42,21 @@ func argumentList(key string) bool {
 
 func optionValue(key, value string) string {
 	if argumentList(key) {
-		args := configArgs(value)
-		if key == "SetEnv" {
+		comments := key != "SetEnv" && key != "UserKnownHostsFile"
+		args := configArgs(value, comments)
+		switch key {
+		case "SetEnv":
 			for _, arg := range args {
-				if !strings.Contains(arg, "=") {
+				if !strings.Contains(arg, "=") || strings.HasPrefix(arg, "#") {
 					return q(value)
 				}
 			}
+		case "UserKnownHostsFile":
+			if len(args) > 1 && !strings.Contains(value, "'") && !rootedPaths(args) {
+				return q(value)
+			}
 		}
-		return joinArgs(args, `"`)
+		return joinArgs(args, `"`, false)
 	}
 	if key == "LocalForward" || key == "RemoteForward" {
 		// OpenSSH expects the listener and destination as separate arguments.
@@ -60,6 +66,15 @@ func optionValue(key, value string) string {
 		}
 	}
 	return q(value)
+}
+
+func rootedPaths(args []string) bool {
+	for _, path := range args {
+		if !filepath.IsAbs(path) && !strings.HasPrefix(path, "~/") {
+			return false
+		}
+	}
+	return true
 }
 
 // Generate renders ssh_config for all tenants. Short aliases are added only for
@@ -311,7 +326,7 @@ func Parse(r io.Reader) ([]Imported, []string) {
 			continue
 		}
 		key, raw := splitKV(line)
-		args := configArgs(raw)
+		args := configArgs(raw, true)
 		lk := strings.ToLower(key)
 		switch lk {
 		case "host":
@@ -375,7 +390,9 @@ func Parse(r io.Reader) ([]Imported, []string) {
 				}
 				if _, set := h.Options[c]; !set { // first value wins, like ssh
 					if argumentList(c) {
-						h.Options[c] = joinArgs(args, "'")
+						// An unquoted list of relative paths looks like one path with spaces in YAML.
+						quoteAll := c == "UserKnownHostsFile" && len(args) > 1 && !rootedPaths(args)
+						h.Options[c] = joinArgs(args, "'", quoteAll)
 					} else {
 						h.Options[c] = val
 					}
@@ -405,10 +422,10 @@ func splitKV(line string) (string, string) {
 
 // hosts.yaml disallows double quotes in option values, so imports use
 // single quotes to preserve argument boundaries.
-func joinArgs(args []string, quote string) string {
+func joinArgs(args []string, quote string, quoteAll bool) string {
 	parts := make([]string, len(args))
 	for i, arg := range args {
-		if arg == "" || strings.HasPrefix(arg, "#") || strings.ContainsAny(arg, " \t'\\") {
+		if quoteAll || arg == "" || strings.HasPrefix(arg, "#") || strings.ContainsAny(arg, " \t'\\") {
 			arg = strings.ReplaceAll(arg, `\`, `\\`)
 			arg = quote + strings.ReplaceAll(arg, quote, `\`+quote) + quote
 		}
@@ -418,11 +435,11 @@ func joinArgs(args []string, quote string) string {
 }
 
 // OpenSSH starts a comment only when # begins an unquoted argument.
-func configArgs(s string) []string {
+func configArgs(s string, comments bool) []string {
 	var args []string
 	for {
 		s = strings.TrimLeft(s, " \t")
-		if s == "" || s[0] == '#' {
+		if s == "" || comments && s[0] == '#' {
 			return args
 		}
 		var arg strings.Builder
