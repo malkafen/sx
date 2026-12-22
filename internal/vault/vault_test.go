@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"filippo.io/age"
+	"golang.org/x/sys/unix"
 
 	"github.com/malkafen/sx/internal/paths"
 )
@@ -509,5 +510,48 @@ func TestForgetDuringSave(t *testing.T) {
 	opened.mu.Unlock()
 	if master != "" || data != nil {
 		t.Fatalf("cache refilled after Forget during the save: master %q", master)
+	}
+}
+
+func TestScryptLock(t *testing.T) {
+	fresh(t)
+	t.Setenv("XDG_RUNTIME_DIR", t.TempDir())
+	const master = "correct horse battery"
+	if err := Save(master, &Data{}); err != nil {
+		t.Fatal(err)
+	}
+	f, err := os.OpenFile(filepath.Join(paths.RuntimeDir(), "scrypt.lock"), os.O_RDWR, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	if err := unix.Flock(int(f.Fd()), unix.LOCK_EX|unix.LOCK_NB); err != nil {
+		t.Fatal(err)
+	}
+	old := scryptWait
+	scryptWait = 80 * time.Millisecond
+	defer func() { scryptWait = old }()
+	if _, err := Open(master); err != nil {
+		t.Fatalf("cache hit waited for scrypt: %v", err)
+	}
+	for op, fn := range map[string]func() error{
+		"open": func() error { _, err := Open(master); return err },
+		"save": func() error { return Save(master, &Data{}) },
+	} {
+		Forget()
+		start := time.Now()
+		err := fn()
+		if elapsed := time.Since(start); err == nil || !strings.Contains(err.Error(), "vault busy") || elapsed < scryptWait || elapsed > time.Second {
+			t.Errorf("%s: expected bounded wait, got %v after %s", op, err, elapsed)
+		}
+	}
+	if err := unix.Flock(int(f.Fd()), unix.LOCK_UN); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Open("wrong password"); !errors.Is(err, ErrBadPassword) {
+		t.Fatal(err)
+	}
+	if _, err := Open(master); err != nil {
+		t.Fatal(err)
 	}
 }
