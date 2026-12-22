@@ -329,3 +329,49 @@ func TestParseLongLines(t *testing.T) {
 		t.Fatalf("huge line: hosts %+v, warnings %v", got, warn)
 	}
 }
+
+func TestMultiArgumentOptions(t *testing.T) {
+	for _, tc := range []struct{ key, value, want string }{
+		{"AddKeysToAgent", "confirm 1h", "addkeystoagent confirm 3600"},
+		{"IPQoS", "af21 cs1", "ipqos af21 cs1"},
+		{"LocalForward", "8080 127.0.0.1:80", "localforward 8080 [127.0.0.1]:80"},
+		{"RemoteForward", "8080 127.0.0.1:80", "remoteforward 8080 [127.0.0.1]:80"},
+		{"SendEnv", "LANG LC_*", "sendenv LANG\nsendenv LC_*"},
+		{"SetEnv", "FOO=one BAR=two", "setenv FOO=one\nsetenv BAR=two"},
+		{"SetEnv", "FOO=one two", "setenv FOO=one two"},
+		{"UserKnownHostsFile", "/tmp/one /tmp/two", "userknownhostsfile /tmp/one /tmp/two"},
+	} {
+		t.Run(tc.key, func(t *testing.T) {
+			h := config.Host{Name: "web1", Host: "192.0.2.11", Options: map[string]string{tc.key: tc.value}}
+			if err := h.Validate(); err != nil {
+				t.Fatal(err)
+			}
+			generated := Generate(map[string]*config.HostsFile{
+				"global": {Hosts: []config.Host{h}},
+				"lab":    {Hosts: []config.Host{{Name: "web2", Host: "192.0.2.12"}}},
+			})
+			if tc.key == "UserKnownHostsFile" && !strings.Contains(string(generated), "\n  "+tc.key+" "+tc.value+"\n") {
+				t.Errorf("expected separate arguments in\n%s", generated)
+			}
+			if out := effectiveConfig(t, generated, "lab.web2"); !strings.Contains(out, "\nhostname 192.0.2.12\n") {
+				t.Error("cannot resolve the other tenant's host")
+			}
+			if out := effectiveConfig(t, generated, "global.web1"); !strings.Contains(out, "\n"+tc.want+"\n") {
+				t.Errorf("ssh -G: missing %q", tc.want)
+			}
+		})
+	}
+}
+
+func TestImportOptionArguments(t *testing.T) {
+	hosts, _ := Parse(strings.NewReader("Host web\n  SetEnv FOO=\"one two\" BAR=three\n  UserKnownHostsFile \"/tmp/my hosts\" /tmp/other\n"))
+	h := hosts[0].Host
+	if err := h.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	generated := Generate(map[string]*config.HostsFile{"lab": {Hosts: []config.Host{h}}})
+	out := effectiveConfig(t, generated, "lab.web")
+	if !strings.Contains(out, "\nsetenv FOO=one two\nsetenv BAR=three\n") || !strings.Contains(string(generated), "UserKnownHostsFile \"/tmp/my hosts\" /tmp/other\n") {
+		t.Fatalf("lost argument boundaries in\n%s", generated)
+	}
+}
