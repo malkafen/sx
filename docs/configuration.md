@@ -58,6 +58,11 @@ and kept in memory until sx exits; ctrl+t → "lock vault" forgets it and the de
 passwords with it. Without a terminal (`sx run`, `sx cp`, `-- command`) the master password
 comes from `SX_MASTER`, which sx removes from its environment at start. Secrets never go to
 argv, plain files or the environment of ssh: ssh gets the stored password through askpass.
+Opening or saving the vault needs about 256 MiB for scrypt. Processes sharing
+the same runtime directory take turns deriving keys. Each waits up to 2 minutes
+for the lock, independently of `sx run -T`. A single `sx run --hosts web1,web2`
+unlocks the vault once for both hosts.
+
 Askpass uses a private runtime directory, falling back to the system temporary directory
 when the socket path is too long.
 

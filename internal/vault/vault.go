@@ -11,12 +11,14 @@ import (
 	"io"
 	"maps"
 	"os"
+	"path/filepath"
 	"runtime/debug"
 	"sort"
 	"sync"
 	"time"
 
 	"filippo.io/age"
+	"golang.org/x/sys/unix"
 
 	"github.com/malkafen/sx/internal/fsutil"
 	"github.com/malkafen/sx/internal/paths"
@@ -24,6 +26,8 @@ import (
 
 // WorkFactor is the scrypt log2(N); lowered only in tests.
 var WorkFactor = 18
+
+var scryptWait = 2 * time.Minute
 
 // MinMasterLen is the minimum master password length.
 const MinMasterLen = 12
@@ -188,10 +192,6 @@ func Open(master string) (*Data, error) {
 	if err != nil {
 		return nil, err
 	}
-	// scrypt's workspace (128 * N * r bytes, 256 MiB at WorkFactor 18) is
-	// garbage now and Go gives its pages back only after minutes of idling:
-	// the process would sit on them.
-	debug.FreeOSMemory()
 	if afterDecrypt != nil {
 		afterDecrypt()
 	}
@@ -200,6 +200,39 @@ func Open(master string) (*Data, error) {
 	opened.decrypts++
 	opened.mu.Unlock()
 	return d, nil
+}
+
+// Keep the lock file in place. Removing it would let a new opener lock a
+// different inode while waiters still use the old one.
+func withScrypt[T any](derive func() (T, error)) (T, error) {
+	var zero T
+	dir := paths.RuntimeDir()
+	if err := fsutil.EnsureDir(dir); err != nil {
+		return zero, err
+	}
+	f, err := os.OpenFile(filepath.Join(dir, "scrypt.lock"), os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		return zero, err
+	}
+	defer f.Close()
+	deadline := time.Now().Add(scryptWait)
+	for {
+		err := unix.Flock(int(f.Fd()), unix.LOCK_EX|unix.LOCK_NB)
+		if err == nil {
+			break
+		}
+		if err != unix.EWOULDBLOCK && err != unix.EINTR {
+			return zero, err
+		}
+		left := time.Until(deadline)
+		if left <= 0 {
+			return zero, errors.New("vault busy: timed out waiting for scrypt")
+		}
+		time.Sleep(min(left, 25*time.Millisecond))
+	}
+	// Return scrypt's 256 MiB workspace before another process allocates its own.
+	defer debug.FreeOSMemory()
+	return derive()
 }
 
 func decrypt(master string) (*Data, error) {
@@ -214,7 +247,9 @@ func decrypt(master string) (*Data, error) {
 	if err != nil {
 		return nil, err
 	}
-	r, err := age.Decrypt(bytes.NewReader(b), id)
+	r, err := withScrypt(func() (io.Reader, error) {
+		return age.Decrypt(bytes.NewReader(b), id)
+	})
 	if err != nil {
 		var nm *age.NoIdentityMatchError
 		if errors.As(err, &nm) {
@@ -252,7 +287,9 @@ func Save(master string, d *Data) error {
 		return err
 	}
 	var buf bytes.Buffer
-	w, err := age.Encrypt(&buf, rcp)
+	w, err := withScrypt(func() (io.WriteCloser, error) {
+		return age.Encrypt(&buf, rcp)
+	})
 	if err != nil {
 		return err
 	}

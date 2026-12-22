@@ -515,7 +515,9 @@ minimum and three prompt attempts. Keep the master in memory until exit or lock.
   per subsequent connection. Give callers a copy and replace the cache on save.
   Every path that forgets the master must call `vault.Forget`. A generation
   change prevents in-flight decrypts or saves from repopulating the cache.
-  Release the scrypt workspace to the OS immediately after derivation. Keep
+  Serialize scrypt for opens and saves with a separate runtime file lock.
+  Wait up to 2 minutes and release the workspace to the OS before unlocking,
+  including on a wrong password. Keep
   `PR_SET_DUMPABLE=0`. Purge deleted hosts and tenants on the next vault write.
 - askpass: `ssh` runs with `SSH_ASKPASS=<sx>`, `SSH_ASKPASS_REQUIRE=force`, `SX_ASKPASS_SOCK`,
   `SX_ASKPASS_TOKEN`. The `sx` binary started by ssh with these variables acts as the askpass
