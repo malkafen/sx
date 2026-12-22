@@ -9,6 +9,7 @@ history.
 ### Fixed
 
 - Reject port 0 in explicit addresses before connecting or showing a preview.
+- Write multi-argument SSH options such as `IPQoS: "af21 cs1"` as separate arguments, so one host cannot break all connections. A path with spaces in `UserKnownHostsFile` now needs single quotes inside the value.
 - Run hosts in preview order with `sx run -P 1`.
 - Cancel the split picker when its destination tab closes.
 - Select the first match when reattaching with `sx -f` even if another row was selected.

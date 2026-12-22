@@ -34,6 +34,11 @@ Use `RemoteForward: "8080 127.0.0.1:80"` to forward remote port 8080 to port 80
 on the local loopback interface. With only a listener, `RemoteForward: "8080"`
 opens a SOCKS proxy on the remote host.
 
+Separate arguments with spaces in `IPQoS`, `AddKeysToAgent`, `SendEnv`, `SetEnv`
+and `UserKnownHostsFile`. For example, `IPQoS: "af21 cs1"` sets the interactive
+and bulk traffic classes. Use single quotes inside the YAML string to keep
+spaces in one argument, as in `SetEnv: "LABEL='web server' MODE=test"`.
+
 After you edit `hosts.yaml`, sx refreshes `ssh_config` when the TUI starts, before each
 connection and when you list hosts with `sx -l` or `sx -l --json`. Even a filtered list
 refreshes all aliases. If sx cannot update the file, listing exits 2 before printing any

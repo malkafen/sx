@@ -32,7 +32,26 @@ func q(v string) string {
 	return v
 }
 
+func argumentList(key string) bool {
+	switch key {
+	case "AddKeysToAgent", "IPQoS", "SendEnv", "SetEnv", "UserKnownHostsFile":
+		return true
+	}
+	return false
+}
+
 func optionValue(key, value string) string {
+	if argumentList(key) {
+		args := configArgs(value)
+		if key == "SetEnv" {
+			for _, arg := range args {
+				if !strings.Contains(arg, "=") {
+					return q(value)
+				}
+			}
+		}
+		return joinArgs(args, `"`)
+	}
 	if key == "LocalForward" || key == "RemoteForward" {
 		// OpenSSH expects the listener and destination as separate arguments.
 		value = strings.Trim(value, " \t")
@@ -355,7 +374,11 @@ func Parse(r io.Reader) ([]Imported, []string) {
 					h.Options = map[string]string{}
 				}
 				if _, set := h.Options[c]; !set { // first value wins, like ssh
-					h.Options[c] = val
+					if argumentList(c) {
+						h.Options[c] = joinArgs(args, "'")
+					} else {
+						h.Options[c] = val
+					}
 				}
 			}
 		}
@@ -378,6 +401,20 @@ func splitKV(line string) (string, string) {
 	v := strings.TrimLeft(line[i:], " \t")
 	v = strings.TrimPrefix(v, "=")
 	return k, strings.TrimSpace(v)
+}
+
+// hosts.yaml disallows double quotes in option values, so imports use
+// single quotes to preserve argument boundaries.
+func joinArgs(args []string, quote string) string {
+	parts := make([]string, len(args))
+	for i, arg := range args {
+		if arg == "" || strings.HasPrefix(arg, "#") || strings.ContainsAny(arg, " \t'\\") {
+			arg = strings.ReplaceAll(arg, `\`, `\\`)
+			arg = quote + strings.ReplaceAll(arg, quote, `\`+quote) + quote
+		}
+		parts[i] = arg
+	}
+	return strings.Join(parts, " ")
 }
 
 // OpenSSH starts a comment only when # begins an unquoted argument.
