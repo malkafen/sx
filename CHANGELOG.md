@@ -8,6 +8,7 @@ history.
 
 ### Fixed
 
+- Reject port 0 in explicit addresses before connecting or showing a preview.
 - Run hosts in preview order with `sx run -P 1`.
 - Cancel the split picker when its destination tab closes.
 - Select the first match when reattaching with `sx -f` even if another row was selected.

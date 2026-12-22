@@ -72,3 +72,19 @@ func TestDryRun(t *testing.T) {
 		}
 	}
 }
+
+func TestExplicitPortZero(t *testing.T) {
+	marker := emptyTenantSetup(t)
+	for _, addr := range []string{"host:0", "user@host:0", "[2001:db8::1]:0"} {
+		for _, prefix := range []string{"", "run ", "run --dry-run "} {
+			args := strings.Fields(prefix + addr + " -- hostname")
+			var out, stderr bytes.Buffer
+			if code := run(args, &out, &stderr); code != 2 || !strings.Contains(stderr.String(), "invalid port") {
+				t.Errorf("sx %v: exit %d, stderr %q", args, code, stderr.String())
+			}
+		}
+	}
+	if _, err := os.Stat(marker); !os.IsNotExist(err) {
+		t.Error("ssh invoked for invalid port")
+	}
+}

@@ -357,26 +357,26 @@ func ParseAddress(s string) (user, host string, port int, err error) {
 		}
 	}
 	host = s
+	var suffix string
 	if strings.HasPrefix(s, "[") {
 		end := strings.Index(s, "]")
 		if end < 0 {
 			return "", "", 0, fmt.Errorf("invalid address %q", s)
 		}
 		host = s[1:end]
-		rest := s[end+1:]
-		if rest != "" && !strings.HasPrefix(rest, ":") {
+		suffix = s[end+1:]
+		if suffix != "" && !strings.HasPrefix(suffix, ":") {
 			return "", "", 0, fmt.Errorf("invalid address %q", s)
-		}
-		if rest != "" {
-			port, err = strconv.Atoi(rest[1:])
 		}
 	} else if strings.Count(s, ":") == 1 {
 		i := strings.Index(s, ":")
-		host = s[:i]
-		port, err = strconv.Atoi(s[i+1:])
+		host, suffix = s[:i], s[i:]
 	}
-	if err != nil || port < 0 || port > 65535 {
-		return "", "", 0, fmt.Errorf("invalid port in %q", s)
+	if suffix != "" {
+		port, err = strconv.Atoi(suffix[1:])
+		if err != nil || port < 1 || port > 65535 {
+			return "", "", 0, fmt.Errorf("invalid port in %q", s)
+		}
 	}
 	if host == "" {
 		return "", "", 0, fmt.Errorf("empty host in %q", s)

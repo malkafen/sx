@@ -33,7 +33,8 @@ For a saved name starting with a hyphen, end the options before the name, e.g.
 `sx run -- -edge -- uptime` or `sx cp -- -edge:/tmp/log .`. To select it in a host
 list, use `sx run --hosts=-edge,web1 -- uptime`.
 
-A new address is `[user@]host[:port]`, IPv6 as `[addr]:port`; sx passes the port to ssh as
+A new address is `[user@]host[:port]`, IPv6 as `[addr]:port`. Ports must be in the range 1-65535.
+sx passes the port to ssh as
 `-p`, and an explicit `-p` wins over the port in the address.
 If `@` is present, the user must be nonempty and cannot contain another `@`.
 The `-l`, `-p`, `-i`, and `-J` SSH options each require a value. You can combine
