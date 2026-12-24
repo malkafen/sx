@@ -6,6 +6,10 @@ history.
 
 ## [Unreleased]
 
+### Documentation
+
+- Document tenant and host name limits and how sx names new connections.
+
 ### Fixed
 
 - Reject port 0 in explicit addresses before connecting or showing a preview.
