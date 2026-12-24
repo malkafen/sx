@@ -684,14 +684,13 @@ func (s *Session) startLocal(rows, cols int) error {
 // Run runs the remote command without the TUI on the caller's stdin, stdout
 // and stderr and returns ssh's exit code. ssh questions go to the terminal;
 // without one (interactive false) they are refused, so nothing waits for an
-// answer. A new address is not saved.
-func (s *Session) Run(stdin io.Reader, stdout, stderr io.Writer, interactive bool) (int, error) {
+// answer. A new address is not saved. ctx is a runner.SignalContext.
+func (s *Session) Run(ctx context.Context, stdin io.Reader, stdout, stderr io.Writer, interactive bool) (int, error) {
 	dest := append([]string{}, s.opts...)
 	if s.NoTTY {
 		dest = append(dest, "-T")
 	}
 	dest = append(dest, "--", s.dest())
-	ctx := context.Background()
 	if s.Timeout > 0 {
 		var cancel context.CancelFunc
 		ctx, cancel = context.WithTimeout(ctx, s.Timeout)
@@ -711,7 +710,8 @@ func (s *Session) RemotePath(path string) string { return s.dest() + ":" + path 
 // the way Run runs ssh: with the session's ssh_config and stored passwords.
 func (s *Session) Copy(args []string, stdout, stderr io.Writer, interactive bool) (int, error) {
 	dest := append(slices.Clone(s.opts), s.dest())
-	ctx := context.Background()
+	ctx, stop := runner.SignalContext()
+	defer stop()
 	base := append(s.timeout(ctx, dest), s.opts...)
 	return s.exec(ctx, SCPProg, "scp", append(base, args...), nil, stdout, stderr, interactive)
 }

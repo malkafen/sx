@@ -75,7 +75,9 @@ func runCommand(t, preset, target string, args []string, timeout time.Duration, 
 	}
 	s.Timeout = timeout
 	out, errOut, done := capped(maxOut, stdout, stderr)
-	code, err := s.Run(os.Stdin, out, errOut, interactive)
+	ctx, stop := runner.SignalContext()
+	defer stop()
+	code, err := s.Run(ctx, os.Stdin, out, errOut, interactive)
 	if c := done(); c != "" {
 		fmt.Fprintln(stderr, strings.Replace(c, "sx: ", "sx: "+s.Label()+": ", 1))
 	}

@@ -974,7 +974,7 @@ func TestRun(t *testing.T) {
 		t.Fatal(err)
 	}
 	var out, errOut bytes.Buffer
-	code, err := s.Run(strings.NewReader("IN"), &out, &errOut, false)
+	code, err := s.Run(t.Context(), strings.NewReader("IN"), &out, &errOut, false)
 	if err != nil || code != 7 || out.String() != "OUT:IN\n" || errOut.String() != "ERR\n" {
 		t.Fatalf("code %d, err %v, stdout %q, stderr %q", code, err, out.String(), errOut.String())
 	}
@@ -993,7 +993,7 @@ func TestRun(t *testing.T) {
 	}
 	done := make(chan int, 1)
 	go func() {
-		code, _ := s.Run(strings.NewReader(""), io.Discard, io.Discard, false)
+		code, _ := s.Run(t.Context(), strings.NewReader(""), io.Discard, io.Discard, false)
 		done <- code
 	}()
 	select {

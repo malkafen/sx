@@ -138,7 +138,7 @@ type GInfo struct {
 // ControlMaster.
 func ProbeG(ctx context.Context, prog string, args []string) (info GInfo, ok bool) {
 	cmd := exec.CommandContext(ctx, prog, append([]string{"-G"}, args...)...)
-	if _, ok := ctx.Deadline(); ok {
+	if ctx.Done() != nil {
 		// A Match exec child can keep the probe's output pipes open.
 		cmd.WaitDelay = timeoutGrace
 	}

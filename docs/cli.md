@@ -161,6 +161,11 @@ exits 64 before connecting. For a group literally named `--dry-run`, use
   `sx: 2 of 5 hosts failed: web2 (exit 3), db1 (exit 255)` on stderr; 2 when nothing ran.
   If sx cannot write group output, for example on a full disk, the commands still run to
   completion, then sx prints the error and exits 1.
+- After SIGINT (Ctrl+C), SIGTERM or SIGHUP `sx run` starts no further hosts. Running ssh processes
+  get the same signal, then SIGKILL 2 seconds later. A group exits 1 and lists the hosts that
+  never started as `web2 (not run)`; in JSON they have `"exit": 2` and `"error_kind": "not_run"`.
+  One host exits with the status of ssh, or 2 if ssh did not start. A command that was already
+  running may go on running on the host.
 - `--json` prints the results after all hosts are done, in the order of the names.
   `--ndjson` prints each result on one line as soon as its host is done, in the order they
   finish, so a slow host does not hold back the others; the exit code is the same. stdout and
@@ -195,7 +200,7 @@ groups. Summaries only report counts and names.
 | Stage | Error kinds | Meaning |
 |---|---|---|
 | `prepare` | `host_not_found`, `tenant_not_found`, `tenant_error`, `script_error`, `vault_locked`, `vault_error`, `prepare_failed` | sx could not prepare the run |
-| `run` | `local_error`, `timeout`, `remote_exit` | local execution error, sx deadline, or other nonzero command status except 255 |
+| `run` | `local_error`, `timeout`, `not_run`, `remote_exit` | local execution error, sx deadline, sx interrupted before the host started, or other nonzero command status except 255 |
 | `ssh` | `ssh_or_remote_exit` | SSH process exited 255: an SSH failure or a remote command that exited 255 |
 
 A run-wide preparation failure still exits 2 with empty stdout. The last
@@ -227,7 +232,8 @@ sx run --tail 50 web1 -- journalctl -u nginx
   With `--json` the result is one object, for example
   `{"total":3,"success":2,"failed":1,"failed_hosts":["web2"]}`.
   This includes timeouts in the failure count but
-  omits per-host diagnostics. Use it alone or with `--json`, without other filters on output.
+  omits per-host diagnostics. An interrupted run adds `not_run_hosts`, the failed
+  hosts that never started. Use it alone or with `--json`, without other filters on output.
 - `--tail N` keeps the last N lines of stdout and stderr separately per host.
   An unfinished last line counts. JSON marks omitted lines with `truncated`.
   Plain text shows the tail without a separate notice.

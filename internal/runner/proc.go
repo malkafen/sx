@@ -33,12 +33,15 @@ type Spec struct {
 // ErrTimeout is returned by Exec, with ExitTimeout, when the deadline expires.
 var ErrTimeout = errors.New("timed out")
 
+// ErrNotRun is returned by Exec when a signal came before the program started.
+var ErrNotRun = errors.New("not run: interrupted")
+
 // ExitTimeout is the exit code of a program stopped by the deadline, as of
 // timeout(1).
 const ExitTimeout = 124
 
-// timeoutGrace is how long Exec waits after SIGTERM on a timeout before
-// SIGKILL and closing the output pipes.
+// timeoutGrace is how long Exec waits after a timeout or an interruption
+// before SIGKILL and closing the output pipes.
 var timeoutGrace = 2 * time.Second
 
 // killGrace is how long Kill waits after SIGHUP before SIGKILL.
@@ -73,14 +76,42 @@ func sessionEnv(env []string) []string {
 	return append(out, "TERM="+sessionTerm)
 }
 
+type signalError struct{ syscall.Signal }
+
+func (e signalError) Error() string { return e.String() }
+
+// SignalContext returns a context canceled by the first SIGINT, SIGTERM or
+// SIGHUP. Exec passes that signal on to its program. Later signals are ignored
+// until stop, so sx outlives the program and removes the askpass socket. stop
+// restores the default handling and cancels the context.
+func SignalContext() (ctx context.Context, stop func()) {
+	ctx, cancel := context.WithCancelCause(context.Background())
+	sig := make(chan os.Signal, 1)
+	signal.Notify(sig, syscall.SIGINT, syscall.SIGTERM, syscall.SIGHUP)
+	go func() {
+		select {
+		case v := <-sig:
+			cancel(signalError{v.(syscall.Signal)})
+		case <-ctx.Done():
+		}
+	}()
+	return ctx, func() {
+		signal.Stop(sig)
+		cancel(nil)
+	}
+}
+
 // Exec runs s.Prog in the foreground on stdin, stdout and stderr with sx as
 // its askpass program and returns its exit code. The outer TERM is kept: the
-// outer terminal shows the output. SIGINT, SIGTERM and SIGHUP go to the child,
-// so sx outlives it and removes the askpass socket. At the deadline the program
-// gets SIGTERM, then SIGKILL, and Exec returns ErrTimeout.
+// outer terminal shows the output. At the deadline the program gets SIGTERM,
+// then SIGKILL, and Exec returns ErrTimeout. When a SignalContext is canceled
+// the program gets its signal, then SIGKILL; ErrNotRun means it never started.
 func Exec(ctx context.Context, s Spec, stdin io.Reader, stdout, stderr io.Writer) (int, error) {
-	if ctx.Err() == context.DeadlineExceeded {
+	switch ctx.Err() {
+	case context.DeadlineExceeded:
 		return ExitTimeout, ErrTimeout
+	case context.Canceled:
+		return 1, ErrNotRun
 	}
 	self, err := os.Executable()
 	if err != nil {
@@ -93,42 +124,37 @@ func Exec(ctx context.Context, s Spec, stdin io.Reader, stdout, stderr io.Writer
 	defer srv.Close()
 	cmd := exec.CommandContext(ctx, s.Prog, s.Args...)
 	var timedOut atomic.Bool
-	if _, ok := ctx.Deadline(); ok {
-		cmd.Cancel = func() error {
-			timedOut.Store(true)
-			return cmd.Process.Signal(syscall.SIGTERM)
+	cmd.Cancel = func() error {
+		// Set before the start, it would also cut off a slow reader of the
+		// output after a normal exit.
+		cmd.WaitDelay = timeoutGrace
+		if s, ok := context.Cause(ctx).(signalError); ok {
+			return cmd.Process.Signal(s.Signal)
 		}
+		timedOut.Store(ctx.Err() == context.DeadlineExceeded)
+		return cmd.Process.Signal(syscall.SIGTERM)
+	}
+	if _, ok := ctx.Deadline(); ok {
 		// a ProxyJump ssh may keep the output pipes open after ssh is gone
 		cmd.WaitDelay = timeoutGrace
 	}
 	cmd.Env = append(os.Environ(), srv.Env(self)...)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = stdin, stdout, stderr
-	sig := make(chan os.Signal, 1)
-	signal.Notify(sig, syscall.SIGINT, syscall.SIGTERM, syscall.SIGHUP)
-	defer signal.Stop(sig)
 	if err := cmd.Start(); err != nil {
-		if errors.Is(err, context.DeadlineExceeded) {
+		switch {
+		case errors.Is(err, context.DeadlineExceeded):
 			return ExitTimeout, ErrTimeout
+		case errors.Is(err, context.Canceled):
+			return 1, ErrNotRun
 		}
 		return 1, err
 	}
-	done := make(chan struct{})
-	defer close(done)
-	go func() {
-		for {
-			select {
-			case v := <-sig:
-				_ = cmd.Process.Signal(v)
-			case <-done:
-				return
-			}
-		}
-	}()
 	err = cmd.Wait()
 	if timedOut.Load() {
 		return ExitTimeout, ErrTimeout
 	}
-	if errors.Is(err, exec.ErrWaitDelay) {
+	// Wait returns Canceled if the program exited 0 after the signal.
+	if errors.Is(err, exec.ErrWaitDelay) || errors.Is(err, context.Canceled) {
 		return cmd.ProcessState.ExitCode(), nil
 	}
 	return exitCode(err)
