@@ -1230,10 +1230,17 @@ func TestPrepareGroup(t *testing.T) {
 		if err := config.SaveHosts("lab", &f); err != nil {
 			t.Fatal(err)
 		}
-		if jobs, err := PrepareGroup("lab", "", Selection{}, command); err == nil || len(jobs) > 0 {
+		if jobs, _, err := PrepareGroup("lab", "", Selection{}, command); err == nil || len(jobs) > 0 {
 			t.Fatal("empty selection must fail")
 		}
-		jobs, err := PrepareGroup("lab", "vpn", Selection{Groups: groups}, command)
+		jobs, snapshot, err := PrepareGroup("lab", "vpn", Selection{Groups: groups}, command)
+		if err == nil {
+			remove, err := snapshot()
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer remove()
+		}
 		if err != nil || len(jobs) != 2 || jobs[0].Host != "gateway" || jobs[1].Host != "web" {
 			t.Fatalf("got %+v, %v", jobs, err)
 		}

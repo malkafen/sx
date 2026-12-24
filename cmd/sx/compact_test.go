@@ -62,6 +62,9 @@ echo ran > "$TEST_MARKER"
 	}
 	var out, stderr bytes.Buffer
 	code := run([]string{"run", "-t", "lab", "--hosts", "db1,web1", "--json", "--", "true"}, &out, &stderr)
+	if left := snapshotFiles(t); len(left) != 0 {
+		t.Errorf("snapshot left: %v", left)
+	}
 	var failure struct {
 		Error string `json:"error"`
 		Kind  string `json:"error_kind"`

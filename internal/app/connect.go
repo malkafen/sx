@@ -24,6 +24,7 @@ import (
 	"github.com/malkafen/sx/internal/history"
 	"github.com/malkafen/sx/internal/paths"
 	"github.com/malkafen/sx/internal/runner"
+	"github.com/malkafen/sx/internal/sshconfig"
 	"github.com/malkafen/sx/internal/sysstat"
 	"github.com/malkafen/sx/internal/vault"
 )
@@ -326,24 +327,36 @@ type Prepared struct {
 }
 
 // PrepareGroup resolves each selected host once, in name order.
-// All sessions use one tenant configuration for this invocation.
-func PrepareGroup(t, preset string, sel Selection, command []string) ([]Prepared, error) {
+// Call snapshot once before using the sessions and its cleanup after all exit.
+func PrepareGroup(t, preset string, sel Selection, command []string) (jobs []Prepared, snapshot func() (func(), error), err error) {
 	f, err := config.LoadHosts(t)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	names, err := sel.names(f, t)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	baseArgs := sync.OnceValues(runner.BaseArgs)
+	baseArgs := func() ([]string, error) { return nil, nil }
 	args := append([]string{"--"}, command...)
-	jobs := make([]Prepared, 0, len(names))
+	jobs = make([]Prepared, 0, len(names))
 	for _, name := range names {
 		s, err := prepare(Request{Tenant: t, Target: name, Preset: preset, Args: args}, f, baseArgs)
 		jobs = append(jobs, Prepared{Host: name, Session: s, Err: err})
 	}
-	return jobs, nil
+	snapshot = func() (func(), error) {
+		path, remove, err := sshconfig.Snapshot(t, f)
+		if err != nil {
+			return nil, err
+		}
+		for _, j := range jobs {
+			if j.Session != nil {
+				j.Session.base = []string{"-F", path}
+			}
+		}
+		return remove, nil
+	}
+	return jobs, snapshot, nil
 }
 
 func prepare(r Request, f *config.HostsFile, baseArgs func() ([]string, error)) (*Session, error) {
@@ -508,7 +521,12 @@ func (s *Session) NeedsVault() bool {
 
 // UsePasswords prepares askpass answers from decrypted vault passwords.
 func (s *Session) UsePasswords(pw map[string]string) error {
-	creds, err := runner.Creds(s.base, s.req.Tenant, s.chain, pw)
+	return s.UsePasswordsContext(context.Background(), pw)
+}
+
+// UsePasswordsContext binds passwords with cancellable SSH configuration probes.
+func (s *Session) UsePasswordsContext(ctx context.Context, pw map[string]string) error {
+	creds, err := runner.Creds(ctx, s.base, s.req.Tenant, s.chain, pw)
 	if err != nil {
 		return err
 	}

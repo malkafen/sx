@@ -29,7 +29,7 @@ func ConfigRoot() string { return filepath.Join(xdg("XDG_CONFIG_HOME", ".config"
 // StateRoot is the sx directory under XDG_STATE_HOME, or ~/.local/state/sx.
 func StateRoot() string { return filepath.Join(xdg("XDG_STATE_HOME", ".local/state"), "sx") }
 
-// RuntimeDir holds askpass sockets and ssh logs.
+// RuntimeDir holds askpass sockets, ssh logs and ssh_config snapshots.
 func RuntimeDir() string {
 	if v := os.Getenv("XDG_RUNTIME_DIR"); v != "" && filepath.IsAbs(v) {
 		return filepath.Join(v, "sx")

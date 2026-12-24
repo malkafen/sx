@@ -94,7 +94,9 @@ and [copying files](docs/cli.md#copying-files) for SCP operands.
   the vault. Serialize only explicit route fields.
 - Never connect automatically to a missing name. Validate every requested group,
   including required and excluded groups, before any host can run.
-- Reuse tenant settings and SSH base arguments within a group invocation.
+- Reuse tenant settings and SSH base arguments within a group invocation. ssh and its
+  jump hosts read a private snapshot of the configuration in the runtime directory
+  (0600), removed when the run ends, so a regenerated ssh_config cannot redirect queued hosts.
   Prepare every selected host, including askpass, before starting any command.
   Keep the failing host in preparation diagnostics. After launch report failures
   per host. A single captured target inherits redirected input only. Group jobs

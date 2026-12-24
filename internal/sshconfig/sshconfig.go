@@ -250,22 +250,38 @@ func ExplicitConfig(addresses []string) (path string, remove func(), err error) 
 	if len(short) == n {
 		return "", nil, nil
 	}
-	if err := fsutil.EnsureDir(paths.RuntimeDir()); err != nil {
+	return privateConfig(generate(all, short))
+}
+
+// Snapshot writes the selected tenant's loaded hosts and the other tenants'
+// aliases to a private configuration. Call remove after the last ssh exits.
+func Snapshot(t string, f *config.HostsFile) (path string, remove func(), err error) {
+	all := map[string]*config.HostsFile{t: f}
+	loadAll(all)
+	return privateConfig(Generate(all))
+}
+
+func privateConfig(aliases []byte) (path string, remove func(), err error) {
+	root := paths.RuntimeDir()
+	// ProxyJump passes -F to a shell without quoting the path.
+	if strings.Trim(root, "/-._abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789") != "" {
+		root = "/tmp"
+	} else if err := fsutil.EnsureDir(root); err != nil {
 		return "", nil, err
 	}
-	dir, err := os.MkdirTemp(paths.RuntimeDir(), "ssh-config-")
+	dir, err := os.MkdirTemp(root, "ssh-config-")
 	if err != nil {
 		return "", nil, err
 	}
 	remove = func() { os.RemoveAll(dir) }
-	if path, err = writeExplicit(dir, generate(all, short)); err != nil {
+	if path, err = writePrivate(dir, aliases); err != nil {
 		remove()
 		return "", nil, err
 	}
 	return path, remove, nil
 }
 
-func writeExplicit(dir string, aliases []byte) (string, error) {
+func writePrivate(dir string, aliases []byte) (string, error) {
 	generated := filepath.Join(dir, "aliases")
 	if err := os.WriteFile(generated, aliases, 0o600); err != nil {
 		return "", err

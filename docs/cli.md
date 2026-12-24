@@ -155,7 +155,13 @@ exits 64 before connecting. For a group literally named `--dry-run`, use
   ssh questions are refused. With `-P 1`, hosts run one at a time in the same name order
   shown by `--dry-run`. The master password, if a host needs the vault, is asked once
   on a terminal or taken from `SX_MASTER`. All selected hosts are prepared before any command
-  starts. A local preparation failure exits 2 and runs no remote commands. SSH and command
+  starts, and they keep the addresses, jump hosts and options they had then, even if
+  `hosts.yaml` or `~/.ssh/config` changes during the run. Other files that `~/.ssh/config`
+  includes are read when each host starts. With a direct sx Include, the snapshot
+  includes `/etc/ssh/ssh_config` as a user include. Custom system config locations
+  and relative system includes can behave differently. A separate ssh launched by
+  a custom `ProxyCommand` can still read live files.
+  A local preparation failure exits 2 and runs no remote commands. SSH and command
   failures after launch still produce per-host results. Lines longer than 64 KiB are split.
 - Exit code: the command's for one host; for a group 0 when every host exited 0, else 1 with
   `sx: 2 of 5 hosts failed: web2 (exit 3), db1 (exit 255)` on stderr; 2 when nothing ran.

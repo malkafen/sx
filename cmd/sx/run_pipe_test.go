@@ -147,6 +147,9 @@ exec sleep 30
 					t.Errorf("ssh %d is still running: %v", n, err)
 				}
 			}
+			if left := snapshotFiles(t); len(left) != 0 {
+				t.Errorf("snapshot left: %v", left)
+			}
 			if left, _ := filepath.Glob(filepath.Join(paths.RuntimeDir(), "askpass-*")); len(left) != 0 {
 				t.Errorf("askpass sockets left: %v", left)
 			}
