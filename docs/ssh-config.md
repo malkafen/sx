@@ -1,6 +1,7 @@
 # Import SSH config and use a ProxyJump bastion
 
 Use Ctrl+X in the sx host list to import hosts from `~/.ssh/config`.
+If a block repeats `HostName`, `User` or `Port`, the first value of each directive wins.
 A target can refer to a jump host defined later in the file. For example,
 these two OpenSSH entries describe one route through a bastion.
 

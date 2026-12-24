@@ -405,3 +405,38 @@ func TestImportOptionArguments(t *testing.T) {
 		t.Fatalf("lost argument boundaries in\n%s", generated)
 	}
 }
+
+func TestImportFirstValue(t *testing.T) {
+	const first = "Host blue green\n  HostName blue\n  User deploy\n  Port 2222\n"
+	const host, user, port = "  hostname 192.0.2.20\n", "  USER user\n", "  Port 22\n"
+	for _, repeat := range []string{host, user, port, host + user + port} {
+		source := first + repeat + "Host red\n  HostName 192.0.2.30\n  User user\n  Port 2223\n"
+		hosts, warnings := Parse(strings.NewReader(source))
+		if len(hosts) != 3 || len(warnings) != 0 {
+			t.Fatalf("hosts: %+v, warnings: %v", hosts, warnings)
+		}
+		for _, im := range hosts[:2] {
+			if h := im.Host; h.Host != "blue" || h.User != "deploy" || h.Port != 2222 {
+				t.Errorf("repeating %q changed the destination: %+v", repeat, h)
+			}
+		}
+		if h := hosts[2].Host; h.Host != "192.0.2.30" || h.User != "user" || h.Port != 2223 {
+			t.Errorf("next block: %+v", h)
+		}
+		t.Run("OpenSSH", func(t *testing.T) {
+			f := &config.HostsFile{Hosts: []config.Host{hosts[0].Host}}
+			generated := Generate(map[string]*config.HostsFile{"lab": f})
+			before := effectiveConfig(t, []byte(source), "blue")
+			after := effectiveConfig(t, generated, "lab.blue")
+			for _, line := range strings.Split(before, "\n") {
+				key, _, _ := strings.Cut(line, " ")
+				switch key {
+				case "hostname", "user", "port":
+					if !strings.Contains(after, "\n"+line+"\n") {
+						t.Errorf("missing %q after import", line)
+					}
+				}
+			}
+		})
+	}
+}
