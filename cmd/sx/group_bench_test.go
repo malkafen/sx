@@ -15,6 +15,7 @@ func BenchmarkGroupJobs(b *testing.B) {
 	b.Setenv("HOME", dir)
 	b.Setenv("XDG_CONFIG_HOME", filepath.Join(dir, "cfg"))
 	b.Setenv("XDG_STATE_HOME", filepath.Join(dir, "state"))
+	b.Setenv("XDG_RUNTIME_DIR", filepath.Join(dir, "run"))
 	if err := config.CreateTenant("lab"); err != nil {
 		b.Fatal(err)
 	}
@@ -27,9 +28,14 @@ func BenchmarkGroupJobs(b *testing.B) {
 	}
 	b.ReportAllocs()
 	for b.Loop() {
-		jobs, code := runJobs("lab", "", app.Selection{Groups: []string{"web"}}, nil, []string{"uptime"}, 0, false, runDiagnostics{Writer: io.Discard})
-		if code != 0 || len(jobs) != len(f.Hosts) {
-			b.Fatalf("exit %d, got %d jobs", code, len(jobs))
+		plan, code := runJobs("lab", "", app.Selection{Groups: []string{"web"}}, nil, []string{"uptime"}, 0, false, runDiagnostics{Writer: io.Discard})
+		if code != 0 || len(plan.jobs) != len(f.Hosts) {
+			b.Fatalf("exit %d, invalid plan", code)
 		}
+		remove, err := plan.snapshot()
+		if err != nil {
+			b.Fatal(err)
+		}
+		remove()
 	}
 }

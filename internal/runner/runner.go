@@ -91,8 +91,16 @@ func ExplicitArgs(base, addresses []string) (args []string, remove func(), err e
 
 // Effective returns user and hostname ssh will use for alias (ssh -G).
 func Effective(base []string, alias string) (user, host string, err error) {
+	return effective(context.Background(), base, alias)
+}
+
+func effective(ctx context.Context, base []string, alias string) (user, host string, err error) {
 	args := append(append([]string{}, base...), "-G", alias)
-	out, err := exec.Command("ssh", args...).Output()
+	cmd := exec.CommandContext(ctx, "ssh", args...)
+	if ctx.Done() != nil {
+		cmd.WaitDelay = timeoutGrace
+	}
+	out, err := cmd.Output()
 	if err != nil {
 		return "", "", fmt.Errorf("ssh -G %s: %w", alias, err)
 	}
@@ -110,14 +118,14 @@ func Effective(base []string, alias string) (user, host string, err error) {
 }
 
 // Creds builds askpass credentials for password hosts in chain.
-func Creds(base []string, tenant string, chain []*config.Host, passwords map[string]string) ([]askpass.Cred, error) {
+func Creds(ctx context.Context, base []string, tenant string, chain []*config.Host, passwords map[string]string) ([]askpass.Cred, error) {
 	var out []askpass.Cred
 	for _, h := range chain {
 		pw, ok := passwords[h.Name]
 		if !ok || !h.IsPassword() {
 			continue
 		}
-		u, hn, err := Effective(base, config.Alias(tenant, h.Name))
+		u, hn, err := effective(ctx, base, config.Alias(tenant, h.Name))
 		if err != nil {
 			return nil, err
 		}

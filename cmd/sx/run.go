@@ -305,11 +305,27 @@ func runSub(args []string, stdout, stderr io.Writer) int {
 	if !o.sel.Active() && !o.asJSON && !o.ndjson && !o.script && !o.compact {
 		return runCommand(t, o.preset, o.rest[0], o.rest[1:], time.Duration(o.timeout), int64(o.maxOut), stdout, stderr)
 	}
-	jobs, code := runJobs(t, o.preset, o.sel, o.rest, o.command, time.Duration(o.timeout), o.script, diag)
+	plan, code := runJobs(t, o.preset, o.sel, o.rest, o.command, time.Duration(o.timeout), o.script, diag)
 	if code != 0 {
 		return code
 	}
-	return o.runPrepared(jobs, input, stdin, stdout, stderr)
+	ctx, stdout, stderr, stop := runContext(stdout, stderr)
+	defer stop()
+	if plan.snapshot != nil {
+		remove, err := plan.snapshot()
+		if err != nil {
+			return diag.fail("prepare_failed", err)
+		}
+		defer remove()
+	}
+	for _, j := range plan.jobs {
+		if j.Session.NeedsVault() {
+			if err := j.Session.UsePasswordsContext(ctx, plan.passwords); err != nil {
+				return diag.fail("prepare_failed", fmt.Errorf("%s: %w", j.Host, err))
+			}
+		}
+	}
+	return o.runPrepared(ctx, plan.jobs, input, stdin, stdout, stderr)
 }
 
 func (o *runOptions) flags() *flag.FlagSet {
@@ -523,7 +539,7 @@ func (o *runOptions) validateCommand(sep, filtered bool) string {
 	return ""
 }
 
-func (o *runOptions) runPrepared(jobs []app.Prepared, input []byte, stdin io.Reader, stdout, stderr io.Writer) int {
+func (o *runOptions) runPrepared(ctx context.Context, jobs []app.Prepared, input []byte, stdin io.Reader, stdout, stderr io.Writer) int {
 	var emit func(*runResult)
 	var emitErr error
 	capture := o.asJSON || o.ndjson || o.diff || o.compact
@@ -543,8 +559,6 @@ func (o *runOptions) runPrepared(jobs []app.Prepared, input []byte, stdin io.Rea
 			r.outData, r.errData = nil, nil
 		}
 	}
-	ctx, stdout, stderr, stop := runContext(stdout, stderr)
-	defer stop()
 	results := runAll(ctx, jobs, input, stdin, o.parallel, int64(o.maxOut), o.mode, capture, o.diff, o.sel.Active(), emit, stdout, stderr)
 	pipeErr := closedPipe(ctx)
 	interrupted := ctx.Err() != nil && pipeErr == nil
@@ -651,28 +665,34 @@ func commandTenant(flagT string, diag runDiagnostics) (string, int) {
 	return t, 0
 }
 
+type runPlan struct {
+	jobs      []app.Prepared
+	passwords map[string]string
+	snapshot  func() (func(), error)
+}
+
 // runJobs prepares the sessions: the selected hosts, else the target
 // in rest[0] with its ssh options. noTTY keeps ssh from allocating a pty.
-func runJobs(t, preset string, sel app.Selection, rest, command []string, timeout time.Duration, noTTY bool, diag runDiagnostics) ([]app.Prepared, int) {
-	fail := func(err error) ([]app.Prepared, int) {
+func runJobs(t, preset string, sel app.Selection, rest, command []string, timeout time.Duration, noTTY bool, diag runDiagnostics) (*runPlan, int) {
+	fail := func(err error) (*runPlan, int) {
 		return nil, diag.fail("prepare_failed", err)
 	}
-	var jobs []app.Prepared
+	plan := &runPlan{}
 	if !sel.Active() {
 		s, err := app.Prepare(commandRequest(t, preset, rest[0], rest[1:]))
 		if err != nil {
 			return fail(err)
 		}
-		jobs = []app.Prepared{{Host: s.Label(), Session: s}}
+		plan.jobs = []app.Prepared{{Host: s.Label(), Session: s}}
 	} else {
 		var err error
-		jobs, err = app.PrepareGroup(t, preset, sel, command)
+		plan.jobs, plan.snapshot, err = app.PrepareGroup(t, preset, sel, command)
 		if err != nil {
 			return fail(err)
 		}
 	}
 	var need []string
-	for _, j := range jobs {
+	for _, j := range plan.jobs {
 		if j.Err != nil {
 			return fail(fmt.Errorf("%s: %w", j.Host, j.Err))
 		}
@@ -693,15 +713,9 @@ func runJobs(t, preset string, sel app.Selection, rest, command []string, timeou
 			}
 			return nil, diag.fail("vault_error", err)
 		}
-		for _, j := range jobs {
-			if j.Session.NeedsVault() {
-				if err := j.Session.UsePasswords(pw); err != nil {
-					return fail(fmt.Errorf("%s: %w", j.Host, err))
-				}
-			}
-		}
+		plan.passwords = pw
 	}
-	return jobs, 0
+	return plan, 0
 }
 
 func stdinTerminal() bool { return term.IsTerminal(int(os.Stdin.Fd())) }
