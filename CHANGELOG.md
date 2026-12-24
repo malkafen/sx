@@ -8,6 +8,7 @@ history.
 
 ### Fixed
 
+- Keep the first `HostName`, `User` and `Port` in each imported SSH host block, as OpenSSH does.
 - Reject port 0 in explicit addresses before connecting or showing a preview.
 - Write multi-argument SSH options such as `IPQoS: "af21 cs1"` as separate arguments, so one host cannot break all connections.
 - Preserve literal `#` in `SetEnv` values and single paths with spaces in `UserKnownHostsFile`.

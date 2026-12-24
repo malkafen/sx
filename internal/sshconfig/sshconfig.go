@@ -315,6 +315,7 @@ func Parse(r io.Reader) ([]Imported, []string) {
 	var out []Imported
 	var global []string
 	var cur []int
+	seen := make(map[string]bool)
 	inMatch := false
 	sc := bufio.NewScanner(r)
 	sc.Buffer(nil, maxLine)
@@ -331,6 +332,7 @@ func Parse(r io.Reader) ([]Imported, []string) {
 		switch lk {
 		case "host":
 			inMatch = false
+			clear(seen)
 			cur = nil
 			for _, pat := range args {
 				if strings.ContainsAny(pat, "*?!") {
@@ -351,6 +353,13 @@ func Parse(r io.Reader) ([]Imported, []string) {
 		}
 		if inMatch || len(cur) == 0 {
 			continue
+		}
+		switch lk {
+		case "hostname", "user", "port":
+			if seen[lk] {
+				continue
+			}
+			seen[lk] = true
 		}
 		val := strings.Join(args, " ")
 		for _, idx := range cur {
