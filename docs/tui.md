@@ -12,12 +12,13 @@
 | `!` | a local shell (`$SHELL`, else `/bin/sh`) in a new tab; while choosing the host of a split, in the new pane |
 | Space | mark hosts; Enter then opens all marked hosts as panes of one tab. Renaming a host keeps its mark. Deleting it clears the mark |
 | ctrl+a / ctrl+e / ctrl+d | add (without connecting) / edit / delete a host |
+| ctrl+y | open a copy of the selected host in the edit form. Save the form to add it |
 | `yy` / `dd` / `p` | vim-style: yank the host / delete it (confirm with `y`) and yank it / paste a copy of the yanked host into the current tenant |
 | ctrl+p | set or delete the host password |
 | Tab, shift+Tab | next / previous tenant. In the search line, Tab completes `@preset` and `+group` after a target |
 | ctrl+t | switch, create or delete tenants, edit [connection defaults and presets](configuration.md#connection-defaults-and-presets), change or lock the master password |
 | ctrl+x | import `~/.ssh/config`, add the Include to `~/.ssh/config`, diagnostics |
-| F1, `?` | all keys |
+| F1, `?` | all keys. During search, `?` enters text and F1 opens help |
 | Esc | close a window, clear the filter or unmark hosts. Otherwise return to the last tab viewed in this tenant, or stay on the list if there is none |
 | ctrl+q / ctrl+c | quit sx. If sessions are open, confirm with `y` |
 
@@ -152,7 +153,7 @@ line at the edge instead of scrolling the tab bar away.
 Tabs: one sx runs many ssh sessions. The host list is the first tab, a small tab with its own
 colour named after the current tenant; Enter on it opens every new session in its own tab. A tab bar appears at the top
 while sessions are open, in calm tmux-like colours: dark text on copper for the tenant, on grey for
-the current tab and the focused pane, on green for a message, on red for an error.
+the current tab and the focused pane. Messages use pale yellow text and errors use red text.
 When the tabs no longer fit, the bar follows the active tab. An ellipsis marks hidden tabs
 or a shortened label. Each session
 tab shows `Z` while zoomed and `✓` / `✗`
@@ -168,7 +169,7 @@ except the prefix (`ctrl+b` as in tmux; `prefix:` in `config.yaml` changes it; i
 
 | Key | Action |
 |---|---|
-| `m` / `0` | the `sx` tab: host list (sessions stay open) |
+| `m` / `0` | show the host list in the tab named after the current tenant (sessions stay open) |
 | `1`..`9` | tab N of the current tenant; numbers stay when other tabs close (`renumber_tabs: true` closes the gaps) |
 | `c` | a new tab with a local shell |
 | `d` | detach: sx and its sessions keep running; `sx` attaches again |
