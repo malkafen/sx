@@ -126,7 +126,8 @@ See [Host list](docs/tui.md#host-list) for the keys, search syntax, forms and me
   in the same key event as the following text. Translate Russian layout only for
   the command, then dispatch the remaining runes as typed. The prefix arrives as
   a control byte. Keep the form, prompt, session and search text unchanged.
-- Only active search can submit a typed address. The list and double-click use
+- Only active search can submit a typed address. With marked hosts, Enter first
+  leaves search and the next Enter opens the marked hosts. The list and double-click use
   saved rows. Preserve a copy of the submitted line so a failed
   login can restore the exact input, including one-off options.
 - Drawing and hit testing share the height below the tab bar and the menu scroll
@@ -253,7 +254,8 @@ See [Tabs and panes](docs/tui.md#tabs-and-panes) for commands and indicators,
 
 - The opening tenant owns the tab regardless of later splits. Keep all tabs in
   `m.tabs`, but scope numbers, navigation, renumbering and the bar to the current
-  tenant. Allocate the lowest free positive number. The menu spans all tenants.
+  tenant. Allocate the lowest free positive number. Close gaps on tab closure
+  only with `renumber_tabs: true`. The menu spans all tenants.
 - Entering a tenant clears foreign active and last tabs. Explicit cross-tenant
   tab switches retain the previous tab in `m.last` so switching back works.
   Background exits cannot change the tenant. A failed login without a pane can.
