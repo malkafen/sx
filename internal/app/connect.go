@@ -303,6 +303,7 @@ type Session struct {
 
 	restored bool // a placeholder that never ran, see Restored
 	named    bool // the request named a saved host, see NamedHost
+	rules    []config.ScopedRule
 
 	// Existing is the saved host that already has the requested address when
 	// a different name was asked for in Request.Name.
@@ -450,6 +451,7 @@ func prepare(r Request, f *config.HostsFile, baseArgs func() ([]string, error)) 
 		}
 	}
 	s.opts = append(opts, connectionOptions(r.Tenant, extra)...)
+	s.rules = policyRules(f, s)
 	return s, nil
 }
 

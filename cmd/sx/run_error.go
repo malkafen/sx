@@ -20,12 +20,15 @@ type runDiagnostics struct {
 }
 
 func (d runDiagnostics) fail(kind string, err error) int {
+	code := failureCode(err)
 	if !d.json {
 		fmt.Fprintln(d.Writer, "sx:", err)
-		return exitNotRun
+		return code
 	}
 	var missing *app.MissingHostError
 	switch {
+	case code == exitDenied:
+		kind = "policy_denied"
 	case errors.As(err, &missing):
 		kind = "host_not_found"
 	case kind == "tenant_error" && errors.Is(err, config.ErrNotFound):
@@ -36,8 +39,8 @@ func (d runDiagnostics) fail(kind string, err error) int {
 		Error string `json:"error"`
 		Kind  string `json:"error_kind"`
 		Stage string `json:"stage"`
-	}{exitNotRun, err.Error(), kind, "prepare"})
-	return exitNotRun
+	}{code, err.Error(), kind, "prepare"})
+	return code
 }
 
 // OpenSSH and a remote command can both return 255 and share stderr, so a

@@ -106,6 +106,12 @@ tenants (`-t`) keep hosts apart but do not restrict the agent. For hosts that sh
 Unison only, keep them out of the agent's reach: no `SX_MASTER`, no keys it can use, or a
 separate user.
 
+An optional [command policy](docs/configuration.md#command-policy) in `hosts.yaml` limits
+`sx run`, `sx cp` and `sx host -- command` per tenant, group or host, for example to a few
+read-only commands on `prod`. It helps prevent mistakes. An agent running as your OS user can
+edit the policy or call `ssh` directly. Enforce real limits on the server with `command=` in
+`authorized_keys`, `ForceCommand` or sudoers.
+
 ## Usage
 
 Run `sx` to open the TUI, or use a saved host from the command line:

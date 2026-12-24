@@ -33,8 +33,9 @@ func hop(h config.Host) Hop {
 }
 
 // Preview resolves a target or groups without syncing SSH configuration,
-// invoking OpenSSH or reading credentials.
-func Preview(r Request, sel Selection) ([]Route, error) {
+// invoking OpenSSH or reading credentials. It fails when the policy forbids
+// the run; script is as for CheckRun.
+func Preview(r Request, sel Selection, script bool) ([]Route, error) {
 	f, err := config.LoadHosts(r.Tenant)
 	if err != nil {
 		return nil, err
@@ -47,12 +48,14 @@ func Preview(r Request, sel Selection) ([]Route, error) {
 		}
 	}
 	routes := make([]Route, 0, len(names))
+	sessions := make([]*Session, 0, len(names))
 	for _, name := range names {
 		r.Target = name
 		s, err := prepare(r, f, func() ([]string, error) { return nil, nil })
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", name, err)
 		}
+		sessions = append(sessions, s)
 		route := Route{NeedsVault: s.NeedsVault(), Jumps: []Hop{}}
 		chain := s.chain
 		if s.addr != nil {
@@ -90,6 +93,9 @@ func Preview(r Request, sel Selection) ([]Route, error) {
 			}
 		}
 		routes = append(routes, route)
+	}
+	if err := CheckRun(sessions, script); err != nil {
+		return nil, err
 	}
 	return routes, nil
 }

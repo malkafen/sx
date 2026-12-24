@@ -19,6 +19,18 @@ import (
 // from the remote command's codes and ssh's 255 in most cases.
 const exitNotRun = 2
 
+// exitDenied is the exit code when the policy of the tenant forbids a run or
+// a copy.
+const exitDenied = 3
+
+func failureCode(err error) int {
+	var denied *app.PolicyError
+	if errors.As(err, &denied) {
+		return exitDenied
+	}
+	return exitNotRun
+}
+
 // MasterEnv holds the master password of the vault for commands run
 // without a terminal (scripts, agents). main takes it out of the
 // environment at once.
@@ -57,10 +69,13 @@ func commandError(args []string) string {
 func runCommand(t, preset, target string, args []string, timeout time.Duration, maxOut int64, stdout, stderr io.Writer) int {
 	fail := func(err error) int {
 		fmt.Fprintln(stderr, "sx:", err)
-		return exitNotRun
+		return failureCode(err)
 	}
 	s, err := app.Prepare(commandRequest(t, preset, target, args))
 	if err != nil {
+		return fail(err)
+	}
+	if err := app.CheckRun([]*app.Session{s}, false); err != nil {
 		return fail(err)
 	}
 	interactive := term.IsTerminal(int(os.Stdin.Fd()))

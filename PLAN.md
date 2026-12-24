@@ -517,6 +517,15 @@ See the [host example](docs/hosts.example.yaml) and [configuration example](docs
 The config tests decode both examples with known fields only, validate the hosts
 and check the documented defaults. Update them whenever a key changes.
 
+## Command policy
+
+See [Configuration](docs/configuration.md#command-policy) for the rules. `internal/config`
+validates and evaluates them, `prepare` attaches the rules of the destination to the session,
+and `run`, `cp`, `-- command` and `--dry-run` check them for all hosts before the vault or
+ssh is used. The TUI does not check them. A new way to run a command without the TUI must
+call `app.CheckRun` or `Session.CheckCopy`. Issue 81 also covers future work on agent keys,
+signed policies, TUI confirmation and an audit log.
+
 ## Passwords (vault + askpass)
 
 See [Configuration](docs/configuration.md) for vault use. Keep the shared age
@@ -592,6 +601,7 @@ Without a local Go: `make GO="docker run --rm -u $(id -u) -v $PWD:/src -w /src
 |---|---|
 | Auto-save clutters the list | saved only after login; no duplicates by address; ctrl+d |
 | An agent reaches too much | `SX_MASTER` gives every stored password and tenants do not restrict; keep production out of the agent's sx and share sessions read-only |
+| An agent runs a wrong command | optional `policy` in `hosts.yaml` for `run`, `cp` and `-- command`. The same OS user can edit it or call ssh |
 | sx binary replaced | root-owned install, checked by diagnostics |
 | Master password brute force on vault.age | scrypt, at least 12 characters |
 | OpenSSH < 8.4 | diagnostics; password hosts are not supported |

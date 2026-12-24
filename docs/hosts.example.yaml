@@ -9,6 +9,15 @@ presets:
     jump: bastion
   local:
     direct: true
+# Optional guardrails for sx run, sx cp and sx target -- command.
+policy:
+  groups:
+    prod:
+      mode: readonly          # deny, readonly or allow (default)
+      allow: [uptime, df *, systemctl status *]
+      cp: download            # none, download, upload or both
+      cp_paths: [/var/log]
+      max_hosts: 5
 hosts:
   # Jump host with a key.
   - name: bastion
