@@ -30,6 +30,7 @@ history.
 - Apply the per-host `sx run -T` deadline to the SSH configuration probe and command startup.
 - Report failed writes of `sx run -g` and `sx -l` text output and exit 1.
 - Stop queued hosts when `sx run` gets SIGINT, SIGTERM or SIGHUP and report them as not run.
+- Stop ssh, start no further hosts and remove the askpass socket when the output pipe of `sx run` closes.
 
 ## [0.49.0] - 2026-12-20
 
