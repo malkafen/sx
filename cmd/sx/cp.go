@@ -24,8 +24,8 @@ Examples:
   sx cp -r db1:/var/log/nginx ./logs
   sx cp ./a:b web1:/tmp/             a local path with ":" starts with ./
 
-Exit: scp's; 2 sx could not run scp; 64 usage error. Vault master password
-without a terminal: SX_MASTER.
+Exit: scp's; 2 sx could not run scp; 3 denied by policy; 64 usage error.
+Vault master password without a terminal: SX_MASTER.
 `
 
 // remoteRe matches host:path; a host has no slash.
@@ -62,7 +62,7 @@ func cpSub(args []string, stdout, stderr io.Writer) int {
 	}
 	fail := func(err error) int {
 		fmt.Fprintln(stderr, "sx:", err)
-		return exitNotRun
+		return failureCode(err)
 	}
 	host := ""
 	type remote struct {
@@ -88,6 +88,11 @@ func cpSub(args []string, stdout, stderr io.Writer) int {
 	s, err := app.Prepare(app.Request{Tenant: t, Preset: preset, Target: host, SavedOnly: true})
 	if err != nil {
 		return fail(err)
+	}
+	for _, r := range remotes {
+		if err := s.CheckCopy(r.i == len(ops)-1, r.path); err != nil {
+			return fail(err)
+		}
 	}
 	interactive := stdinTerminal()
 	if s.NeedsVault() {

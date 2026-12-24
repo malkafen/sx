@@ -6,6 +6,10 @@ history.
 
 ## [Unreleased]
 
+### Added
+
+- Limit `sx run`, `sx cp` and `sx target -- command` per tenant, group or host with an optional `policy` in `hosts.yaml`. A denial exits 3.
+
 ### Documentation
 
 - Document tenant and host name limits and how sx names new connections.

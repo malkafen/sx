@@ -107,6 +107,8 @@ with a quoted here-document delimiter.
 - Exit code 2 (with a message on stderr): sx could not run the command, for example because
   of those flags, a missing name, an unknown tenant, or a master password needed without a
   terminal. Other command-line usage errors exit 64.
+- Exit code 3: the [command policy](configuration.md#command-policy) of the tenant forbids the
+  command. It also covers `sx run`, `sx cp` and `--dry-run`; nothing starts on any host.
 - Use `-t` for a full-screen program: `sx web1 -t -- htop`. The outer TERM is passed on.
 
 `sx run` is the same for one host (`sx run web1 -- uptime`) and adds a group and JSON:
@@ -161,10 +163,12 @@ exits 64 before connecting. For a group literally named `--dry-run`, use
   includes `/etc/ssh/ssh_config` as a user include. Custom system config locations
   and relative system includes can behave differently. A separate ssh launched by
   a custom `ProxyCommand` can still read live files.
-  A local preparation failure exits 2 and runs no remote commands. SSH and command
+  A policy denial exits 3. Other local preparation failures exit 2. Neither runs a remote
+  command. SSH and command
   failures after launch still produce per-host results. Lines longer than 64 KiB are split.
 - Exit code: the command's for one host; for a group 0 when every host exited 0, else 1 with
-  `sx: 2 of 5 hosts failed: web2 (exit 3), db1 (exit 255)` on stderr; 2 when nothing ran.
+  `sx: 2 of 5 hosts failed: web2 (exit 3), db1 (exit 255)` on stderr.
+  A policy denial exits 3. Other failures before launch exit 2.
   If sx cannot write group output, for example on a full disk, the commands still run to
   completion, then sx prints the error and exits 1.
 - When the reader of a pipe goes away, as in `sx run … | head -1`, the next write to it stops the
@@ -208,11 +212,11 @@ groups. Summaries only report counts and names.
 
 | Stage | Error kinds | Meaning |
 |---|---|---|
-| `prepare` | `host_not_found`, `tenant_not_found`, `tenant_error`, `script_error`, `vault_locked`, `vault_error`, `prepare_failed` | sx could not prepare the run |
+| `prepare` | `host_not_found`, `tenant_not_found`, `tenant_error`, `script_error`, `vault_locked`, `vault_error`, `policy_denied`, `prepare_failed` | sx could not prepare the run |
 | `run` | `local_error`, `timeout`, `not_run`, `remote_exit` | local execution error, sx deadline, sx interrupted before the host started, or other nonzero command status except 255 |
 | `ssh` | `ssh_or_remote_exit` | SSH process exited 255: an SSH failure or a remote command that exited 255 |
 
-A run-wide preparation failure still exits 2 with empty stdout. The last
+A run-wide preparation failure still exits 2 (3 for `policy_denied`) with empty stdout. The last
 stderr line is a JSON object containing `exit`, `error`, `error_kind` and
 `stage`. Warnings may precede it. Usage errors (64) stay in plain text.
 A command that itself exits 2 or 124 has `remote_exit` in its result.
@@ -317,7 +321,8 @@ sx cp -t lab a.conf b.conf web1:/etc/  # several sources
 ```
 
 One remote host per copy; a local path with a colon is written `./a:b`. `-r` copies
-directories, `-p` keeps times and modes. The exit code is scp's, 2 when sx could not run it.
+directories, `-p` keeps times and modes. The exit code is scp's, 2 when sx could not run it,
+3 when the [command policy](configuration.md#command-policy) forbids the copy.
 A host named `cp` is reached as `sx -t tenant cp`.
 
 ## Listing hosts
@@ -333,7 +338,8 @@ Hosts are sorted by name, with the best matches first when filtering.
 The table has `NAME ADDRESS JUMP GROUPS NOTE`. `--json` gives an array
 of objects with `tenant`, `alias` (the `ssh_config` alias, so `ssh lab.web1` works too),
 `address`, `name`, `host`, `port`, `user`, `identity`, `jump`, `auth`, `groups`, `note`,
-`options` and `last_used`. Passwords are never printed. A failed write exits 1.
+`options` and `last_used`. When [rules](configuration.md#command-policy) apply by host name,
+group or tenant, `policy` lists them. Passwords are never printed. A failed write exits 1.
 
 To list only hosts in the group named exactly `prod`, check the `groups` array with `jq`.
 

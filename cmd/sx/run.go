@@ -69,7 +69,7 @@ Examples:
   sx run -g prod -- 'lsblk --json'    --json for the remote command
 
 Exit: the command's for one host, 124 timed out; in group mode 0 if all exited 0,
-else 1; 2 nothing ran; 64 usage error. SIGINT, SIGTERM or SIGHUP stops ssh and
+else 1; 2 nothing ran; 3 denied by policy; 64 usage error. SIGINT, SIGTERM or SIGHUP stops ssh and
 starts no further hosts; a group then exits 1. Without a terminal ssh questions are refused
 and the vault master password comes from SX_MASTER.
 `
@@ -275,7 +275,7 @@ func runSub(args []string, stdout, stderr io.Writer) int {
 		return usageErr(msg)
 	}
 	if o.dryRun {
-		return previewRun(o.tenant, o.preset, o.sel, o.rest, o.asJSON, o.ndjson, stdout, stderr)
+		return previewRun(o.tenant, o.preset, o.sel, o.rest, o.command, o.script, o.asJSON, o.ndjson, stdout, stderr)
 	}
 	diag := runDiagnostics{stderr, o.asJSON || o.ndjson}
 	var input []byte
@@ -672,8 +672,9 @@ type runPlan struct {
 }
 
 // runJobs prepares the sessions: the selected hosts, else the target
-// in rest[0] with its ssh options. noTTY keeps ssh from allocating a pty.
-func runJobs(t, preset string, sel app.Selection, rest, command []string, timeout time.Duration, noTTY bool, diag runDiagnostics) (*runPlan, int) {
+// in rest[0] with its ssh options, and checks the policy for all of them. A
+// script runs without a pty.
+func runJobs(t, preset string, sel app.Selection, rest, command []string, timeout time.Duration, script bool, diag runDiagnostics) (*runPlan, int) {
 	fail := func(err error) (*runPlan, int) {
 		return nil, diag.fail("prepare_failed", err)
 	}
@@ -692,16 +693,21 @@ func runJobs(t, preset string, sel app.Selection, rest, command []string, timeou
 		}
 	}
 	var need []string
+	sessions := make([]*app.Session, 0, len(plan.jobs))
 	for _, j := range plan.jobs {
 		if j.Err != nil {
 			return fail(fmt.Errorf("%s: %w", j.Host, j.Err))
 		}
 		if j.Session != nil {
-			j.Session.Timeout, j.Session.NoTTY = timeout, noTTY
+			j.Session.Timeout, j.Session.NoTTY = timeout, script
 		}
+		sessions = append(sessions, j.Session)
 		if j.Session.NeedsVault() {
 			need = append(need, j.Session.PasswordHosts()...)
 		}
+	}
+	if err := app.CheckRun(sessions, script); err != nil {
+		return fail(err)
 	}
 	if len(need) > 0 {
 		slices.Sort(need)

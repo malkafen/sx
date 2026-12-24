@@ -315,7 +315,7 @@ func TestSSHRouteOptions(t *testing.T) {
 		{"user@192.0.2.3:2200", "-vvp2222 -p 2323 -vldeploy -l user -vJgate", "-vv -p 2222 -p 2323 -v -l deploy -l user -v -Jlab.gate"},
 	} {
 		r := Request{Tenant: "lab", Target: tc.target, Args: strings.Fields(tc.args)}
-		routes, err := Preview(r, Selection{})
+		routes, err := Preview(r, Selection{}, false)
 		if err != nil {
 			t.Fatal(err)
 		}

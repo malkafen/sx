@@ -99,6 +99,74 @@ When importing `~/.ssh/config` with ctrl+x, a `ProxyJump` can name a host alread
 in the tenant or a `Host` block anywhere in the file. sx keeps existing hosts
 and skips routes that contain a loop or a missing gateway.
 
+## Command policy
+
+An optional `policy` in `tenants/<t>/hosts.yaml` limits `sx run`, `sx cp` and
+`sx target -- command`. Without rules nothing changes, and a host that no rule covers
+stays unrestricted. The TUI and interactive sessions are never restricted.
+
+**The policy helps prevent mistakes.** An agent running as your OS user can edit
+`hosts.yaml` or call `ssh` directly. Enforce limits on the server with `command=` in
+`authorized_keys`, `ForceCommand` in `sshd_config`, sudoers or a separate account.
+
+```yaml
+policy:
+  tenant: {max_hosts: 20}
+  groups:
+    prod:
+      mode: readonly
+      allow: [uptime, df *, systemctl status *]
+      cp: download
+      cp_paths: [/var/log]
+      max_hosts: 5
+    web: {deny: [reboot, rm *]}
+  hosts:
+    db1: {mode: deny}
+```
+
+| Key | Meaning |
+|---|---|
+| `mode` | `deny`: no commands or copies, goes without other keys. `readonly`: only commands matching `allow`. `allow` (default): everything except commands matching `deny` |
+| `allow`, `deny` | command patterns for `readonly` and `allow` mode |
+| `cp` | `none`, `download`, `upload` or `both`. Default: `both` in `allow` mode, else `none` |
+| `cp_paths` | copies must stay at or below one of these absolute remote paths |
+| `max_hosts` | the most hosts one `sx run` may target when it includes a host with this rule |
+
+The rules of the tenant, of every group of the host and of the host itself all apply. Each
+must permit the action, so the strictest wins and a host rule cannot relax a group rule.
+`sx -l --json` lists the rules of each host under `policy`.
+
+- Patterns compare whole words, as the remote shell splits them. `*` stands for one word, or
+  at the end for any number of words, including none. It cannot be part of a word.
+- With `readonly` or `deny` patterns, commands with quotes, wildcards, variables, `;`, `|`,
+  redirections and other shell syntax are refused, as is `sx run --script -`.
+- `readonly` depends on the patterns you choose. For example, `journalctl *` also permits
+  `journalctl --vacuum-size=1M`. An allowed shell such as `sh *` permits anything.
+- `deny` patterns catch only the spelling given. For example, `rm *` stops neither `/bin/rm` nor `sudo rm`.
+  Prefer `readonly`.
+- Where commands or copies are limited, remote paths in `sx cp` cannot contain spaces,
+  wildcards or other shell syntax. `cp_paths` also refuses relative paths and `..`. It does
+  not resolve symlinks on the server.
+- For a target given by address, even if a saved host has that address as its name, the rules
+  of all saved hosts with the same address and port apply, whatever the login. Addresses are
+  compared as text, without DNS. `sx -l --json` does not list rules added this way.
+- `user@db1` and `user@lab.db1` (the ssh alias) get the rules of the saved host `db1`, on any
+  port.
+- Jump hosts are not checked. `max_hosts` applies separately to each invocation.
+
+All hosts are checked before the vault is opened or anything starts. One denied host stops
+the whole run. `sx run --dry-run` applies the same check. A denial exits 3 with a message
+such as `sx: web1: denied by policy: prod readonly`.
+
+An unknown key, an invalid value or a rule for a missing host makes `hosts.yaml` invalid, so
+commands exit 2. Until it is fixed, the TUI cannot use the tenant either and its ssh aliases
+are omitted. A rule for a group without hosts is accepted. Check the spelling with
+`sx -l --json`. Renaming a host in sx moves its rule and deleting the host drops it. sx
+versions without policy support ignore the rules and remove them when they save `hosts.yaml`.
+
+[Issue 81](https://github.com/malkafen/sx/issues/81) tracks plans for a separate agent
+key for the vault, signed policies, confirmation in the TUI and an audit log.
+
 ## Connection defaults and presets
 
 In **ctrl+t → connection defaults & presets → connection defaults**, enter the SSH user

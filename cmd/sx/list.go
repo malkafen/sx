@@ -18,7 +18,8 @@ type listedHost struct {
 	Alias   string `json:"alias"` // ssh_config alias: ssh <alias> works too
 	Address string `json:"address"`
 	config.Host
-	LastUsed *time.Time `json:"last_used,omitempty"`
+	LastUsed *time.Time          `json:"last_used,omitempty"`
+	Policy   []config.ScopedRule `json:"policy,omitempty"`
 }
 
 func listHosts(t, filter string, asJSON bool, stdout, stderr io.Writer) int {
@@ -35,7 +36,7 @@ func listHosts(t, filter string, asJSON bool, stdout, stderr io.Writer) int {
 	if asJSON {
 		out := make([]listedHost, 0, len(hosts))
 		for _, h := range hosts {
-			l := listedHost{Tenant: t, Alias: h.Alias, Address: app.Addr(&h.Host), Host: h.Host}
+			l := listedHost{Tenant: t, Alias: h.Alias, Address: app.Addr(&h.Host), Host: h.Host, Policy: f.RulesFor(h.Host)}
 			if !h.LastUsed.IsZero() {
 				l.LastUsed = &h.LastUsed
 			}

@@ -141,7 +141,7 @@ func TestExplicitAddressIgnoresOtherTenants(t *testing.T) {
 			writeFile(t, paths.UserSSHConfig(), tc.config)
 			for _, target := range targets {
 				r := Request{Tenant: "lab", Target: target, Args: append(tc.args[:len(tc.args):len(tc.args)], "--", "hostname")}
-				routes, err := Preview(r, Selection{})
+				routes, err := Preview(r, Selection{}, false)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -250,7 +250,7 @@ func TestJumpListNamesTenantHosts(t *testing.T) {
 						t.Errorf("%s -J %s: %s is %s, want %s", target, tc.list, hop, got, want)
 					}
 				}
-				routes, err := Preview(r, Selection{})
+				routes, err := Preview(r, Selection{}, false)
 				if err != nil {
 					t.Fatal(err)
 				}

@@ -57,6 +57,7 @@ type HostsFile struct {
 	Version  int               `yaml:"version"`
 	Defaults Preset            `yaml:"defaults,omitempty"`
 	Presets  map[string]Preset `yaml:"presets,omitempty"`
+	Policy   *Policy           `yaml:"policy,omitempty"`
 	Hosts    []Host            `yaml:"hosts"`
 }
 
@@ -197,7 +198,7 @@ func (f *HostsFile) Validate() error {
 			return err
 		}
 	}
-	return nil
+	return f.validatePolicy()
 }
 
 // Find returns a host by name.
@@ -242,11 +243,14 @@ func (f *HostsFile) Upsert(h Host) {
 	f.Hosts = append(f.Hosts, h)
 }
 
-// Remove deletes a host; returns false if absent.
+// Remove deletes a host and its policy rule; returns false if absent.
 func (f *HostsFile) Remove(name string) bool {
 	for i := range f.Hosts {
 		if f.Hosts[i].Name == name {
 			f.Hosts = append(f.Hosts[:i], f.Hosts[i+1:]...)
+			if f.Policy != nil {
+				delete(f.Policy.Hosts, name)
+			}
 			return true
 		}
 	}
@@ -254,7 +258,7 @@ func (f *HostsFile) Remove(name string) bool {
 }
 
 // Replace stores h in place of the host called old (h may carry a new name)
-// and points hosts that jumped via old at the new name.
+// and points hosts that jumped via old and its policy rule at the new name.
 func (f *HostsFile) Replace(old string, h Host) error {
 	p := f.Find(old)
 	if p == nil {
@@ -280,6 +284,12 @@ func (f *HostsFile) Replace(old string, h Host) error {
 		}
 		if h.Jump == old {
 			h.Jump = h.Name
+		}
+		if f.Policy != nil {
+			if r, ok := f.Policy.Hosts[old]; ok {
+				delete(f.Policy.Hosts, old)
+				f.Policy.Hosts[h.Name] = r
+			}
 		}
 	}
 	*p = h
