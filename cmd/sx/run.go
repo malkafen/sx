@@ -543,10 +543,11 @@ func (o *runOptions) runPrepared(jobs []app.Prepared, input []byte, stdin io.Rea
 			r.outData, r.errData = nil, nil
 		}
 	}
-	ctx, stop := runner.SignalContext()
+	ctx, stdout, stderr, stop := runContext(stdout, stderr)
+	defer stop()
 	results := runAll(ctx, jobs, input, stdin, o.parallel, int64(o.maxOut), o.mode, capture, o.diff, o.sel.Active(), emit, stdout, stderr)
-	interrupted := ctx.Err() != nil
-	stop()
+	pipeErr := closedPipe(ctx)
+	interrupted := ctx.Err() != nil && pipeErr == nil
 	shown := results
 	if o.mode.onlyFailed && (o.asJSON || o.diff) {
 		shown = slices.DeleteFunc(slices.Clone(results), func(r runResult) bool { return r.Exit == 0 })
@@ -563,6 +564,7 @@ func (o *runOptions) runPrepared(jobs []app.Prepared, input []byte, stdin io.Rea
 			emitErr = r.writeErr
 		}
 	}
+	emitErr = cmp.Or(emitErr, pipeErr)
 	code := 0
 	if emitErr != nil {
 		fmt.Fprintln(stderr, "sx:", emitErr)

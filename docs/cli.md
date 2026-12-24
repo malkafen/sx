@@ -161,6 +161,9 @@ exits 64 before connecting. For a group literally named `--dry-run`, use
   `sx: 2 of 5 hosts failed: web2 (exit 3), db1 (exit 255)` on stderr; 2 when nothing ran.
   If sx cannot write group output, for example on a full disk, the commands still run to
   completion, then sx prints the error and exits 1.
+- When the reader of a pipe goes away, as in `sx run … | head -1`, the next write to it stops the
+  run: ssh gets SIGTERM, then SIGKILL 2 seconds later, no further hosts start, and sx prints
+  the error and exits 1. A remote command may go on running on the host.
 - After SIGINT (Ctrl+C), SIGTERM or SIGHUP `sx run` starts no further hosts. Running ssh processes
   get the same signal, then SIGKILL 2 seconds later. A group exits 1 and lists the hosts that
   never started as `web2 (not run)`; in JSON they have `"exit": 2` and `"error_kind": "not_run"`.
