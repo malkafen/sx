@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"crypto/sha256"
 	"errors"
 	"flag"
@@ -88,6 +89,7 @@ type runResult struct {
 	outHash, errHash [sha256.Size]byte
 	outData          *outputChunks
 	errData          *outputChunks
+	writeErr         error
 }
 
 // timeoutFlag is a duration given as seconds (30) or with a unit (90s, 5m).
@@ -551,11 +553,20 @@ func (o *runOptions) runPrepared(jobs []app.Prepared, input []byte, stdin io.Rea
 	} else if o.asJSON {
 		emitErr = writeJSONResults(stdout, shown)
 	}
+	for _, r := range results {
+		if emitErr == nil {
+			emitErr = r.writeErr
+		}
+	}
+	code := 0
 	if emitErr != nil {
 		fmt.Fprintln(stderr, "sx:", emitErr)
-		return 1
+		code = 1
 	}
 	if !o.sel.Active() {
+		if code != 0 {
+			return code
+		}
 		return results[0].Exit
 	}
 	var failed []string
@@ -568,7 +579,7 @@ func (o *runOptions) runPrepared(jobs []app.Prepared, input []byte, stdin io.Rea
 		}
 	}
 	if len(failed) == 0 {
-		return 0
+		return code
 	}
 	if !o.asJSON && !o.ndjson && !o.diff && !o.mode.summary {
 		fmt.Fprintf(stderr, "sx: %d of %d hosts failed: %s\n", len(failed), len(results), strings.Join(failed, ", "))
@@ -776,6 +787,9 @@ func runAll(jobs []app.Prepared, input []byte, stdin io.Reader, parallel int, ma
 			if err != nil && !capture {
 				fmt.Fprintf(errOut, "sx: %s\n", r.Error)
 			}
+			if po != nil {
+				r.writeErr = cmp.Or(po.err, pe.err)
+			}
 			if mode.onlyFailed && r.Exit == 0 {
 				r.outData, r.errData = nil, nil
 			} else if emit != nil {
@@ -788,13 +802,15 @@ func runAll(jobs []app.Prepared, input []byte, stdin io.Reader, parallel int, ma
 }
 
 // lineWriter writes whole lines with a prefix; lines of several writers
-// sharing mu do not mix.
+// sharing mu do not mix. Write never fails, since an error would stop the
+// remote command; err keeps the first one.
 type lineWriter struct {
 	mu    *sync.Mutex
 	w     io.Writer
 	pfx   string
 	buf   []byte
 	split bool
+	err   error
 }
 
 func (l *lineWriter) Write(p []byte) (int, error) {
@@ -835,7 +851,8 @@ func (l *lineWriter) emit(line []byte) {
 func (l *lineWriter) emitChunk(line []byte) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	fmt.Fprintf(l.w, "%s%s\n", l.pfx, line)
+	_, err := fmt.Fprintf(l.w, "%s%s\n", l.pfx, line)
+	l.err = cmp.Or(l.err, err)
 }
 
 func (l *lineWriter) flush() {

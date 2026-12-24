@@ -58,7 +58,10 @@ func listHosts(t, filter string, asJSON bool, stdout, stderr io.Writer) int {
 	}
 	w.Flush()
 	for _, l := range strings.Split(strings.TrimSuffix(b.String(), "\n"), "\n") {
-		fmt.Fprintln(stdout, strings.TrimRight(l, " "))
+		if _, err := fmt.Fprintln(stdout, strings.TrimRight(l, " ")); err != nil {
+			fmt.Fprintln(stderr, "sx:", err)
+			return 1
+		}
 	}
 	return 0
 }

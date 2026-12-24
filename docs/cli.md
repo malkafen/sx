@@ -159,6 +159,8 @@ exits 64 before connecting. For a group literally named `--dry-run`, use
   failures after launch still produce per-host results. Lines longer than 64 KiB are split.
 - Exit code: the command's for one host; for a group 0 when every host exited 0, else 1 with
   `sx: 2 of 5 hosts failed: web2 (exit 3), db1 (exit 255)` on stderr; 2 when nothing ran.
+  If sx cannot write group output, for example on a full disk, the commands still run to
+  completion, then sx prints the error and exits 1.
 - `--json` prints the results after all hosts are done, in the order of the names.
   `--ndjson` prints each result on one line as soon as its host is done, in the order they
   finish, so a slow host does not hold back the others; the exit code is the same. stdout and
@@ -316,7 +318,7 @@ Hosts are sorted by name, with the best matches first when filtering.
 The table has `NAME ADDRESS JUMP GROUPS NOTE`. `--json` gives an array
 of objects with `tenant`, `alias` (the `ssh_config` alias, so `ssh lab.web1` works too),
 `address`, `name`, `host`, `port`, `user`, `identity`, `jump`, `auth`, `groups`, `note`,
-`options` and `last_used`. Passwords are never printed.
+`options` and `last_used`. Passwords are never printed. A failed write exits 1.
 
 To list only hosts in the group named exactly `prod`, check the `groups` array with `jq`.
 
