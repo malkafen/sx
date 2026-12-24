@@ -13,6 +13,8 @@ history.
 ### Fixed
 
 - Keep the first `HostName`, `User` and `Port` in each imported SSH host block, as OpenSSH does.
+- Keep explicit addresses from taking settings of a saved host with the same name. Names that are IP addresses no longer get a short SSH alias.
+- Resolve saved host names in `-J` lists such as `gate,inner` in the current tenant, also in `--dry-run`.
 - Reject port 0 in explicit addresses before connecting or showing a preview.
 - Write multi-argument SSH options such as `IPQoS: "af21 cs1"` as separate arguments, so one host cannot break all connections.
 - Preserve literal `#` in `SetEnv` values and single paths with spaces in `UserKnownHostsFile`.

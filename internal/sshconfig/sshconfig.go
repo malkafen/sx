@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"sort"
@@ -78,8 +79,13 @@ func rootedPaths(args []string) bool {
 }
 
 // Generate renders ssh_config for all tenants. Short aliases are added only for
-// names that are unique across tenants and do not match a qualified alias.
+// names that are unique across tenants, do not match a qualified alias and are
+// not IP addresses.
 func Generate(all map[string]*config.HostsFile) []byte {
+	return generate(all, shortAliases(all))
+}
+
+func shortAliases(all map[string]*config.HostsFile) map[string]bool {
 	count := map[string]int{}
 	for t, f := range all {
 		for _, h := range f.Hosts {
@@ -87,6 +93,18 @@ func Generate(all map[string]*config.HostsFile) []byte {
 			count[config.Alias(t, h.Name)]++
 		}
 	}
+	short := map[string]bool{}
+	for _, f := range all {
+		for _, h := range f.Hosts {
+			if _, err := netip.ParseAddr(h.Name); err != nil && count[h.Name] == 1 {
+				short[h.Name] = true
+			}
+		}
+	}
+	return short
+}
+
+func generate(all map[string]*config.HostsFile, short map[string]bool) []byte {
 	tenants := make([]string, 0, len(all))
 	for t := range all {
 		tenants = append(tenants, t)
@@ -103,7 +121,7 @@ func Generate(all map[string]*config.HostsFile) []byte {
 		for _, raw := range hosts {
 			h := f.ResolveHost(raw)
 			names := config.Alias(t, h.Name)
-			if count[h.Name] == 1 {
+			if short[h.Name] {
 				names += " " + h.Name
 			}
 			fmt.Fprintf(&b, "\nHost %s\n", names)
@@ -210,16 +228,98 @@ func syncHosts(all map[string]*config.HostsFile) error {
 	return nil
 }
 
+// SystemConfig is OpenSSH's system-wide configuration; replaced in tests.
+var SystemConfig = "/etc/ssh/ssh_config"
+
+// ExplicitConfig writes a private configuration for connecting to literal
+// addresses: the one ssh would use, but without the short aliases equal to
+// them. The caller calls remove when ssh has exited. The path is "" when no
+// address matches a short alias, so the usual configuration is safe.
+func ExplicitConfig(addresses []string) (path string, remove func(), err error) {
+	all := map[string]*config.HostsFile{}
+	if err := syncHosts(all); err != nil && !errors.Is(err, ErrBrokenTenants) {
+		return "", nil, err
+	}
+	short := shortAliases(all)
+	n := len(short)
+	for _, a := range addresses {
+		delete(short, a)
+		// With CanonicalizeHostname or Match final ssh matches again in lower case.
+		delete(short, strings.ToLower(a))
+	}
+	if len(short) == n {
+		return "", nil, nil
+	}
+	if err := fsutil.EnsureDir(paths.RuntimeDir()); err != nil {
+		return "", nil, err
+	}
+	dir, err := os.MkdirTemp(paths.RuntimeDir(), "ssh-config-")
+	if err != nil {
+		return "", nil, err
+	}
+	remove = func() { os.RemoveAll(dir) }
+	if path, err = writeExplicit(dir, generate(all, short)); err != nil {
+		remove()
+		return "", nil, err
+	}
+	return path, remove, nil
+}
+
+func writeExplicit(dir string, aliases []byte) (string, error) {
+	generated := filepath.Join(dir, "aliases")
+	if err := os.WriteFile(generated, aliases, 0o600); err != nil {
+		return "", err
+	}
+	if !HasInclude() {
+		return generated, nil
+	}
+	user, err := os.ReadFile(paths.UserSSHConfig())
+	if err != nil {
+		return "", err
+	}
+	lines := strings.Split(string(user), "\n")
+	for i, l := range lines {
+		lines[i], _ = replaceInclude(l, generated)
+	}
+	// ssh -F skips the system-wide file. Host * ends the last block of the user's file.
+	lines = append(lines, "Host *", "Include "+q(SystemConfig), "")
+	path := filepath.Join(dir, "config")
+	return path, os.WriteFile(path, []byte(strings.Join(lines, "\n")), 0o600)
+}
+
 // IncludeLine is the line added to ~/.ssh/config.
 func IncludeLine() string { return "Include " + paths.Tilde(paths.GeneratedSSHConfig()) }
 
 func isOurInclude(line string) bool {
-	f := strings.Fields(line)
-	if len(f) != 2 || !strings.EqualFold(f[0], "include") {
-		return false
+	_, ok := replaceInclude(line, "")
+	return ok
+}
+
+// replaceInclude puts path in place of sx's file in an Include line, or drops
+// the file if path is "". ok is false if the line does not include sx's file.
+func replaceInclude(line, path string) (out string, ok bool) {
+	key, raw := splitKV(strings.TrimSpace(line))
+	if !strings.EqualFold(key, "include") {
+		return line, false
 	}
-	p := strings.Trim(f[1], `"`)
-	return paths.Expand(p) == paths.GeneratedSSHConfig()
+	var args []string
+	for _, arg := range configArgs(raw, true) {
+		if paths.Expand(arg) != paths.GeneratedSSHConfig() {
+			args = append(args, arg)
+			continue
+		}
+		ok = true
+		if path != "" {
+			args = append(args, path)
+		}
+	}
+	if !ok {
+		return line, false
+	}
+	if len(args) == 0 {
+		return "", true
+	}
+	return "Include " + joinArgs(args, `"`, false), true
 }
 
 // HasInclude reports whether ~/.ssh/config includes sx's file.
@@ -229,7 +329,7 @@ func HasInclude() bool {
 		return false
 	}
 	for _, l := range strings.Split(string(b), "\n") {
-		if isOurInclude(strings.TrimSpace(l)) {
+		if isOurInclude(l) {
 			return true
 		}
 	}
@@ -292,7 +392,11 @@ func RemoveInclude() error {
 		if strings.HasPrefix(l, "# Added by sx:") {
 			continue
 		}
-		if isOurInclude(strings.TrimSpace(l)) {
+		if rest, ok := replaceInclude(l, ""); ok {
+			if rest != "" {
+				out = append(out, rest)
+				continue
+			}
 			if i+1 < len(lines) && strings.TrimSpace(lines[i+1]) == "" {
 				i++
 			}

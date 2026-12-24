@@ -455,6 +455,11 @@ for saved routes. The TUI saves new addresses on login. Non-TUI commands never a
   as its own host (reusing a compatible one) and linked as `jump`; a multi-hop list (`a,b`) is
   passed through but not saved, with a warning in the status line; an ad-hoc address without
   a tenant jump runs without `-F` (the user's `~/.ssh/config` applies).
+- Tenant host names in a multi-hop list are replaced with their aliases too.
+- A literal destination or `-J` address equal to a short alias gets `-F` with the same
+  configuration minus that alias (`sshconfig.ExplicitConfig`), so the route matches the
+  preview. The files are private to the session and removed when ssh exits. Includes of
+  the generated file through a glob or another file are not covered.
 
 ## Principles
 
@@ -486,7 +491,8 @@ Use [the config validators](internal/config/config.go) for tenant and host names
   `~/.local/state/sx/default` are renamed to `global` and `current` is updated. After that
   `default` is an ordinary name.
 - Reserve qualified SSH aliases before offering short names. A short name must
-  be unique across tenants and must not collide with a qualified alias.
+  be unique across tenants, must not collide with a qualified alias and must not be
+  an IP address.
 
 ## Connection presets
 

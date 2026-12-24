@@ -75,6 +75,20 @@ func BaseArgs() ([]string, error) {
 	return []string{"-F", paths.GeneratedSSHConfig()}, nil
 }
 
+// ExplicitArgs replaces base when one of the literal addresses would match a
+// short alias in the configuration base selects. Call remove after ssh exits:
+// its ProxyJump child reads the configuration too.
+func ExplicitArgs(base, addresses []string) (args []string, remove func(), err error) {
+	if len(addresses) == 0 || len(base) == 0 && !sshconfig.HasInclude() {
+		return base, func() {}, nil
+	}
+	path, remove, err := sshconfig.ExplicitConfig(addresses)
+	if err != nil || path == "" {
+		return base, func() {}, err
+	}
+	return []string{"-F", path}, remove, nil
+}
+
 // Effective returns user and hostname ssh will use for alias (ssh -G).
 func Effective(base []string, alias string) (user, host string, err error) {
 	args := append(append([]string{}, base...), "-G", alias)
