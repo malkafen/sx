@@ -71,6 +71,21 @@ unlocks the vault once for both hosts.
 Askpass uses a private runtime directory, falling back to the system temporary directory
 when the socket path is too long.
 
+## Tenant and host names
+
+A tenant name has 1 to 32 characters. Start with a lowercase ASCII letter or a digit.
+The remaining characters can also include hyphens.
+
+A saved host name has 1 to 63 characters. Use ASCII letters, digits, underscores,
+hyphens and dots. A dot cannot be the first character. Names are case-sensitive.
+
+When sx saves a new address after login, it starts with the requested name (`-n`)
+or the host address. For an address with an explicit port other than 22, it appends
+the port to the address, as in `web.example.com-2222`. It replaces each run of
+unsupported characters with a hyphen, trims leading and trailing dots and hyphens,
+and falls back to `host` if nothing remains. It keeps the first 56 characters of
+this base. If the name is taken in the tenant, sx adds `-2`, `-3` and so on until it finds a free name.
+
 ## Importing jump hosts
 
 When importing `~/.ssh/config` with ctrl+x, a `ProxyJump` can name a host already

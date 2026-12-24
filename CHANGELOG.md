@@ -6,6 +6,10 @@ history.
 
 ## [Unreleased]
 
+### Documentation
+
+- Document tenant and host name limits and how sx names new connections.
+
 ### Fixed
 
 - Keep the first `HostName`, `User` and `Port` in each imported SSH host block, as OpenSSH does.
