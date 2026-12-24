@@ -50,9 +50,16 @@ refreshes all aliases. If sx cannot update the file, listing exits 2 before prin
 hosts. A tenant with an invalid `hosts.yaml` is omitted until fixed. Other tenants
 remain available. `sx run --dry-run` leaves the generated file untouched.
 The generated alias `lab.web` always refers to `web` in tenant `lab` when that host
-exists. A short alias is available only if it is unique across tenants and does
-not match a qualified alias. For a host named `lab.web` in tenant `ops`, use
-`ssh ops.lab.web`.
+exists. A short alias is available only if it is unique across tenants, does
+not match a qualified alias and is not an IP address. For a host named `lab.web` in
+tenant `ops`, use `ssh ops.lab.web`. For a host named `192.0.2.10` in `lab`, use
+`ssh lab.192.0.2.10`.
+An address given to sx, such as `user@db.example`, or an address after `-J` never
+matches a short alias. If one has the same name, sx runs ssh with a private copy of
+your configuration without that alias and removes the copy when ssh exits. This works
+when `~/.ssh/config` itself includes `~/.config/sx/ssh_config` by its path. An include
+through a glob or another file is not covered.
+In a list such as `-J gate,user@gw.example`, `gate` is the saved host of the current tenant.
 When importing `~/.ssh/config` with ctrl+x, sx ignores trailing comments such as
 `# custom` in `Port 2222 # custom`. A `#` inside a word or quoted path stays part of the value.
 Adding the `Include` (ctrl+x) backs up `~/.ssh/config` first; when it is a symlink (e.g.

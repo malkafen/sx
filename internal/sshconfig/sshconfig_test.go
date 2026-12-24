@@ -103,6 +103,7 @@ func TestGenerateReservesTenantAliases(t *testing.T) {
 		"a": {Hosts: []config.Host{
 			{Name: "lab.web", Host: "192.0.2.1"},
 			{Name: "db.example.com", Host: "192.0.2.2"},
+			{Name: "192.0.2.4", Host: "192.0.2.4"},
 		}},
 		"lab": {Hosts: []config.Host{{Name: "web", Host: "192.0.2.3"}}},
 	}
@@ -111,6 +112,7 @@ func TestGenerateReservesTenantAliases(t *testing.T) {
 		"Host a.lab.web\n  HostName 192.0.2.1\n",
 		"Host lab.web web\n  HostName 192.0.2.3\n",
 		"Host a.db.example.com db.example.com\n",
+		"Host a.192.0.2.4\n",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("missing %q in\n%s", want, out)
@@ -260,6 +262,48 @@ func TestInclude(t *testing.T) {
 	b, _ = os.ReadFile(cfg)
 	if HasInclude() || !strings.Contains(string(b), "Host x") {
 		t.Fatalf("after remove:\n%s", b)
+	}
+}
+
+func TestIncludeForms(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
+	cfg := filepath.Join(home, ".ssh", "config")
+	if err := os.Mkdir(filepath.Dir(cfg), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	const ours = "~/.config/sx/ssh_config"
+	for _, tc := range []struct {
+		line     string
+		ours     bool
+		replaced string
+	}{
+		{"Include " + ours, true, "Include /p"},
+		{"  include=\"" + ours + "\" # hosts of sx", true, "Include /p"},
+		{"Include work " + ours + " \"my hosts\"", true, `Include work /p "my hosts"`},
+		{"Include work # " + ours, false, "Include work # " + ours},
+		{"# Include " + ours, false, "# Include " + ours},
+	} {
+		if got, ok := replaceInclude(tc.line, "/p"); ok != tc.ours || got != tc.replaced {
+			t.Errorf("%q: %q, %v", tc.line, got, ok)
+		}
+		if err := os.WriteFile(cfg, []byte(tc.line+"\nHost x\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if HasInclude() != tc.ours {
+			t.Errorf("%q: HasInclude is %v", tc.line, !tc.ours)
+		}
+	}
+
+	if err := os.WriteFile(cfg, []byte("Include work "+ours+"\nHost x\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := RemoveInclude(); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(cfg); string(b) != "Include work\nHost x\n" {
+		t.Errorf("after remove:\n%s", b)
 	}
 }
 

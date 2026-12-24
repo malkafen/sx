@@ -156,8 +156,10 @@ type adhoc struct {
 	port       int
 	dest       string // ssh destination: [user@]host, no port or brackets
 	identity   string
-	jump       string // tenant host name
-	foreignJmp string // raw -J value that is not a tenant host
+	jump       string   // tenant host name
+	foreignJmp string   // raw -J value that is not a tenant host
+	listAlias  bool     // foreignJmp is a list that names a tenant host
+	literal    []string // hosts of foreignJmp that ssh gets as addresses
 }
 
 // Result describes a finished connection.
@@ -270,6 +272,7 @@ type Session struct {
 	addr         *adhoc
 	chain        []*config.Host
 	rawJump      string
+	literal      []string // hosts ssh gets as addresses, not aliases
 	base         []string
 	opts         []string
 	command      []string
@@ -363,6 +366,7 @@ func prepare(r Request, f *config.HostsFile, baseArgs func() ([]string, error)) 
 	}
 	var extra config.Preset
 	var jump string
+	var listAlias bool
 	saved := f.Find(r.Target)
 	if saved == nil && strings.HasPrefix(r.Target, "-") {
 		return nil, fmt.Errorf("invalid target %q", r.Target)
@@ -377,7 +381,7 @@ func prepare(r Request, f *config.HostsFile, baseArgs func() ([]string, error)) 
 		if err != nil {
 			return nil, err
 		}
-		s.rawJump = flags.foreignJmp
+		s.rawJump, s.literal = flags.foreignJmp, flags.literal
 		extra = flags.missing(preset)
 		base := f.ResolveHost(*saved)
 		h := flags.rawHost().Settings().Apply(extra.Apply(base))
@@ -409,7 +413,7 @@ func prepare(r Request, f *config.HostsFile, baseArgs func() ([]string, error)) 
 			jump = c.Jump
 		} else {
 			s.addr = a
-			s.rawJump = a.foreignJmp
+			s.rawJump, s.literal, listAlias = a.foreignJmp, append(a.literal, a.host), a.listAlias
 			h := f.ResolveHost(a.rawHost())
 			jump = h.Jump
 			extra = a.missing(h.Settings())
@@ -427,7 +431,7 @@ func prepare(r Request, f *config.HostsFile, baseArgs func() ([]string, error)) 
 		}
 		s.chain = append(s.chain, chain...)
 	}
-	if s.Host != "" || jump != "" {
+	if s.Host != "" || jump != "" || listAlias {
 		if s.base, err = baseArgs(); err != nil {
 			return nil, err
 		}
@@ -527,13 +531,22 @@ func (s *Session) Start(rows, cols int) error {
 		return s.startLocal(rows, cols)
 	}
 
+	base, removeConfig, err := runner.ExplicitArgs(s.base, s.literal)
+	if err != nil {
+		return err
+	}
+	defer func() {
+		if s.proc == nil {
+			removeConfig()
+		}
+	}()
 	dest := append(append([]string{}, s.opts...), "--", s.dest())
-	args := append([]string{}, s.base...)
+	args := append([]string{}, base...)
 	// One ssh -G covers all: whether a ControlMaster would be reused (so
 	// login cannot be observed) and whether some ConnectTimeout or
 	// ServerAliveInterval already applies, so sx adds its defaults only when
 	// nothing else set them.
-	info, ok := runner.ProbeG(context.Background(), SSHProg, append(append([]string{}, s.base...), dest...))
+	info, ok := runner.ProbeG(context.Background(), SSHProg, append(append([]string{}, base...), dest...))
 	var logPath string
 	if s.watch {
 		p, err := newLogFile()
@@ -613,6 +626,7 @@ func (s *Session) Start(rows, cols int) error {
 		if s.ownMux {
 			os.Remove(s.mux)
 		}
+		removeConfig()
 		close(s.exited)
 		s.events <- Event{Exited: true}
 	}()
@@ -696,7 +710,12 @@ func (s *Session) Run(ctx context.Context, stdin io.Reader, stdout, stderr io.Wr
 		ctx, cancel = context.WithTimeout(ctx, s.Timeout)
 		defer cancel()
 	}
-	args := append(s.timeout(ctx, dest), dest...)
+	base, removeConfig, err := runner.ExplicitArgs(s.base, s.literal)
+	if err != nil {
+		return 1, err
+	}
+	defer removeConfig()
+	args := append(s.timeout(ctx, base, dest), dest...)
 	return s.exec(ctx, SSHProg, "ssh", append(args, s.command...), stdin, stdout, stderr, interactive)
 }
 
@@ -712,15 +731,20 @@ func (s *Session) Copy(args []string, stdout, stderr io.Writer, interactive bool
 	dest := append(slices.Clone(s.opts), s.dest())
 	ctx, stop := runner.SignalContext()
 	defer stop()
-	base := append(s.timeout(ctx, dest), s.opts...)
-	return s.exec(ctx, SCPProg, "scp", append(base, args...), nil, stdout, stderr, interactive)
+	base, removeConfig, err := runner.ExplicitArgs(s.base, s.literal)
+	if err != nil {
+		return 1, err
+	}
+	defer removeConfig()
+	opts := append(s.timeout(ctx, base, dest), s.opts...)
+	return s.exec(ctx, SCPProg, "scp", append(opts, args...), nil, stdout, stderr, interactive)
 }
 
-// timeout is the base arguments plus a ConnectTimeout unless the ssh
-// configuration for dest sets one.
-func (s *Session) timeout(ctx context.Context, dest []string) []string {
-	args := append([]string{}, s.base...)
-	if info, ok := runner.ProbeG(ctx, SSHProg, append(append([]string{}, s.base...), dest...)); ok && !info.ConnectTimeout {
+// timeout is base plus a ConnectTimeout unless the ssh configuration for
+// dest sets one.
+func (s *Session) timeout(ctx context.Context, base, dest []string) []string {
+	args := append([]string{}, base...)
+	if info, ok := runner.ProbeG(ctx, SSHProg, append(append([]string{}, base...), dest...)); ok && !info.ConnectTimeout {
 		args = append(args, "-o", fmt.Sprintf("ConnectTimeout=%d", runner.DefaultConnectTimeout))
 	}
 	return args
@@ -1123,6 +1147,20 @@ func jumpAlias(f *config.HostsFile, t, val string) (alias, name string) {
 	return val, ""
 }
 
+// jumpList returns the -J value to pass to ssh for a foreign address or a
+// list, whose hops can name tenant hosts.
+func (a *adhoc) jumpList(f *config.HostsFile, t, val string) string {
+	hops := strings.Split(val, ",")
+	for i, raw := range hops {
+		if alias, name := jumpAlias(f, t, raw); name != "" {
+			hops[i], a.listAlias = alias, true
+		} else if _, host, _, ok := parseJumpAddr(raw); ok {
+			a.literal = append(a.literal, host)
+		}
+	}
+	return strings.Join(hops, ",")
+}
+
 func (a *adhoc) parseOptions(f *config.HostsFile, t string, opts []string) ([]string, error) {
 	out := make([]string, 0, len(opts)+2)
 	loginSet := false
@@ -1182,6 +1220,7 @@ func (a *adhoc) parseOptions(f *config.HostsFile, t string, opts []string) ([]st
 				a.jump, val = name, alias
 			} else {
 				a.foreignJmp = val
+				val = a.jumpList(f, t, val)
 			}
 		}
 		if flag == 'J' && i == start {
