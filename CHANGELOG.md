@@ -24,6 +24,7 @@ history.
 - Keep all bytes that fit `sx run -M` when malformed UTF-8 follows the limit.
 - Preserve the destination of `RemoteForward` in the generated SSH configuration.
 - Apply the per-host `sx run -T` deadline to the SSH configuration probe and command startup.
+- Report failed writes of `sx run -g` and `sx -l` text output and exit 1.
 
 ## [0.49.0] - 2026-12-20
 
