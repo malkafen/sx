@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"cmp"
+	"context"
 	"crypto/sha256"
 	"errors"
 	"flag"
@@ -68,7 +69,8 @@ Examples:
   sx run -g prod -- 'lsblk --json'    --json for the remote command
 
 Exit: the command's for one host, 124 timed out; in group mode 0 if all exited 0,
-else 1; 2 nothing ran; 64 usage error. Without a terminal ssh questions are refused
+else 1; 2 nothing ran; 64 usage error. SIGINT, SIGTERM or SIGHUP stops ssh and
+starts no further hosts; a group then exits 1. Without a terminal ssh questions are refused
 and the vault master password comes from SX_MASTER.
 `
 
@@ -541,7 +543,10 @@ func (o *runOptions) runPrepared(jobs []app.Prepared, input []byte, stdin io.Rea
 			r.outData, r.errData = nil, nil
 		}
 	}
-	results := runAll(jobs, input, stdin, o.parallel, int64(o.maxOut), o.mode, capture, o.diff, o.sel.Active(), emit, stdout, stderr)
+	ctx, stop := runner.SignalContext()
+	results := runAll(ctx, jobs, input, stdin, o.parallel, int64(o.maxOut), o.mode, capture, o.diff, o.sel.Active(), emit, stdout, stderr)
+	interrupted := ctx.Err() != nil
+	stop()
 	shown := results
 	if o.mode.onlyFailed && (o.asJSON || o.diff) {
 		shown = slices.DeleteFunc(slices.Clone(results), func(r runResult) bool { return r.Exit == 0 })
@@ -574,11 +579,17 @@ func (o *runOptions) runPrepared(jobs []app.Prepared, input []byte, stdin io.Rea
 		switch {
 		case r.TimedOut:
 			failed = append(failed, r.Host+" (timed out)")
+		case r.ErrorKind == errKindNotRun:
+			failed = append(failed, r.Host+" (not run)")
 		case r.Exit != 0:
 			failed = append(failed, fmt.Sprintf("%s (exit %d)", r.Host, r.Exit))
 		}
 	}
 	if len(failed) == 0 {
+		if interrupted {
+			fmt.Fprintln(stderr, "sx: interrupted")
+			return 1
+		}
 		return code
 	}
 	if !o.asJSON && !o.ndjson && !o.diff && !o.mode.summary {
@@ -693,7 +704,7 @@ func runJobs(t, preset string, sel app.Selection, rest, command []string, timeou
 
 func stdinTerminal() bool { return term.IsTerminal(int(os.Stdin.Fd())) }
 
-func runAll(jobs []app.Prepared, input []byte, stdin io.Reader, parallel int, maxOut int64, mode outputMode, capture, diff, prefix bool, emit func(*runResult), stdout, stderr io.Writer) []runResult {
+func runAll(ctx context.Context, jobs []app.Prepared, input []byte, stdin io.Reader, parallel int, maxOut int64, mode outputMode, capture, diff, prefix bool, emit func(*runResult), stdout, stderr io.Writer) []runResult {
 	results := make([]runResult, len(jobs))
 	width := 0
 	for _, j := range jobs {
@@ -746,7 +757,7 @@ func runAll(jobs []app.Prepared, input []byte, stdin io.Reader, parallel int, ma
 			if input != nil {
 				in = bytes.NewReader(input)
 			}
-			code, err := j.Session.Run(in, cout, cerr, false)
+			code, err := j.Session.Run(ctx, in, cout, cerr, false)
 			r.DurationMs = time.Since(start).Milliseconds()
 			c := done()
 			if diff {
@@ -778,6 +789,9 @@ func runAll(jobs []app.Prepared, input []byte, stdin io.Reader, parallel int, ma
 			} else if err != nil {
 				r.Exit, r.Error = exitNotRun, err.Error()
 				r.ErrorKind, r.Stage = "local_error", "run"
+				if errors.Is(err, runner.ErrNotRun) {
+					r.ErrorKind = errKindNotRun
+				}
 			} else if code == 255 {
 				r.ErrorKind, r.Stage = "ssh_or_remote_exit", "ssh"
 				r.SSHHint = sshHint(diagnostic.String())

@@ -140,3 +140,41 @@ func TestExecTimeout(t *testing.T) {
 		t.Errorf("in time: exit %d, %v", code, err)
 	}
 }
+
+// TestExecInterrupted checks that Exec stops a program that ignores the signal
+// or leaves a child on its output pipe, and starts nothing after the signal.
+func TestExecInterrupted(t *testing.T) {
+	old := timeoutGrace
+	timeoutGrace = 200 * time.Millisecond
+	t.Cleanup(func() { timeoutGrace = old })
+	for script, want := range map[string]int{
+		"trap '' TERM; echo started; while :; do sleep 0.05; done": 128 + int(syscall.SIGKILL),
+		"echo started; sleep 30 & wait":                            128 + int(syscall.SIGTERM),
+	} {
+		ctx, stop := SignalContext()
+		out := make(chanWriter, 8)
+		go func() {
+			<-out
+			_ = syscall.Kill(os.Getpid(), syscall.SIGTERM)
+		}()
+		start := time.Now()
+		code, err := Exec(ctx, Spec{Prog: "sh", Args: []string{"-c", script}}, nil, out, nil)
+		if code != want || err != nil {
+			t.Errorf("%q: exit %d, %v, want %d", script, code, err, want)
+		}
+		if d := time.Since(start); d > 20*time.Second {
+			t.Errorf("%q: took %s", script, d)
+		}
+		if _, err := Exec(ctx, Spec{Prog: "sh", Args: []string{"-c", "echo again"}}, nil, out, nil); err != ErrNotRun || len(out) != 0 {
+			t.Errorf("after the signal: %v, %d writes", err, len(out))
+		}
+		stop()
+	}
+}
+
+type chanWriter chan struct{}
+
+func (c chanWriter) Write(p []byte) (int, error) {
+	c <- struct{}{}
+	return len(p), nil
+}

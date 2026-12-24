@@ -106,6 +106,9 @@ and [copying files](docs/cli.md#copying-files) for SCP operands.
   worker slot. Share it between the ConnectTimeout probe and the command.
   On timeout terminate ssh, then kill it and close its pipes after the grace
   period. Preserve output already captured.
+- Handle signals once per invocation, after preparation so a master password prompt
+  can still be interrupted. Pass the shared context to every host. Hosts left in the
+  queue take the normal result path without starting ssh.
 - For comparison, hash both complete streams before truncation or
   [output filtering](docs/cli.md#compact-output).
   [Comparison](docs/cli.md#comparing-results) also needs exit, timeout, truncation

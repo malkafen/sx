@@ -40,11 +40,17 @@ func (w *tailWriter) Write(p []byte) (int, error) {
 }
 
 func writeSummary(w io.Writer, results []runResult, asJSON bool) error {
-	failed := []string{}
+	failed, labels, notRun := []string{}, []string{}, []string{}
 	for _, r := range results {
-		if r.Exit != 0 {
-			failed = append(failed, r.Host)
+		if r.Exit == 0 {
+			continue
 		}
+		label := r.Host
+		if r.ErrorKind == errKindNotRun {
+			notRun = append(notRun, r.Host)
+			label += " (not run)"
+		}
+		failed, labels = append(failed, r.Host), append(labels, label)
 	}
 	n := len(results)
 	if asJSON {
@@ -53,11 +59,12 @@ func writeSummary(w io.Writer, results []runResult, asJSON bool) error {
 			Success int      `json:"success"`
 			Failed  int      `json:"failed"`
 			Hosts   []string `json:"failed_hosts"`
-		}{n, n - len(failed), len(failed), failed})
+			NotRun  []string `json:"not_run_hosts,omitempty"`
+		}{n, n - len(failed), len(failed), failed, notRun})
 	}
 	names := ""
 	if len(failed) > 0 {
-		names = ": " + strings.Join(failed, ", ")
+		names = ": " + strings.Join(labels, ", ")
 	}
 	_, err := fmt.Fprintf(w, "%d total, %d succeeded, %d failed%s\n", n, n-len(failed), len(failed), names)
 	return err

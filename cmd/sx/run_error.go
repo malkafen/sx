@@ -11,6 +11,9 @@ import (
 	"github.com/malkafen/sx/internal/config"
 )
 
+// errKindNotRun marks hosts not started because sx was interrupted.
+const errKindNotRun = "not_run"
+
 type runDiagnostics struct {
 	io.Writer
 	json bool
