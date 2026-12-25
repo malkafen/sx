@@ -62,6 +62,7 @@ target or --.
 
 Examples:
   sx run web1 -- uptime
+  sx run --dry-run web1 -J gate,inner -- uptime
   sx run -g web --json --script - < checks.sh
   sx run -g web,db -P 4 -- systemctl is-active nginx
   sx run -g prod --json -- df -h /

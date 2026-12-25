@@ -43,8 +43,8 @@ sx runs it once without the TUI and exits with its code.
       --json         with -l: JSON
   -v, --version      print the version
 
-ssh options go after the target: -l user, -p port, -i key, -J jump,
--o Key=Value.
+Place ssh options such as -l user, -p port, -i key, -J jump[,jump...]
+and -o Key=Value after the target.
 
 Examples:
   sx                                  host list

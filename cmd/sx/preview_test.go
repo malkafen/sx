@@ -112,3 +112,36 @@ func TestExplicitPortZero(t *testing.T) {
 		t.Error("ssh invoked for invalid port")
 	}
 }
+
+func TestJumpListVault(t *testing.T) {
+	marker := emptyTenantSetup(t)
+	f := config.HostsFile{Hosts: []config.Host{
+		{Name: "gate", Host: "192.0.2.1", Auth: "password"},
+		{Name: "inner", Host: "192.0.2.2", Jump: "gate"},
+		{Name: "web", Host: "192.0.2.3"},
+	}}
+	if err := config.SaveHosts("lab", &f); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(paths.VaultFile(), nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	input, err := os.Open(os.DevNull)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer input.Close()
+	oldIn, oldMaster := os.Stdin, masterEnv
+	os.Stdin, masterEnv = input, ""
+	t.Cleanup(func() { os.Stdin, masterEnv = oldIn, oldMaster })
+	for _, prefix := range []string{"", "run ", "run --json ", "run --ndjson "} {
+		var out, stderr bytes.Buffer
+		args := strings.Fields(prefix + "web -J lab.inner,192.0.2.4 -- hostname")
+		if code := run(args, &out, &stderr); code != 2 || out.Len() != 0 || !strings.Contains(stderr.String(), "gate needs") || !strings.Contains(stderr.String(), "SX_MASTER") {
+			t.Errorf("sx %v: exit %d, stdout %q, stderr %q", args, code, out.String(), stderr.String())
+		}
+	}
+	if _, err := os.Stat(marker); !os.IsNotExist(err) {
+		t.Fatal("ssh ran with a locked vault")
+	}
+}

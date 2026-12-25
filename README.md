@@ -124,6 +124,7 @@ sx deploy@10.0.1.15 -p 2222          connect at once; saved after a successful l
 sx -t lab -n web1 deploy@10.0.1.15   save under the name web1
 sx -g prod,web deploy@10.0.1.16      save in the groups prod and web
 sx -t lab db1 -J bastion             through the saved jump host bastion
+sx -t lab db1 -J bastion,inner       use stored passwords for both jumps
 sx -t lab web1 -- uptime             run a command once, no TUI, exit with its code
 sx run --regex 'web[0-9]+' -- uptime  all saved names matching the full pattern
 sx -l -t lab prod                    list the hosts of lab matching "prod"

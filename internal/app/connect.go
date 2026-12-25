@@ -157,10 +157,10 @@ type adhoc struct {
 	port       int
 	dest       string // ssh destination: [user@]host, no port or brackets
 	identity   string
-	jump       string   // tenant host name
-	foreignJmp string   // raw -J value that is not a tenant host
-	listAlias  bool     // foreignJmp is a list that names a tenant host
-	literal    []string // hosts of foreignJmp that ssh gets as addresses
+	jump       string         // tenant host name
+	foreignJmp string         // raw -J value that is not a tenant host
+	jumps      []*config.Host // resolved foreignJmp, nearest to the target first
+	literal    []string       // hosts of foreignJmp that ssh gets as addresses
 }
 
 // Result describes a finished connection.
@@ -272,7 +272,6 @@ type Session struct {
 	NoTTY        bool          // Run: ssh -T, which wins over RequestTTY in ssh_config
 	addr         *adhoc
 	chain        []*config.Host
-	rawJump      string
 	literal      []string // hosts ssh gets as addresses, not aliases
 	base         []string
 	opts         []string
@@ -380,7 +379,6 @@ func prepare(r Request, f *config.HostsFile, baseArgs func() ([]string, error)) 
 	}
 	var extra config.Preset
 	var jump string
-	var listAlias bool
 	saved := f.Find(r.Target)
 	if saved == nil && strings.HasPrefix(r.Target, "-") {
 		return nil, fmt.Errorf("invalid target %q", r.Target)
@@ -395,7 +393,7 @@ func prepare(r Request, f *config.HostsFile, baseArgs func() ([]string, error)) 
 		if err != nil {
 			return nil, err
 		}
-		s.rawJump, s.literal = flags.foreignJmp, flags.literal
+		s.literal = flags.literal
 		extra = flags.missing(preset)
 		base := f.ResolveHost(*saved)
 		h := flags.rawHost().Settings().Apply(extra.Apply(base))
@@ -406,7 +404,7 @@ func prepare(r Request, f *config.HostsFile, baseArgs func() ([]string, error)) 
 			h.Auth = "key"
 			s.changedLogin = true
 		}
-		s.chain = []*config.Host{&h}
+		s.chain = append([]*config.Host{&h}, flags.jumps...)
 		jump = h.Jump
 	} else {
 		a, rest, err := parseAdhoc(f, r.Tenant, r.Target, opts)
@@ -427,7 +425,7 @@ func prepare(r Request, f *config.HostsFile, baseArgs func() ([]string, error)) 
 			jump = c.Jump
 		} else {
 			s.addr = a
-			s.rawJump, s.literal, listAlias = a.foreignJmp, append(a.literal, a.host), a.listAlias
+			s.chain, s.literal = a.jumps, append(a.literal, a.host)
 			h := f.ResolveHost(a.rawHost())
 			jump = h.Jump
 			extra = a.missing(h.Settings())
@@ -445,7 +443,7 @@ func prepare(r Request, f *config.HostsFile, baseArgs func() ([]string, error)) 
 		}
 		s.chain = append(s.chain, chain...)
 	}
-	if s.Host != "" || jump != "" || listAlias {
+	if slices.ContainsFunc(s.chain, func(h *config.Host) bool { return h.Name != "" }) {
 		if s.base, err = baseArgs(); err != nil {
 			return nil, err
 		}
@@ -1178,30 +1176,84 @@ func findCompatible(f *config.HostsFile, a *adhoc) *config.Host {
 	return nil
 }
 
-// jumpAlias returns the -J value to pass to ssh for a tenant host or a saved
-// host at that address, and the name of that host ("" if val names neither).
-func jumpAlias(f *config.HostsFile, t, val string) (alias, name string) {
-	if f.Find(val) != nil {
-		return config.Alias(t, val), val
+func jumpHost(f *config.HostsFile, t, raw string, addr config.Host) (*config.HostsFile, string, config.Host) {
+	if h := f.Find(raw); h != nil {
+		return f, t, f.ResolveHost(*h)
 	}
-	if jh := resolveJumpHost(f, val); jh != nil {
-		return config.Alias(t, jh.Name), jh.Name
-	}
-	return val, ""
-}
-
-// jumpList returns the -J value to pass to ssh for a foreign address or a
-// list, whose hops can name tenant hosts.
-func (a *adhoc) jumpList(f *config.HostsFile, t, val string) string {
-	hops := strings.Split(val, ",")
-	for i, raw := range hops {
-		if alias, name := jumpAlias(f, t, raw); name != "" {
-			hops[i], a.listAlias = alias, true
-		} else if _, host, _, ok := parseJumpAddr(raw); ok {
-			a.literal = append(a.literal, host)
+	tenant, name, ok := strings.Cut(strings.TrimPrefix(addr.Host, "_"), ".")
+	if ok && config.ValidateTenant(tenant) == nil && config.Alias(tenant, name) == addr.Host {
+		hosts := f
+		if tenant != t {
+			// Like ssh_config generation, omit broken tenants.
+			hosts, _ = config.LoadHosts(tenant)
+		}
+		if hosts != nil {
+			if h := hosts.Find(name); h != nil {
+				return hosts, tenant, hosts.ResolveHost(*h)
+			}
 		}
 	}
-	return strings.Join(hops, ",")
+	for _, saved := range f.Hosts {
+		if h := f.ResolveHost(saved); h.HasAddress(addr.User, addr.Host, addr.Port) {
+			return f, t, h
+		}
+	}
+	return f, t, addr
+}
+
+func (a *adhoc) parseJump(f *config.HostsFile, t, val string) (string, error) {
+	hops := strings.Split(val, ",")
+	for i, raw := range slices.Backward(hops) {
+		if i == 0 && raw == "none" && f.Find(raw) == nil {
+			if len(hops) == 1 {
+				a.direct = true
+				return val, nil
+			}
+			continue
+		}
+		user, host, port, err := config.ParseAddress(raw)
+		if err != nil {
+			return "", fmt.Errorf("invalid jump %q", raw)
+		}
+		hosts, tenant, base := jumpHost(f, t, raw, config.Host{Host: host, User: user, Port: port})
+		if base.Name == "" {
+			a.literal = append(a.literal, host)
+			a.jumps = append(a.jumps, &base)
+			if port == 0 && strings.Contains(host, ":") {
+				hops[i] = Addr(&base)
+			}
+			continue
+		}
+		h := config.Preset{User: user, Port: port}.Apply(base)
+		if !base.HasAddress(h.User, h.Host, h.Port) {
+			h.Auth = "key"
+		} else {
+			hops[i] = config.Alias(tenant, h.Name)
+			if len(hops) == 1 && tenant == t {
+				a.jump = h.Name
+				return hops[i], nil
+			}
+		}
+		chain := []*config.Host{&h}
+		// OpenSSH supplies the preceding hops as -J to every hop except the first.
+		if i == 0 && h.Jump != "" {
+			inherited, err := hosts.Chain(h.Jump)
+			if err != nil {
+				return "", err
+			}
+			chain = append(chain, inherited...)
+		}
+		if tenant != t {
+			// Vault lookups use names in the selected tenant only.
+			for _, hop := range chain {
+				hop.Name = config.Alias(tenant, hop.Name)
+				hop.Auth = "key"
+			}
+		}
+		a.jumps = append(a.jumps, chain...)
+	}
+	a.foreignJmp = val
+	return strings.Join(hops, ","), nil
 }
 
 func (a *adhoc) parseOptions(f *config.HostsFile, t string, opts []string) ([]string, error) {
@@ -1257,13 +1309,10 @@ func (a *adhoc) parseOptions(f *config.HostsFile, t string, opts []string) ([]st
 			if a.jump != "" || a.foreignJmp != "" || a.direct {
 				return nil, fmt.Errorf("use -J once")
 			}
-			if val == "none" && f.Find(val) == nil {
-				a.direct = true
-			} else if alias, name := jumpAlias(f, t, val); name != "" {
-				a.jump, val = name, alias
-			} else {
-				a.foreignJmp = val
-				val = a.jumpList(f, t, val)
+			var err error
+			val, err = a.parseJump(f, t, val)
+			if err != nil {
+				return nil, err
 			}
 		}
 		if flag == 'J' && i == start {
@@ -1273,23 +1322,6 @@ func (a *adhoc) parseOptions(f *config.HostsFile, t string, opts []string) ([]st
 		}
 	}
 	return out, nil
-}
-
-// resolveJumpHost returns a saved host at the same address as raw, a
-// single [user@]host[:port] -J value (not a tenant host name); key and jump
-// of that saved host are irrelevant. It returns nil for a multi-hop "a,b"
-// list or anything config.ParseAddress rejects.
-func resolveJumpHost(f *config.HostsFile, raw string) *config.Host {
-	user, host, port, ok := parseJumpAddr(raw)
-	if !ok {
-		return nil
-	}
-	for i := range f.Hosts {
-		if h := f.ResolveHost(f.Hosts[i]); h.HasAddress(user, host, port) {
-			return &f.Hosts[i]
-		}
-	}
-	return nil
 }
 
 // parseJumpAddr parses raw as a single [user@]host[:port] jump address,
