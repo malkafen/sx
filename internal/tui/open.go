@@ -75,18 +75,9 @@ func (m *model) connEnded(c *connecting) tea.Cmd {
 			b.reqs = b.reqs[1:]
 			return m.connect(r)
 		}
-		for len(b.queue) > 0 {
-			p := b.queue[0]
-			b.queue = b.queue[1:]
-			switch {
-			case !p.done || m.tabIndex(p.t) <= 0 || p.t.root.find(p) == nil:
-				b.n--
-			case hostGone(p):
-				p.missing = true
-			default:
-				b.redo = p
-				return m.connect(p.s.Retry())
-			}
+		if p := m.nextReconnect(b); p != nil {
+			b.redo = p
+			return m.connect(p.s.Retry())
 		}
 	}
 	if b.keep {
@@ -98,6 +89,22 @@ func (m *model) connEnded(c *connecting) tea.Cmd {
 	return m.nextOpen()
 }
 
+func (m *model) nextReconnect(b *batch) *pane {
+	for len(b.queue) > 0 {
+		p := b.queue[0]
+		b.queue = b.queue[1:]
+		switch {
+		case !p.done || m.tabIndex(p.t) <= 0 || p.t.root.find(p) == nil:
+			b.n--
+		case hostGone(p):
+			p.missing = true
+		default:
+			return p
+		}
+	}
+	return nil
+}
+
 // batchLabel is "(2/5)" while a batch connects.
 func (m *model) batchLabel() string {
 	if b := m.batch; b != nil && b.n > 1 {
@@ -107,9 +114,28 @@ func (m *model) batchLabel() string {
 }
 
 func (m *model) openPane(c *connecting) tea.Cmd {
+	b := m.batch
+	p := m.attachPane(c, b)
+	if n := m.reconnectNode(b); n != nil {
+		return m.replacePane(b.redo, n, p)
+	}
+	t := m.placePane(p, b)
+	t.focus = p
+	m.switchTab(m.tabIndex(t))
+	m.relayout(t)
+	if g := b.guestTab(); g != nil && g != t && m.tabIndex(g) > 0 && len(g.own()) > 0 {
+		m.switchTab(m.tabIndex(g))
+		m.addGuest(g, p)
+	}
+	if b != nil && b.pin {
+		m.pinGuest(p)
+	}
+	return p.watch()
+}
+
+func (m *model) attachPane(c *connecting, b *batch) *pane {
 	p := &pane{s: c.s, c: c, scr: newScreen(m.sessionSize()), gone: make(chan struct{}), shown: make(chan struct{}, 1)}
 	p.scr.osc52 = !m.noOSC52
-	b := m.batch
 	if b != nil && b.redo != nil && b.redo.text != nil {
 		// a restored pane's saved lines go above the new session's output
 		p.scr.resize(b.redo.scr.size())
@@ -119,19 +145,23 @@ func (m *model) openPane(c *connecting) tea.Cmd {
 	for _, k := range c.typed {
 		p.scr.key(k)
 	}
-	if b != nil && b.redo != nil {
-		if old := b.redo; m.tabIndex(old.t) > 0 {
-			if n := old.t.root.find(old); n != nil {
-				return m.replacePane(old, n, p)
-			}
-		}
+	return p
+}
+
+func (m *model) reconnectNode(b *batch) *node {
+	if b == nil || b.redo == nil || m.tabIndex(b.redo.t) <= 0 {
+		return nil
 	}
+	return b.redo.t.root.find(b.redo)
+}
+
+func (m *model) placePane(p *pane, b *batch) *tab {
 	var t *tab
 	if b != nil && b.t != nil && m.tabIndex(b.t) > 0 {
 		t = b.t
 	}
 	if t == nil {
-		tn := c.s.Tenant()
+		tn := p.s.Tenant()
 		t = &tab{name: p.label(), tenant: tn, root: &node{p: p}, num: m.nextTabNum(tn)}
 		p.t = t
 		m.insertTab(t)
@@ -150,17 +180,7 @@ func (m *model) openPane(c *connecting) tea.Cmd {
 		}
 		t.zoom = false
 	}
-	t.focus = p
-	m.switchTab(m.tabIndex(t))
-	m.relayout(t)
-	if g := b.guestTab(); g != nil && g != t && m.tabIndex(g) > 0 && len(g.own()) > 0 {
-		m.switchTab(m.tabIndex(g))
-		m.addGuest(g, p)
-	}
-	if b != nil && b.pin {
-		m.pinGuest(p)
-	}
-	return p.watch()
+	return t
 }
 
 func (b *batch) guestTab() *tab {
@@ -188,26 +208,7 @@ func (m *model) replacePane(old *pane, n *node, p *pane) tea.Cmd {
 	t := old.t
 	here := m.tab() != nil && m.tab().root.find(old) != nil
 	n.p, p.t, p.sync, p.passthrough, p.roams = p, t, old.sync, old.passthrough, old.roams
-	m.shareReplace(old, p)
-	if t.focus == old {
-		t.focus = p
-	}
-	for _, g := range m.tabs {
-		if x := g.root.find(old); g != t && x != nil {
-			x.p = p
-			if g.focus == old {
-				g.focus = p
-			}
-		}
-	}
-	if m.guest == old {
-		m.guest = p
-	}
-	for i, x := range m.pinned {
-		if x == old {
-			m.pinned[i] = p
-		}
-	}
+	m.replacePaneRefs(old, p)
 	close(old.gone)
 	old.scr.close()
 	status, isErr := m.status, m.isErr
@@ -232,4 +233,28 @@ func (m *model) replacePane(old *pane, n *node, p *pane) tea.Cmd {
 		m.relayout(cur)
 	}
 	return tea.Batch(cmd, p.watch())
+}
+
+func (m *model) replacePaneRefs(old, p *pane) {
+	t := old.t
+	m.shareReplace(old, p)
+	if t.focus == old {
+		t.focus = p
+	}
+	for _, g := range m.tabs {
+		if x := g.root.find(old); g != t && x != nil {
+			x.p = p
+			if g.focus == old {
+				g.focus = p
+			}
+		}
+	}
+	if m.guest == old {
+		m.guest = p
+	}
+	for i, x := range m.pinned {
+		if x == old {
+			m.pinned[i] = p
+		}
+	}
 }

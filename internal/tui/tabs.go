@@ -246,20 +246,24 @@ func (m *model) dropTab(t *tab) {
 	}
 	switch {
 	case m.active == i:
-		m.active = m.afterClose(i - 1)
-		m.relayoutShown()
-		m.markSeen()
-		m.last = 0
-		for _, x := range slices.Backward(m.seen[:max(0, len(m.seen)-1)]) {
-			if x.tenant == m.tenant {
-				m.last = m.tabIndex(x)
-				break
-			}
-		}
+		m.showAfterClose(i - 1)
 	case m.active > i:
 		m.active--
 	}
 	m.renumberTabs()
+}
+
+func (m *model) showAfterClose(pos int) {
+	m.active = m.afterClose(pos)
+	m.relayoutShown()
+	m.markSeen()
+	m.last = 0
+	for _, x := range slices.Backward(m.seen[:max(0, len(m.seen)-1)]) {
+		if x.tenant == m.tenant {
+			m.last = m.tabIndex(x)
+			break
+		}
+	}
 }
 
 // renumberTabs numbers the tabs of each tenant 1..n in their order when
