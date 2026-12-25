@@ -31,7 +31,7 @@ Vault master password without a terminal: SX_MASTER.
 `
 
 // remoteRe matches host:path; a host has no slash.
-var remoteRe = regexp.MustCompile(`^([^/:]+):(.*)$`)
+var remoteRe = regexp.MustCompile(`(?s)^([^/:]+):(.*)$`)
 
 func cpSub(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("sx cp", flag.ContinueOnError)

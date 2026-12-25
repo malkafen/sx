@@ -98,6 +98,7 @@ func TestPolicy(t *testing.T) {
 		{"cp -t lab a db1:/tmp/", exitDenied, "db1 deny"},
 		{"cp -t lab prod1:/etc/hosts .", exitDenied, "prod cp none"},
 		{"cp -t lab logs:/var/log/syslog .", 0, ""},
+		{"cp -t lab logs:/var/log/a logs:/var/log/b\nc .", exitDenied, "logs cp, no spaces or shell syntax"},
 		{"cp -t lab logs:/var/log/syslog logs:/etc/shadow .", exitDenied, "logs cp_paths"},
 		{"cp -t lab a logs:/var/log/", exitDenied, "logs cp download"},
 		{"cp -t lab logs:/var/log/a logs:/var/log/b", exitDenied, "logs cp download"},
@@ -109,7 +110,7 @@ func TestPolicy(t *testing.T) {
 		}
 		os.Stdin = in
 		var out, stderr bytes.Buffer
-		code := run(strings.Fields(c.args), &out, &stderr)
+		code := run(strings.Split(c.args, " "), &out, &stderr)
 		in.Close()
 		if code != c.code || !strings.Contains(stderr.String(), c.err) {
 			t.Errorf("sx %s: exit %d, stderr %q; want %d, %q", c.args, code, stderr.String(), c.code, c.err)
