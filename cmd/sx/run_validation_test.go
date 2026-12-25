@@ -32,7 +32,6 @@ func TestRunValidationOrder(t *testing.T) {
 		{"-g web --diff --ndjson", "--diff conflicts with --dry-run and --ndjson"},
 		{"-g web db -- uptime", "-g goes without a target"},
 		{"-g web -- --", "a command is needed after --"},
-		{"db -T 3 -- uptime --json", "-T goes before the target"},
 		{"db -- uptime --json --dry-run", "--json goes before --"},
 	} {
 		t.Run(tc.args, func(t *testing.T) {
@@ -68,5 +67,63 @@ func TestRunJSONWriteFailure(t *testing.T) {
 	code := runSub([]string{"--json", "web1", "--", "uptime"}, closedRunOutput{}, &stderr)
 	if code != 1 || stderr.String() != "sx: io: read/write on closed pipe\n" {
 		t.Fatalf("exit %d, stderr %q", code, stderr.String())
+	}
+}
+
+func TestMisplacedTargetOptions(t *testing.T) {
+	marker := emptyTenantSetup(t)
+	for _, tc := range []struct{ args, flag string }{
+		{"-T5 -- hostname", "-T"},
+		{"-T=5 -- hostname", "-T"},
+		{"-T4 -- hostname", "-T"},
+		{"-T! -- hostname", "-T"},
+		{"-T 5 -- hostname", "-T"},
+		{"-M64k -- hostname", "-M"},
+		{"-M=64k -- hostname", "-M"},
+		{"-M 64k -- hostname", "-M"},
+		{"-i -- -T 30 -- false", "-T"},
+		{"-vi -- -M=1k -- false", "-M"},
+		{"--json -- hostname", "--json"},
+		{"--timeout 5 -- hostname", "--timeout"},
+		{"--unknown -- hostname", "--unknown"},
+		{"--unknown", "--unknown"},
+		{"-T 3 -- uptime --json", "-T"},
+	} {
+		for _, prefix := range []string{"", "run ", "run --dry-run ", "run --json "} {
+			args := strings.Fields(prefix + "web1 " + tc.args)
+			var out, stderr bytes.Buffer
+			code := run(args, &out, &stderr)
+			want := "sx run: " + tc.flag + " goes before the target\n"
+			if prefix == "" {
+				want = "sx: " + tc.flag + " goes before the target in sx run\n"
+			}
+			if code != exitUsage || out.Len() != 0 || stderr.String() != want {
+				t.Errorf("sx %q: exit %d, stdout %q, stderr %q, want exit 64 and %q", args, code, out.String(), stderr.String(), want)
+			}
+		}
+	}
+	if _, err := os.Stat(marker); !os.IsNotExist(err) {
+		t.Fatalf("unexpected ssh invocation: %v", err)
+	}
+}
+
+func TestSSHTargetOptions(t *testing.T) {
+	emptyTenantSetup(t)
+	for _, tc := range []struct{ args, want string }{
+		{"-T -M -Tv -vT -MN -4 -vvv", "-T -M -Tv -vT -MN -4 -vvv"},
+		{"-Tp 22", "-T -p 22"},
+		{"-Ti-T5", "-T -i -T5"},
+		{"-i -T5 -l --", "-i -T5 -l --"},
+		{"-vi --json", "-v -i --json"},
+		{"-i -T", "-i -T"},
+	} {
+		for _, prefix := range []string{"", "run "} {
+			args := strings.Fields(prefix + "web1 " + tc.args + " -- echo -T5 --unknown")
+			var out, stderr bytes.Buffer
+			code := run(args, &out, &stderr)
+			if code != 0 || !strings.Contains(out.String(), tc.want) || !strings.HasSuffix(out.String(), "echo -T5 --unknown\n") {
+				t.Errorf("sx %q: exit %d, stdout %q, stderr %q", args, code, out.String(), stderr.String())
+			}
+		}
 	}
 }

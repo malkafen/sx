@@ -78,7 +78,7 @@ func TestEmptyCommandTarget(t *testing.T) {
 	}
 }
 
-func TestHasCommand(t *testing.T) {
+func TestTargetCommand(t *testing.T) {
 	for _, c := range []struct {
 		args []string
 		want bool
@@ -87,9 +87,14 @@ func TestHasCommand(t *testing.T) {
 		{[]string{"-p", "2222"}, false},
 		{[]string{"--", "uptime"}, true},
 		{[]string{"-J", "bastion", "uptime"}, true},
+		{[]string{"-o", "--x", "--", "uptime"}, true},
+		{[]string{"-l", "--"}, false},
+		{[]string{"-i", "-T", "uptime"}, true},
+		{[]string{"echo", "-T", "5"}, true},
 	} {
-		if got := hasCommand(c.args); got != c.want {
-			t.Errorf("hasCommand(%q) = %v", c.args, got)
+		cmd, _, misplaced := targetCommand(c.args)
+		if (len(cmd) > 0) != c.want || misplaced != "" {
+			t.Errorf("targetCommand(%q): command %q, misplaced %q", c.args, cmd, misplaced)
 		}
 	}
 }

@@ -44,7 +44,7 @@ sx runs it once without the TUI and exits with its code.
   -v, --version      print the version
 
 ssh options go after the target: -l user, -p port, -i key, -J jump,
--o Key=Value.
+-o Key=Value. Put sx run options before the target: sx run -T 5 web1 -- uptime.
 
 Examples:
   sx                                  host list
@@ -144,13 +144,22 @@ func run(args []string, stdout, stderr io.Writer) int {
 		}
 		return listHosts(t, strings.TrimSpace(filter+" "+strings.Join(rest, " ")), asJSON, stdout, stderr)
 	}
+	command := false
 	if len(rest) > 0 {
-		if msg := commandError(rest[1:]); msg != "" {
-			fmt.Fprintln(stderr, "sx:", msg)
+		cmd, separated, misplaced := targetCommand(rest[1:])
+		command = len(cmd) > 0
+		switch {
+		case misplaced != "":
+			fmt.Fprintf(stderr, "sx: %s goes before the target in sx run\n", misplaced)
+			return exitUsage
+		case command && blankCommand(cmd):
+			fmt.Fprintln(stderr, "sx: the command is empty")
+			return exitUsage
+		case !command && separated:
+			fmt.Fprintln(stderr, "sx: a command is needed after --")
 			return exitUsage
 		}
 	}
-	command := len(rest) > 0 && hasCommand(rest[1:])
 	listFlag := false
 	fs.Visit(func(f *flag.Flag) {
 		switch f.Name {

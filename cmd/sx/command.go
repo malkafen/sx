@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"strings"
 	"time"
 
@@ -38,11 +39,41 @@ const MasterEnv = "SX_MASTER"
 
 var masterEnv string
 
-// hasCommand reports whether the arguments after the target end in a remote
-// command: then sx runs it once without the TUI.
-func hasCommand(args []string) bool {
-	_, cmd := runner.SplitSSHArgs(args)
-	return len(cmd) > 0
+// targetCommand finds the remote command, its optional -- separator and
+// any sx run flag misplaced among the SSH options.
+func targetCommand(args []string) (command []string, separated bool, misplaced string) {
+	opts, command := runner.SplitSSHArgs(args)
+	separated = len(opts)+len(command) < len(args)
+	for i := 0; i < len(opts); i++ {
+		a := opts[i]
+		name, _, _ := strings.Cut(a[1:], "=")
+		if strings.HasPrefix(a, "--") || slices.Contains(runLongFlags, name) {
+			return nil, false, a
+		}
+		if (a[1] == 'T' || a[1] == 'M') && hasRunValue(args[i:]) {
+			return nil, false, a[:2]
+		}
+		if runner.TakesArg(a) {
+			i++
+		}
+	}
+	return command, separated, ""
+}
+
+func hasRunValue(args []string) bool {
+	a := args[0]
+	if len(a) == 2 {
+		return len(args) > 1 && !strings.HasPrefix(args[1], "-")
+	}
+	// Even -M64k is a valid SSH cluster. Reserve digits immediately after
+	// -T and -M for values so a timeout or output limit cannot silently vanish.
+	if a[2] >= '0' && a[2] <= '9' {
+		return true
+	}
+	if j := runner.ArgOption(a); j > 0 {
+		a = a[:j]
+	}
+	return strings.TrimLeft(a[2:], "46AaCfGgKkMNnqsTtVvXxYy") != ""
 }
 
 // blankCommand reports whether the remote command cmd is empty or only
@@ -50,20 +81,6 @@ func hasCommand(args []string) bool {
 // stdin, so sx must not pass one on.
 func blankCommand(cmd []string) bool {
 	return strings.TrimSpace(strings.Join(cmd, "")) == ""
-}
-
-// commandError checks the arguments after the target: a -- that ends the
-// ssh options needs a command after it, and the command must not be blank.
-// An operand of an ssh option, as in -l --, is not a separator.
-func commandError(args []string) string {
-	opts, cmd := runner.SplitSSHArgs(args)
-	switch {
-	case len(cmd) > 0 && blankCommand(cmd):
-		return "the command is empty"
-	case len(cmd) == 0 && len(opts) < len(args):
-		return "a command is needed after --"
-	}
-	return ""
 }
 
 func runCommand(t, preset, target string, args []string, timeout time.Duration, maxOut int64, stdout, stderr io.Writer) int {

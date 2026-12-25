@@ -33,7 +33,7 @@ const runUsage = `usage: sx run [--dry-run] [-t tenant] [--preset name] [--json|
 
 Runs a command without the TUI on one host or, in parallel, on the hosts of
 groups; group lines start with "host | ". Options of sx run go before the
-target or --.
+target or --. After a target, ssh accepts -T and -M without values.
 
       --only-failed    show only hosts with nonzero exit status
       --summary        show counts and failed host names only
@@ -275,6 +275,17 @@ func runSub(args []string, stdout, stderr io.Writer) int {
 	if msg := o.validate(args); msg != "" {
 		return usageErr(msg)
 	}
+	if !o.sel.Active() && len(o.rest) > 0 {
+		var misplaced string
+		o.command, _, misplaced = targetCommand(o.rest[1:])
+		if misplaced != "" {
+			fmt.Fprintf(stderr, "sx run: %s goes before the target\n", misplaced)
+			return exitUsage
+		}
+	}
+	if msg := o.commandError(); msg != "" {
+		return usageErr(msg)
+	}
 	diag := runDiagnostics{stderr, o.asJSON || o.ndjson}
 	opts := tenantOptions{createGlobal: !o.dryRun, syncMissing: !o.dryRun}
 	t, code := commandTenant(o.tenant, opts, diag)
@@ -483,10 +494,10 @@ func (o *runOptions) validate(args []string) string {
 	if filtered && !o.sel.Active() {
 		return "--and and --exclude need -g, --hosts or --regex"
 	}
-	return o.validateCommand(sep, filtered)
+	return o.validateSelection(sep, filtered)
 }
 
-func (o *runOptions) validateCommand(sep, filtered bool) string {
+func (o *runOptions) validateSelection(sep, filtered bool) string {
 	if o.script {
 		selection := o.sel.Active()
 		if selection && (sep || len(o.rest) != 0) || !selection && len(o.rest) != 1 {
@@ -512,9 +523,11 @@ func (o *runOptions) validateCommand(sep, filtered bool) string {
 			return "-g goes without a target"
 		}
 		o.command = o.rest
-	} else if len(o.rest) > 0 && hasCommand(o.rest[1:]) {
-		o.command = o.rest[1:]
 	}
+	return ""
+}
+
+func (o *runOptions) commandError() string {
 	remote := o.command
 	// A second -- alone is still a missing command, but belongs to ssh otherwise.
 	if o.sel.Active() && len(remote) > 0 && remote[0] == "--" {
@@ -523,21 +536,15 @@ func (o *runOptions) validateCommand(sep, filtered bool) string {
 	if len(remote) == 0 {
 		return "a command is needed after --"
 	}
-	if !o.sel.Active() {
-		var opts []string
-		opts, remote = runner.SplitSSHArgs(o.rest[1:])
-		if f := runFlag(opts, runLongFlags, true); f != "" {
-			return f + " goes before the target"
-		}
-		if f := valueAfterTarget(o.rest[1:]); f != "" {
-			return f + " goes before the target"
-		}
-	}
 	if blankCommand(remote) {
 		return "the command is empty"
 	}
-	if f := runFlag(remote, []string{"json", "ndjson", "dry-run"}, false); f != "" {
-		return f + " goes before --"
+	for _, a := range remote {
+		name, _, _ := strings.Cut(a, "=")
+		switch name {
+		case "--json", "--ndjson", "--dry-run":
+			return a + " goes before --"
+		}
 	}
 	return ""
 }
@@ -618,40 +625,6 @@ func (o *runOptions) runPrepared(ctx context.Context, jobs []app.Prepared, input
 }
 
 var runLongFlags = []string{"only-failed", "summary", "tail", "script", "diff", "dry-run", "json", "ndjson", "tenant", "preset", "groups", "regex", "hosts", "and", "exclude", "parallel", "timeout", "max-output"}
-
-// runShortFlags are options of sx run that are also ssh options without a
-// value; ssh would take their value as the remote command.
-var runShortFlags = []string{"-T", "-M"}
-
-// valueAfterTarget returns the first of runShortFlags among the ssh options
-// args that is followed by a value instead of another option or --.
-func valueAfterTarget(args []string) string {
-	for i, a := range args {
-		if a == "--" || i+1 == len(args) {
-			break
-		}
-		if next := args[i+1]; slices.Contains(runShortFlags, a) && next != "--" && !strings.HasPrefix(next, "-") {
-			return a
-		}
-	}
-	return ""
-}
-
-// runFlag returns the first of args that sets one of the flags names of
-// sx run: --name or --name=value, with single also -name.
-func runFlag(args, names []string, single bool) string {
-	for _, a := range args {
-		name, ok := strings.CutPrefix(a, "--")
-		if !ok && single {
-			name, ok = strings.CutPrefix(a, "-")
-		}
-		name, _, _ = strings.Cut(name, "=")
-		if ok && slices.Contains(names, name) {
-			return a
-		}
-	}
-	return ""
-}
 
 type tenantOptions struct {
 	createGlobal bool

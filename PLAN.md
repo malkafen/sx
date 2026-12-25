@@ -88,7 +88,9 @@ and [copying files](docs/cli.md#copying-files) for SCP operands.
   Reject an empty remote command before ssh can start a login shell and read stdin.
 - Preserve the order of validation. The flag parser can swallow a preview flag as
   another option's value or consume the separator. Inspect only the parsed prefix
-  for swallowed flags. Keep SSH options and remote arguments separate.
+  for swallowed flags. Both single-target forms check for misplaced run flags
+  before preview or execution. Skip SSH option values, including a literal `--`,
+  and keep remote arguments separate.
 - Preview and execution share sorted, deduplicated selection. Preview resolves
   routes without generating ssh_config, invoking ssh, reading a script or opening
   the vault. Serialize only explicit route fields.
