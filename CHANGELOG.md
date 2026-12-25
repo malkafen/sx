@@ -23,6 +23,7 @@ history.
 - Reject port 0 in explicit addresses before connecting or showing a preview.
 - Write multi-argument SSH options such as `IPQoS: "af21 cs1"` as separate arguments, so one host cannot break all connections.
 - Preserve literal `#` in `SetEnv` values and single paths with spaces in `UserKnownHostsFile`.
+- Stop commands, copies and listings from switching to `global` when the last tenant cannot be determined. Use `-t` to choose one.
 - Limit peak memory when several sx processes open or save the vault at once.
 - Run hosts in preview order with `sx run -P 1`.
 - Correct the keyboard guide for Ctrl+Y, help during search and the tenant tab.

@@ -17,6 +17,7 @@ All files use the same saved address and jump hosts throughout the copy.
 
       --preset <name>  use a connection preset of this tenant
   -t, --tenant <t>   tenant (default: last used, else global)
+                     required outside the TUI if the last tenant is unavailable
   -r                 copy directories
   -p                 keep times and modes
 
@@ -57,7 +58,7 @@ func cpSub(args []string, stdout, stderr io.Writer) int {
 	if len(ops) < 2 {
 		return usageErr("a source and a target are needed")
 	}
-	t, code := commandTenant(tenant, runDiagnostics{Writer: stderr})
+	t, code := commandTenant(tenant, true, runDiagnostics{Writer: stderr})
 	if code != 0 {
 		return code
 	}

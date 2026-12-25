@@ -21,8 +21,14 @@ not its neighbour), `restore: false`,
 except h, i and m, or with `\` `]` `^` `_` `@` or space. `share_listen: 127.0.0.1:0` sets
 the address the agent's read-only link listens on (see [Unison](tui.md#unison-you-type-the-agent-watches)).
 
-A `config.yaml` that does not parse is reported on stderr in the TUI and console modes and never written over: sx runs
-with the defaults (and does not remember the last tenant) until it is fixed.
+sx remembers the last tenant in `current`. If `config.yaml` or `current` is absent, sx uses
+`global`, even on first start. If the file is unreadable or malformed, the name is invalid
+or the tenant is missing, [commands, copies and listings](cli.md) require `-t` and otherwise
+exit 2. A type error in another setting can produce a warning without changing the tenant.
+
+The TUI falls back to `global` when the last tenant is unavailable. Both the TUI and
+commands with `-t` warn on stderr if `config.yaml` cannot be parsed. sx leaves the broken
+file untouched and cannot save a new last tenant until you fix it.
 
 Commented examples: [config.example.yaml](config.example.yaml) (every key with
 its default) and [hosts.example.yaml](hosts.example.yaml).
