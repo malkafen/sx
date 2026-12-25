@@ -137,6 +137,19 @@ func TestHostKeyPromptPages(t *testing.T) {
 	}
 }
 
+func TestPromptConfirmCancelAbortsBatch(t *testing.T) {
+	c := &connecting{label: "web", asked: map[string]bool{}}
+	m := &model{conn: c}
+	m.askSSH(c, &app.Prompt{Text: "continue?", Kind: app.PromptConfirm})
+	if _, ok := m.ov.(*confirm); !ok {
+		t.Fatalf("overlay %T, want confirm", m.ov)
+	}
+	m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	if !c.aborted {
+		t.Fatal("confirm cancel did not abort the batch")
+	}
+}
+
 func TestPasswordOffersWaitForForm(t *testing.T) {
 	for _, key := range []tea.KeyType{tea.KeyCtrlA, tea.KeyCtrlE} {
 		t.Run(tea.KeyMsg{Type: key}.String(), func(t *testing.T) {
