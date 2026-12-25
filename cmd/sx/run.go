@@ -74,8 +74,9 @@ Examples:
 
 Exit: the command's for one host, 124 timed out; in group mode 0 if all exited 0,
 else 1; 2 nothing ran; 3 denied by policy; 64 usage error.
-SIGINT, SIGTERM or SIGHUP stops ssh and starts no further hosts. A group then
-exits 1. JSON reports interrupted if a signal stops ssh and not_run for queued
+A failed output write gives exit 1 even on timeout. A closed pipe, SIGINT,
+SIGTERM or SIGHUP stops ssh and starts no further hosts. A group then exits 1.
+JSON reports interrupted if a signal stops ssh and not_run for queued
 hosts. The remote command may still be running. Blocked output gets 2 more seconds.
 If a signal cuts output after ssh succeeds, sx exits 1. Buffered results have no
 host deadline. Without a terminal ssh questions are refused and the vault master
@@ -782,7 +783,7 @@ func (o *runOptions) runAll(ctx context.Context, jobs []app.Prepared, input []by
 				po, pe = &lineWriter{mu: &mu, w: h.stdout, pfx: p}, &lineWriter{mu: &mu, w: h.stderr, pfx: p}
 				out, errOut = po, pe
 			default:
-				out, errOut = h.stdout, h.stderr
+				out, errOut = h.streams(maxOut)
 			}
 			cout, cerr, done := capped(maxOut, out, errOut)
 			var oh, eh hash.Hash
@@ -852,6 +853,8 @@ func (o *runOptions) runAll(ctx context.Context, jobs []app.Prepared, input []by
 				if r.Exit != 0 && errors.Is(r.writeErr, runner.ErrOutputInterrupted) {
 					r.writeErr = nil
 				}
+			} else {
+				r.writeErr = h.writeErr
 			}
 			if mode.onlyFailed && r.Exit == 0 {
 				r.outData, r.errData = nil, nil

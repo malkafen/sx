@@ -69,3 +69,88 @@ func TestLineWriterKeepsError(t *testing.T) {
 		t.Fatal("missing write error")
 	}
 }
+
+func TestRunOutputWriteError(t *testing.T) {
+	snapshotSetup(t, `#!/bin/sh
+for arg in "$@"; do [ "$arg" = -G ] && exit 0; done
+case "$arg" in
+  partial) printf '\342' ;;
+  large) dd if=/dev/zero bs=65536 count=64 2>/dev/null && echo finished >&2 ;;
+  fail) printf X; exit 7 ;;
+  -s) exec sh -s ;;
+  *) printf X ;;
+esac
+`)
+	saveRoute(t, "192.0.2.1", "192.0.2.12")
+	for _, args := range []string{
+		"run -t lab -M 1k web1 -- x",
+		"run -t lab -M 1k web1 -- partial",
+		"run -t lab -M 1k -T 60 web1 -- large",
+		"run -t lab -M 1k web1 -- fail",
+		"run -t lab -M 1k -g web -- x",
+		"run -t lab -M 1k --script - web1",
+		"run -t lab --only-failed web1 -- fail",
+		"run -t lab --tail 1 web1 -- x",
+		"run -t lab web1 -- x",
+		"-t lab web1 -- x",
+	} {
+		t.Run(args, func(t *testing.T) {
+			if strings.Contains(args, "--script") {
+				in, err := os.CreateTemp(t.TempDir(), "script")
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer in.Close()
+				if _, err := in.WriteAt([]byte("printf X"), 0); err != nil {
+					t.Fatal(err)
+				}
+				old := os.Stdin
+				os.Stdin = in
+				defer func() { os.Stdin = old }()
+			}
+			var stderr bytes.Buffer
+			code := run(strings.Fields(args), failingOutput{}, &stderr)
+			if code != 1 || strings.Count(stderr.String(), "sx: write failed\n") != 1 {
+				t.Errorf("exit %d, stderr %q", code, stderr.String())
+			}
+			if strings.HasSuffix(args, "large") && !strings.Contains(stderr.String(), "finished\n") {
+				t.Errorf("ssh did not finish, stderr %q", stderr.String())
+			}
+		})
+	}
+}
+
+func TestRunRedirectedWriteError(t *testing.T) {
+	snapshotSetup(t, fakeSSH)
+	saveRoute(t, "192.0.2.1", "192.0.2.12")
+	// A read-only file fails writes on both Linux and macOS.
+	bad, err := os.Open(os.DevNull)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer bad.Close()
+	for _, args := range []string{"run -t lab -M 1k", "run -t lab", "-t lab"} {
+		cmd := strings.Fields(args + " web1 -- x")
+		var stdout, stderr bytes.Buffer
+		if code := run(cmd, bad, &stderr); code != 1 || strings.Count(stderr.String(), "sx: write ") != 1 {
+			t.Errorf("%s stdout: exit %d, stderr %q", args, code, stderr.String())
+		}
+		if code := run(cmd, &stdout, bad); code != 1 || !strings.Contains(stdout.String(), "no newline") {
+			t.Errorf("%s stderr: exit %d, stdout %q", args, code, stdout.String())
+		}
+		if code := run(cmd, bad, bad); code != 1 {
+			t.Errorf("%s merged: exit %d", args, code)
+		}
+	}
+}
+
+func TestCopyOutputWriteError(t *testing.T) {
+	setupCopy(t, "#!/bin/sh\nexit 0\n", `#!/bin/sh
+dd if=/dev/zero bs=65536 count=64 >&2 2>/dev/null && echo finished
+`)
+	var stdout bytes.Buffer
+	code := run(strings.Fields("cp -t lab web1:/file ."), &stdout, failingOutput{})
+	if code != 1 || stdout.String() != "finished\n" {
+		t.Fatalf("exit %d, stdout %q", code, stdout.String())
+	}
+}

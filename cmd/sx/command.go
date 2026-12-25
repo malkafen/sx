@@ -110,33 +110,33 @@ func runCommand(t, preset, target string, args []string, timeout time.Duration, 
 	defer stop()
 	h := hostContext(ctx, timeout, stdout, stderr)
 	defer h.stop()
-	stderr = h.stderr
-	out, errOut, done := capped(maxOut, h.stdout, stderr)
+	stdout, stderr = h.streams(maxOut)
+	out, errOut, done := capped(maxOut, stdout, stderr)
 	code, err := s.Run(h.ctx, os.Stdin, out, errOut, interactive)
 	if c := done(); c != "" {
 		fmt.Fprintln(stderr, strings.Replace(c, "sx: ", "sx: "+s.Label()+": ", 1))
 	}
-	return h.commandExit(ctx, s.Label(), timeout, code, err)
+	return h.commandExit(ctx, s.Label(), timeout, code, err, stderr)
 }
 
-func (h *hostOutput) commandExit(ctx context.Context, label string, timeout time.Duration, code int, err error) int {
-	stderr := h.stderr
+func (h *hostOutput) commandExit(ctx context.Context, label string, timeout time.Duration, code int, err error, stderr io.Writer) int {
 	if err := closedPipe(ctx); err != nil {
-		fmt.Fprintln(stderr, "sx:", err)
+		fmt.Fprintln(h.stderr, "sx:", err)
 		return 1
 	}
 	code, err = h.result(code, err)
-	if errors.Is(err, runner.ErrInterrupted) || errors.Is(err, runner.ErrOutputInterrupted) {
+	switch {
+	case errors.Is(err, runner.ErrInterrupted), errors.Is(err, runner.ErrOutputInterrupted):
 		fmt.Fprintln(stderr, "sx:", err)
-		return code
-	}
-	if errors.Is(err, runner.ErrTimeout) {
+	case errors.Is(err, runner.ErrTimeout):
 		fmt.Fprintf(stderr, "sx: %s: timed out after %s\n", label, timeout)
-		return code
-	}
-	if err != nil {
+	case err != nil:
 		fmt.Fprintln(stderr, "sx:", err)
 		return failureCode(err)
+	}
+	if h.writeErr != nil {
+		fmt.Fprintln(h.stderr, "sx:", h.writeErr)
+		return 1
 	}
 	return code
 }

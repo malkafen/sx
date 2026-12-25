@@ -99,10 +99,10 @@ ControlMaster keeps its own connection settings.
 
 ## Running a command
 
-`sx [-t tenant] [--preset name] target [ssh options] -- command` runs the command once and exits: no TUI,
-ssh's output goes straight to stdout and stderr, stdin is passed on, and the exit code is
-the remote command's (255 for an ssh error). It works without a terminal, so scripts and
-agents can use it:
+`sx [-t tenant] [--preset name] target [ssh options] -- command` runs the command once
+without the TUI. sx passes stdin through and sends ssh's output to stdout and stderr.
+It returns the remote command's exit code (255 for an ssh error) unless writing output
+fails. Scripts and agents can run commands without a terminal.
 
 ```sh
 sx -t lab web1 -- df -h /
@@ -210,8 +210,10 @@ For a group literally named `--dry-run`, use
 - Exit code: the command's for one host; for a group 0 when every host exited 0, else 1 with
   `sx: 2 of 5 hosts failed: web2 (exit 3), db1 (exit 255)` on stderr.
   A policy denial exits 3. Other failures before launch exit 2.
-  If sx cannot write group output, for example on a full disk, the commands still run to
-  completion, then sx prints the error and exits 1.
+- If `sx run` or `sx target -- command` cannot write output, for example on a full disk,
+  sx keeps draining ssh output so the commands can finish. This includes the last
+  bytes buffered by `-M`. sx reports the write error once on stderr if possible and
+  exits 1 even if a command failed or timed out. Host results keep their own status.
 - When the reader of a pipe goes away, as in `sx run … | head -1`, the next write to it stops the
   run: ssh gets SIGTERM, then SIGKILL 2 seconds later, no further hosts start, and sx prints
   the error and exits 1. A remote command may go on running on the host.
@@ -241,7 +243,7 @@ For a group literally named `--dry-run`, use
   After ssh exits, sx keeps copying output for slow readers. Output still pending at
   the deadline counts as a timeout. An idle jump host holding an empty pipe open
   preserves the exit status of ssh. If the command is running, sx sends ssh SIGTERM,
-  then SIGKILL 2 seconds later. A timeout gives exit 124, `sx: web1: timed out after 30s` on stderr,
+  then SIGKILL 2 seconds later. A timeout gives host status 124, `sx: web1: timed out after 30s` on stderr,
   `"timed_out": true` in JSON, with the output it gave so far. ssh closes the connection, but
   a remote command that neither reads nor writes may go on running on the host; to be sure,
   also limit it there: `sx run -T 70 web1 -- timeout 60 ./job`.
@@ -406,6 +408,9 @@ that restrict commands or copies, including `cp_paths`, reject such paths.
 One remote host per copy; a local path with a colon is written `./a:b`. `-r` copies
 directories, `-p` keeps times and modes. The exit code is scp's, 124 on timeout,
 2 when sx could not run it, or 3 when the [command policy](configuration.md#command-policy) forbids the copy.
+If sx cannot write scp's messages, it reports the error once if possible and exits 1
+even if scp failed or timed out. A closed pipe stops the copy. Other write failures
+let scp finish, so the file may already have been copied.
 A host named `cp` is reached as `sx -t tenant cp`.
 
 ## Listing hosts

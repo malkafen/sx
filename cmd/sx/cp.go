@@ -32,6 +32,7 @@ Examples:
   sx cp ./a:b web1:/tmp/             a local path with ":" starts with ./
 
 Exit: scp's, 124 timed out, 2 could not run scp, 3 denied by policy, 64 usage error.
+If sx cannot write scp's messages, it exits 1.
 Vault master password without a terminal: SX_MASTER.
 `
 
@@ -127,6 +128,7 @@ func cpSub(args []string, stdout, stderr io.Writer) int {
 	defer stop()
 	h := hostContext(ctx, time.Duration(timeout), stdout, stderr)
 	defer h.stop()
-	code, err = s.Copy(h.ctx, scpArgs, pw, h.stdout, h.stderr, interactive)
-	return h.commandExit(ctx, s.Label(), time.Duration(timeout), code, err)
+	stdout, stderr = h.streams(0)
+	code, err = s.Copy(h.ctx, scpArgs, pw, stdout, stderr, interactive)
+	return h.commandExit(ctx, s.Label(), time.Duration(timeout), code, err, stderr)
 }
