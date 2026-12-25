@@ -119,6 +119,15 @@ func newScreen(w, h int) *screen {
 		}
 		return false // the emulator clears the screen
 	})
+	s.vt.RegisterCsiHandler('K', func(ansi.Params) bool {
+		line := s.added + s.vt.ScrollbackLen() + s.vt.CursorPosition().Y
+		if s.vt.IsAltScreen() {
+			delete(s.altWrap, line)
+		} else {
+			delete(s.wrapped, line)
+		}
+		return false
+	})
 	s.vt.RegisterCsiHandler('r', func(params ansi.Params) bool {
 		top, _, _ := params.Param(0, 1)
 		bottom, _, _ := params.Param(1, s.vt.Height())
@@ -750,7 +759,8 @@ func (s *screen) selText() string {
 		if s.vt.IsAltScreen() && l >= s.added {
 			wrap = s.altWrap[l]
 		}
-		if wrap > 0 && l < b.line {
+		validWrap := wrap > 0 && wrap <= s.vt.Width()
+		if validWrap && l < b.line {
 			c1 = wrap - 1
 		}
 		var t strings.Builder
@@ -763,7 +773,7 @@ func (s *screen) selText() string {
 				t.WriteString(c.Content)
 			}
 		}
-		if l < b.line && wrap > 0 {
+		if l < b.line && validWrap {
 			out.WriteString(t.String())
 			// vt trims blank cells when a row moves into scrollback.
 			if n := wrap - max(c0, len(cells)); n > 0 {

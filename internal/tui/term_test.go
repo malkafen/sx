@@ -411,6 +411,31 @@ func TestSelectionAfterClear(t *testing.T) {
 	}
 }
 
+func TestSelectionIgnoreStaleWrapAfterResize(t *testing.T) {
+	s := newScreen(20, 4)
+	defer s.close()
+	_, _ = s.Write([]byte("01234567890123456789SECOND"))
+	s.resize(10, 4)
+	_, _ = s.Write([]byte("!"))
+	s.selStart(0, 0)
+	s.selTo(1, 9)
+	if got, want := s.selText(), "0123456789\nSECOND!"; got != want {
+		t.Fatalf("got %q, want %q", got, want)
+	}
+}
+
+func TestSelectionClearLineDropsWrap(t *testing.T) {
+	s := newScreen(10, 4)
+	defer s.close()
+	_, _ = s.Write([]byte("0123456789SECOND"))
+	_, _ = s.Write([]byte("\x1b[1;1H\x1b[2K"))
+	s.selStart(0, 0)
+	s.selTo(1, 9)
+	if got, want := s.selText(), "\nSECOND"; got != want {
+		t.Fatalf("got %q, want %q", got, want)
+	}
+}
+
 func TestWrapTrackingKeepsEmulatorOutput(t *testing.T) {
 	s := newScreen(10, 4)
 	defer s.close()

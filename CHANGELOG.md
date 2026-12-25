@@ -68,6 +68,8 @@ history.
 - Separate truncation diagnostics from stderr payload in `sx run -M`, including `--script` and compact modes.
 - Keep passthrough, scroll and status hints visible when a long guest mark is shown in the tab bar.
 - Let the Unison agent-access dialog scroll in short windows, so the full share command remains reachable.
+- Let the Unison agent-access dialog scroll in short windows, so the full share command remains reachable.
+- Keep copied selection text stable after pane shrink and line clear operations.
 
 ## [0.49.0] - 2026-12-20
 
