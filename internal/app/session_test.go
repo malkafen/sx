@@ -286,6 +286,34 @@ func TestHostAddedDuringLogin(t *testing.T) {
 	}
 }
 
+func TestGroupsAfterFailedSave(t *testing.T) {
+	e := setup(t)
+	f := &config.HostsFile{Presets: map[string]config.Preset{"p": {}}}
+	if err := config.SaveHosts("lab", f); err != nil {
+		t.Fatal(err)
+	}
+	e.onStart = func(s *Session) {
+		if ev := nextEvent(t, s); !ev.Authed {
+			t.Fatalf("expected login, got %+v", ev)
+		}
+		if err := config.SaveHosts("lab", &config.HostsFile{}); err != nil {
+			t.Fatal(err)
+		}
+		if name, err := s.SaveAddress(); name != "" || err == nil {
+			t.Fatalf("SaveAddress without the preset: %q, %v", name, err)
+		}
+		f.Hosts = []config.Host{{Name: "web", Host: "192.0.2.1", Preset: "p"}}
+		if err := config.SaveHosts("lab", f); err != nil {
+			t.Fatal(err)
+		}
+	}
+	_, res := e.connectReq("key", Request{Tenant: "lab", Target: "192.0.2.1", Preset: "p", Groups: []string{"ops"}})
+	if h := hosts(t).Find("web"); res.Err != nil || res.Saved || res.Host != "web" ||
+		!slices.Equal(res.GroupsAdded, []string{"ops"}) || h == nil || !h.InGroup("ops") {
+		t.Fatalf("result %+v, host %+v", res, h)
+	}
+}
+
 func TestJumpNotReportedWithoutSave(t *testing.T) {
 	e := setup(t)
 	r := Request{Tenant: "lab", Target: "192.0.2.1", Groups: []string{"bad/group"}, Args: []string{"-J", "192.0.2.2"}}

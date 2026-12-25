@@ -180,26 +180,7 @@ func (m *model) connEvent(msg connEventMsg) tea.Cmd {
 		m.endConn(c)
 		m.retype = ""
 		m.setStatus("", false)
-		unsaved := c.s.Host == ""
-		name, err := c.s.SaveAddress()
-		if unsaved && name == "" && c.s.Host != "" {
-			m.reload(c.s.Host)
-		}
-		switch {
-		case err != nil && !app.IsWarning(err):
-			m.setStatus(err.Error(), true)
-		case name != "":
-			m.reload(name)
-			m.setStatus(savedMsg(name, c.s.Result.JumpSaved), false)
-			if err != nil {
-				m.setStatus(m.status+"; "+err.Error(), true)
-			}
-		case len(c.s.Result.GroupsAdded) > 0:
-			m.reload(c.s.Host)
-			m.setStatus("added "+c.s.Host+" to groups "+strings.Join(c.s.Result.GroupsAdded, ", "), false)
-		case c.s.Existing != "":
-			m.setStatus(existingMsg(c.s.Existing), false)
-		}
+		m.saveAtLogin(c.s)
 		return tea.Batch(m.openPane(c), c.wait(), m.connEnded(c))
 	case ev.Exited:
 		m.endConn(c)
@@ -346,18 +327,6 @@ func (m *model) askSSH(c *connecting, p *app.Prompt) tea.Cmd {
 	}
 	m.ask(c, p, pr)
 	return textinput.Blink
-}
-
-// existingMsg is the status line when -n asked for a name but the address
-// is already saved under another one.
-func existingMsg(name string) string { return "already saved as " + name }
-
-func savedMsg(name, jump string) string {
-	msg := "saved as " + name
-	if jump != "" {
-		msg += ", jump as " + jump
-	}
-	return msg
 }
 
 // connDone offers to store a password typed by hand too. The host list

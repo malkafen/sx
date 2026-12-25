@@ -12,6 +12,7 @@ import (
 
 	"github.com/malkafen/sx/internal/app"
 	"github.com/malkafen/sx/internal/config"
+	"github.com/malkafen/sx/internal/paths"
 )
 
 func TestExitedSessionDismissesPrompt(t *testing.T) {
@@ -215,5 +216,37 @@ func TestPasswordOfferAfterAddressChange(t *testing.T) {
 	m.Update(digitKey("y"))
 	if m.ov != nil || !m.isErr || !strings.Contains(m.status, "password not stored") {
 		t.Fatalf("accepted password for changed host: overlay %T, status %q", m.ov, m.status)
+	}
+}
+
+func TestLoginReusesHostWithWarning(t *testing.T) {
+	setup(t, "lab", "bad")
+	m := New(Options{Tenant: "lab"}).(*model)
+	t.Cleanup(m.shutdown)
+	m.connect(app.Request{Tenant: "lab", Target: "u@one.shell", Groups: []string{"ops"}})
+	c := m.conn
+	if c == nil || c.s == nil {
+		t.Fatalf("connection not started: %q", m.status)
+	}
+	if err := app.AddHost("lab", config.Host{Name: "web", Host: "one.shell", User: "u"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(paths.HostsFile("bad"), []byte("version: 2\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case ev := <-c.s.Events():
+		if !ev.Authed {
+			t.Fatalf("expected login, got %+v", ev)
+		}
+		m.connEvent(connEventMsg{c, ev})
+	case <-time.After(10 * time.Second):
+		t.Fatal("timed out waiting for session event")
+	}
+	if want := "added web to groups ops; warning: ssh_config generated without broken tenants"; !m.isErr || !strings.HasPrefix(m.status, want) {
+		t.Fatalf("status %q, want %q", m.status, want)
+	}
+	if h := m.selected(); h == nil || h.Name != "web" {
+		t.Fatalf("selected %+v", h)
 	}
 }
