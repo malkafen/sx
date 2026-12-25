@@ -71,26 +71,41 @@ func (s *screen) lines(cursor bool) []string {
 	out := make([]string, h)
 	line := make(uv.Line, w)
 	for y := 0; y < h; y++ {
-		for x := 0; x < w; x++ {
-			line[x] = uv.Cell{}
-			if c := s.vt.CellAt(x, live-s.added+y); c != nil && x+c.Width <= w {
-				line[x] = *c
-			}
-		}
-		for x := range line {
-			safeCell(&line[x])
-		}
-		s.mark(line, live+y)
+		s.drawLiveRow(line, live-s.added+y)
+		s.prepareRow(line, live+y)
 		if cursor && pos.Y == y && pos.X >= 0 && pos.X < w {
-			c := &line[pos.X]
-			if c.Content == "" {
-				c.Content, c.Width = " ", 1
-			}
-			c.Content = cellMark(s.shape) + c.Content
+			s.markCursor(&line[pos.X])
 		}
 		out[y] = line.Render()
 	}
 	return out
+}
+
+// drawLiveRow reads emulator row y with s.mu held.
+func (s *screen) drawLiveRow(line uv.Line, y int) {
+	w := len(line)
+	for x := 0; x < w; x++ {
+		line[x] = uv.Cell{}
+		if c := s.vt.CellAt(x, y); c != nil && x+c.Width <= w {
+			line[x] = *c
+		}
+	}
+}
+
+// prepareRow runs with s.mu held, before inserting any cursor mark.
+func (s *screen) prepareRow(line uv.Line, l int) {
+	for x := range line {
+		safeCell(&line[x])
+	}
+	s.mark(line, l)
+}
+
+// markCursor uses the cursor shape protected by s.mu, held by the caller.
+func (s *screen) markCursor(c *uv.Cell) {
+	if c.Content == "" {
+		c.Content, c.Width = " ", 1
+	}
+	c.Content = cellMark(s.shape) + c.Content
 }
 
 // tail renders the last n lines of history and screen (the alternate one
@@ -131,31 +146,34 @@ func (s *screen) histLines(w, h int) []string {
 	line := make(uv.Line, w)
 	for y := range h {
 		i := s.top + y
-		var src uv.Line
-		if i < s.added {
-			src = s.hist[(s.head+i-(s.added-len(s.hist)))%len(s.hist)].unpack()
-		}
-		for x := range w {
-			line[x] = uv.EmptyCell
-			switch {
-			case i >= s.added:
-				if c := s.vt.CellAt(x, i-s.added); c != nil && x+c.Width <= w {
-					line[x] = *c
-				}
-			case x < len(src):
-				line[x] = src[x]
-				if line[x].Width > 1 && x+line[x].Width > w { // clipped wide character
-					line[x] = uv.EmptyCell
-				}
-			}
-		}
-		for x := range line {
-			safeCell(&line[x])
-		}
-		s.mark(line, i)
+		s.drawScrollRow(line, i)
+		s.prepareRow(line, i)
 		out[y] = line.Render()
 	}
 	return out
+}
+
+// drawScrollRow reads absolute line i from history or the live grid with s.mu held.
+func (s *screen) drawScrollRow(line uv.Line, i int) {
+	w := len(line)
+	var src uv.Line
+	if i < s.added {
+		src = s.hist[(s.head+i-(s.added-len(s.hist)))%len(s.hist)].unpack()
+	}
+	for x := range w {
+		line[x] = uv.EmptyCell
+		switch {
+		case i >= s.added:
+			if c := s.vt.CellAt(x, i-s.added); c != nil && x+c.Width <= w {
+				line[x] = *c
+			}
+		case x < len(src):
+			line[x] = src[x]
+			if line[x].Width > 1 && x+line[x].Width > w { // clipped wide character
+				line[x] = uv.EmptyCell
+			}
+		}
+	}
 }
 
 // safeCell keeps a cell from acting on the real terminal: a control
