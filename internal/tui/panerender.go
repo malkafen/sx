@@ -166,23 +166,27 @@ func (m *model) renderPane(t *tab, p *pane, w, h int) []string {
 		out[i] = pad(l, w)
 	}
 	if p.showStatus(h) {
-		r := p.s.Result
-		msg := fmt.Sprintf("%s: exit %d", p.label(), r.Code)
-		keys := " · r reconnect · enter close "
-		switch {
-		case p.missing:
-			msg = p.label() + ": host not found"
-		case p.s.Restored():
-			msg = p.label() + ": not connected"
-		case r.Lost():
-			msg = lostMsg(p.label(), r)
-		case !r.Authed && r.LastLine != "":
-			msg = p.label() + ": " + r.LastLine
-		}
-		msg = " " + msg + keys
+		msg := p.finishedStatus()
 		out[len(out)-1] = stSel.Render(pad(msg, w))
 	}
 	return out
+}
+
+func (p *pane) finishedStatus() string {
+	r := p.s.Result
+	msg := fmt.Sprintf("%s: exit %d", p.label(), r.Code)
+	keys := " · r reconnect · enter close "
+	switch {
+	case p.missing:
+		msg = p.label() + ": host not found"
+	case p.s.Restored():
+		msg = p.label() + ": not connected"
+	case r.Lost():
+		msg = lostMsg(p.label(), r)
+	case !r.Authed && r.LastLine != "":
+		msg = p.label() + ": " + r.LastLine
+	}
+	return " " + msg + keys
 }
 
 func (p *pane) showStatus(h int) bool {

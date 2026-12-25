@@ -148,18 +148,8 @@ func (m *model) neighbour(t *tab, dir string) *pane {
 		if p == t.focus {
 			continue
 		}
-		var d, o int
-		switch dir {
-		case "left":
-			d, o = f.x-(r.x+r.w), overlap(f.y, f.h, r.y, r.h)
-		case "right":
-			d, o = r.x-(f.x+f.w), overlap(f.y, f.h, r.y, r.h)
-		case "up":
-			d, o = f.y-(r.y+r.h), overlap(f.x, f.w, r.x, r.w)
-		case "down":
-			d, o = r.y-(f.y+f.h), overlap(f.x, f.w, r.x, r.w)
-		}
-		if d < 0 || o <= 0 {
+		d, o, ok := f.neighbourDistance(r, dir)
+		if !ok {
 			continue
 		}
 		if d < bestD || (d == bestD && (o > bestO || o == bestO && before(r, ar[best]))) {
@@ -167,6 +157,20 @@ func (m *model) neighbour(t *tab, dir string) *pane {
 		}
 	}
 	return best
+}
+
+func (f rect) neighbourDistance(r rect, dir string) (d, o int, ok bool) {
+	switch dir {
+	case "left":
+		d, o = f.x-(r.x+r.w), overlap(f.y, f.h, r.y, r.h)
+	case "right":
+		d, o = r.x-(f.x+f.w), overlap(f.y, f.h, r.y, r.h)
+	case "up":
+		d, o = f.y-(r.y+r.h), overlap(f.x, f.w, r.x, r.w)
+	case "down":
+		d, o = r.y-(f.y+f.h), overlap(f.x, f.w, r.x, r.w)
+	}
+	return d, o, d >= 0 && o > 0
 }
 
 // before: r is above s, or level with it and to the left.
