@@ -64,6 +64,7 @@ history.
 - Keep the hosts of a group run on the addresses and jump hosts they had at its start when the configuration changes.
 - Keep the same destination and jump hosts for every file in one `sx cp` when the inventory changes.
 - Clear `connection lost` from the tab bar and the host list after 3.5 seconds. The pane keeps it until closed or reconnected.
+- Return exit 1 for closed output pipes in `sx -l` and `sx -l --json` instead of terminating with SIGPIPE.
 
 ## [0.49.0] - 2026-12-20
 

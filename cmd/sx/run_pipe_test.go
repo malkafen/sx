@@ -160,6 +160,43 @@ exec sleep 30
 	}
 }
 
+func TestListClosedPipe(t *testing.T) {
+	if args := os.Getenv("SX_TEST_PIPE_ARGS"); args != "" {
+		os.Exit(run(strings.Fields(args), os.Stdout, os.Stderr))
+	}
+	dir := t.TempDir()
+	for _, name := range []string{"HOME", "XDG_CONFIG_HOME", "XDG_STATE_HOME", "XDG_RUNTIME_DIR"} {
+		t.Setenv(name, dir)
+	}
+	if err := config.SaveHosts("lab", &config.HostsFile{Hosts: []config.Host{{Name: "web1", Host: "192.0.2.1"}}}); err != nil {
+		t.Fatal(err)
+	}
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	defer w.Close()
+	var stderr bytes.Buffer
+	cmd := exec.Command(os.Args[0], "-test.run=^TestListClosedPipe$")
+	cmd.Env = append(os.Environ(), "SX_TEST_PIPE_ARGS=-l --json -t lab")
+	cmd.Stdout, cmd.Stderr = w, &stderr
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	w.Close()
+	r.Close()
+	if err := cmd.Wait(); err == nil {
+		t.Fatal("sx exited 0 on closed list pipe")
+	}
+	if code := cmd.ProcessState.ExitCode(); code != 1 {
+		t.Fatalf("exit %d, stderr %q", code, stderr.String())
+	}
+	if !strings.Contains(stderr.String(), "sx: broken pipe\n") {
+		t.Fatalf("stderr %q", stderr.String())
+	}
+}
+
 func TestRunSlowReader(t *testing.T) {
 	for _, target := range []string{"web1", "-g web"} {
 		t.Run(target, func(t *testing.T) {

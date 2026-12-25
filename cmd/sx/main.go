@@ -140,6 +140,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return exitUsage
 	}
 	if list {
+		_, stdout, stderr, stop := runContext(stdout, stderr)
+		defer stop()
 		if name != "" || groups != "" {
 			fmt.Fprintln(stderr, "sx: -n and -g are not for -l")
 			return exitUsage
