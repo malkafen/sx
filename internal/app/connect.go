@@ -313,7 +313,7 @@ type Session struct {
 // Prepare resolves a request into a session without running anything.
 func Prepare(r Request) (*Session, error) {
 	if r.Local {
-		return &Session{req: Request{Tenant: r.Tenant, Target: LocalLabel, Local: true}}, nil
+		return &Session{req: localRequest(r.Tenant)}, nil
 	}
 	return prepare(r, nil, runner.BaseArgs)
 }
@@ -458,10 +458,14 @@ func prepare(r Request, f *config.HostsFile, baseArgs func() ([]string, error)) 
 // do nothing. named is NamedHost of the saved session.
 func Restored(r Request, named bool) *Session {
 	if r.Local {
-		r, named = Request{Tenant: r.Tenant, Target: LocalLabel, Local: true}, false
+		r, named = localRequest(r.Tenant), false
 	}
 	_, command := runner.SplitSSHArgs(r.Args)
 	return &Session{req: r, command: command, restored: true, named: named}
+}
+
+func localRequest(tenant string) Request {
+	return Request{Tenant: tenant, Target: LocalLabel, Local: true}
 }
 
 // Restored reports a placeholder made by Restored.
@@ -598,10 +602,7 @@ func (s *Session) Start(rows, cols int) error {
 	proc, err := runner.Start(runner.Spec{
 		Prog: SSHProg, Args: args, Creds: s.creds, Ask: s.ask, Rows: rows, Cols: cols, Out: s.sink,
 	})
-	for i := range s.creds {
-		s.creds[i].Password = ""
-	}
-	s.creds = nil
+	s.clearCredentials()
 	if err != nil {
 		if lw != nil {
 			lw.Stop()
@@ -802,10 +803,7 @@ func (s *Session) exec(ctx context.Context, prog, op string, args []string, stdi
 	started := time.Now()
 	spec := runner.Spec{Prog: prog, Args: args, Creds: s.creds, Ask: ask}
 	code, err := runner.Exec(ctx, spec, stdin, stdout, stderr)
-	for i := range s.creds {
-		s.creds[i].Password = ""
-	}
-	s.creds = nil
+	s.clearCredentials()
 	if s.Host != "" && (err == nil || errors.Is(err, runner.ErrTimeout) ||
 		errors.Is(err, runner.ErrInterrupted) || errors.Is(err, runner.ErrOutputInterrupted)) {
 		_ = history.Append(s.req.Tenant, history.Record{
@@ -1004,10 +1002,7 @@ func (s *Session) saveLocked() (string, error) {
 	}
 	base := s.req.Name
 	if base == "" {
-		base = a.host
-		if a.port != 0 && a.port != 22 {
-			base += "-" + strconv.Itoa(a.port)
-		}
+		base = defaultHostName(a.host, a.port)
 	}
 	jump := a.jump
 	var warn error
@@ -1070,10 +1065,7 @@ func saveForeignJump(f *config.HostsFile, raw string) (string, error) {
 	if !ok {
 		return "", fmt.Errorf("invalid jump address %q", raw)
 	}
-	base := host
-	if port != 0 && port != 22 {
-		base += "-" + strconv.Itoa(port)
-	}
+	base := defaultHostName(host, port)
 	// A raw -J hop did not inherit the target tenant's connection settings.
 	h := config.Host{Name: f.FreeName(base), Host: host, Port: port, User: user, NoDefaults: true}
 	if err := h.Validate(); err != nil {
@@ -1087,6 +1079,20 @@ func saveForeignJump(f *config.HostsFile, raw string) (string, error) {
 // password method.
 func byPassword(line string) bool {
 	return strings.Contains(line, `"password"`) || strings.Contains(line, `"keyboard-interactive"`)
+}
+
+func defaultHostName(host string, port int) string {
+	if port == 0 || port == 22 {
+		return host
+	}
+	return host + "-" + strconv.Itoa(port)
+}
+
+func (s *Session) clearCredentials() {
+	for i := range s.creds {
+		s.creds[i].Password = ""
+	}
+	s.creds = nil
 }
 
 // DraftHost parses a new address and its search-line arguments for editing
