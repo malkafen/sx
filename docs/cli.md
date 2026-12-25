@@ -191,9 +191,13 @@ For a group literally named `--dry-run`, use
 - After SIGINT (Ctrl+C), SIGTERM or SIGHUP `sx run` starts no further hosts. Running ssh processes
   get the same signal, then SIGKILL 2 seconds later. A group exits 1 and lists the hosts that
   never started as `web2 (not run)`; in JSON they have `"exit": 2` and `"error_kind": "not_run"`.
-  One host exits with the status of ssh, or 2 if ssh did not start. If ssh succeeded but
-  the signal cut off its output, sx exits 1 and reports `output_interrupted`. A command
-  that was already running may go on running on the host.
+  One host exits with the status of ssh, or 2 if ssh did not start.
+  If a signal kills ssh, even from outside sx, the result is `interrupted` with
+  exit 128 plus the signal number (143 for SIGTERM). After login, ssh can catch
+  the signal and exit 255. sx reports `interrupted` for that exit when it sent
+  the signal. In either case the remote command may never have started or may
+  still be running. Other exit statuses stand, including success. If ssh succeeded
+  but the signal cut off its output, sx exits 1 and reports `output_interrupted`.
 - If a pipe or socket on stdout or stderr stays open but full, sx waits for the reader.
   A host timeout or signal gives blocked writes up to 2 more seconds. A timeout affects
   only that host. Printing buffered results (JSON, NDJSON, diff and compact output)
@@ -240,17 +244,18 @@ groups. Summaries only report counts and names.
 |---|---|---|
 | `prepare` | `host_not_found`, `tenant_not_found`, `tenant_error`, `script_error`, `vault_locked`, `vault_error`, `policy_denied`, `prepare_failed` | sx could not prepare the run |
 | `run` | `local_error`, `timeout`, `not_run`, `remote_exit` | local execution error, sx deadline, sx interrupted before the host started, or other nonzero command status except 255 |
+| `run` | `interrupted` | a signal killed ssh or ssh exited 255 after sx sent a signal (host deadlines still give `timeout`) |
 | `run` | `output_interrupted` | ssh succeeded but a signal cut off its output (exit 1) |
-| `ssh` | `ssh_or_remote_exit` | SSH process exited 255: an SSH failure or a remote command that exited 255 |
+| `ssh` | `ssh_or_remote_exit` | ssh exited 255 without a signal from sx (SSH failure or remote exit 255) |
 
 A run-wide preparation failure still exits 2 (3 for `policy_denied`) with empty stdout. The last
 stderr line is a JSON object containing `exit`, `error`, `error_kind` and
 `stage`. Warnings may precede it. Usage errors (64) stay in plain text.
 Tenant selection failures use `tenant_error` or `tenant_not_found`, including with `sx -l --json`.
-A command that itself exits 2 or 124 has `remote_exit` in its result.
+A command that itself exits 2, 124 or 143 has `remote_exit` in its result.
 
-OpenSSH and remote commands share stderr and can both exit 255, so exit 255
-is always `ssh_or_remote_exit`. When the first 4 KiB of stderr, before
+OpenSSH and remote commands share stderr and can both exit 255. For
+`ssh_or_remote_exit` only, when the first 4 KiB of stderr, before
 `--tail` or `-M`, contain a common English OpenSSH diagnostic, the result adds
 `ssh_hint`: `auth_failed`, `host_key_verification_failed`, `dns_failed`,
 `connection_timeout` or `connection_refused`. A remote command can print the
@@ -272,9 +277,9 @@ sx run --tail 50 web1 -- journalctl -u nginx
 - `--summary` discards both streams and reports totals and failed names.
   With `--json` the result is one object, for example
   `{"total":3,"success":2,"failed":1,"failed_hosts":["web2"]}`.
-  This includes timeouts in the failure count but
-  omits per-host diagnostics. An interrupted run adds `not_run_hosts`, the failed
-  hosts that never started. Use it alone or with `--json`, without other filters on output.
+  This counts timeouts and interruptions as failures but omits per-host diagnostics.
+  `not_run_hosts` lists only hosts that never started and is omitted when empty.
+  Use it alone or with `--json`, without other filters on output.
 - `--tail N` keeps the last N lines of stdout and stderr separately per host.
   An unfinished last line counts. JSON marks omitted lines with `truncated`.
   Plain text shows the tail without a separate notice.

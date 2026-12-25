@@ -120,7 +120,7 @@ func runCommand(t, preset, target string, args []string, timeout time.Duration, 
 		return 1
 	}
 	code, err = h.result(code, err)
-	if errors.Is(err, runner.ErrOutputInterrupted) {
+	if errors.Is(err, runner.ErrInterrupted) || errors.Is(err, runner.ErrOutputInterrupted) {
 		fmt.Fprintln(stderr, "sx:", err)
 		return code
 	}

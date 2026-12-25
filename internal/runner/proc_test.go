@@ -160,7 +160,7 @@ func TestExecInterrupted(t *testing.T) {
 		}()
 		start := time.Now()
 		code, err := Exec(ctx, Spec{Prog: "sh", Args: []string{"-c", script}}, nil, out, nil)
-		if code != want || err != nil {
+		if code != want || err != ErrInterrupted {
 			t.Errorf("%q: exit %d, %v, want %d", script, code, err, want)
 		}
 		if d := time.Since(start); d > 20*time.Second {
@@ -206,7 +206,7 @@ func TestExecIdlePipe(t *testing.T) {
 			t.Fatal(err)
 		}
 		// Keep both streams open until the test releases the child.
-		s := Spec{Prog: "sh", Args: []string{"-c", "exec 3<&0; read line <&3 & echo out; echo err >&2; exit 7"}}
+		s := Spec{Prog: "sh", Args: []string{"-c", "exec 3<&0; read line <&3 & echo out; echo err >&2; exit 255"}}
 		guard := time.AfterFunc(15*time.Second, func() { w.Close() })
 		var ctx context.Context
 		var stop func()
@@ -222,7 +222,7 @@ func TestExecIdlePipe(t *testing.T) {
 		code, err := Exec(ctx, s, r, &out, &out)
 		r.Close()
 		w.Close()
-		if !guard.Stop() || ctx.Err() == nil || code != 7 || err != nil || out.String() != "out\nerr\n" {
+		if !guard.Stop() || ctx.Err() == nil || code != 255 || err != nil || out.String() != "out\nerr\n" {
 			t.Errorf("interrupt %v: context %v, exit %d, %v, output %q", interrupt, ctx.Err(), code, err, out.String())
 		}
 		stop()

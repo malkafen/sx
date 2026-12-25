@@ -114,7 +114,10 @@ and [copying files](docs/cli.md#copying-files) for SCP operands.
   period. Preserve output already captured.
 - Handle signals once per invocation, after preparation so a master password prompt
   can still be interrupted. Pass the shared context to every host. Hosts left in the
-  queue take the normal result path without starting ssh.
+  queue take the normal result path without starting ssh. Use the local wait
+  status to tell whether a signal killed ssh. After login ssh can catch a
+  signal and exit 255, so Exec tracks whether it sent a signal. Cancellation
+  while draining output after ssh exits leaves its status intact.
 - Copy output that goes to a pipe through sx, so that EPIPE cancels the same context.
   Other write errors do not cancel it. Serialize writes per descriptor and poll
   for space in bounded intervals. Keep pipe writes within PIPE_BUF and use

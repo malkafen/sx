@@ -774,7 +774,11 @@ func (s *CopySession) Copy(args []string, pw map[string]string, stdout, stderr i
 	}
 	dest := append(slices.Clone(s.opts), s.dest())
 	opts := append(s.timeout(ctx, s.base, dest), s.opts...)
-	return s.exec(ctx, SCPProg, "scp", append(opts, args...), nil, stdout, stderr, interactive)
+	code, err := s.exec(ctx, SCPProg, "scp", append(opts, args...), nil, stdout, stderr, interactive)
+	if errors.Is(err, runner.ErrInterrupted) {
+		return code, nil
+	}
+	return code, err
 }
 
 // timeout is base plus a ConnectTimeout unless the ssh configuration for
@@ -800,7 +804,8 @@ func (s *Session) exec(ctx context.Context, prog, op string, args []string, stdi
 		s.creds[i].Password = ""
 	}
 	s.creds = nil
-	if (err == nil || errors.Is(err, runner.ErrTimeout) || errors.Is(err, runner.ErrOutputInterrupted)) && s.Host != "" {
+	if s.Host != "" && (err == nil || errors.Is(err, runner.ErrTimeout) ||
+		errors.Is(err, runner.ErrInterrupted) || errors.Is(err, runner.ErrOutputInterrupted)) {
 		_ = history.Append(s.req.Tenant, history.Record{
 			Host: s.Host, Op: op, DurationMs: time.Since(started).Milliseconds(), Exit: code,
 		})
