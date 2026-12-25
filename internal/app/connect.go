@@ -791,8 +791,7 @@ func (s *Session) exec(ctx context.Context, prog, op string, args []string, stdi
 		ask = func(askpass.Prompt) (string, bool, bool) { return "", false, true }
 	}
 	started := time.Now()
-	_, timed := ctx.Deadline()
-	spec := runner.Spec{Prog: prog, Args: args, Creds: s.creds, Ask: ask, KillGroup: op == "scp" && timed}
+	spec := runner.Spec{Prog: prog, Args: args, Creds: s.creds, Ask: ask}
 	code, err := runner.Exec(ctx, spec, stdin, stdout, stderr)
 	for i := range s.creds {
 		s.creds[i].Password = ""

@@ -76,6 +76,7 @@ Exit: the command's for one host, 124 timed out; in group mode 0 if all exited 0
 else 1; 2 nothing ran; 3 denied by policy; 64 usage error.
 A failed output write gives exit 1 even on timeout. A closed pipe, SIGINT,
 SIGTERM or SIGHUP stops ssh and starts no further hosts. A group then exits 1.
+With redirected stdin, timeouts and signals also stop local SSH jump processes.
 JSON reports interrupted if a signal stops ssh and not_run for queued
 hosts. The remote command may still be running. Blocked output gets 2 more seconds.
 If a signal cuts output after ssh succeeds, sx exits 1. Buffered results have no
