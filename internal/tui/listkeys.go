@@ -10,23 +10,11 @@ import (
 )
 
 func (m *model) key(k tea.KeyMsg) tea.Cmd {
-	if t := m.tab(); t != nil && t.focus != nil && t.focus.passthrough && !t.focus.done {
-		m.prefix = false
-		if k.String() == "f12" {
-			t.focus.passthrough = false
-			m.setStatus("passthrough off", false)
-			return nil
-		}
-		return m.sessionKey(t, k)
+	if cmd, handled := m.passthroughKey(k); handled {
+		return cmd
 	}
-	if rs, rest := resizes(qwerty(k)); rs != nil && (m.prefix || time.Now().Before(m.repeatTill)) {
-		m.prefix = false
-		m.resizeKey(m.tab(), rs)
-		if rest == nil {
-			return nil
-		}
-		m.repeatTill = time.Time{}
-		return m.key(tea.KeyMsg{Type: tea.KeyRunes, Runes: k.Runes[len(k.Runes)-len(rest):]}) // as typed: it may be text
+	if cmd, handled := m.resizeSequence(k); handled {
+		return cmd
 	}
 	m.repeatTill = time.Time{}
 	if m.prefix {
@@ -40,6 +28,34 @@ func (m *model) key(k tea.KeyMsg) tea.Cmd {
 		return m.sessionKey(t, k)
 	}
 	return m.listKey(k)
+}
+
+func (m *model) passthroughKey(k tea.KeyMsg) (tea.Cmd, bool) {
+	t := m.tab()
+	if t == nil || t.focus == nil || !t.focus.passthrough || t.focus.done {
+		return nil, false
+	}
+	m.prefix = false
+	if k.String() == "f12" {
+		t.focus.passthrough = false
+		m.setStatus("passthrough off", false)
+		return nil, true
+	}
+	return m.sessionKey(t, k), true
+}
+
+func (m *model) resizeSequence(k tea.KeyMsg) (tea.Cmd, bool) {
+	rs, rest := resizes(qwerty(k))
+	if rs == nil || (!m.prefix && !time.Now().Before(m.repeatTill)) {
+		return nil, false
+	}
+	m.prefix = false
+	m.resizeKey(m.tab(), rs)
+	if rest == nil {
+		return nil, true
+	}
+	m.repeatTill = time.Time{}
+	return m.key(tea.KeyMsg{Type: tea.KeyRunes, Runes: k.Runes[len(k.Runes)-len(rest):]}), true // as typed: it may be text
 }
 
 func (m *model) prefixedKey(k tea.KeyMsg) tea.Cmd {
