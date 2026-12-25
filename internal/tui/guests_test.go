@@ -713,3 +713,24 @@ func TestGuestPinMenuStaleHomeItem(t *testing.T) {
 		t.Fatalf("stale item set focus to %v", home.focus)
 	}
 }
+
+func TestGuestMarkKeepsPassthroughHint(t *testing.T) {
+	m, mk := guestModel(t)
+	m.w = 80
+	home := mk("agent-assistant-with-a-very-long-name", "global")
+	web := mk("web", "app1")
+	agent := home.root.p
+	m.switchTab(m.tabIndex(web))
+	pickGuest(t, m, "agent-assistant-with-a-very-long-name")
+	m.pinGuest(agent)
+	if web.root.find(agent) == nil {
+		t.Fatal("pinned guest missing")
+	}
+	m.Update(statusExpireMsg{m.statusGen})
+	web.focus = agent
+	agent.passthrough = true
+	bar := ansi.Strip(m.tabBar())
+	if !strings.Contains(bar, "F12 back") {
+		t.Fatalf("passthrough hint hidden: %q", bar)
+	}
+}
