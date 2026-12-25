@@ -38,8 +38,8 @@ func TestPolicyInvalid(t *testing.T) {
 		"policy: {tenant: {mode: deny, cp: download}}":                  "mode deny goes without",
 		"policy: {tenant: {mode: readonly, deny: [rm]}}":                "deny patterns need mode allow",
 		"policy: {tenant: {allow: [df]}}":                               "allow patterns need mode readonly",
-		"policy: {tenant: {mode: readonly, allow: df}}":                 "cannot unmarshal",
-		"policy: {tenant: {mode: readonly, allow: ['']}}":               "empty command pattern",
+		"policy: {tenant: {mode: readonly, allow: df}}":                 "allow needs a non-empty list",
+		"policy: {tenant: {mode: readonly, allow: ['']}}":               "allow needs non-empty strings",
 		"policy: {tenant: {mode: readonly, allow: ['cat /var/log/*']}}": "* as a whole word",
 		"policy: {tenant: {mode: readonly, allow: ['df | wc']}}":        "invalid pattern",
 		"policy: {tenant: {cp: read}}":                                  `invalid cp "read"`,
@@ -55,6 +55,58 @@ func TestPolicyInvalid(t *testing.T) {
 		if _, err := loadPolicy(t, policy+"\n"); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%s: %v, want %q", policy, err, want)
 		}
+	}
+}
+
+func TestPolicyYAML(t *testing.T) {
+	for policy, want := range map[string]string{
+		"policy: {tenant: {cp: download, cp_paths: [null]}}":           "line 5: cp_paths",
+		"policy: {tenant: {deny: [reboot, ~]}}":                        "line 5: deny",
+		"policy: {tenant: {mode: readonly, allow: [!!null null, df]}}": "line 5: allow",
+		"policy:\n  tenant:\n    deny:\n      - reboot\n      - ":      "line 9: deny",
+		"policy: {tenant: {deny: [true]}}":                             "line 5: deny",
+		"policy: {tenant: {mode: readonly, allow: [123]}}":             "line 5: allow",
+		"policy: {tenant: {deny: [' ']}}":                              "line 5: deny",
+		"policy: {tenant: {cp_paths: ['']}}":                           "line 5: cp_paths",
+		"policy: {tenant: {deny: [[reboot]]}}":                         "line 5: deny",
+		"policy: {tenant: {cp_paths: /tmp}}":                           "line 5: cp_paths",
+		"policy: {tenant: {cp: download, cp_paths: []}}":               "line 5: cp_paths",
+		"policy: {tenant: {mode: deny, allow: []}}":                    "line 5: allow",
+		"policy: {tenant: {allow: []}}":                                "line 5: allow",
+		"policy: {tenant: {mode: allow, deny: []}}":                    "line 5: deny",
+		"policy: {tenant: {deny: [df], deny: [uptime]}}":               "line 5: mapping key",
+		"x: &x null\npolicy: {tenant: {deny: [*x]}}":                   "line 6: deny",
+		"x: &x null\npolicy: {tenant: {cp_paths: *x}}":                 "line 6:",
+		"x: &x [/tmp, null]\npolicy: {tenant: {cp_paths: *x}}":         "line 5: cp_paths",
+		"policy: {groups: {null: {mode: deny}}}":                       "line 5:",
+		"policy: {groups: {prod: null}}":                               "line 5:",
+		"x: &x ~\npolicy: {hosts: {web1: *x}}":                         "line 6:",
+		"policy: {groups: {<<: {prod: null}}}":                         "line 5:",
+		"policy: {tenant: {<<: {deny: [null]}}}":                       "line 5:",
+	} {
+		_, err := loadPolicy(t, policy+"\n")
+		if err == nil || !strings.Contains(err.Error(), want) || strings.Contains(err.Error(), "\n") {
+			t.Errorf("%s: %v, want one line containing %q", policy, err, want)
+		}
+	}
+}
+
+func TestPolicyAliases(t *testing.T) {
+	f, err := loadPolicy(t, `policy:
+  tenant: {deny: &commands [&cmd reboot, "true", '123', !!str null]}
+  groups:
+    web: {deny: *commands}
+    123: {mode: readonly}
+  hosts:
+    web1: {deny: [*cmd]}
+`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f.Policy.Groups["123"].Mode != ModeReadonly ||
+		!reflect.DeepEqual(f.Policy.Groups["web"].Deny, []string{"reboot", "true", "123", "null"}) ||
+		!reflect.DeepEqual(f.Policy.Hosts["web1"].Deny, []string{"reboot"}) {
+		t.Fatalf("%+v", f.Policy)
 	}
 }
 
