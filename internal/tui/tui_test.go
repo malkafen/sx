@@ -457,6 +457,52 @@ func TestConnectGroups(t *testing.T) {
 	}
 }
 
+func TestSaveFromSearchClearsStaleFilter(t *testing.T) {
+	setup(t, "lab")
+	m := New(Options{Tenant: "lab"}).(*model)
+	m.search(true)
+	m.filter.SetValue("user@192.0.2.10 -p 2222 -n newhost")
+	m.apply()
+	m.Update(tea.KeyMsg{Type: tea.KeyCtrlA})
+	f, ok := m.ov.(*hostForm)
+	if !ok {
+		t.Fatalf("overlay %T, want hostForm", m.ov)
+	}
+	f.in[fPort].SetValue("2200")
+	m.Update(tea.KeyMsg{Type: tea.KeyCtrlS})
+	h := hostsOf(t, "lab").Find("newhost")
+	if h == nil || h.Port != 2200 {
+		t.Fatalf("saved host %+v", h)
+	}
+	if m.typing || m.filter.Value() != "" {
+		t.Fatalf("stale search after save: typing %v, filter %q", m.typing, m.filter.Value())
+	}
+}
+
+func TestCopyFromSearchClearsStaleFilter(t *testing.T) {
+	setup(t, "lab")
+	if err := app.AddHost("lab", config.Host{Name: "web1", Host: "192.0.2.1"}); err != nil {
+		t.Fatal(err)
+	}
+	m := New(Options{Tenant: "lab"}).(*model)
+	m.search(true)
+	m.filter.SetValue("web1")
+	m.apply()
+	m.Update(tea.KeyMsg{Type: tea.KeyCtrlY})
+	f, ok := m.ov.(*hostForm)
+	if !ok {
+		t.Fatalf("overlay %T, want hostForm", m.ov)
+	}
+	f.in[fName].SetValue("api")
+	m.Update(tea.KeyMsg{Type: tea.KeyCtrlS})
+	if hostsOf(t, "lab").Find("api") == nil {
+		t.Fatal("copied host not saved")
+	}
+	if m.typing || m.filter.Value() != "" {
+		t.Fatalf("stale search after copy: typing %v, filter %q", m.typing, m.filter.Value())
+	}
+}
+
 func TestGroupCompletion(t *testing.T) {
 	setup(t, "lab", "other")
 	for _, h := range []config.Host{
