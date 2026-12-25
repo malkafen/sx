@@ -307,7 +307,14 @@ func (m *model) askSSH(c *connecting, p *app.Prompt) tea.Cmd {
 	case app.PromptConfirm:
 		cf := &confirm{ttl: "connecting to " + c.label, text: lines}
 		cf.yes = func(m *model) tea.Cmd { p.Answer(""); back(m, cf); return nil }
-		cf.no = func(m *model) tea.Cmd { p.Refuse(); back(m, cf); return nil }
+		cf.no = func(m *model) tea.Cmd {
+			p.Refuse()
+			if m.conn == c {
+				c.abort()
+			}
+			back(m, cf)
+			return nil
+		}
 		m.ask(c, p, cf)
 		return nil
 	}
