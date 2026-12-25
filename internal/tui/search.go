@@ -73,7 +73,7 @@ func (m *model) searchCompletion() completion {
 func (m *model) searchConnects() bool {
 	q := strings.TrimSpace(m.filter.Value())
 	return m.typing && len(m.marked) == 0 && q != "" && !app.ExactQuery(q) &&
-		(len(m.shown) == 0 || strings.ContainsAny(q, "@ "))
+		(len(m.shown) == 0 || strings.Contains(q, "@"))
 }
 
 // searchKey handles a key typed in the search line; done is false for the

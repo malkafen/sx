@@ -1675,6 +1675,31 @@ func TestDoubleClickIgnoresSearchArguments(t *testing.T) {
 	}
 }
 
+func TestSearchEnterDoesNotRunTrailingWord(t *testing.T) {
+	setup(t, "lab")
+	for _, name := range []string{"web1", "web10"} {
+		h := config.Host{Name: name, Host: name + ".example.com", User: "user", Groups: []string{"prod"}}
+		if err := app.AddHost("lab", h); err != nil {
+			t.Fatal(err)
+		}
+	}
+	m := New(Options{Tenant: "lab"}).(*model)
+	t.Cleanup(m.shutdown)
+	m.Update(digitKey("/web1 prod"))
+	m.Update(tea.KeyMsg{Type: tea.KeyDown})
+	m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	if m.conn != nil || m.typing {
+		t.Fatalf("search enter connected unexpectedly: conn %v typing %v", m.conn != nil, m.typing)
+	}
+	m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	if m.conn == nil || m.conn.s == nil {
+		t.Fatal("second enter did not connect selected host")
+	}
+	if r := m.conn.s.Retry(); r.Target != "web10" || len(r.Args) != 0 {
+		t.Fatalf("unexpected retry %+v", r)
+	}
+}
+
 func TestFilteredListUsesSavedHostsOnly(t *testing.T) {
 	setup(t, "lab", "other")
 	if err := app.AddHost("lab", config.Host{Name: "web1", Host: "192.0.2.1"}); err != nil {
