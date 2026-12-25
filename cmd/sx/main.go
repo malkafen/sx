@@ -44,7 +44,8 @@ sx runs it once without the TUI and exits with its code.
   -v, --version      print the version
 
 ssh options go after the target: -l user, -p port, -i key, -J jump,
--o Key=Value.
+-o Key=Value. Quote key paths with spaces in the shell. The TUI can
+connect with such a path but cannot save the new host.
 
 Examples:
   sx                                  host list

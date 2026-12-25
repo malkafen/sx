@@ -42,6 +42,12 @@ short options, for example `-vp 2222` or `-vJgate`. As in OpenSSH, the first
 `-l` and the first `-p` win if repeated. Use `-J` only once.
 SSH options go after the target; sx options such as `-n` go before it.
 
+For a saved name or an address, sx passes each `-i` value unchanged to ssh.
+Quote paths with spaces in your shell, for example
+`sx run user@192.0.2.11 -i "/tmp/key dir/id" -- hostname`.
+Only ssh checks the file. The [TUI](tui.md#connecting) can connect with a path
+that sx cannot save.
+
 Without `-t`, sx uses the last tenant saved in `config.yaml`. If the file or its `current`
 key is absent, sx uses `global`. If sx cannot read the file, parse it or find a valid
 tenant named by `current`, `sx run` (including `--dry-run`), `sx cp`, `sx -l` and

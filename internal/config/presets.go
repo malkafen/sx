@@ -65,8 +65,13 @@ func (p Preset) validate() error {
 	if p.Port < 0 || p.Port > 65535 {
 		return fmt.Errorf("invalid port %d", p.Port)
 	}
-	if p.Identity != "" && !safeRe.MatchString(p.Identity) {
-		return fmt.Errorf("invalid identity path %q (no spaces or quotes)", p.Identity)
+	return ValidateStoredIdentity(p.Identity)
+}
+
+// ValidateStoredIdentity checks a key path for the generated ssh_config.
+func ValidateStoredIdentity(path string) error {
+	if path != "" && !safeRe.MatchString(path) {
+		return fmt.Errorf("invalid identity path %q (no spaces or quotes)", path)
 	}
 	return nil
 }
