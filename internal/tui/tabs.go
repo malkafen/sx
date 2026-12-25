@@ -1177,7 +1177,7 @@ func (m *model) barRight() string {
 	if t := m.tab(); t != nil && t.focus != nil {
 		scroll = t.focus.scrollLabel()
 		if t.focus.passthrough && !t.focus.done {
-			passthrough = "keys → " + t.focus.label() + " · F12 back"
+			passthrough = "keys → " + ansi.Truncate(t.focus.label(), 12, "…") + " · F12 back"
 		}
 	}
 	status := ""
@@ -1197,29 +1197,31 @@ func (m *model) barRight() string {
 		right = stBar.Foreground(lipgloss.Color("179")).Render(" ≡") + right
 	}
 	share := m.shareMark()
-	if g := m.guestMark(); g != "" {
-		space := m.rightMax() - lipgloss.Width(share) - lipgloss.Width(right)
-		if space > 0 {
-			label := ansi.Truncate(" "+g, space, "…")
-			right = stBar.Foreground(lipgloss.Color("110")).Render(label) + right
-		}
-	}
+	suffix := ""
 	switch {
 	case m.prefix:
 		right = strings.Replace(right, stBar.Foreground(lipgloss.Color("245")).Render(" ⌨ "), stTabOn.Render(" ⌨ "), 1)
 	case passthrough != "" && note:
-		right += status
+		suffix = status
 	case passthrough != "":
-		right += stTabOn.Render(" "+passthrough+" ") + status
+		suffix = stTabOn.Render(" "+passthrough+" ") + status
 	case scroll != "":
 		if status != "" {
 			scroll, _, _ = strings.Cut(scroll, " · ") // without the key hints
 			status = stBar.Render(" ") + status
 		}
-		right += stTabOn.Render(" "+scroll+" ") + status
+		suffix = stTabOn.Render(" "+scroll+" ") + status
 	case status != "":
-		right += status
+		suffix = status
 	}
+	if g := m.guestMark(); g != "" {
+		space := m.rightMax() - lipgloss.Width(share) - lipgloss.Width(right) - lipgloss.Width(suffix)
+		if space > 0 {
+			label := ansi.Truncate(" "+g, space, "…")
+			right = stBar.Foreground(lipgloss.Color("110")).Render(label) + right
+		}
+	}
+	right += suffix
 	right = share + right
 	if note {
 		return right
