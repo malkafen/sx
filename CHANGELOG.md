@@ -72,6 +72,7 @@ history.
 - Keep copied selection text stable after pane shrink and line clear operations.
 - Queue open requests from another terminal while a modal window or login is active, instead of dropping them.
 - Return exit 1 for closed output pipes in `sx -l` and `sx -l --json` instead of terminating with SIGPIPE.
+- Reject `--exclude --` as an accidental command separator; use `--exclude=--` for a literal group name.
 
 ## [0.49.0] - 2026-12-20
 
