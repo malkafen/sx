@@ -101,15 +101,25 @@ var sshVerRe = regexp.MustCompile(`OpenSSH_(\d+)\.(\d+)`)
 
 // Doctor checks the environment.
 func Doctor() []Check {
-	var out []Check
-	add := func(name string, ok bool, detail string) { out = append(out, Check{name, ok, detail}) }
+	out := []Check{
+		checkSSHVersion(),
+		checkInclude(),
+		checkSSHConfig(),
+		checkPermissions(),
+	}
+	if self, err := os.Executable(); err == nil {
+		out = append(out, checkBinary(self))
+	}
+	return out
+}
 
+func checkSSHVersion() Check {
 	v, err := runner.SSHVersion()
 	switch m := sshVerRe.FindStringSubmatch(v); {
 	case err != nil:
-		add("ssh", false, "ssh not found: "+err.Error())
+		return Check{"ssh", false, "ssh not found: " + err.Error()}
 	case m == nil:
-		add("ssh", false, "unknown ssh version: "+v)
+		return Check{"ssh", false, "unknown ssh version: " + v}
 	default:
 		maj, _ := strconv.Atoi(m[1])
 		min, _ := strconv.Atoi(m[2])
@@ -118,55 +128,54 @@ func Doctor() []Check {
 		if !ok {
 			d += " (8.4+ needed for stored passwords)"
 		}
-		add("ssh", ok, d)
+		return Check{"ssh", ok, d}
 	}
+}
 
+func checkInclude() Check {
 	if HasInclude() {
-		add("include", true, "~/.ssh/config includes "+paths.Tilde(paths.GeneratedSSHConfig()))
-	} else {
-		add("include", false, "~/.ssh/config does not include sx hosts (ctrl+x); sx uses ssh -F")
+		return Check{"include", true, "~/.ssh/config includes " + paths.Tilde(paths.GeneratedSSHConfig())}
 	}
+	return Check{"include", false, "~/.ssh/config does not include sx hosts (ctrl+x); sx uses ssh -F"}
+}
 
+func checkSSHConfig() Check {
 	if err := sshconfig.Regenerate(); err != nil {
-		add("ssh_config", false, err.Error())
-	} else {
-		add("ssh_config", true, paths.Tilde(paths.GeneratedSSHConfig()))
+		return Check{"ssh_config", false, err.Error()}
 	}
+	return Check{"ssh_config", true, paths.Tilde(paths.GeneratedSSHConfig())}
+}
 
+func checkPermissions() Check {
 	var bad []string
-	for _, p := range []string{paths.ConfigRoot(), paths.GeneratedSSHConfig(), paths.GlobalConfig(), paths.VaultFile()} {
+	check := func(p string) {
 		if _, err := os.Stat(p); err != nil {
-			continue
+			return
 		}
 		if err := fsutil.CheckPerm(p); err != nil {
 			bad = append(bad, err.Error())
 		}
 	}
+	for _, p := range []string{paths.ConfigRoot(), paths.GeneratedSSHConfig(), paths.GlobalConfig(), paths.VaultFile()} {
+		check(p)
+	}
 	for _, t := range config.Tenants() {
 		for _, p := range []string{paths.TenantDir(t), paths.HostsFile(t)} {
-			if _, err := os.Stat(p); err != nil {
-				continue
-			}
-			if err := fsutil.CheckPerm(p); err != nil {
-				bad = append(bad, err.Error())
-			}
+			check(p)
 		}
 	}
 	if len(bad) > 0 {
-		add("permissions", false, strings.Join(bad, "; "))
-	} else {
-		add("permissions", true, "no group/other access")
+		return Check{"permissions", false, strings.Join(bad, "; ")}
 	}
+	return Check{"permissions", true, "no group/other access"}
+}
 
-	if self, err := os.Executable(); err == nil {
-		self, _ = filepath.EvalSymlinks(self)
-		if w := writableBy(self); w != "" {
-			add("binary", false, fmt.Sprintf("%s is %s; a replaced sx would see master passwords", self, w))
-		} else {
-			add("binary", true, self)
-		}
+func checkBinary(self string) Check {
+	self, _ = filepath.EvalSymlinks(self)
+	if w := writableBy(self); w != "" {
+		return Check{"binary", false, fmt.Sprintf("%s is %s; a replaced sx would see master passwords", self, w)}
 	}
-	return out
+	return Check{"binary", true, self}
 }
 
 // writableBy describes who other than root may replace path ("" if nobody).
