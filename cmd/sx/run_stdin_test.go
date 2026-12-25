@@ -55,6 +55,21 @@ exec "$@"
 		}
 		return file
 	}
+	inputWith := func(body string) *os.File {
+		t.Helper()
+		file, err := os.CreateTemp(dir, "input")
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { file.Close() })
+		if _, err := file.WriteString(body); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := file.Seek(0, io.SeekStart); err != nil {
+			t.Fatal(err)
+		}
+		return file
+	}
 	check := func(args string, want int) string {
 		t.Helper()
 		var out, stderr bytes.Buffer
@@ -62,6 +77,14 @@ exec "$@"
 			t.Fatalf("%s: exit %d, want %d: %s %s", args, code, want, out.String(), stderr.String())
 		}
 		return out.String()
+	}
+	checkIO := func(args string, want int) (string, string) {
+		t.Helper()
+		var out, stderr bytes.Buffer
+		if code := run(strings.Fields("run -t lab "+args), &out, &stderr); code != want {
+			t.Fatalf("%s: exit %d, want %d: %s %s", args, code, want, out.String(), stderr.String())
+		}
+		return out.String(), stderr.String()
 	}
 
 	for _, flags := range []string{"", "--json", "--ndjson", "--tail 5", "--only-failed", "--only-failed --json", "-T 10s --json", "-M 64k --ndjson"} {
@@ -122,5 +145,19 @@ exec "$@"
 		if got := check(flags+" a -- sh -s", 0); strings.Contains(got, "LEAK") {
 			t.Errorf("%q read the terminal: %q", flags, got)
 		}
+	}
+
+	file = inputWith("printf abc >&2\nexit 7\n")
+	os.Stdin = file
+	_, errText := checkIO("-M 2 --script - a", 7)
+	if errText != "ab\nsx: stderr cut at 2 bytes\n" {
+		t.Fatalf("script truncation stderr: %q", errText)
+	}
+
+	file = inputWith("printf abc >&2\nexit 7\n")
+	os.Stdin = file
+	_, errText = checkIO("-M 2 --only-failed --script - a", 7)
+	if errText != "ab\nsx: output truncated\n" {
+		t.Fatalf("compact truncation stderr: %q", errText)
 	}
 }
