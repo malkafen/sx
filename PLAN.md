@@ -596,13 +596,22 @@ minimum and three prompt attempts. Keep the master in memory until exit or lock.
 ## Code layout
 
 ```
-cmd/sx              start flags, askpass mode by env, TUI start; run.go, cp.go, -l and JSON
-internal/app        connect (saved host or address, auto-save), add/edit/rm, tenants, vault
+cmd/sx              main.go for start flags, askpass mode by env and TUI start
+                    run.go, command.go, cp.go, list.go and preview.go for commands without the TUI
+                    run_pipe.go, compact.go, diff.go and json_output.go for their output
+                    serve.go for the detached server and attaching to it
+internal/app        request.go and address.go for parsing a target and its ssh options
+                    prepare.go, session.go, start.go, prompt.go and output.go for a session in the TUI
+                    result.go and save.go for its end and auto-save
+                    exec.go and copy.go for ssh and scp without the TUI, sample.go for load
+                    selection.go, preview.go and policy.go for choosing hosts and command policy
+                    hosts.go, tenants.go, presets.go, vault.go, lock.go and admin.go for stored data
 internal/tui        tui.go for model, event loop and key dispatch
                     search.go, menus.go, passwords.go, help.go and view.go for the host list
                     tabs.go for sessions and prefix commands, panes.go for layout and mouse
                     term.go and hist.go for terminal emulation and scrollback
-                    share.go, restore.go and stats.go for session services
+                    conn.go for login, guests.go for guest panes, form.go and overlay.go for windows
+                    share.go, share_screen.go, restore.go and stats.go for session services
 internal/server     detach: the background server and the attaching client
 internal/share      read-only HTTP access of an agent to shared panes
 internal/resurrect  encrypted snapshots of tabs and panes
