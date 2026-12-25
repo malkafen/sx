@@ -847,7 +847,7 @@ func (o *runOptions) runAll(ctx context.Context, jobs []app.Prepared, input []by
 			if c != "" {
 				r.Truncated = true
 				if !capture {
-					fmt.Fprintln(errOut, strings.TrimPrefix(c, "\n"))
+					fmt.Fprintln(errOut, c)
 				}
 			}
 			r.Exit, err = h.result(code, err)
