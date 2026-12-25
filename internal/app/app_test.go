@@ -339,6 +339,7 @@ func TestSSHRouteOptions(t *testing.T) {
 func TestAdhocInvalidUser(t *testing.T) {
 	for target, want := range map[string]string{
 		"@host": "empty user", "user@@host": "invalid user", "a b@c": "invalid user",
+		"user\n@host": "invalid user", "user@bad\thost": "invalid address",
 	} {
 		_, _, err := parseAdhoc(&config.HostsFile{}, "global", target, nil)
 		if err == nil || !strings.Contains(err.Error(), want) || strings.Contains(err.Error(), "probe") {
@@ -567,6 +568,43 @@ func TestAutosave(t *testing.T) {
 	_, r = e.connect("refused", "10.0.0.4", "-q")
 	if r.Saved || hosts(t).Find("10.0.0.4") != nil {
 		t.Fatalf("-q exit 255 saved: %+v", r)
+	}
+}
+
+func TestUnsavableIdentity(t *testing.T) {
+	e := setup(t)
+	const target, key = "user@192.0.2.11", "/tmp/key dir/id"
+	if _, err := DraftHost("lab", target, []string{"-i", key}); err == nil || !strings.Contains(err.Error(), "identity") {
+		t.Errorf("draft: %v", err)
+	}
+	t.Setenv("FAKE_MODE", "key")
+	s, err := Prepare(Request{Tenant: "lab", Target: target, Args: []string{"-i", key, "-J", "192.0.2.12"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Start(24, 80); err != nil {
+		t.Fatal(err)
+	}
+	if ev := <-s.Events(); !ev.Authed {
+		t.Errorf("expected login, got %+v", ev)
+	}
+	const want = "connected, but not saved: invalid identity path"
+	if name, err := s.SaveAddress(); name != "" || err == nil || !strings.HasPrefix(err.Error(), want) {
+		t.Errorf("SaveAddress: %q, %v", name, err)
+	}
+	r := s.Finish()
+	if !r.Authed || r.Saved || r.Host != "" || r.JumpSaved != "" || r.Err == nil || !strings.HasPrefix(r.Err.Error(), want) {
+		t.Errorf("Finish: %+v", r)
+	}
+	if argv := e.argv(); !slices.Contains(argv, key) || argv[len(argv)-1] != target {
+		t.Errorf("ssh arguments: %q", argv)
+	}
+	_, r = e.connect("exit0", target, "-v", "-i", key, "-i", "~/.ssh/second")
+	if !r.Authed || r.Saved || r.Err == nil || !strings.HasPrefix(r.Err.Error(), want) {
+		t.Errorf("multiple keys: %+v", r)
+	}
+	if got := hosts(t).Hosts; len(got) != 0 {
+		t.Errorf("saved %+v", got)
 	}
 }
 

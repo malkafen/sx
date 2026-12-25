@@ -136,6 +136,9 @@ sx -l --json                         the same as JSON, for scripts and AI agents
 
 `sx -h`, `sx run -h` and `sx cp -h` give a short help with examples.
 
+Quote a key path with spaces in your shell, as in `sx user@192.0.2.11 -i "/tmp/key dir/id"`.
+The TUI opens the session and [reports why it cannot save the new host](docs/tui.md#connecting).
+
 Set a different SSH login per tenant with **ctrl+t → connection defaults & presets**.
 Save routes such as `vpn` there and use `web1 @vpn` in the search line or
 `sx --preset vpn web1` on the command line. See [connection presets](docs/configuration.md#connection-defaults-and-presets).

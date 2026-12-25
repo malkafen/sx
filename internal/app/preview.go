@@ -53,7 +53,10 @@ func Preview(r Request, sel Selection, script bool) ([]Route, error) {
 		r.Target = name
 		s, err := prepare(r, f, func() ([]string, error) { return nil, nil })
 		if err != nil {
-			return nil, fmt.Errorf("%s: %w", name, err)
+			if sel.Active() {
+				err = fmt.Errorf("%s: %w", name, err)
+			}
+			return nil, err
 		}
 		sessions = append(sessions, s)
 		route := Route{NeedsVault: s.NeedsVault(), Jumps: []Hop{}}
