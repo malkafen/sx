@@ -36,7 +36,10 @@ func (s *Session) Run(ctx context.Context, stdin io.Reader, stdout, stderr io.Wr
 	defer removeConfig()
 	args, _, _ := connectionArgs(ctx, base, dest)
 	args = append(args, dest...)
-	return s.exec(ctx, SSHProg, "ssh", append(args, s.command...), stdin, stdout, stderr, interactive)
+	return s.exec(ctx, execSpec{
+		prog: SSHProg, op: "ssh", args: append(args, s.command...),
+		stdin: stdin, stdout: stdout, stderr: stderr, interactive: interactive,
+	})
 }
 
 func connectionArgs(ctx context.Context, base, dest []string) ([]string, runner.GInfo, bool) {
@@ -51,21 +54,29 @@ func connectionArgs(ctx context.Context, base, dest []string) ([]string, runner.
 	return args, info, ok
 }
 
+type execSpec struct {
+	prog, op       string
+	args           []string
+	stdin          io.Reader
+	stdout, stderr io.Writer
+	interactive    bool
+}
+
 // exec runs prog with the session's stored passwords through askpass and
 // records the use of a saved host as op.
-func (s *Session) exec(ctx context.Context, prog, op string, args []string, stdin io.Reader, stdout, stderr io.Writer, interactive bool) (int, error) {
+func (s *Session) exec(ctx context.Context, cmd execSpec) (int, error) {
 	var ask askpass.AskFunc
-	if !interactive {
+	if !cmd.interactive {
 		ask = func(askpass.Prompt) (string, bool, bool) { return "", false, true }
 	}
 	started := time.Now()
-	spec := runner.Spec{Prog: prog, Args: args, Creds: s.creds, Ask: ask}
-	code, err := runner.Exec(ctx, spec, stdin, stdout, stderr)
+	spec := runner.Spec{Prog: cmd.prog, Args: cmd.args, Creds: s.creds, Ask: ask}
+	code, err := runner.Exec(ctx, spec, cmd.stdin, cmd.stdout, cmd.stderr)
 	s.clearCredentials()
 	if s.Host != "" && (err == nil || errors.Is(err, runner.ErrTimeout) ||
 		errors.Is(err, runner.ErrInterrupted) || errors.Is(err, runner.ErrOutputInterrupted)) {
 		_ = history.Append(s.req.Tenant, history.Record{
-			Host: s.Host, Op: op, DurationMs: time.Since(started).Milliseconds(), Exit: code,
+			Host: s.Host, Op: cmd.op, DurationMs: time.Since(started).Milliseconds(), Exit: code,
 		})
 	}
 	return code, err

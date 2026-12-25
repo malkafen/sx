@@ -80,48 +80,60 @@ func (s *Session) Finish() Result {
 			res.Authed = !res.Cancelled
 			return
 		}
-		s.mu.Lock()
-		authLine, tl := s.authLine, s.tail
-		s.mu.Unlock()
-		if tl != nil {
-			res.Reason = tl.reason()
-		}
-		switch {
-		case s.stalled.Load():
-			res.LastLine = fmt.Sprintf("no answer over the ControlMaster connection in %ds", int(muxWait/time.Second))
-		case authLine != "":
-			res.Authed = true
-			res.ManualPassword = !s.changedLogin && answered == 0 && byPassword(authLine)
-			if res.ManualPassword {
-				res.Typed = typed
-			}
-		case s.immediate && !res.Cancelled:
-			res.Authed = code != 255
-		}
-		host := s.Host
-		if host == "" && res.Authed {
-			name, err := s.save()
-			if !ok(err) {
-				res.Err = fmt.Errorf("connected, but not saved: %w", err)
-			} else {
-				res.Err = err
-				host, res.Saved = name, true
-			}
-		}
-		if res.Authed {
-			if err := s.applyGroups(); err != nil && res.Err == nil {
-				res.Err = err
-			}
-		}
-		res.Host = host
-		res.Saved = res.Saved || s.saved
-		if host != "" && !res.Cancelled {
+		s.judgeLogin(answered, typed)
+		s.saveLogin()
+		if res.Host != "" && !res.Cancelled {
 			_ = history.Append(s.req.Tenant, history.Record{
-				Host: host, Op: "ssh", DurationMs: time.Since(s.started).Milliseconds(), Exit: code,
+				Host: res.Host, Op: "ssh", DurationMs: time.Since(s.started).Milliseconds(), Exit: code,
 			})
 		}
 	})
 	return s.Result
+}
+
+func (s *Session) judgeLogin(answered int, typed string) {
+	res := &s.Result
+	s.mu.Lock()
+	authLine, tl := s.authLine, s.tail
+	s.mu.Unlock()
+	if tl != nil {
+		res.Reason = tl.reason()
+	}
+	switch {
+	case s.stalled.Load():
+		res.LastLine = fmt.Sprintf("no answer over the ControlMaster connection in %ds", int(muxWait/time.Second))
+	case authLine != "":
+		res.Authed = true
+		res.ManualPassword = !s.changedLogin && answered == 0 && byPassword(authLine)
+		if res.ManualPassword {
+			res.Typed = typed
+		}
+	case s.immediate && !res.Cancelled:
+		res.Authed = res.Code != 255
+	}
+}
+
+// saveLogin saves a new address and the requested groups after a login and
+// sets the host fields of the result.
+func (s *Session) saveLogin() {
+	res := &s.Result
+	host := s.Host
+	if host == "" && res.Authed {
+		name, err := s.save()
+		if !ok(err) {
+			res.Err = fmt.Errorf("connected, but not saved: %w", err)
+		} else {
+			res.Err = err
+			host, res.Saved = name, true
+		}
+	}
+	if res.Authed {
+		if err := s.applyGroups(); err != nil && res.Err == nil {
+			res.Err = err
+		}
+	}
+	res.Host = host
+	res.Saved = res.Saved || s.saved
 }
 
 // byPassword reports whether ssh's "Authenticated to" line names a
