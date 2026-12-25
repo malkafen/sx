@@ -20,10 +20,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	defer m.syncFocus()
 	defer m.cancelStalePaste()
 	if e, ok := msg.(statusExpireMsg); ok {
-		m.noteDone = max(m.noteDone, e.gen)
-		if e.gen == m.statusGen && (!m.isErr || m.brief) && m.picking == nil {
-			m.status = ""
-		}
+		m.expireStatus(e.gen)
 		return m, nil
 	}
 	if cmd, ok := m.statsUpdate(msg); ok {
@@ -34,9 +31,8 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if !ok {
 		_, cmd = m.update(msg)
 	}
-	if u, ok := m.ov.(*menu); ok && u.valid != nil && !u.valid() {
-		m.close(u)
-		m.hold, m.down = nil, nil
+	if u, ok := m.ov.(*menu); ok {
+		m.closeStaleMenu(u)
 	}
 	if c := m.statsFocus(); c != nil {
 		cmd = tea.Batch(cmd, c)
@@ -45,23 +41,54 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		cmd = tea.Batch(cmd, c)
 	}
 	m.showAsk()
-	if m.ov == nil && m.conn == nil && len(m.offers) != 0 {
-		m.ov = m.offers[0]
-		m.offers = slices.Delete(m.offers, 0, 1)
-	}
+	m.showOffer()
 	queued := m.openWait && m.ov == nil
 	if queued {
 		cmd = tea.Batch(cmd, m.nextOpen())
 	}
-	// Output alone never changes the layout, but a queued request can switch tabs.
-	if _, output := msg.(paneOutputMsg); !output || queued {
-		if c := m.saveCheck(); c != nil {
-			cmd = tea.Batch(cmd, c)
-		}
+	if c := m.saveAfter(msg, queued); c != nil {
+		cmd = tea.Batch(cmd, c)
 	}
+	m.noteOverlayGen(gen, hadOv)
+	return m, m.scheduleTimers(cmd)
+}
+
+func (m *model) expireStatus(gen int) {
+	m.noteDone = max(m.noteDone, gen)
+	if gen == m.statusGen && (!m.isErr || m.brief) && m.picking == nil {
+		m.status = ""
+	}
+}
+
+func (m *model) closeStaleMenu(u *menu) {
+	if u.valid != nil && !u.valid() {
+		m.close(u)
+		m.hold, m.down = nil, nil
+	}
+}
+
+func (m *model) showOffer() {
+	if m.ov == nil && m.conn == nil && len(m.offers) != 0 {
+		m.ov = m.offers[0]
+		m.offers = slices.Delete(m.offers, 0, 1)
+	}
+}
+
+func (m *model) saveAfter(msg tea.Msg, queued bool) tea.Cmd {
+	// Output alone never changes the layout, but a queued request can switch tabs.
+	if _, output := msg.(paneOutputMsg); output && !queued {
+		return nil
+	}
+	return m.saveCheck()
+}
+
+func (m *model) noteOverlayGen(gen int, hadOv bool) {
 	if !hadOv && m.ov != nil {
 		m.ovGen = gen
 	}
+}
+
+func (m *model) scheduleTimers(cmd tea.Cmd) tea.Cmd {
 	if m.hold != nil && !m.holdTick {
 		m.holdTick = true
 		cmd = tea.Batch(cmd, tea.Tick(holdStep, func(time.Time) tea.Msg { return holdTickMsg{} }))
@@ -71,7 +98,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.statusTimed = gen
 		cmd = tea.Batch(cmd, tea.Tick(statusTTL, func(time.Time) tea.Msg { return statusExpireMsg{gen} }))
 	}
-	return m, cmd
+	return cmd
 }
 
 func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
