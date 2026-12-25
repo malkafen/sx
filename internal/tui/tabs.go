@@ -510,9 +510,16 @@ func (m *model) paneExited(p *pane) tea.Cmd {
 		return tea.Batch(cp, m.closePane(p))
 	}
 	if r.Lost() {
-		m.setStatus(lostMsg(p.label(), r), true)
+		m.setLost(p.label(), r)
 	}
 	return cp
+}
+
+// setLost reports a dropped connection. The status expires: the pane keeps
+// the message until it is closed.
+func (m *model) setLost(label string, r app.Result) {
+	m.setStatus(lostMsg(label, r), true)
+	m.brief = true
 }
 
 func lostMsg(label string, r app.Result) string {

@@ -1202,8 +1202,27 @@ func TestConnectionLost(t *testing.T) {
 	tm.Type("again")
 	key(tm, tea.KeyEnter)
 	waitAll(t, tm, "got:again", "connection lost (closed by remote host) · r reconnect")
+	expire := func() (before, after, view string) {
+		done := make(chan struct{})
+		tm.Send(applyMsg(func(m *model) tea.Cmd {
+			defer close(done)
+			before = m.status
+			m.Update(statusExpireMsg{m.statusGen})
+			after, view = m.status, ansi.Strip(m.View())
+			return nil
+		}))
+		<-done
+		return before, after, view
+	}
+	const lost = "lost.example: connection lost (closed by remote host)"
+	if before, after, view := expire(); before != lost || after != "" || !strings.Contains(view, lost+" · r reconnect") {
+		t.Fatalf("open pane: status %q, then %q\n%s", before, after, view)
+	}
 	key(tm, tea.KeyEnter)
-	waitAll(t, tm, "search:", "lost.example: connection lost (closed by remote host)")
+	waitAll(t, tm, "search:", lost)
+	if before, after, view := expire(); before != lost || after != "" || strings.Contains(view, "connection lost") {
+		t.Fatalf("closed pane: status %q, then %q\n%s", before, after, view)
+	}
 	if hostsOf(t, "lab").Find("lost.example") == nil {
 		t.Fatal("a lost session that logged in is not saved")
 	}

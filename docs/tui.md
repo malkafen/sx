@@ -125,8 +125,9 @@ How connecting works:
 - A failed login keeps you in the TUI with the error in the status line, and nothing is saved.
   When several marked hosts are opened, the failures are reported once all are tried: one in
   the status line, more in a `not connected` window with a line per host.
-  Errors stay in the status line until the next message; other messages (such as `saved …`)
-  and slips of the prefix keys (`no key ^B q`, `no tab 3`) disappear after 3.5 seconds.
+  Errors stay in the status line until the next message; other messages (such as `saved …`),
+  `connection lost` and slips of the prefix keys (`no key ^B q`, `no tab 3`) disappear after
+  3.5 seconds.
   While tabs are open a message shows for 3.5 seconds at the right end of the tab bar in place
   of the load, in plain muted text; a lasting error then stays there before the load (in the
   host list errors stay in its status line).

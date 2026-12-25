@@ -383,7 +383,7 @@ func (m *model) connDone(s *app.Session) tea.Cmd {
 		}
 		m.failed(label + ": " + line)
 	case r.Lost():
-		m.setStatus(lostMsg(label, r), true)
+		m.setLost(label, r)
 	case r.Saved:
 		msg := savedMsg(r.Host, r.JumpSaved)
 		if r.Code != 0 {
