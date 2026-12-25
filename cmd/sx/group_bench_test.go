@@ -28,7 +28,7 @@ func BenchmarkGroupJobs(b *testing.B) {
 	}
 	b.ReportAllocs()
 	for b.Loop() {
-		plan, code := runJobs("lab", "", app.Selection{Groups: []string{"web"}}, nil, []string{"uptime"}, false, runDiagnostics{Writer: io.Discard})
+		plan, code := runJobs(b.Context(), "lab", "", app.Selection{Groups: []string{"web"}}, nil, []string{"uptime"}, false, runDiagnostics{Writer: io.Discard})
 		if code != 0 || len(plan.jobs) != len(f.Hosts) {
 			b.Fatalf("exit %d, invalid plan", code)
 		}

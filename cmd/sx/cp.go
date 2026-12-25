@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/malkafen/sx/internal/app"
+	"github.com/malkafen/sx/internal/runner"
 )
 
 const cpUsage = `usage: sx cp [-t tenant] [--preset name] [-T time] [-r] [-p] source... target
@@ -33,6 +34,7 @@ Examples:
 
 Exit: scp's, 124 timed out, 2 could not run scp, 3 denied by policy, 64 usage error.
 If sx cannot write scp's messages, it exits 1.
+SIGINT, SIGTERM or SIGHUP during vault unlock stops the copy with exit 2.
 Vault master password without a terminal: SX_MASTER.
 `
 
@@ -40,6 +42,8 @@ Vault master password without a terminal: SX_MASTER.
 var remoteRe = regexp.MustCompile(`(?s)^([^/:]+):(.*)$`)
 
 func cpSub(args []string, stdout, stderr io.Writer) int {
+	ctx, stdout, stderr, stop := runContext(stdout, stderr)
+	defer stop()
 	fs := flag.NewFlagSet("sx cp", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	var preset string
@@ -108,7 +112,10 @@ func cpSub(args []string, stdout, stderr io.Writer) int {
 	interactive := stdinTerminal()
 	var pw map[string]string
 	if s.NeedsVault() {
-		pw, err = readPasswords(s.PasswordHosts(), interactive, s.Passwords)
+		pw, err = readPasswords(ctx, s.PasswordHosts(), interactive, s.Passwords)
+		if ctx.Err() != nil {
+			return fail(runner.ErrNotRun)
+		}
 		if err != nil {
 			return fail(err)
 		}
@@ -124,8 +131,6 @@ func cpSub(args []string, stdout, stderr io.Writer) int {
 		ops[r.i] = s.RemotePath(r.path)
 	}
 	scpArgs = append(append(scpArgs, "--"), ops...)
-	ctx, stdout, stderr, stop := runContext(stdout, stderr)
-	defer stop()
 	h := hostContext(ctx, time.Duration(timeout), stdout, stderr)
 	defer h.stop()
 	stdout, stderr = h.streams(0)

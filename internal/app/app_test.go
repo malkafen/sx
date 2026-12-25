@@ -1317,7 +1317,7 @@ func TestCopyPasswordBindings(t *testing.T) {
 	if err := SetPassword("lab", master, "web", "second"); err != nil {
 		t.Fatal(err)
 	}
-	pw, err := s.Passwords(master)
+	pw, err := s.Passwords(t.Context(), master)
 	if err != nil || len(pw) != 1 || pw["gateway"] != "first" {
 		t.Fatalf("expected only the original gateway password: %v", err)
 	}

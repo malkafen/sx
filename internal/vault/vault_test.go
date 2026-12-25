@@ -2,6 +2,7 @@ package vault
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -10,6 +11,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"filippo.io/age"
@@ -554,4 +556,44 @@ func TestScryptLock(t *testing.T) {
 	if _, err := Open(master); err != nil {
 		t.Fatal(err)
 	}
+}
+
+func TestCancelScrypt(t *testing.T) {
+	t.Setenv("XDG_RUNTIME_DIR", t.TempDir())
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		release := make(chan struct{})
+		defer close(release)
+		_, err := withScrypt(ctx, func() (int, error) {
+			cancel()
+			<-release
+			return 1, nil
+		})
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("canceled derivation: %v", err)
+		}
+		f, err := os.Open(filepath.Join(paths.RuntimeDir(), "scrypt.lock"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer f.Close()
+		if err := unix.Flock(int(f.Fd()), unix.LOCK_EX|unix.LOCK_NB); err != nil {
+			t.Fatalf("lock still held: %v", err)
+		}
+
+		ctx, cancel = context.WithCancel(t.Context())
+		defer cancel()
+		go func() {
+			synctest.Wait()
+			cancel()
+		}()
+		_, err = withScrypt(ctx, func() (int, error) {
+			t.Error("derivation started after cancellation")
+			return 1, nil
+		})
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("canceled lock wait: %v", err)
+		}
+	})
 }

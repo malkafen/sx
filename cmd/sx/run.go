@@ -76,8 +76,9 @@ Exit: the command's for one host, 124 timed out; in group mode 0 if all exited 0
 else 1; 2 nothing ran; 3 denied by policy; 64 usage error.
 A failed output write gives exit 1 even on timeout. A closed pipe, SIGINT,
 SIGTERM or SIGHUP stops ssh and starts no further hosts. A group then exits 1.
-JSON reports interrupted if a signal stops ssh and not_run for queued
-hosts. The remote command may still be running. Blocked output gets 2 more seconds.
+JSON reports interrupted if a signal stops ssh and not_run for hosts
+that never started, including during script input or vault unlock.
+The remote command may still be running. Blocked output gets 2 more seconds.
 If a signal cuts output after ssh succeeds, sx exits 1. Buffered results have no
 host deadline. Without a terminal ssh questions are refused and the vault master
 password comes from SX_MASTER.
@@ -271,6 +272,8 @@ type runOptions struct {
 }
 
 func runSub(args []string, stdout, stderr io.Writer) int {
+	ctx, stdout, stderr, stop := runContext(stdout, stderr)
+	defer stop()
 	var o runOptions
 	fs := o.flags()
 	usageErr := func(msg string) int {
@@ -309,20 +312,16 @@ func runSub(args []string, stdout, stderr io.Writer) int {
 		return previewRun(t, o.preset, o.sel, o.rest, o.command, o.script, o.asJSON, o.ndjson, stdout, stderr)
 	}
 	var input []byte
-	if o.script {
+	if o.script && ctx.Err() == nil {
 		if stdinTerminal() {
 			return usageErr("--script - needs redirected stdin")
 		}
-		const limit = 8 << 20
 		var err error
-		input, err = io.ReadAll(io.LimitReader(os.Stdin, limit+1))
+		input, err = readScript(ctx, os.Stdin)
 		if err != nil {
-			return diag.fail("script_error", fmt.Errorf("read script: %w", err))
+			return diag.fail("script_error", err)
 		}
-		if len(input) == 0 || len(input) > limit {
-			return diag.fail("script_error", errors.New("script must be 1 byte to 8 MiB"))
-		}
-		if t == config.DefaultTenant {
+		if input != nil && t == config.DefaultTenant {
 			if err := config.EnsureTenant(t); err != nil {
 				return diag.fail("tenant_error", err)
 			}
@@ -334,16 +333,13 @@ func runSub(args []string, stdout, stderr io.Writer) int {
 	}
 	_ = sshconfig.Sync()
 	if !o.sel.Active() && !o.asJSON && !o.ndjson && !o.script && !o.compact {
-		return runCommand(t, o.preset, o.rest[0], o.rest[1:], time.Duration(o.timeout), int64(o.maxOut), stdout, stderr)
+		return runCommand(ctx, t, o.preset, o.rest[0], o.rest[1:], time.Duration(o.timeout), int64(o.maxOut), stdout, stderr)
 	}
-	plan, code := runJobs(t, o.preset, o.sel, o.rest, o.command, o.script, diag)
+	plan, code := runJobs(ctx, t, o.preset, o.sel, o.rest, o.command, o.script, diag)
 	if code != 0 {
 		return code
 	}
-	ctx, stdout, stderr, stop := runContext(stdout, stderr)
-	defer stop()
-	diag.Writer = stderr
-	if plan.snapshot != nil {
+	if ctx.Err() == nil && plan.snapshot != nil {
 		remove, err := plan.snapshot()
 		if err != nil {
 			return diag.fail("prepare_failed", err)
@@ -351,13 +347,41 @@ func runSub(args []string, stdout, stderr io.Writer) int {
 		defer remove()
 	}
 	for _, j := range plan.jobs {
+		if ctx.Err() != nil {
+			break
+		}
 		if j.Session.NeedsVault() {
-			if err := j.Session.UsePasswordsContext(ctx, plan.passwords); err != nil {
+			if err := j.Session.UsePasswordsContext(ctx, plan.passwords); err != nil && ctx.Err() == nil {
 				return diag.fail("prepare_failed", fmt.Errorf("%s: %w", j.Host, err))
 			}
 		}
 	}
 	return o.runPrepared(ctx, plan.jobs, input, stdin, stdout, stderr)
+}
+
+// A redirected stdin can block until the process exits. On cancellation
+// resolve the targets without a script so each gets its normal not_run result.
+func readScript(ctx context.Context, stdin io.Reader) ([]byte, error) {
+	const limit = 8 << 20
+	var input []byte
+	var err error
+	done := make(chan struct{})
+	go func() {
+		input, err = io.ReadAll(io.LimitReader(stdin, limit+1))
+		close(done)
+	}()
+	select {
+	case <-ctx.Done():
+		return nil, nil
+	case <-done:
+		if err != nil {
+			return nil, fmt.Errorf("read script: %w", err)
+		}
+		if len(input) == 0 || len(input) > limit {
+			return nil, errors.New("script must be 1 byte to 8 MiB")
+		}
+		return input, nil
+	}
 }
 
 func (o *runOptions) flags() *flag.FlagSet {
@@ -691,7 +715,7 @@ type runPlan struct {
 // runJobs prepares the sessions: the selected hosts, else the target
 // in rest[0] with its ssh options, and checks the policy for all of them. A
 // script runs without a pty.
-func runJobs(t, preset string, sel app.Selection, rest, command []string, script bool, diag runDiagnostics) (*runPlan, int) {
+func runJobs(ctx context.Context, t, preset string, sel app.Selection, rest, command []string, script bool, diag runDiagnostics) (*runPlan, int) {
 	fail := func(err error) (*runPlan, int) {
 		return nil, diag.fail("prepare_failed", err)
 	}
@@ -726,11 +750,11 @@ func runJobs(t, preset string, sel app.Selection, rest, command []string, script
 	if err := app.CheckRun(sessions, script); err != nil {
 		return fail(err)
 	}
-	if len(need) > 0 {
+	if len(need) > 0 && ctx.Err() == nil {
 		slices.Sort(need)
 		interactive := stdinTerminal()
-		pw, err := vaultPasswords(t, slices.Compact(need), interactive)
-		if err != nil {
+		pw, err := vaultPasswords(ctx, t, slices.Compact(need), interactive)
+		if err != nil && ctx.Err() == nil {
 			if masterEnv == "" && !interactive {
 				return nil, diag.fail("vault_locked", err)
 			}
