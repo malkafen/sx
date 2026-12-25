@@ -74,6 +74,7 @@ history.
 - Return exit 1 for closed output pipes in `sx -l` and `sx -l --json` instead of terminating with SIGPIPE.
 - Reject `--exclude --` as an accidental command separator; use `--exclude=--` for a literal group name.
 - Clear stale search state after saving via `Ctrl+A` and `Ctrl+Y`, so Enter cannot reconnect with the old typed target/options.
+- Keep Enter in multi-word host search from starting a connection with trailing words as a remote command.
 
 ## [0.49.0] - 2026-12-20
 
