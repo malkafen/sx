@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -115,6 +116,11 @@ func runCommand(t, preset, target string, args []string, timeout time.Duration, 
 	if c := done(); c != "" {
 		fmt.Fprintln(stderr, strings.Replace(c, "sx: ", "sx: "+s.Label()+": ", 1))
 	}
+	return h.commandExit(ctx, s.Label(), timeout, code, err)
+}
+
+func (h *hostOutput) commandExit(ctx context.Context, label string, timeout time.Duration, code int, err error) int {
+	stderr := h.stderr
 	if err := closedPipe(ctx); err != nil {
 		fmt.Fprintln(stderr, "sx:", err)
 		return 1
@@ -125,11 +131,12 @@ func runCommand(t, preset, target string, args []string, timeout time.Duration, 
 		return code
 	}
 	if errors.Is(err, runner.ErrTimeout) {
-		fmt.Fprintf(stderr, "sx: %s: timed out after %s\n", s.Label(), timeout)
+		fmt.Fprintf(stderr, "sx: %s: timed out after %s\n", label, timeout)
 		return code
 	}
 	if err != nil {
-		return fail(err)
+		fmt.Fprintln(stderr, "sx:", err)
+		return failureCode(err)
 	}
 	return code
 }

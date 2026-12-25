@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/creack/pty"
+	"golang.org/x/sys/unix"
 
 	"github.com/malkafen/sx/internal/askpass"
 )
@@ -27,6 +28,7 @@ type Spec struct {
 	Ask        askpass.AskFunc
 	Rows, Cols int
 	Out        *Sink // pty output; nil: discarded until Attach
+	KillGroup  bool  // Exec: signal the group unless stdin is the foreground terminal
 	Local      bool  // a local shell: no askpass, ssh inside it asks on its terminal
 }
 
@@ -125,12 +127,27 @@ func Exec(ctx context.Context, s Spec, stdin io.Reader, stdout, stderr io.Writer
 	cmd := exec.CommandContext(ctx, s.Prog, s.Args...)
 	// WaitDelay bounds escalation and os/exec's stdin copy only.
 	cmd.WaitDelay = timeoutGrace
-	var timedOut atomic.Bool
+	// Keep sx and scp in the shell's foreground job so Ctrl+Z stops both.
+	killGroup := s.KillGroup && !foregroundStdin()
+	if killGroup {
+		cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	}
+	var timedOut, groupSignaled atomic.Bool
 	cmd.Cancel = func() error {
-		if s, ok := context.Cause(ctx).(signalError); ok {
-			return cmd.Process.Signal(s.Signal)
+		sig := syscall.SIGTERM
+		if cause, ok := context.Cause(ctx).(signalError); ok {
+			sig = cause.Signal
 		}
-		err := cmd.Process.Signal(syscall.SIGTERM)
+		var err error
+		if killGroup {
+			err = syscall.Kill(-cmd.Process.Pid, sig)
+			if err == syscall.ESRCH {
+				return os.ErrProcessDone
+			}
+			groupSignaled.Store(err == nil)
+		} else {
+			err = cmd.Process.Signal(sig)
+		}
 		timedOut.Store(ctx.Err() == context.DeadlineExceeded && !errors.Is(err, os.ErrProcessDone))
 		return err
 	}
@@ -152,6 +169,10 @@ func Exec(ctx context.Context, s Spec, stdin io.Reader, stdout, stderr io.Writer
 		wg.Go(func() { p.copy(ctx, &exited) })
 	}
 	err = cmd.Wait()
+	if groupSignaled.Load() {
+		// WaitDelay kills only the leader. A surviving ssh may still own the pipes.
+		_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+	}
 	exited.Store(true)
 	wg.Wait()
 	// Wait returns Canceled if the program exited 0 after the signal.
@@ -170,6 +191,11 @@ func Exec(ctx context.Context, s Spec, stdin io.Reader, stdout, stderr io.Writer
 		}
 	}
 	return exitCode(err)
+}
+
+func foregroundStdin() bool {
+	group, err := unix.IoctlGetInt(int(os.Stdin.Fd()), unix.TIOCGPGRP)
+	return err == nil && group == syscall.Getpgrp()
 }
 
 // Start launches ssh on a new pty with sx as its askpass program.

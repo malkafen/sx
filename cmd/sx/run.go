@@ -34,6 +34,8 @@ const runUsage = `usage: sx run [--dry-run] [-t tenant] [--preset name] [--json|
 Runs a command without the TUI on one host or, in parallel, on the hosts of
 groups; group lines start with "host | ". Options of sx run go before the
 target or --. After a target, ssh accepts -T and -M without values.
+If ssh -G reports no positive ServerAliveInterval, sx sets it to 10 seconds.
+A quiet command can run as long as the server replies.
 
       --only-failed    show only hosts with nonzero exit status
       --summary        show counts and failed host names only
@@ -99,6 +101,11 @@ type runResult struct {
 
 // timeoutFlag is a duration given as seconds (30) or with a unit (90s, 5m).
 type timeoutFlag time.Duration
+
+func registerTimeout(fs *flag.FlagSet, timeout *timeoutFlag) {
+	fs.Var(timeout, "T", "")
+	fs.Var(timeout, "timeout", "")
+}
 
 func (f *timeoutFlag) String() string { return time.Duration(*f).String() }
 
@@ -382,9 +389,7 @@ func (o *runOptions) flags() *flag.FlagSet {
 	for _, n := range []string{"P", "parallel"} {
 		fs.IntVar(&o.parallel, n, 10, "")
 	}
-	for _, n := range []string{"T", "timeout"} {
-		fs.Var(&o.timeout, n, "")
-	}
+	registerTimeout(fs, &o.timeout)
 	for _, n := range []string{"M", "max-output"} {
 		fs.Var(&o.maxOut, n, "")
 	}

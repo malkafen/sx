@@ -27,7 +27,7 @@ const usage = `usage: sx [-t tenant] [--preset name] [-f filter] [-n name] [-g g
        sx -l [--json] [-t tenant] [filter]
        sx run [--dry-run|--diff] [-t tenant] [--preset name] [--json|--ndjson] [-T time] [-M size] [-P n]
               (target | -g groups | --regex pattern | --hosts names) [--and groups] [--exclude groups] -- command
-       sx cp [-t tenant] [--preset name] [-r] [-p] source... target
+       sx cp [-t tenant] [--preset name] [-T time] [-r] [-p] source... target
 
 Terminal UI for SSH hosts. Use an exact saved name or an explicit
 address (IP, user@host or host:port), saved after the login. With -- command
@@ -45,6 +45,7 @@ sx runs it once without the TUI and exits with its code.
 
 ssh options go after the target: -l user, -p port, -i key, -J jump,
 -o Key=Value. Put sx run options before the target: sx run -T 5 web1 -- uptime.
+With -- command, sx uses the same keepalives as sx run.
 
 Examples:
   sx                                  host list
