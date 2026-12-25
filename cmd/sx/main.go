@@ -43,8 +43,9 @@ sx runs it once without the TUI and exits with its code.
       --json         with -l: JSON
   -v, --version      print the version
 
-ssh options go after the target: -l user, -p port, -i key, -J jump,
--o Key=Value. Put sx run options before the target: sx run -T 5 web1 -- uptime.
+Place ssh options such as -l user, -p port, -i key, -J jump[,jump...]
+and -o Key=Value after the target.
+Put sx run options before the target: sx run -T 5 web1 -- uptime.
 Quote key paths with spaces in the shell. The TUI can connect with such a
 path but cannot save the new host.
 
