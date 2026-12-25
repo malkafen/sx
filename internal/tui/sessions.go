@@ -108,6 +108,10 @@ func (m *model) closePane(p *pane) tea.Cmd {
 		t.clearStaleSync()
 		m.relayout(t)
 	}
+	return m.reportPaneClose(p, empty)
+}
+
+func (m *model) reportPaneClose(p *pane, empty bool) tea.Cmd {
 	var cmd tea.Cmd
 	if p.s.Restored() {
 		p.closing = true // nothing ran: no result to report
@@ -117,7 +121,7 @@ func (m *model) closePane(p *pane) tea.Cmd {
 	if p.closing {
 		name := p.label()
 		if empty {
-			name = t.name
+			name = p.t.name
 		}
 		m.setStatus(name+" closed", false)
 	}
@@ -203,18 +207,9 @@ func (m *model) sessionKey(t *tab, k tea.KeyMsg) tea.Cmd {
 		return nil
 	}
 	if on, _, _, _ := p.scr.scrollPos(); on && (!p.passthrough || p.done) {
-		if k.Type != tea.KeyRunes || k.Paste || k.Alt {
-			p.scrollKey(k)
-			return nil
-		}
-		for len(k.Runes) > 0 {
-			first := k
-			first.Runes, k.Runes = k.Runes[:1], k.Runes[1:]
-			if p.scrollKey(qwerty(first)) {
-				break
-			}
-		}
-		if p.done || len(k.Runes) == 0 {
+		var send bool
+		k, send = p.scrollInput(k)
+		if !send {
 			return nil
 		}
 	}
@@ -231,4 +226,19 @@ func (m *model) sessionKey(t *tab, k tea.KeyMsg) tea.Cmd {
 		return m.reconnect(p)
 	}
 	return nil
+}
+
+func (p *pane) scrollInput(k tea.KeyMsg) (rest tea.KeyMsg, send bool) {
+	if k.Type != tea.KeyRunes || k.Paste || k.Alt {
+		p.scrollKey(k)
+		return k, false
+	}
+	for len(k.Runes) > 0 {
+		first := k
+		first.Runes, k.Runes = k.Runes[:1], k.Runes[1:]
+		if p.scrollKey(qwerty(first)) {
+			break
+		}
+	}
+	return k, !p.done && len(k.Runes) > 0
 }
