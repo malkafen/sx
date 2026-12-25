@@ -363,8 +363,9 @@ func readControl(r io.Reader, p *tea.Program) {
 // filter and target, as at the start. During a restore and while earlier
 // requests wait it waits in line, see nextOpen.
 func (m *model) openRequest(o Options) tea.Cmd {
-	if m.restoring() || m.openWait || len(m.opens) > 0 {
+	if m.restoring() || m.openWait || len(m.opens) > 0 || m.ov != nil || m.conn != nil {
 		m.opens = append(m.opens, o)
+		m.openWait = true
 		return m.nextOpen()
 	}
 	return m.openNow(o)
