@@ -206,6 +206,35 @@ func TestShare(t *testing.T) {
 	}
 }
 
+func TestShareInfoSmallHeightScroll(t *testing.T) {
+	setup(t, "lab")
+	m := twoTabs(t)
+	defer func() {
+		if m.shareSrv != nil {
+			m.shareSrv.Close()
+		}
+	}()
+	m.startShare(m.tab(), m.tab().focus)
+	info, ok := m.ov.(*shareInfo)
+	if !ok {
+		t.Fatalf("overlay %T", m.ov)
+	}
+	curl := info.a.sh.Curl()
+	if len(curl) < 12 {
+		t.Fatalf("curl too short: %q", curl)
+	}
+	view := strings.Join(info.view(40, 4), "\n")
+	tail := curl[max(0, len(curl)-10):]
+	if strings.Contains(view, tail) {
+		t.Fatalf("small view unexpectedly contains tail %q:\n%s", tail, view)
+	}
+	info.update(m, tea.KeyMsg{Type: tea.KeyPgDown})
+	view = strings.Join(info.view(40, 4), "\n")
+	if !strings.Contains(view, tail) {
+		t.Fatalf("paged view lacks curl tail %q:\n%s", tail, view)
+	}
+}
+
 func TestSharedScreenPrivacy(t *testing.T) {
 	for _, tc := range []struct {
 		name, before, paused, after, fresh string
