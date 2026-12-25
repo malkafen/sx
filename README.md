@@ -90,6 +90,9 @@ Use `sx` for SSH and SCP on authorized hosts. Check `sx run -h` and `sx cp -h` f
 - `sx cp [-t tenant] [-r] SRC... HOST:PATH` / `sx cp HOST:PATH... DST` copies files to or from one saved host.
   `sx cp -T 5m ...` limits the whole copy after vault unlock, including SSH checks.
   A timeout exits 124 and can leave a partial file.
+- When stdin is not a terminal, timeouts and signals stop local SSH jump processes too.
+  With a terminal on stdin, ssh and scp stay in the same job as sx so Ctrl+Z and `fg` work.
+  See [terminal limitations](docs/cli.md#stopping-local-ssh-processes).
 - `sx run`, `sx HOST -- CMD` and `sx cp` use SSH keepalives to detect a lost connection
   in about 30 seconds by default. Quiet commands can keep running. A positive
   `ServerAliveInterval` wins. Even an explicit zero looks unset to `ssh -G`, so sx uses 10 seconds.

@@ -33,6 +33,7 @@ Examples:
   sx cp ./a:b web1:/tmp/             a local path with ":" starts with ./
 
 Exit: scp's, 124 timed out, 2 could not run scp, 3 denied by policy, 64 usage error.
+Without a terminal on stdin, timeouts and signals stop local SSH jumps too.
 If sx cannot write scp's messages, it exits 1.
 SIGINT, SIGTERM or SIGHUP during vault unlock stops the copy with exit 2.
 Vault master password without a terminal: SX_MASTER.

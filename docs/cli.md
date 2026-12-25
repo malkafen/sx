@@ -97,6 +97,24 @@ A positive interval in the effective host options, `~/.ssh/config` or an SSH
 so sx also sets it to 10. If the probe fails, sx adds no interval. A reused
 ControlMaster keeps its own connection settings.
 
+## Stopping local SSH processes
+
+When stdin is not a terminal, `sx run`, `sx target -- command` and `sx cp` stop the
+local SSH jump chain on a timeout, SIGINT, SIGTERM, SIGHUP or a broken output
+pipe. sx gives ssh or scp up to 2 seconds to exit, then sends SIGKILL.
+Once ssh or scp exits, sx kills any remaining processes in its private group
+immediately if the run was interrupted. On a normal exit, jump processes can
+finish on their own. A detached ControlPersist master keeps its own session.
+
+With a terminal on stdin, ssh and scp stay in the same shell job as sx.
+Ctrl+Z suspends the job. If a background job tries to read the terminal,
+SIGTTIN stops the job and `fg` resumes it in the foreground. sx never signals
+the whole job, which may include other pipeline commands. On Linux with pidfds and
+`/proc`, sx also stops jump children it can identify before signaling ssh or
+scp. A child that has already lost its parent can escape cleanup. On macOS
+and systems without these facilities, sx can only signal ssh or scp directly.
+For unattended jobs, redirect stdin from `/dev/null` if no input is needed.
+
 ## Running a command
 
 `sx [-t tenant] [--preset name] target [ssh options] -- command` runs the command once
@@ -394,7 +412,7 @@ sx cp web1:a.conf web1:b.conf ./       # download both files
 `-T` / `--timeout` accepts the same values as `sx run` (for example `30` for
 30 seconds, `90s` or `5m`). One deadline covers the `ssh -G` checks, all
 files and output, starting after preparation and any vault prompt. If it
-expires, sx stops scp, prints `sx: web1: timed out after 30s` on stderr and
+expires, sx [stops scp](#stopping-local-ssh-processes), prints `sx: web1: timed out after 30s` on stderr and
 exits 124. Writes to full pipes or sockets get up to 2 more seconds, so a
 blocked stderr can lose the timeout message. As with scp, a partially
 copied file can remain at the destination.

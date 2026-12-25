@@ -140,9 +140,16 @@ and [copying files](docs/cli.md#copying-files) for SCP operands.
   After the master prompt, create the same private snapshot as for group runs.
   Keep it for all `ssh -G` probes and until scp exits.
   Use one hostContext after the prompt for all probes, files and output.
-  When stdin is the foreground terminal, keep scp in the shell's job so
-  Ctrl+Z stops sx too. Signal scp directly and let it forward signals to ssh.
-  Otherwise give timed scp its own process group and signal the group.
+- Give each command or copy a private process group unless stdin is a
+  terminal. Forward cancellation to the group. Observe leader exit
+  without reaping (Linux waitid, macOS NOTE_EXIT) to reserve the group ID
+  through output drain. On cancellation kill survivors as soon as the leader
+  exits. A normal exit alone must leave jump hosts time to finish.
+  With a terminal on stdin, keep sx and its child in the same shell job so
+  SIGTTIN and Ctrl+Z stop both and `fg` resumes both. Never signal the
+  shell job. On Linux pin visible descendants with pidfds before
+  signaling the leader and skip processes that moved to another group.
+  On macOS a saved PID cannot safely identify an orphan after PID reuse.
 
 ## TUI
 
