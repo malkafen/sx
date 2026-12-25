@@ -21,6 +21,7 @@ history.
 - Keep explicit addresses from taking settings of a saved host with the same name. Names that are IP addresses no longer get a short SSH alias.
 - Prefix numeric SSH aliases with `_` and omit numeric short aliases so saved hosts cannot redirect IP addresses.
 - Resolve saved host names in `-J` lists such as `gate,inner` in the current tenant, also in `--dry-run`.
+- Use stored passwords throughout `-J` lists and show the full route and vault use for lists and qualified aliases in `--dry-run`.
 - Reject port 0 in explicit addresses before connecting or showing a preview.
 - Accept `-i` paths with spaces or quotes for explicit addresses and report when the TUI cannot save them.
 - Write multi-argument SSH options such as `IPQoS: "af21 cs1"` as separate arguments, so one host cannot break all connections.

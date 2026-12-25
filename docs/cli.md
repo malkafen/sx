@@ -50,6 +50,14 @@ Quote paths with spaces in your shell, for example
 Only ssh checks the file. The [TUI](tui.md#connecting) can connect with a path
 that sx cannot save.
 
+In `-J gate,inner`, the first hop keeps its own jump chain. Each later hop
+uses the preceding hops in place of its configured jump. Use a saved name,
+a generated SSH alias such as `lab.gate`, or an address. sx checks the vault
+for password hosts in the selected tenant throughout the route. Changing
+the user or port skips that host's stored password. Aliases of other tenants
+use their own routes without loading passwords from those tenants.
+Preview the route with `sx run --dry-run db1 -J gate,inner -- uptime`.
+
 Without `-t`, sx uses the last tenant saved in `config.yaml`. If the file or its `current`
 key is absent, sx uses `global`. If sx cannot read the file, parse it or find a valid
 tenant named by `current`, `sx run` (including `--dry-run`), `sx cp`, `sx -l` and

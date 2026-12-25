@@ -3,7 +3,6 @@ package app
 import (
 	"fmt"
 	"slices"
-	"strings"
 
 	"github.com/malkafen/sx/internal/config"
 )
@@ -70,30 +69,8 @@ func Preview(r Request, sel Selection, script bool) ([]Route, error) {
 				route.Override = r.Preset
 			}
 		}
-		for i := len(chain) - 1; i >= 0; i-- {
-			route.Jumps = append(route.Jumps, hop(*chain[i]))
-		}
-		if s.rawJump != "" {
-			for i, raw := range strings.Split(s.rawJump, ",") {
-				if _, name := jumpAlias(f, r.Tenant, raw); name != "" {
-					chain, err := f.Chain(name)
-					if err != nil {
-						return nil, err
-					}
-					if i > 0 {
-						chain = chain[:1] // ssh reaches it through the previous hop
-					}
-					for _, h := range slices.Backward(chain) {
-						route.Jumps = append(route.Jumps, hop(*h))
-					}
-					continue
-				}
-				user, host, port, ok := parseJumpAddr(raw)
-				if !ok {
-					return nil, fmt.Errorf("invalid jump %q", raw)
-				}
-				route.Jumps = append(route.Jumps, hop(config.Host{Host: host, User: user, Port: port}))
-			}
+		for _, h := range slices.Backward(chain) {
+			route.Jumps = append(route.Jumps, hop(*h))
 		}
 		routes = append(routes, route)
 	}

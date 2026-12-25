@@ -394,3 +394,91 @@ func TestExplicitConfigRemoved(t *testing.T) {
 	}
 	noPrivateConfig(t)
 }
+
+func TestJumpListPasswords(t *testing.T) {
+	setup(t)
+	resolvingSSH(t)
+	f := config.HostsFile{
+		Defaults: config.Preset{User: "user", Jump: "edge"},
+		Presets:  map[string]config.Preset{"vpn": {Jump: "inner"}},
+		Hosts: []config.Host{
+			{Name: "edge", Host: "192.0.2.1", Auth: "password"},
+			{Name: "inner", Host: "192.0.2.2", Auth: "password", Port: 2222},
+			{Name: "gate", Host: "192.0.2.3", Preset: "vpn"},
+			{Name: "key", Host: "192.0.2.4", Direct: true},
+			{Name: "web", Host: "192.0.2.5", Auth: "password"},
+		},
+	}
+	if err := config.SaveHosts("lab", &f); err != nil {
+		t.Fatal(err)
+	}
+	if err := config.SaveHosts("old", &config.HostsFile{Hosts: []config.Host{
+		{Name: "edge", Host: "198.51.100.1", User: "user", Auth: "password"},
+		{Name: "inner", Host: "198.51.100.2", User: "deploy", Jump: "edge", Auth: "password"},
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, paths.VaultFile(), "")
+	const (
+		edge  = "user@192.0.2.1:22"
+		inner = "user@192.0.2.2:2222"
+		gate  = "user@192.0.2.3:22"
+		key   = "user@192.0.2.4:22"
+	)
+	for _, tc := range []struct{ target, args, proxy, jumps, passwords string }{
+		{"key", "-J edge,inner", "lab.edge,lab.inner", edge + " " + inner, "edge inner"},
+		{"key", "-J lab.gate", "lab.gate", edge + " " + inner + " " + gate, "edge inner"},
+		{"key", "-Jlab.gate,edge", "lab.gate,lab.edge", edge + " " + inner + " " + gate + " " + edge, "edge inner edge"},
+		{"web", "-J key,lab.inner", "lab.key,lab.inner", key + " " + inner, "inner web"},
+		{"web", "-l deploy -J key,gate", "lab.key,lab.gate", key + " " + gate, ""},
+		{"key", "-J deploy@lab.inner,gate", "deploy@lab.inner,lab.gate", edge + " deploy@192.0.2.2:2222 " + gate, "edge"},
+		{"key", "-J key,lab.inner:2223", "lab.key,lab.inner:2223", key + " user@192.0.2.2:2223", ""},
+		{"key", "-J key,inner,inner", "lab.key,lab.inner,lab.inner", key + " " + inner + " " + inner, "inner inner"},
+		{"web", "-J web,edge", "lab.web,lab.edge", edge + " user@192.0.2.5:22 " + edge, "edge web edge web"},
+		{"key", "-J none", "", "", ""},
+		{"key", "-J none,gate", "none,lab.gate", gate, ""},
+		{"key", "-J inner,2001:db8::2", "lab.inner,[2001:db8::2]", edge + " " + inner + " @2001:db8::2:22", "edge inner"},
+		{"key", "-J deploy@192.0.2.2:2222,gate", "deploy@192.0.2.2:2222,lab.gate", "deploy@192.0.2.2:2222 " + gate, ""},
+		{"user@192.0.2.6", "-J deploy@[2001:db8::1]:2200,user@192.0.2.2:2222", "deploy@[2001:db8::1]:2200,lab.inner", "deploy@2001:db8::1:2200 " + inner, "inner"},
+		{"user@192.0.2.6", "-J old.inner,gate", "old.inner,lab.gate", "user@198.51.100.1:22 deploy@198.51.100.2:22 " + gate, ""},
+	} {
+		t.Run(tc.target+" "+tc.args, func(t *testing.T) {
+			r := Request{Tenant: "lab", Target: tc.target, Args: strings.Fields(tc.args + " -- hostname")}
+			routes, err := Preview(r, Selection{}, false)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var jumps []string
+			for _, j := range routes[0].Jumps {
+				jumps = append(jumps, fmt.Sprintf("%s@%s:%d", j.User, j.Host, j.Port))
+			}
+			if strings.Join(jumps, " ") != tc.jumps || routes[0].NeedsVault != (tc.passwords != "") {
+				t.Errorf("preview %+v, want %q with passwords %q", routes[0], tc.jumps, tc.passwords)
+			}
+			s, err := Prepare(r)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := resolve(t, r)["proxyjump"]; got != tc.proxy {
+				t.Errorf("ssh -G proxyjump %q, want %q", got, tc.proxy)
+			}
+			pw := map[string]string{}
+			for _, name := range s.PasswordHosts() {
+				pw[name] = name
+			}
+			if err := s.UsePasswords(pw); err != nil {
+				t.Fatal(err)
+			}
+			var names []string
+			for _, c := range s.creds {
+				names = append(names, c.Password)
+				if h := f.Find(c.Password); h == nil || h.Host != c.HostName || c.User != "user" {
+					t.Errorf("unexpected credential for %s@%s", c.User, c.HostName)
+				}
+			}
+			if strings.Join(names, " ") != tc.passwords {
+				t.Errorf("credentials %q, want %q", names, tc.passwords)
+			}
+		})
+	}
+}
