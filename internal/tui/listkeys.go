@@ -80,20 +80,7 @@ func (m *model) listCommand(k tea.KeyMsg) tea.Cmd {
 	m.pending = ""
 	switch key := k.String(); key {
 	case "d", "y":
-		if op != k.String() {
-			m.pending = k.String()
-			return nil
-		}
-		if h == nil {
-			return nil
-		}
-		if op == "y" {
-			m.yank(h.Stored)
-			m.setStatus("yanked "+h.Name+": p pastes a copy", false)
-			return nil
-		}
-		m.ov = m.deleteConfirm(h, true)
-		return nil
+		m.listOperator(k, op, h)
 	case "p":
 		return m.paste()
 	case "!":
@@ -102,58 +89,73 @@ func (m *model) listCommand(k tea.KeyMsg) tea.Cmd {
 		return m.quit()
 	case "/":
 		m.search(true)
-		return nil
 	case "esc":
-		switch {
-		case m.filter.Value() != "":
-			m.filter.SetValue("")
-			m.apply()
-		case len(m.marked) > 0:
-			m.marked = nil
-		case m.picking != nil:
-			m.cancelPick()
-		default:
-			m.switchTab(m.lastSeenTab())
-		}
-		return nil
+		m.listEscape()
 	case " ":
 		if h != nil {
 			m.toggleMark(h.Name)
 			m.cur = min(max(0, len(m.shown)-1), m.cur+1)
 		}
-		return nil
 	case "up", "k", "ctrl+k":
 		m.cur = max(0, m.cur-1)
-		return nil
 	case "down", "j", "ctrl+j":
 		m.cur = min(max(0, len(m.shown)-1), m.cur+1)
-		return nil
 	case "pgup", "left", "h":
 		m.cur = max(0, m.cur-m.listHeight())
-		return nil
 	case "pgdown", "right", "l":
 		m.cur = max(0, min(len(m.shown)-1, m.cur+m.listHeight()))
-		return nil
 	case "home", "g":
 		m.cur = 0
-		return nil
 	case "end", "G":
 		m.cur = max(0, len(m.shown)-1)
-		return nil
 	case "tab", "shift+tab":
-		d := 1
-		if k.String() == "shift+tab" {
-			d = -1
-		}
-		if t := app.NextTenant(m.tenant, d); t != m.tenant {
-			m.enterTenant(t)
-			m.setStatus("tenant "+t, false)
-		}
-		return nil
+		m.cycleTenant(k)
 	case "enter":
 		return m.enter()
 	default:
 		return m.listAction(key, h)
+	}
+	return nil
+}
+
+func (m *model) listOperator(k tea.KeyMsg, op string, h *app.HostView) {
+	if op != k.String() {
+		m.pending = k.String()
+		return
+	}
+	if h == nil {
+		return
+	}
+	if op == "y" {
+		m.yank(h.Stored)
+		m.setStatus("yanked "+h.Name+": p pastes a copy", false)
+		return
+	}
+	m.ov = m.deleteConfirm(h, true)
+}
+
+func (m *model) listEscape() {
+	switch {
+	case m.filter.Value() != "":
+		m.filter.SetValue("")
+		m.apply()
+	case len(m.marked) > 0:
+		m.marked = nil
+	case m.picking != nil:
+		m.cancelPick()
+	default:
+		m.switchTab(m.lastSeenTab())
+	}
+}
+
+func (m *model) cycleTenant(k tea.KeyMsg) {
+	d := 1
+	if k.String() == "shift+tab" {
+		d = -1
+	}
+	if t := app.NextTenant(m.tenant, d); t != m.tenant {
+		m.enterTenant(t)
+		m.setStatus("tenant "+t, false)
 	}
 }
 
