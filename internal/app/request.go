@@ -35,26 +35,17 @@ func (r *Request) SplitLine(args []string) (name string, groups, rest []string, 
 	for i < len(args) {
 		a := args[i]
 		if v, ok := strings.CutPrefix(a, "@"); ok {
-			if v == "" || r.Preset != "" {
-				return "", nil, nil, fmt.Errorf("use one @preset")
+			if err := r.setPreset(v); err != nil {
+				return "", nil, nil, err
 			}
-			r.Preset = v
 			i++
 			continue
 		}
 		if v, ok := strings.CutPrefix(a, "-n"); ok {
-			if v == "" {
-				if i++; i == len(args) {
-					return "", nil, nil, fmt.Errorf("-n needs a name")
-				}
-				v = args[i]
-			}
-			h := config.Host{Name: v, Host: "x"}
-			if err := h.Validate(); err != nil {
+			name, i, err = parseName(v, args, i)
+			if err != nil {
 				return "", nil, nil, err
 			}
-			name = v
-			i++
 			continue
 		}
 		if len(a) > 1 && a[0] == '+' {
@@ -66,17 +57,44 @@ func (r *Request) SplitLine(args []string) (name string, groups, rest []string, 
 			i++
 			continue
 		}
-		if a == "--" || len(a) < 2 || a[0] != '-' {
+		n := sshOptionLen(args[i:])
+		if n == 0 {
 			break
 		}
-		rest = append(rest, a)
-		i++
-		if runner.TakesArg(a) && i < len(args) {
-			rest = append(rest, args[i])
-			i++
-		}
+		rest = append(rest, args[i:i+n]...)
+		i += n
 	}
 	return name, groups, append(rest, args[i:]...), nil
+}
+
+func (r *Request) setPreset(v string) error {
+	if v == "" || r.Preset != "" {
+		return fmt.Errorf("use one @preset")
+	}
+	r.Preset = v
+	return nil
+}
+
+func parseName(v string, args []string, i int) (string, int, error) {
+	if v == "" {
+		if i++; i == len(args) {
+			return "", i, fmt.Errorf("-n needs a name")
+		}
+		v = args[i]
+	}
+	h := config.Host{Name: v, Host: "x"}
+	return v, i + 1, h.Validate()
+}
+
+func sshOptionLen(args []string) int {
+	a := args[0]
+	if a == "--" || len(a) < 2 || a[0] != '-' {
+		return 0
+	}
+	if runner.TakesArg(a) && len(args) > 1 {
+		return 2
+	}
+	return 1
 }
 
 // addGroups appends the groups of add missing in have; added lists them.
@@ -107,20 +125,8 @@ func DraftHost(tenant, target string, args []string) (config.Host, error) {
 		return config.Host{}, err
 	}
 	opts, _ := runner.SplitSSHArgs(rest)
-	// SSH can take extra options and multiple keys. The form has one field per option.
-	seen := make(map[string]bool)
-	for i := 0; i < len(opts); i++ {
-		flag := opts[i][:2]
-		if !strings.ContainsAny(flag[1:], "lpiJ") {
-			return config.Host{}, fmt.Errorf("the form accepts only SSH options -l, -p, -i and -J")
-		}
-		if seen[flag] {
-			return config.Host{}, fmt.Errorf("use %s once in the form", flag)
-		}
-		seen[flag] = true
-		if runner.TakesArg(opts[i]) {
-			i++
-		}
+	if err := validateFormOptions(opts); err != nil {
+		return config.Host{}, err
 	}
 	a, _, err := parseAdhoc(f, tenant, target, opts)
 	if err != nil {
@@ -135,4 +141,23 @@ func DraftHost(tenant, target string, args []string) (config.Host, error) {
 	}
 	h.Name, h.Groups, h.Preset = name, groups, r.Preset
 	return h, nil
+}
+
+func validateFormOptions(opts []string) error {
+	// SSH can take extra options and multiple keys. The form has one field per option.
+	seen := make(map[string]bool)
+	for i := 0; i < len(opts); i++ {
+		flag := opts[i][:2]
+		if !strings.ContainsAny(flag[1:], "lpiJ") {
+			return fmt.Errorf("the form accepts only SSH options -l, -p, -i and -J")
+		}
+		if seen[flag] {
+			return fmt.Errorf("use %s once in the form", flag)
+		}
+		seen[flag] = true
+		if runner.TakesArg(opts[i]) {
+			i++
+		}
+	}
+	return nil
 }
