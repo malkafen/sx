@@ -73,6 +73,30 @@ func TestDryRun(t *testing.T) {
 	}
 }
 
+func TestDryRunTenantFailureLeavesAliasesUntouched(t *testing.T) {
+	emptyTenantSetup(t)
+	if err := os.WriteFile(paths.HostsFile("lab"), []byte("hosts: [\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	for _, tenant := range []string{"missing", "lab"} {
+		t.Run(tenant, func(t *testing.T) {
+			path := paths.GeneratedSSHConfig()
+			const old = "Host lab.web1\n  HostName 192.0.2.11\n"
+			if err := os.WriteFile(path, []byte(old), 0600); err != nil {
+				t.Fatal(err)
+			}
+			var out, stderr bytes.Buffer
+			args := []string{"run", "--dry-run", "-t", tenant, "web1", "--", "uptime"}
+			if code := run(args, &out, &stderr); code != exitNotRun || out.Len() != 0 {
+				t.Fatalf("exit %d, stdout %q, stderr %q", code, out.String(), stderr.String())
+			}
+			if data, err := os.ReadFile(path); err != nil || string(data) != old {
+				t.Fatalf("dry run changed ssh_config: %q, %v", data, err)
+			}
+		})
+	}
+}
+
 func TestExplicitPortZero(t *testing.T) {
 	marker := emptyTenantSetup(t)
 	for _, addr := range []string{"host:0", "user@host:0", "[2001:db8::1]:0"} {

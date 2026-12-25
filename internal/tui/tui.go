@@ -27,6 +27,7 @@ import (
 	"github.com/malkafen/sx/internal/resurrect"
 	"github.com/malkafen/sx/internal/server"
 	"github.com/malkafen/sx/internal/share"
+	"github.com/malkafen/sx/internal/sshconfig"
 )
 
 var (
@@ -468,6 +469,7 @@ func (m *model) reload(name string) {
 	m.tenants = app.Tenants()
 	hs, err := app.Hosts(m.tenant)
 	if err != nil {
+		_ = sshconfig.SyncWithout(m.tenant)
 		m.setStatus(err.Error(), true)
 	}
 	m.presets = nil
