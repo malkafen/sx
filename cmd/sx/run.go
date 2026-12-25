@@ -71,8 +71,10 @@ Examples:
   sx run -g prod -- 'lsblk --json'    --json for the remote command
 
 Exit: the command's for one host, 124 timed out; in group mode 0 if all exited 0,
-else 1; 2 nothing ran; 3 denied by policy; 64 usage error. SIGINT, SIGTERM or SIGHUP stops ssh and
-starts no further hosts. A group then exits 1. Blocked output gets 2 more seconds.
+else 1; 2 nothing ran; 3 denied by policy; 64 usage error.
+SIGINT, SIGTERM or SIGHUP stops ssh and starts no further hosts. A group then
+exits 1. JSON reports interrupted if a signal stops ssh and not_run for queued
+hosts. The remote command may still be running. Blocked output gets 2 more seconds.
 If a signal cuts output after ssh succeeds, sx exits 1. Buffered results have no
 host deadline. Without a terminal ssh questions are refused and the vault master
 password comes from SX_MASTER.
@@ -821,6 +823,8 @@ func (o *runOptions) runAll(ctx context.Context, jobs []app.Prepared, input []by
 			if errors.Is(err, runner.ErrTimeout) {
 				r.ErrorKind, r.Stage = "timeout", "run"
 				r.TimedOut, r.Error = true, fmt.Sprintf("timed out after %s", timeout)
+			} else if errors.Is(err, runner.ErrInterrupted) {
+				r.ErrorKind, r.Stage, r.Error = "interrupted", "run", err.Error()
 			} else if errors.Is(err, runner.ErrOutputInterrupted) {
 				r.ErrorKind, r.Stage, r.Error = "output_interrupted", "run", err.Error()
 			} else if err != nil {

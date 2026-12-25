@@ -36,6 +36,10 @@ var ErrTimeout = errors.New("timed out")
 // ErrNotRun is returned by Exec when a signal came before the program started.
 var ErrNotRun = errors.New("not run: interrupted")
 
+// ErrInterrupted means the program died from a signal or exited 255 after
+// Exec sent it a signal. The remote command may or may not have run.
+var ErrInterrupted = errors.New("interrupted")
+
 // ExitTimeout is the exit code of a program stopped by the deadline, as of
 // timeout(1).
 const ExitTimeout = 124
@@ -125,12 +129,14 @@ func Exec(ctx context.Context, s Spec, stdin io.Reader, stdout, stderr io.Writer
 	cmd := exec.CommandContext(ctx, s.Prog, s.Args...)
 	// WaitDelay bounds escalation and os/exec's stdin copy only.
 	cmd.WaitDelay = timeoutGrace
-	var timedOut atomic.Bool
+	var timedOut, sentSignal atomic.Bool
 	cmd.Cancel = func() error {
+		sig := syscall.SIGTERM
 		if s, ok := context.Cause(ctx).(signalError); ok {
-			return cmd.Process.Signal(s.Signal)
+			sig = s.Signal
 		}
-		err := cmd.Process.Signal(syscall.SIGTERM)
+		err := cmd.Process.Signal(sig)
+		sentSignal.Store(err == nil)
 		timedOut.Store(ctx.Err() == context.DeadlineExceeded && !errors.Is(err, os.ErrProcessDone))
 		return err
 	}
@@ -169,7 +175,12 @@ func Exec(ctx context.Context, s Spec, stdin io.Reader, stdout, stderr io.Writer
 			err = p.err
 		}
 	}
-	return exitCode(err)
+	code, signaled, err := exitCode(err)
+	// After login OpenSSH catches the signal and exits 255.
+	if signaled || code == 255 && sentSignal.Load() {
+		return code, ErrInterrupted
+	}
+	return code, err
 }
 
 // Start launches ssh on a new pty with sx as its askpass program.
@@ -204,7 +215,7 @@ func Start(s Spec) (*Proc, error) {
 		close(p.outEOF)
 	}()
 	go func() {
-		p.code, p.err = exitCode(cmd.Wait())
+		p.code, _, p.err = exitCode(cmd.Wait())
 		// children (ProxyJump, askpass) may keep the pty open a little longer
 		select {
 		case <-p.outEOF:

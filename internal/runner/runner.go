@@ -190,18 +190,18 @@ func ProbeG(ctx context.Context, prog string, args []string) (info GInfo, ok boo
 	return info, true
 }
 
-func exitCode(err error) (int, error) {
+func exitCode(err error) (code int, signaled bool, failure error) {
 	if err == nil {
-		return 0, nil
+		return 0, false, nil
 	}
 	var ee *exec.ExitError
 	if errors.As(err, &ee) {
 		if st, ok := ee.Sys().(syscall.WaitStatus); ok && st.Signaled() {
-			return 128 + int(st.Signal()), nil
+			return 128 + int(st.Signal()), true, nil
 		}
-		return ee.ExitCode(), nil
+		return ee.ExitCode(), false, nil
 	}
-	return 1, err
+	return 1, false, err
 }
 
 // SSHVersion returns `ssh -V` output.

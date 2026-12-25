@@ -151,7 +151,7 @@ func hostContext(ctx context.Context, timeout time.Duration, stdout, stderr io.W
 }
 
 func (h *hostOutput) result(code int, err error) (int, error) {
-	if h.failed.Load() && err == nil {
+	if h.failed.Load() && (err == nil || errors.Is(err, runner.ErrInterrupted)) {
 		switch h.ctx.Err() {
 		case context.DeadlineExceeded:
 			return runner.ExitTimeout, runner.ErrTimeout
