@@ -66,6 +66,7 @@ history.
 - Clear `connection lost` from the tab bar and the host list after 3.5 seconds. The pane keeps it until closed or reconnected.
 - Abort the remaining batch when Esc or no closes a connecting `PromptConfirm`, as for other SSH prompt kinds.
 - Separate truncation diagnostics from stderr payload in `sx run -M`, including `--script` and compact modes.
+- Clear stale search state after saving via `Ctrl+A` and `Ctrl+Y`, so Enter cannot reconnect with the old typed target/options.
 
 ## [0.49.0] - 2026-12-20
 
