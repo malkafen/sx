@@ -174,6 +174,8 @@ exits 64 before connecting. For a group literally named `--dry-run`, use
   A policy denial exits 3. Other local preparation failures exit 2. Neither runs a remote
   command. SSH and command
   failures after launch still produce per-host results. Lines longer than 64 KiB are split.
+  Prefixed text converts CRLF to LF and keeps other carriage returns, including
+  one at the end of an unfinished line or at the `-M` limit.
 - Exit code: the command's for one host; for a group 0 when every host exited 0, else 1 with
   `sx: 2 of 5 hosts failed: web2 (exit 3), db1 (exit 255)` on stderr.
   A policy denial exits 3. Other failures before launch exit 2.
