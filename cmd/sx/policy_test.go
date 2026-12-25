@@ -87,6 +87,8 @@ func TestPolicy(t *testing.T) {
 		{"run -t lab -g web -- uptime", exitDenied, "prod max_hosts 2"},
 		{"run -t lab --hosts web1,prod1 -- reboot", exitDenied, "prod readonly"},
 		{"run -t lab --hosts web1,prod1 -- uptime", exitNotRun, "master password"},
+		{"run -t lab --hosts prod1 -- -- uptime", exitDenied, "prod readonly"},
+		{"run -t lab --dry-run -g prod -- -- uptime", exitDenied, "prod readonly"},
 		{"run -t lab --regex web. -- reboot", 0, ""},
 		{"run -t lab --script - prod1", exitDenied, "prod readonly, no scripts"},
 		{"run -t lab --script - -g prod", exitDenied, "prod readonly, no scripts"},
