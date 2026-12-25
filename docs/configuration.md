@@ -136,6 +136,11 @@ The rules of the tenant, of every group of the host and of the host itself all a
 must permit the action, so the strictest wins and a host rule cannot relax a group rule.
 `sx -l --json` lists the rules of each host under `policy`.
 
+- If present, `allow`, `deny` and `cp_paths` must be non-empty lists of non-blank strings.
+  Quote patterns such as `"true"` or `"null"` that YAML would read as other types.
+  In `readonly` mode, omitting `allow` blocks all commands. To block all copies, use `cp: none`.
+- Each entry in `groups` and `hosts` needs a rule. YAML aliases can supply values.
+  Merge keys (`<<`) are not supported in `policy`.
 - Patterns compare whole words, as the remote shell splits them. `*` stands for one word, or
   at the end for any number of words, including none. It cannot be part of a word.
 - With `readonly` or `deny` patterns, commands with quotes, wildcards, variables, `;`, `|`,

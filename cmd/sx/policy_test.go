@@ -140,18 +140,27 @@ func TestPolicy(t *testing.T) {
 		}
 	}
 
-	b, err := os.ReadFile(paths.HostsFile("lab"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(paths.HostsFile("lab"), bytes.Replace(b, []byte("mode: deny"), []byte("mode: denied"), 1), 0o600); err != nil {
-		t.Fatal(err)
-	}
 	os.Remove(calls)
-	for _, args := range []string{"-t lab web1 -- uptime", "run -t lab -g web -- uptime", "cp -t lab a web1:/tmp/"} {
-		stderr.Reset()
-		if code := run(strings.Fields(args), &out, &stderr); code != exitNotRun || !strings.Contains(stderr.String(), `invalid mode "denied"`) {
-			t.Errorf("sx %s: exit %d, stderr %q", args, code, stderr.String())
+	for rule, want := range map[string]string{
+		"mode: denied":                       `invalid mode "denied"`,
+		"cp: download, cp_paths: [null]":     "cp_paths",
+		"deny: [reboot, null]":               "deny",
+		"mode: readonly, allow: [uptime, ~]": "allow",
+	} {
+		data := "version: 1\nhosts: [{name: web1, host: 192.0.2.1, groups: [web]}]\npolicy: {tenant: {" + rule + "}}\n"
+		if err := os.WriteFile(paths.HostsFile("lab"), []byte(data), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		for _, args := range []string{
+			"-l -t lab", "-t lab web1 -- uptime", "run -t lab -g web -- uptime",
+			"run -t lab --dry-run web1 -- uptime", "cp -t lab web1:/etc/hostname .",
+		} {
+			out.Reset()
+			stderr.Reset()
+			code := run(strings.Fields(args), &out, &stderr)
+			if code != exitNotRun || out.Len() != 0 || !strings.Contains(stderr.String(), want) || strings.Count(stderr.String(), "\n") != 1 {
+				t.Errorf("%s: sx %s: exit %d, stdout %q, stderr %q", rule, args, code, out.String(), stderr.String())
+			}
 		}
 	}
 	if _, err := os.Stat(calls); err == nil {
