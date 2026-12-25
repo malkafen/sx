@@ -33,34 +33,38 @@ func (m *model) tabMenu() overlay {
 			if t == m.tab() {
 				u.cur = len(u.items)
 			}
-			branch := "├"
-			if i == len(tabs)-1 {
-				branch = "└"
-			}
-			label := fmt.Sprintf("  %s %d %s", branch, t.num, t.name)
-			if n := len(t.own()); n > 1 {
-				label += fmt.Sprintf(" (%d panes)", n)
-			}
-			switch {
-			case t.done() && t.ok():
-				label += " ✓"
-			case t.done():
-				label += " ✗"
-			case t.activity:
-				label += " •"
-			}
-			if m.tabShared(t) {
-				label += " ◉ AI"
-			}
-			u.items = append(u.items, menuItem{label, func(m *model) tea.Cmd {
-				if i := m.tabIndex(t); i > 0 {
-					m.switchTab(i)
-				}
-				return nil
-			}})
+			u.items = append(u.items, m.tabMenuItem(t, i == len(tabs)-1))
 		}
 	}
 	return u
+}
+
+func (m *model) tabMenuItem(t *tab, last bool) menuItem {
+	branch := "├"
+	if last {
+		branch = "└"
+	}
+	label := fmt.Sprintf("  %s %d %s", branch, t.num, t.name)
+	if n := len(t.own()); n > 1 {
+		label += fmt.Sprintf(" (%d panes)", n)
+	}
+	switch {
+	case t.done() && t.ok():
+		label += " ✓"
+	case t.done():
+		label += " ✗"
+	case t.activity:
+		label += " •"
+	}
+	if m.tabShared(t) {
+		label += " ◉ AI"
+	}
+	return menuItem{label, func(m *model) tea.Cmd {
+		if i := m.tabIndex(t); i > 0 {
+			m.switchTab(i)
+		}
+		return nil
+	}}
 }
 
 // menuTenants are the tenants of the tab menu in alphabetical order: all

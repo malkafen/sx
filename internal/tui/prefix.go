@@ -46,23 +46,40 @@ func (m *model) prefixCmd(k tea.KeyMsg) tea.Cmd {
 			p.scr.setScroll(false)
 			m.setStatus("passthrough on: F12 back", false)
 		}
+	// the configured prefix may equal the key of a command below: it wins
 	case m.prefixKey().Key, "b":
-		if p != nil && !p.done {
-			for _, q := range t.targets() {
-				q.scr.send(string(rune(m.prefixKey().Byte)))
-			}
-		}
+		m.sendPrefix(t, p)
 	case "ctrl+s":
 		return m.save(true)
 	case "[", "pgup":
-		if p != nil {
-			p.scr.setScroll(true)
-			if s == "pgup" {
-				p.scrollKey(k)
-			}
-		}
+		startScroll(p, k)
 	case "s", "a":
 		return m.multiInput(t, p, s)
+	default:
+		return m.prefixNavigation(t, p, panes, s)
+	}
+	return nil
+}
+
+func (m *model) sendPrefix(t *tab, p *pane) {
+	if p != nil && !p.done {
+		for _, q := range t.targets() {
+			q.scr.send(string(rune(m.prefixKey().Byte)))
+		}
+	}
+}
+
+func startScroll(p *pane, k tea.KeyMsg) {
+	if p != nil {
+		p.scr.setScroll(true)
+		if k.String() == "pgup" {
+			p.scrollKey(k)
+		}
+	}
+}
+
+func (m *model) prefixNavigation(t *tab, p *pane, panes bool, s string) tea.Cmd {
+	switch s {
 	case "m", "0":
 		m.switchTab(0)
 		if m.hasTabs() {
@@ -77,22 +94,34 @@ func (m *model) prefixCmd(k tea.KeyMsg) tea.Cmd {
 	case "ctrl+left", "ctrl+down", "ctrl+up", "ctrl+right", "alt+left", "alt+down", "alt+up", "alt+right", "H", "J", "K", "L":
 		m.resizeKey(t, []resize{resizeKeys[s]})
 	case "o":
-		if panes {
-			ps := t.root.panes()
-			for i, x := range ps {
-				if x == t.focus {
-					t.focus = ps[(i+1)%len(ps)]
-					break
-				}
-			}
-			t.zoom = false
-			m.relayout(t)
-		}
+		m.cyclePane(t, panes)
 	case "z":
 		if panes {
 			t.zoom = !t.zoom
 			m.relayout(t)
 		}
+	default:
+		return m.prefixTab(t, p, panes, s)
+	}
+	return nil
+}
+
+func (m *model) cyclePane(t *tab, panes bool) {
+	if panes {
+		ps := t.root.panes()
+		for i, x := range ps {
+			if x == t.focus {
+				t.focus = ps[(i+1)%len(ps)]
+				break
+			}
+		}
+		t.zoom = false
+		m.relayout(t)
+	}
+}
+
+func (m *model) prefixTab(t *tab, p *pane, panes bool, s string) tea.Cmd {
+	switch s {
 	case "d":
 		return m.detach()
 	case "c":
@@ -139,6 +168,11 @@ func (m *model) multiInput(t *tab, p *pane, s string) tea.Cmd {
 	} else {
 		p.sync = on
 	}
+	m.multiInputStatus(t, p)
+	return nil
+}
+
+func (m *model) multiInputStatus(t *tab, p *pane) {
 	n := t.syncCount()
 	what := fmt.Sprintf("%d panes", n)
 	if n == 1 {
@@ -152,7 +186,6 @@ func (m *model) multiInput(t *tab, p *pane, s string) tea.Cmd {
 	default:
 		m.setStatus("multi-input: "+what+", not this one", false)
 	}
-	return nil
 }
 
 func (m *model) moveFocus(t *tab, panes bool, s string) tea.Cmd {
@@ -228,19 +261,23 @@ func (m *model) prefixMenuOrNumber(s string) tea.Cmd {
 		m.ov = &text{ttl: "keys", lines: helpLines(true, m.prefixKey(), m.via)}
 	case "esc", "ctrl+c":
 	default:
-		if n, err := strconv.Atoi(s); err == nil && n >= 1 {
-			for _, x := range m.tenantTabs() {
-				if x.num == n {
-					m.switchTab(m.tabIndex(x))
-					return nil
-				}
-			}
-			m.setSlip(fmt.Sprintf("no tab %d", n))
-			return nil
-		}
-		m.setSlip("no key " + m.prefixKey().Label() + " " + s + " · " + m.prefixHint() + " ? help")
+		m.selectTabNumber(s)
 	}
 	return nil
+}
+
+func (m *model) selectTabNumber(s string) {
+	if n, err := strconv.Atoi(s); err == nil && n >= 1 {
+		for _, x := range m.tenantTabs() {
+			if x.num == n {
+				m.switchTab(m.tabIndex(x))
+				return
+			}
+		}
+		m.setSlip(fmt.Sprintf("no tab %d", n))
+		return
+	}
+	m.setSlip("no key " + m.prefixKey().Label() + " " + s + " · " + m.prefixHint() + " ? help")
 }
 
 func (m *model) renameTab(t *tab) tea.Cmd {
