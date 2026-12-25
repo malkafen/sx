@@ -14,7 +14,7 @@ func (m *model) search(on bool) {
 	m.typing = on
 	if on {
 		m.filter.PromptStyle = stMark
-		m.filter.Placeholder = "type to filter, or user@host[:port] [-p ..] [-i ..] [-J ..] [+group] and enter"
+		m.filter.Placeholder = "filter, or user@host[:port] [-p -i -J] [+group]"
 		m.filter.Focus()
 		return
 	}

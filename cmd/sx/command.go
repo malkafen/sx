@@ -159,7 +159,7 @@ func readPasswords(ctx context.Context, hosts []string, interactive bool, load f
 		}
 		return pw, nil
 	case !interactive:
-		return nil, fmt.Errorf("%s needs the master password of the vault: run sx in a terminal or set %s", strings.Join(hosts, ", "), MasterEnv)
+		return nil, fmt.Errorf("%s: master password needed: set %s or use a terminal", strings.Join(hosts, ", "), MasterEnv)
 	}
 
 	tty, err := os.OpenFile("/dev/tty", os.O_RDWR|unix.O_NONBLOCK, 0)

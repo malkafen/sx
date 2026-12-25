@@ -738,7 +738,7 @@ func (m *model) sessionKey(t *tab, k tea.KeyMsg) tea.Cmd {
 func (m *model) pick(t *tab, wide bool) {
 	m.picking = &batch{t: t, wide: wide}
 	m.switchTab(0)
-	m.setStatus("choose the host for the new pane: enter (space marks several), ! local shell, esc back", false)
+	m.setStatus("choose a host for the new pane", false)
 }
 
 func (m *model) cancelPick() {
@@ -847,7 +847,7 @@ func (m *model) prefixCmd(k tea.KeyMsg) tea.Cmd {
 
 func (m *model) multiInput(t *tab, p *pane, s string) tea.Cmd {
 	if t == nil || len(t.own()) < 2 {
-		m.setSlip("multi-input needs panes: split with " + m.prefixHint() + " % or " + m.prefixHint() + " \"")
+		m.setSlip("multi-input needs a split: " + m.prefixHint() + " % or \"")
 		return nil
 	}
 	if s == "s" && t.isGuest(p) {
@@ -902,7 +902,7 @@ func (m *model) closePaneKey(t *tab, p *pane, panes bool) tea.Cmd {
 	}
 	if t.isGuest(p) {
 		if m.isPinned(p) {
-			m.setSlip(guestName(p) + " is pinned in every tab · " + m.prefixHint() + " G to unpin")
+			m.setSlip(guestName(p) + " is pinned · " + m.prefixHint() + " G unpins")
 			return nil
 		}
 		m.hideGuest(t, p)

@@ -421,7 +421,7 @@ func (m *model) connDone(s *app.Session) tea.Cmd {
 				return m.askPassword(t, host)
 			},
 			no: func(m *model) tea.Cmd {
-				m.setStatus("password not stored (ctrl+p to store it later)", false)
+				m.setStatus("password not stored · ctrl+p stores it", false)
 				return nil
 			}})
 	}
