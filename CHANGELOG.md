@@ -48,6 +48,7 @@ history.
 - Keep draining `sx run -T` output for slow readers after ssh exits and report a timeout if output is still pending at the deadline.
 - Stop queued hosts when `sx run` gets SIGINT, SIGTERM or SIGHUP and report them as not run.
 - Stop ssh, start no further hosts and remove the askpass socket when the output pipe of `sx run` closes.
+- Let deadlines and signals stop `sx run` even when a reader keeps stdout or stderr open without reading.
 - Keep the hosts of a group run on the addresses and jump hosts they had at its start when the configuration changes.
 - Keep the same destination and jump hosts for every file in one `sx cp` when the inventory changes.
 

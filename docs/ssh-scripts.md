@@ -37,8 +37,8 @@ fi
 exit "$status"
 ```
 
-For group runs, 0 means every command succeeded, 1 means at least one
-failed and 2 means preparation failed. Check stderr for the reason when
+For group runs, 0 means every command succeeded, 1 indicates a failed host,
+an interruption or an output error, and 2 means preparation failed. Check stderr for the reason when
 there is no JSON. Invalid command syntax exits 64.
 
 ## Bound the job

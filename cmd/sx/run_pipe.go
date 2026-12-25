@@ -6,23 +6,162 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"runtime"
+	"sync/atomic"
 	"syscall"
+	"time"
+
+	"golang.org/x/sys/unix"
 
 	"github.com/malkafen/sx/internal/runner"
 )
 
-// pipeWriter cancels the run when the reader of the pipe is gone.
+// Copies for different hosts share the gate but have independent wait limits.
 type pipeWriter struct {
-	io.Writer
-	cancel context.CancelCauseFunc
+	file        *os.File
+	socket      bool
+	gate        chan struct{}
+	wait        context.Context
+	stopWaiting context.CancelFunc
+	host        *hostOutput
+	cancel      context.CancelCauseFunc
 }
 
 func (w *pipeWriter) Write(p []byte) (int, error) {
-	n, err := w.Writer.Write(p)
+	n, err := w.writeLocked(p)
 	if errors.Is(err, syscall.EPIPE) {
 		w.cancel(err)
 	}
+	// A line or a partial UTF-8 character can be flushed after Exec returns.
+	if w.host != nil && (err != nil || w.host.ctx.Err() == context.DeadlineExceeded) {
+		w.host.failed.Store(true)
+	}
 	return n, err
+}
+
+func (w *pipeWriter) writeLocked(p []byte) (int, error) {
+	select {
+	case w.gate <- struct{}{}:
+	default:
+		select {
+		case w.gate <- struct{}{}:
+		case <-w.wait.Done():
+			return 0, runner.ErrOutputInterrupted
+		}
+	}
+	defer func() { <-w.gate }()
+	rc, err := w.file.SyscallConn()
+	if err != nil {
+		return 0, err
+	}
+	var n int
+	var writeErr error
+	if err := rc.Control(func(fd uintptr) {
+		n, writeErr = w.write(int(fd), p)
+	}); err != nil {
+		return n, err
+	}
+	return n, writeErr
+}
+
+func (w *pipeWriter) write(fd int, p []byte) (int, error) {
+	// O_NONBLOCK would change the caller's descriptor too. After POLLOUT
+	// stay within Linux PIPE_BUF or the POSIX minimum elsewhere.
+	pipeBuf := 512
+	if runtime.GOOS == "linux" {
+		pipeBuf = 4096
+	}
+	fds := []unix.PollFd{{Fd: int32(fd), Events: unix.POLLOUT}}
+	n := 0
+	for n < len(p) {
+		// Still try ready descriptors after grace, e.g. to report a timeout.
+		ms := 50
+		if w.wait.Err() != nil {
+			ms = 0
+		}
+		ready, err := unix.Poll(fds, ms)
+		if err == unix.EINTR {
+			continue
+		}
+		if err != nil {
+			return n, err
+		}
+		if ready == 0 {
+			if ms == 0 {
+				return n, runner.ErrOutputInterrupted
+			}
+			continue
+		}
+		var k int
+		if w.socket {
+			k, err = unix.SendmsgN(fd, p[n:], nil, nil, unix.MSG_DONTWAIT)
+		} else {
+			k, err = unix.Write(fd, p[n:min(n+pipeBuf, len(p))])
+		}
+		if err == unix.EINTR || err == unix.EAGAIN {
+			if ms == 0 {
+				return n, runner.ErrOutputInterrupted
+			}
+			continue
+		}
+		if err != nil {
+			return n, err
+		}
+		n += k
+	}
+	return n, nil
+}
+
+type hostOutput struct {
+	ctx            context.Context
+	stdout, stderr io.Writer
+	stop           func()
+	failed         atomic.Bool
+}
+
+// The host deadline covers the probe, ssh and the final buffered text line.
+// Captured results use the original run writers.
+func hostContext(ctx context.Context, timeout time.Duration, stdout, stderr io.Writer) *hostOutput {
+	h := &hostOutput{ctx: ctx, stop: func() {}}
+	var wait context.Context
+	var stop context.CancelFunc
+	if timeout > 0 && ctx.Err() == nil {
+		var cancel context.CancelFunc
+		h.ctx, cancel = context.WithTimeout(ctx, timeout)
+		wait, stop = runner.OutputContext(h.ctx)
+		h.stop = func() { stop(); cancel() }
+	}
+	bind := func(w io.Writer) io.Writer {
+		p, ok := w.(*pipeWriter)
+		if !ok {
+			return w
+		}
+		clone := *p
+		clone.host = h
+		if wait != nil {
+			clone.wait, clone.stopWaiting = wait, stop
+		}
+		return &clone
+	}
+	h.stdout, h.stderr = bind(stdout), bind(stderr)
+	if p, ok := stdout.(*pipeWriter); ok && p == stderr {
+		h.stderr = h.stdout
+	}
+	return h
+}
+
+func (h *hostOutput) result(code int, err error) (int, error) {
+	if h.failed.Load() && err == nil {
+		switch h.ctx.Err() {
+		case context.DeadlineExceeded:
+			return runner.ExitTimeout, runner.ErrTimeout
+		case context.Canceled:
+			if code == 0 {
+				return 1, runner.ErrOutputInterrupted
+			}
+		}
+	}
+	return code, err
 }
 
 // runContext is runner.SignalContext, also canceled by a write to out or errOut
@@ -35,19 +174,27 @@ func runContext(stdout, stderr io.Writer) (ctx context.Context, out, errOut io.W
 	// raises it too.
 	sigpipe := make(chan os.Signal, 1)
 	signal.Notify(sigpipe, syscall.SIGPIPE)
+	wait, stopWait := runner.OutputContext(ctx)
+	wrap := func(w io.Writer, st os.FileInfo) io.Writer {
+		return &pipeWriter{
+			file: w.(*os.File), socket: st.Mode()&os.ModeSocket != 0,
+			gate: make(chan struct{}, 1), wait: wait, stopWaiting: stopWait, cancel: cancel,
+		}
+	}
 	out, errOut = stdout, stderr
 	so, se := pipeInfo(stdout), pipeInfo(stderr)
 	if so != nil {
-		out = &pipeWriter{stdout, cancel}
+		out = wrap(stdout, so)
 	}
 	if se != nil {
-		errOut = &pipeWriter{stderr, cancel}
+		errOut = wrap(stderr, se)
 		// One writer makes exec use one pipe, which keeps the order for 2>&1.
 		if so != nil && os.SameFile(so, se) {
 			errOut = out
 		}
 	}
 	return ctx, out, errOut, func() {
+		stopWait()
 		signal.Stop(sigpipe)
 		cancel(nil)
 		stopSignals()

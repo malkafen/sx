@@ -13,6 +13,21 @@ import (
 	"golang.org/x/sys/unix"
 )
 
+// ErrOutputInterrupted means ssh ran but cancellation cut off its output.
+var ErrOutputInterrupted = errors.New("output interrupted")
+
+// OutputContext bounds waits for a reader after the ssh context is canceled.
+// A normal exit leaves the reader as much time as it needs.
+func OutputContext(ctx context.Context) (context.Context, context.CancelFunc) {
+	wait, cancel := context.WithCancel(context.Background())
+	grace := timeoutGrace
+	stop := context.AfterFunc(ctx, func() { time.AfterFunc(grace, cancel) })
+	return wait, func() {
+		stop()
+		cancel()
+	}
+}
+
 // Cmd.Wait stops watching the context when ssh exits. A slow writer or
 // a ProxyJump child holding a descriptor can outlive ssh.
 type outputPipe struct {
@@ -55,7 +70,7 @@ func (p *outputPipe) copy(ctx context.Context, exited *atomic.Bool) {
 			return
 		}
 		p.late = true
-		err = errors.New("output interrupted")
+		err = ErrOutputInterrupted
 	}
 	p.err = err
 }
