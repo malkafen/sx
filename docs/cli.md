@@ -8,8 +8,8 @@ sx run [--dry-run|--diff] [-t tenant] [--preset name] [--json|--ndjson] [-T time
 sx cp [-t tenant] [--preset name] [-r] [-p] source... target
 ```
 
-`sx -h`, `sx run -h` and `sx cp -h` give a short help with examples. A usage error prints one
-line and the `usage:` lines, e.g. `sx run: unknown option -x`; exit 64.
+`sx -h`, `sx run -h` and `sx cp -h` give a short help with examples. A usage error
+exits 64 and prints a message, sometimes followed by the `usage:` lines.
 
 ```
 sx                                   open the TUI (last tenant, first start: global)
@@ -41,6 +41,8 @@ The `-l`, `-p`, `-i`, and `-J` SSH options each require a value. You can combine
 short options, for example `-vp 2222` or `-vJgate`. As in OpenSSH, the first
 `-l` and the first `-p` win if repeated. Use `-J` only once.
 SSH options go after the target; sx options such as `-n` go before it.
+An SSH option that needs a value takes the next word even if it looks like
+an option or separator. For example, in `-l --` the login is `--`.
 
 Without `-t`, sx uses the last tenant saved in `config.yaml`. If the file or its `current`
 key is absent, sx uses `global`. If sx cannot read the file, parse it or find a valid
@@ -140,8 +142,10 @@ user means OpenSSH chooses it, and the default port is shown as 22. External SSH
 configuration can change the result. No SSH process starts, no command runs and
 the vault stays closed. A subsequent run reads the configuration again.
 
-If another option consumes a separate `--dry-run` argument as its value, sx
-exits 64 before connecting. For a group literally named `--dry-run`, use
+If another `sx run` option consumes a separate `--dry-run` argument as its value,
+sx exits 64 before connecting. This check excludes SSH option values after the
+target, so `-i --dry-run` names a key file and does not request a preview.
+For a group literally named `--dry-run`, use
 `--groups=--dry-run`. Repeated preview flags must agree. For example,
 `--dry-run --dry-run=false` exits 64.
 
@@ -218,9 +222,12 @@ exits 64 before connecting. For a group literally named `--dry-run`, use
 - Options of `sx run` go before the target or `--`. A `--json`, `--ndjson` or `--dry-run` after `--`
   (`sx run -g prod -- cat /etc/passwd --json`) is a usage error instead of text output; to pass
   it to the remote command, quote the command: `sx run -g prod -- 'lsblk --json'`.
-  `--tenant`, `--groups`, `--parallel`, `--timeout`, `--max-output`, `--json` or `--ndjson`
-  among the ssh options after a target are an error too, and so are `-T 30` and `-M 64k`
-  there (ssh's `-T` would run `30` on the host).
+- Both `sx target` and `sx run target` reject long options and values for `-T` or
+  `-M` among the SSH options. For example, `-T 5`, `-T5`, `-T=5` and `-M64k` there
+  exit 64 before ssh starts. Use `sx run -T 5 -M 64k web1 -- uptime`.
+  SSH flags such as `-T`, `-M`, `-Tv` and `-Tp 22` still work. A digit immediately
+  after an initial `-T` or `-M` counts as a value, so write `-T -4` or `-M -6`
+  to select an address family.
 - A saved host named `run` is reached as `sx -t tenant run`.
 
 ### Machine-readable failures

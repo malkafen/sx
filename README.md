@@ -69,6 +69,7 @@ Use `sx` for SSH and SCP on authorized hosts. Check `sx run -h` for supported fl
 - `sx run --diff --json -g web -- nginx -v` groups hosts with matching output and status.
 - `sx run --dry-run --json -g web -- uptime` previews targets, jumps and vault use offline.
 - `sx run [-t tenant] HOST -- CMD` runs a command; the exit code is the command's.
+- Put `sx run` options before the host and SSH options after it, e.g. `sx run -T 30 web1 -p 2222 -- uptime`.
 - `sx run [-t tenant] -g GROUP --json -- CMD` runs it on every host of a group in parallel:
   [{host, exit, stdout, stderr, duration_ms, timed_out, truncated, error, error_kind, stage, ssh_hint}]; `--ndjson` gives one
   such object per line as soon as each host is done.
