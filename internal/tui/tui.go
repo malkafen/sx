@@ -663,6 +663,13 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		m.border = nil // its release was lost
 		if m.frameTooSmall() {
+			key := qwerty(msg).String()
+			switch {
+			case m.ov != nil && (msg.Type == tea.KeyEsc || msg.Type == tea.KeyCtrlC || key == "esc" || key == "ctrl+c"):
+				return m, m.ov.update(m, msg)
+			case msg.Type == tea.KeyCtrlQ || key == "ctrl+q":
+				return m, m.quit()
+			}
 			return m, nil
 		}
 		if m.drag != nil {

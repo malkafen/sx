@@ -75,6 +75,7 @@ history.
 - Reject `--exclude --` as an accidental command separator; use `--exclude=--` for a literal group name.
 - Clear stale search state after saving via `Ctrl+A` and `Ctrl+Y`, so Enter cannot reconnect with the old typed target/options.
 - Keep Enter in multi-word host search from starting a connection with trailing words as a remote command.
+- Allow Esc to close overlays and Ctrl+Q to quit even while the host list asks to enlarge a tiny window.
 
 ## [0.49.0] - 2026-12-20
 

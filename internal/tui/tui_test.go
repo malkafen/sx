@@ -2272,3 +2272,29 @@ func TestTinyFrameInput(t *testing.T) {
 		t.Fatal("session lost prefix")
 	}
 }
+
+func TestTinyFrameEscAndQuit(t *testing.T) {
+	setup(t, "lab")
+	m := New(Options{Tenant: "lab"}).(*model)
+	sized(m, 63, 7)
+	m.Update(tea.KeyMsg{Type: tea.KeyCtrlT})
+	if m.ov == nil {
+		t.Fatal("tenant menu did not open")
+	}
+	sized(m, 63, 6)
+	m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	if m.ov != nil {
+		t.Fatalf("Esc did not close tiny-frame overlay: %T", m.ov)
+	}
+	sized(m, 63, 7)
+	m.Update(tea.KeyMsg{Type: tea.KeyCtrlT})
+	if m.ov == nil {
+		t.Fatal("tenant menu did not reopen")
+	}
+	sized(m, 63, 6)
+	menu := m.ov
+	_, cmd := m.Update(tea.KeyMsg{Type: tea.KeyCtrlQ})
+	if cmd == nil && m.ov == menu {
+		t.Fatal("Ctrl+Q was ignored in tiny frame")
+	}
+}
