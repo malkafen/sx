@@ -1,0 +1,118 @@
+package runner
+
+import (
+	"context"
+	"errors"
+	"io"
+	"os"
+	"os/exec"
+	"reflect"
+	"sync/atomic"
+	"time"
+
+	"golang.org/x/sys/unix"
+)
+
+// Cmd.Wait stops watching the context when ssh exits. A slow writer or
+// a ProxyJump child holding a descriptor can outlive ssh.
+type outputPipe struct {
+	r, w     *os.File
+	dst      io.Writer
+	deadline time.Time
+	late     bool
+	err      error
+}
+
+func (p *outputPipe) Write(b []byte) (int, error) {
+	n, err := p.dst.Write(b)
+	if !p.deadline.IsZero() && !time.Now().Before(p.deadline) {
+		p.late = true
+	}
+	p.err = err
+	return n, err
+}
+
+func (p *outputPipe) copy(ctx context.Context, exited *atomic.Bool) {
+	defer p.r.Close()
+	grace := timeoutGrace
+	stop := context.AfterFunc(ctx, func() {
+		now := time.Now()
+		until := now.Add(grace)
+		if exited.Load() && p.empty() {
+			until = now
+		}
+		if err := p.r.SetReadDeadline(until); err != nil {
+			p.r.Close()
+		}
+	})
+	defer stop()
+	_, err := io.Copy(p, p.r)
+	if p.err != nil {
+		return
+	}
+	if errors.Is(err, os.ErrDeadlineExceeded) {
+		if p.empty() {
+			return
+		}
+		p.late = true
+		err = errors.New("output interrupted")
+	}
+	p.err = err
+}
+
+// A read deadline can fire before Read even tries the kernel. Only an
+// empty pipe with no late writes is an idle jump host. File.Fd would
+// switch the pipe to blocking mode while the copier may still be reading.
+func (p *outputPipe) empty() bool {
+	rc, err := p.r.SyscallConn()
+	if err != nil {
+		return false
+	}
+	empty := false
+	err = rc.Control(func(fd uintptr) {
+		fds := []unix.PollFd{{Fd: int32(fd), Events: unix.POLLIN}}
+		for {
+			_, err := unix.Poll(fds, 0)
+			if err != unix.EINTR {
+				empty = err == nil && fds[0].Revents&^unix.POLLHUP == 0
+				return
+			}
+		}
+	})
+	return err == nil && empty
+}
+
+func startWithOutput(ctx context.Context, cmd *exec.Cmd, stdout, stderr io.Writer) ([]*outputPipe, error) {
+	var pipes []*outputPipe
+	deadline, _ := ctx.Deadline()
+	connect := func(dst io.Writer) (io.Writer, error) {
+		if _, ok := dst.(*os.File); ok || dst == nil {
+			return dst, nil
+		}
+		r, w, err := os.Pipe()
+		if err != nil {
+			return nil, err
+		}
+		pipes = append(pipes, &outputPipe{r: r, w: w, dst: dst, deadline: deadline})
+		return w, nil
+	}
+	var err error
+	cmd.Stdout, err = connect(stdout)
+	if err == nil {
+		if stdout != nil && reflect.ValueOf(stdout).Comparable() && stdout == stderr {
+			cmd.Stderr = cmd.Stdout
+		} else {
+			cmd.Stderr, err = connect(stderr)
+		}
+	}
+	if err == nil {
+		err = cmd.Start()
+	}
+	for _, p := range pipes {
+		p.w.Close()
+		if err != nil {
+			p.r.Close()
+		}
+	}
+	return pipes, err
+}

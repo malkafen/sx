@@ -123,24 +123,21 @@ func Exec(ctx context.Context, s Spec, stdin io.Reader, stdout, stderr io.Writer
 	}
 	defer srv.Close()
 	cmd := exec.CommandContext(ctx, s.Prog, s.Args...)
+	// WaitDelay bounds escalation and os/exec's stdin copy only.
+	cmd.WaitDelay = timeoutGrace
 	var timedOut atomic.Bool
 	cmd.Cancel = func() error {
-		// Set before the start, it would also cut off a slow reader of the
-		// output after a normal exit.
-		cmd.WaitDelay = timeoutGrace
 		if s, ok := context.Cause(ctx).(signalError); ok {
 			return cmd.Process.Signal(s.Signal)
 		}
-		timedOut.Store(ctx.Err() == context.DeadlineExceeded)
-		return cmd.Process.Signal(syscall.SIGTERM)
-	}
-	if _, ok := ctx.Deadline(); ok {
-		// a ProxyJump ssh may keep the output pipes open after ssh is gone
-		cmd.WaitDelay = timeoutGrace
+		err := cmd.Process.Signal(syscall.SIGTERM)
+		timedOut.Store(ctx.Err() == context.DeadlineExceeded && !errors.Is(err, os.ErrProcessDone))
+		return err
 	}
 	cmd.Env = append(os.Environ(), srv.Env(self)...)
-	cmd.Stdin, cmd.Stdout, cmd.Stderr = stdin, stdout, stderr
-	if err := cmd.Start(); err != nil {
+	cmd.Stdin = stdin
+	pipes, err := startWithOutput(ctx, cmd, stdout, stderr)
+	if err != nil {
 		switch {
 		case errors.Is(err, context.DeadlineExceeded):
 			return ExitTimeout, ErrTimeout
@@ -149,13 +146,28 @@ func Exec(ctx context.Context, s Spec, stdin io.Reader, stdout, stderr io.Writer
 		}
 		return 1, err
 	}
+	var exited atomic.Bool
+	var wg sync.WaitGroup
+	for _, p := range pipes {
+		wg.Go(func() { p.copy(ctx, &exited) })
+	}
 	err = cmd.Wait()
+	exited.Store(true)
+	wg.Wait()
+	// Wait returns Canceled if the program exited 0 after the signal.
+	if errors.Is(err, exec.ErrWaitDelay) || errors.Is(err, context.Canceled) {
+		err = nil
+	}
 	if timedOut.Load() {
 		return ExitTimeout, ErrTimeout
 	}
-	// Wait returns Canceled if the program exited 0 after the signal.
-	if errors.Is(err, exec.ErrWaitDelay) || errors.Is(err, context.Canceled) {
-		return cmd.ProcessState.ExitCode(), nil
+	for _, p := range pipes {
+		if p.late && ctx.Err() != context.Canceled {
+			return ExitTimeout, ErrTimeout
+		}
+		if err == nil {
+			err = p.err
+		}
 	}
 	return exitCode(err)
 }

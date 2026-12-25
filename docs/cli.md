@@ -185,8 +185,11 @@ exits 64 before connecting. For a group literally named `--dry-run`, use
   stderr are JSON strings: bytes that are not UTF-8 become `�`, so binary output needs the
   text form (or `base64` on the host).
 - `-T` / `--timeout` (`30` seconds, `90s`, `5m`) sets a deadline for each host after preparation,
-  when its worker starts. The `ssh -G` check for ConnectTimeout and the command share that deadline.
-  If the check times out, sx skips the command. If the command is running, sx sends ssh SIGTERM,
+  when its worker starts. The `ssh -G` check for ConnectTimeout, the command and draining
+  ssh output share that deadline. If the check times out, sx skips the command.
+  After ssh exits, sx keeps copying output for slow readers. Output still pending at
+  the deadline counts as a timeout. An idle jump host holding an empty pipe open
+  preserves the exit status of ssh. If the command is running, sx sends ssh SIGTERM,
   then SIGKILL 2 seconds later. A timeout gives exit 124, `sx: web1: timed out after 30s` on stderr,
   `"timed_out": true` in JSON, with the output it gave so far. ssh closes the connection, but
   a remote command that neither reads nor writes may go on running on the host; to be sure,

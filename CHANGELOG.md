@@ -35,6 +35,7 @@ history.
 - Preserve the destination of `RemoteForward` in the generated SSH configuration.
 - Apply the per-host `sx run -T` deadline to the SSH configuration probe and command startup.
 - Report failed writes of `sx run -g` and `sx -l` text output and exit 1.
+- Keep draining `sx run -T` output for slow readers after ssh exits and report a timeout if output is still pending at the deadline.
 - Stop queued hosts when `sx run` gets SIGINT, SIGTERM or SIGHUP and report them as not run.
 - Stop ssh, start no further hosts and remove the askpass socket when the output pipe of `sx run` closes.
 - Keep the hosts of a group run on the addresses and jump hosts they had at its start when the configuration changes.
