@@ -9,6 +9,7 @@ history.
 ### Added
 
 - Limit `sx run`, `sx cp` and `sx target -- command` per tenant, group or host with an optional `policy` in `hosts.yaml`. A denial exits 3.
+- Detect lost connections with SSH keepalives in `sx run`, `sx target -- command` and `sx cp`. Limit a whole copy with `sx cp -T` or `--timeout` (exit 124).
 
 ### Documentation
 

@@ -558,12 +558,7 @@ func (s *Session) Start(rows, cols int) error {
 		}
 	}()
 	dest := append(append([]string{}, s.opts...), "--", s.dest())
-	args := append([]string{}, base...)
-	// One ssh -G covers all: whether a ControlMaster would be reused (so
-	// login cannot be observed) and whether some ConnectTimeout or
-	// ServerAliveInterval already applies, so sx adds its defaults only when
-	// nothing else set them.
-	info, ok := runner.ProbeG(context.Background(), SSHProg, append(append([]string{}, base...), dest...))
+	args, info, ok := connectionArgs(context.Background(), base, dest)
 	var logPath string
 	if s.watch {
 		p, err := newLogFile()
@@ -576,12 +571,6 @@ func (s *Session) Start(rows, cols int) error {
 		s.muxed = s.immediate && !s.HasCommand()
 	} else {
 		s.immediate = true
-	}
-	if ok && !info.ConnectTimeout {
-		args = append(args, "-o", fmt.Sprintf("ConnectTimeout=%d", runner.DefaultConnectTimeout))
-	}
-	if ok && !info.ServerAlive {
-		args = append(args, "-o", fmt.Sprintf("ServerAliveInterval=%d", runner.DefaultServerAliveInterval))
 	}
 	if ok && ShareConnection {
 		if info.ControlPath != "" {
@@ -727,7 +716,8 @@ func (s *Session) Run(ctx context.Context, stdin io.Reader, stdout, stderr io.Wr
 		return 1, err
 	}
 	defer removeConfig()
-	args := append(s.timeout(ctx, base, dest), dest...)
+	args, _, _ := connectionArgs(ctx, base, dest)
+	args = append(args, dest...)
 	return s.exec(ctx, SSHProg, "ssh", append(args, s.command...), stdin, stdout, stderr, interactive)
 }
 
@@ -758,9 +748,7 @@ func PrepareCopy(t, preset, host string) (*CopySession, error) {
 func (s *CopySession) RemotePath(path string) string { return s.dest() + ":" + path }
 
 // Copy runs scp with one configuration for password prompts, probes and all operands.
-func (s *CopySession) Copy(args []string, pw map[string]string, stdout, stderr io.Writer, interactive bool) (int, error) {
-	ctx, stop := runner.SignalContext()
-	defer stop()
+func (s *CopySession) Copy(ctx context.Context, args []string, pw map[string]string, stdout, stderr io.Writer, interactive bool) (int, error) {
 	path, remove, err := sshconfig.Snapshot(s.req.Tenant, s.hosts)
 	if err != nil {
 		return 1, err
@@ -768,10 +756,14 @@ func (s *CopySession) Copy(args []string, pw map[string]string, stdout, stderr i
 	defer remove()
 	s.base = []string{"-F", path}
 	if err := s.UsePasswordsContext(ctx, pw); err != nil {
+		if ctx.Err() == context.DeadlineExceeded {
+			return runner.ExitTimeout, runner.ErrTimeout
+		}
 		return 1, err
 	}
 	dest := append(slices.Clone(s.opts), s.dest())
-	opts := append(s.timeout(ctx, s.base, dest), s.opts...)
+	opts, _, _ := connectionArgs(ctx, s.base, dest)
+	opts = append(opts, s.opts...)
 	code, err := s.exec(ctx, SCPProg, "scp", append(opts, args...), nil, stdout, stderr, interactive)
 	if errors.Is(err, runner.ErrInterrupted) {
 		return code, nil
@@ -779,14 +771,16 @@ func (s *CopySession) Copy(args []string, pw map[string]string, stdout, stderr i
 	return code, err
 }
 
-// timeout is base plus a ConnectTimeout unless the ssh configuration for
-// dest sets one.
-func (s *Session) timeout(ctx context.Context, base, dest []string) []string {
-	args := append([]string{}, base...)
-	if info, ok := runner.ProbeG(ctx, SSHProg, append(append([]string{}, base...), dest...)); ok && !info.ConnectTimeout {
+func connectionArgs(ctx context.Context, base, dest []string) ([]string, runner.GInfo, bool) {
+	args := slices.Clone(base)
+	info, ok := runner.ProbeG(ctx, SSHProg, append(args, dest...))
+	if ok && !info.ConnectTimeout {
 		args = append(args, "-o", fmt.Sprintf("ConnectTimeout=%d", runner.DefaultConnectTimeout))
 	}
-	return args
+	if ok && !info.ServerAlive {
+		args = append(args, "-o", fmt.Sprintf("ServerAliveInterval=%d", runner.DefaultServerAliveInterval))
+	}
+	return args, info, ok
 }
 
 // exec runs prog with the session's stored passwords through askpass and
@@ -797,7 +791,9 @@ func (s *Session) exec(ctx context.Context, prog, op string, args []string, stdi
 		ask = func(askpass.Prompt) (string, bool, bool) { return "", false, true }
 	}
 	started := time.Now()
-	code, err := runner.Exec(ctx, runner.Spec{Prog: prog, Args: args, Creds: s.creds, Ask: ask}, stdin, stdout, stderr)
+	_, timed := ctx.Deadline()
+	spec := runner.Spec{Prog: prog, Args: args, Creds: s.creds, Ask: ask, KillGroup: op == "scp" && timed}
+	code, err := runner.Exec(ctx, spec, stdin, stdout, stderr)
 	for i := range s.creds {
 		s.creds[i].Password = ""
 	}

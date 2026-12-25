@@ -173,6 +173,17 @@ func TestExecInterrupted(t *testing.T) {
 	}
 }
 
+func TestExecGroupInterrupted(t *testing.T) {
+	ctx, stop := SignalContext()
+	defer stop()
+	const script = `trap 'exit 255' TERM; kill -TERM "$PPID"; while :; do sleep 0.05; done`
+	spec := Spec{Prog: "sh", Args: []string{"-c", script}, KillGroup: true}
+	code, err := Exec(ctx, spec, nil, nil, nil)
+	if code != 255 || err != ErrInterrupted {
+		t.Fatalf("exit %d, %v, want 255 and ErrInterrupted", code, err)
+	}
+}
+
 type chanWriter chan struct{}
 
 func (c chanWriter) Write(p []byte) (int, error) {
