@@ -1,0 +1,124 @@
+package tui
+
+import (
+	"maps"
+	"slices"
+	"strings"
+
+	tea "github.com/charmbracelet/bubbletea"
+
+	"github.com/malkafen/sx/internal/app"
+	"github.com/malkafen/sx/internal/config"
+)
+
+// enter connects to the marked hosts, the selected host or the address
+// in the filter; in the pick mode into a new pane of the tab.
+func (m *model) enter() tea.Cmd {
+	var reqs []app.Request
+	m.retype = ""
+	if len(m.marked) > 0 {
+		for _, name := range m.marked {
+			reqs = append(reqs, app.Request{Tenant: m.tenant, Target: name, SavedOnly: true})
+		}
+		m.marked = nil
+	} else if r := m.target(); r != nil {
+		if !r.SavedOnly {
+			name, gs, rest, err := r.SplitLine(r.Args)
+			if err != nil {
+				m.setErr(err)
+				return nil
+			}
+			r.Name, r.Groups, r.Args = name, gs, rest
+			m.retype = m.filter.Value()
+		}
+		reqs = []app.Request{*r}
+	} else {
+		return nil
+	}
+	m.clearFilter(reqs[0].Target)
+	var t *tab
+	wide := false
+	if pk := m.picking; pk != nil {
+		m.picking = nil
+		m.setStatus("", false)
+		if m.tabIndex(pk.t) > 0 {
+			t, wide = pk.t, pk.wide
+		}
+	}
+	return m.open(reqs, t, wide)
+}
+
+// openLocal opens a local shell: in a new tab, or in the pick mode as a
+// new pane of that tab.
+func (m *model) openLocal() tea.Cmd {
+	var t *tab
+	wide := false
+	if pk := m.picking; pk != nil {
+		m.picking = nil
+		m.setStatus("", false)
+		if m.tabIndex(pk.t) > 0 {
+			t, wide = pk.t, pk.wide
+		}
+	}
+	return m.open([]app.Request{{Tenant: m.tenant, Local: true}}, t, wide)
+}
+
+// target is the selected host or the address in the filter.
+func (m *model) target() *app.Request {
+	if m.searchConnects() {
+		fields := strings.Fields(m.filter.Value())
+		return &app.Request{Tenant: m.tenant, Target: fields[0], Args: fields[1:]}
+	}
+	if h := m.selected(); h != nil {
+		return &app.Request{Tenant: m.tenant, Target: h.Name, SavedOnly: true}
+	}
+	return nil
+}
+
+func (m *model) toggleMark(name string) {
+	for i, x := range m.marked {
+		if x == name {
+			m.marked = append(m.marked[:i], m.marked[i+1:]...)
+			return
+		}
+	}
+	m.marked = append(m.marked, name)
+}
+
+// yank puts a copy of h into the register that p pastes from.
+func (m *model) yank(h config.Host) {
+	h.Groups = slices.Clone(h.Groups)
+	h.Options = maps.Clone(h.Options)
+	m.yanked = &h
+}
+
+// paste adds the yanked host to the current tenant under a free name; the
+// stored password is not copied.
+func (m *model) paste() tea.Cmd {
+	if m.yanked == nil {
+		m.setStatus("nothing to paste: yy copies the selected host", true)
+		return nil
+	}
+	h := *m.yanked
+	h.Name = app.CopyName(m.tenant, h.Name)
+	err := app.AddHost(m.tenant, h)
+	if err != nil && !app.IsWarning(err) {
+		m.setErr(err)
+		return nil
+	}
+	m.reload(h.Name)
+	m.setStatus("pasted "+h.Name, false)
+	if err != nil {
+		m.setErr(err)
+	}
+	return nil
+}
+
+func (m *model) isMarked(name string) bool {
+	for _, x := range m.marked {
+		if x == name {
+			return true
+		}
+	}
+	return false
+}

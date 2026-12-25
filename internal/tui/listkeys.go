@@ -1,0 +1,206 @@
+package tui
+
+import (
+	"time"
+
+	"github.com/charmbracelet/bubbles/textinput"
+	tea "github.com/charmbracelet/bubbletea"
+
+	"github.com/malkafen/sx/internal/app"
+)
+
+func (m *model) key(k tea.KeyMsg) tea.Cmd {
+	if t := m.tab(); t != nil && t.focus != nil && t.focus.passthrough && !t.focus.done {
+		m.prefix = false
+		if k.String() == "f12" {
+			t.focus.passthrough = false
+			m.setStatus("passthrough off", false)
+			return nil
+		}
+		return m.sessionKey(t, k)
+	}
+	if rs, rest := resizes(qwerty(k)); rs != nil && (m.prefix || time.Now().Before(m.repeatTill)) {
+		m.prefix = false
+		m.resizeKey(m.tab(), rs)
+		if rest == nil {
+			return nil
+		}
+		m.repeatTill = time.Time{}
+		return m.key(tea.KeyMsg{Type: tea.KeyRunes, Runes: k.Runes[len(k.Runes)-len(rest):]}) // as typed: it may be text
+	}
+	m.repeatTill = time.Time{}
+	if m.prefix {
+		return m.prefixedKey(k)
+	}
+	if k.String() == m.prefixKey().Key {
+		m.prefix = true
+		return nil
+	}
+	if t := m.tab(); t != nil {
+		return m.sessionKey(t, k)
+	}
+	return m.listKey(k)
+}
+
+func (m *model) prefixedKey(k tea.KeyMsg) tea.Cmd {
+	m.prefix = false
+	if k.Type == tea.KeyRunes && len(k.Runes) > 1 && !k.Paste {
+		// typed quickly after the prefix: "bc" is the command b, then c
+		first := tea.KeyMsg{Type: tea.KeyRunes, Runes: k.Runes[:1], Alt: k.Alt}
+		cmd := m.prefixCmd(qwerty(first))
+		_, rest := m.update(tea.KeyMsg{Type: tea.KeyRunes, Runes: k.Runes[1:], Alt: k.Alt})
+		return tea.Batch(cmd, rest)
+	}
+	return m.prefixCmd(qwerty(k))
+}
+
+func (m *model) listKey(k tea.KeyMsg) tea.Cmd {
+	if !m.typing && k.Type == tea.KeyRunes && len(k.Runes) > 1 && !k.Paste {
+		// fast typing arrives as one key: "/web" opens the search with "web"
+		var cmds []tea.Cmd
+		for _, r := range k.Runes {
+			_, cmd := m.update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}, Alt: k.Alt})
+			cmds = append(cmds, cmd)
+		}
+		return tea.Batch(cmds...)
+	}
+	if m.typing {
+		if cmd, done := m.searchKey(k); done {
+			return cmd
+		}
+	} else {
+		k = qwerty(k)
+	}
+	return m.listCommand(k)
+}
+
+func (m *model) listCommand(k tea.KeyMsg) tea.Cmd {
+	h := m.selected()
+	op := m.pending
+	m.pending = ""
+	switch key := k.String(); key {
+	case "d", "y":
+		if op != k.String() {
+			m.pending = k.String()
+			return nil
+		}
+		if h == nil {
+			return nil
+		}
+		if op == "y" {
+			m.yank(h.Stored)
+			m.setStatus("yanked "+h.Name+": p pastes a copy", false)
+			return nil
+		}
+		m.ov = m.deleteConfirm(h, true)
+		return nil
+	case "p":
+		return m.paste()
+	case "!":
+		return m.openLocal()
+	case "ctrl+q", "ctrl+c":
+		return m.quit()
+	case "/":
+		m.search(true)
+		return nil
+	case "esc":
+		switch {
+		case m.filter.Value() != "":
+			m.filter.SetValue("")
+			m.apply()
+		case len(m.marked) > 0:
+			m.marked = nil
+		case m.picking != nil:
+			m.cancelPick()
+		default:
+			m.switchTab(m.lastSeenTab())
+		}
+		return nil
+	case " ":
+		if h != nil {
+			m.toggleMark(h.Name)
+			m.cur = min(max(0, len(m.shown)-1), m.cur+1)
+		}
+		return nil
+	case "up", "k", "ctrl+k":
+		m.cur = max(0, m.cur-1)
+		return nil
+	case "down", "j", "ctrl+j":
+		m.cur = min(max(0, len(m.shown)-1), m.cur+1)
+		return nil
+	case "pgup", "left", "h":
+		m.cur = max(0, m.cur-m.listHeight())
+		return nil
+	case "pgdown", "right", "l":
+		m.cur = max(0, min(len(m.shown)-1, m.cur+m.listHeight()))
+		return nil
+	case "home", "g":
+		m.cur = 0
+		return nil
+	case "end", "G":
+		m.cur = max(0, len(m.shown)-1)
+		return nil
+	case "tab", "shift+tab":
+		d := 1
+		if k.String() == "shift+tab" {
+			d = -1
+		}
+		if t := app.NextTenant(m.tenant, d); t != m.tenant {
+			m.enterTenant(t)
+			m.setStatus("tenant "+t, false)
+		}
+		return nil
+	case "enter":
+		return m.enter()
+	default:
+		return m.listAction(key, h)
+	}
+}
+
+func (m *model) listAction(key string, h *app.HostView) tea.Cmd {
+	switch key {
+	case "ctrl+a":
+		h, err := m.formSeed()
+		if err != nil {
+			m.setErr(err)
+			return nil
+		}
+		m.ov = newHostForm("new host · "+m.tenant, m.tenant, "", h)
+		return textinput.Blink
+	case "ctrl+e":
+		if h == nil {
+			return nil
+		}
+		m.ov = newHostForm("edit "+h.Name, m.tenant, h.Name, h.Stored)
+		return textinput.Blink
+	case "ctrl+y":
+		if h == nil {
+			return nil
+		}
+		c := h.Stored
+		c.Name = app.CopyName(m.tenant, h.Name)
+		m.ov = newHostForm("copy of "+h.Name, m.tenant, "", c)
+		return textinput.Blink
+	case "ctrl+d":
+		if h == nil {
+			return nil
+		}
+		m.ov = m.deleteConfirm(h, false)
+		return nil
+	case "ctrl+p":
+		if h == nil {
+			return nil
+		}
+		return m.passwordMenu(h.Name)
+	case "ctrl+t":
+		m.ov = m.tenantMenu()
+		return nil
+	case "ctrl+x":
+		m.ov = m.toolsMenu()
+		return nil
+	case "?", "f1":
+		m.ov = &text{ttl: "keys", lines: helpLines(false, m.prefixKey(), m.via)}
+		return nil
+	}
+	return nil
+}
