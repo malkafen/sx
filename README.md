@@ -78,7 +78,7 @@ Use `sx` for SSH and SCP on authorized hosts. Check `sx run -h` for supported fl
   `sx run -T 70 web1 -- timeout 60 ./job`.
   `-M 64k` keeps the first
   64 KiB of stdout and of stderr of each host, so a large log does not flood the context.
-- `sx cp [-t tenant] [-r] SRC HOST:PATH` / `sx cp HOST:PATH DST` copies files.
+- `sx cp [-t tenant] [-r] SRC... HOST:PATH` / `sx cp HOST:PATH... DST` copies files to or from one saved host.
 - sx exits 2 on preparation errors and 64 on usage errors. A remote command
   can return the same codes. For JSON preparation failures, read the last stderr
   line when stdout is empty. SSH exit 255 hints cannot establish whether a command ran.

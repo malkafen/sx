@@ -10,6 +10,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/malkafen/sx/internal/config"
 )
 
 func TestBaseArgsSyncError(t *testing.T) {
@@ -37,6 +39,30 @@ func TestBaseArgsWithBrokenTenant(t *testing.T) {
 	}
 	if _, err := BaseArgs(); err != nil {
 		t.Fatalf("healthy tenants must remain reachable: %v", err)
+	}
+}
+
+func TestCredsInLoginOrder(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("PATH", dir)
+	const ssh = "#!/bin/sh\necho 'user deploy'\necho 'hostname 192.0.2.10'\n"
+	if err := os.WriteFile(filepath.Join(dir, "ssh"), []byte(ssh), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	f := config.HostsFile{Hosts: []config.Host{
+		{Name: "gate", Host: "192.0.2.10", Port: 2222, Auth: "password"},
+		{Name: "web", Host: "192.0.2.10", Port: 22, Auth: "password", Jump: "gate"},
+	}}
+	chain, err := f.Chain("web")
+	if err != nil {
+		t.Fatal(err)
+	}
+	creds, err := Creds(t.Context(), nil, "lab", chain, map[string]string{"gate": "first", "web": "second"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(creds) != 2 || creds[0].Password != "first" || creds[1].Password != "second" {
+		t.Fatal("expected the jump password before the target password")
 	}
 }
 
