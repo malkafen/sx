@@ -65,6 +65,7 @@ history.
 - Keep the same destination and jump hosts for every file in one `sx cp` when the inventory changes.
 - Clear `connection lost` from the tab bar and the host list after 3.5 seconds. The pane keeps it until closed or reconnected.
 - Abort the remaining batch when Esc or no closes a connecting `PromptConfirm`, as for other SSH prompt kinds.
+- Queue open requests from another terminal while a modal window or login is active, instead of dropping them.
 
 ## [0.49.0] - 2026-12-20
 
