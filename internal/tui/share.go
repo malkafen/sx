@@ -302,10 +302,15 @@ func (m *model) sharedArea(ar map[*pane]rect) func(x, y int) bool {
 }
 
 // shareInfo shows how to hand a share to the agent.
-type shareInfo struct{ a *agentShare }
+type shareInfo struct {
+	a   *agentShare
+	top int
+}
 
 func (s *shareInfo) title() string { return "agent access" }
-func (s *shareInfo) hints() string { return "enter copy · p pause · s stop · esc close" }
+func (s *shareInfo) hints() string {
+	return "↑↓ pgup pgdn scroll · enter copy · p pause · s stop · esc close"
+}
 
 // agentText is what the person gives the agent.
 func (s *shareInfo) agentText() string {
@@ -318,6 +323,18 @@ func (s *shareInfo) update(m *model, msg tea.Msg) tea.Cmd {
 		return nil
 	}
 	switch qwerty(k).String() {
+	case "up", "k", "ctrl+k":
+		s.top = max(0, s.top-1)
+	case "down", "j", "ctrl+j":
+		s.top++
+	case "pgup":
+		s.top = max(0, s.top-max(1, m.overlayHeight()))
+	case "pgdown":
+		s.top += max(1, m.overlayHeight())
+	case "home", "g":
+		s.top = 0
+	case "end", "G":
+		s.top = 1 << 30
 	case "enter", "c", "y":
 		m.close(s)
 		if !slices.Contains(m.shares, s.a) {
@@ -373,10 +390,11 @@ func (s *shareInfo) view(w, h int) []string {
 		"  other machines  "+stKey.Render("ssh -R "+port+":127.0.0.1:"+port+" host"),
 		"  or reach it directly with "+stKey.Render("share_listen 0.0.0.0:7777")+
 			stDim.Render(" in config.yaml"))
+	s.top = min(s.top, max(0, len(out)-h))
 	for i, l := range out {
 		out[i] = ansi.Truncate(l, w, "…")
 	}
-	return out
+	return out[s.top:min(len(out), s.top+h)]
 }
 
 // wrap cuts s into lines of at most w cells.
