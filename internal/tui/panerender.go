@@ -92,25 +92,31 @@ func borderRun(edge [][]bool, start, end, y int) string {
 	return b.String()
 }
 
+// borderRunes is indexed by the neighbours that are borders: 1 up, 2 down, 4 left, 8 right.
+var borderRunes = [16]string{
+	"│", "│", "│", "│",
+	"─", "─", "─", "┤",
+	"─", "─", "─", "├",
+	"─", "┴", "┬", "┼",
+}
+
 // borderRune joins the border cell x, y to its neighbours: │ ─ ┼ ├ ┤ ┬ ┴.
 func borderRune(edge [][]bool, x, y int) string {
 	at := func(x, y int) bool { return y >= 0 && y < len(edge) && x >= 0 && x < len(edge[y]) && edge[y][x] }
-	up, down, left, right := at(x, y-1), at(x, y+1), at(x-1, y), at(x+1, y)
-	switch {
-	case up && down && left && right:
-		return "┼"
-	case up && down && right:
-		return "├"
-	case up && down && left:
-		return "┤"
-	case left && right && down:
-		return "┬"
-	case left && right && up:
-		return "┴"
-	case left || right:
-		return "─"
+	mask := 0
+	if at(x, y-1) {
+		mask |= 1
 	}
-	return "│"
+	if at(x, y+1) {
+		mask |= 2
+	}
+	if at(x-1, y) {
+		mask |= 4
+	}
+	if at(x+1, y) {
+		mask |= 8
+	}
+	return borderRunes[mask]
 }
 
 func (m *model) renderPane(t *tab, p *pane, w, h int) []string {
