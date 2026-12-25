@@ -21,6 +21,7 @@ history.
 
 ### Fixed
 
+- Stop reporting a new address as saved when another sx saved it during the login, and a jump host as saved when the save failed.
 - Keep the first `HostName`, `User` and `Port` in each imported SSH host block, as OpenSSH does.
 - Reject empty policy lists and invalid entries such as `cp_paths: [null]` that could lift a restriction.
 - Keep explicit addresses from taking settings of a saved host with the same name. Names that are IP addresses no longer get a short SSH alias.

@@ -20,10 +20,13 @@ func (s *Session) SaveAddress() (string, error) {
 		return "", s.applyGroups()
 	}
 	name, err := s.save()
+	if s.Host != "" { // another sx saved the address during the login
+		return "", err
+	}
 	if !ok(err) {
 		return "", fmt.Errorf("connected, but not saved: %w", err)
 	}
-	s.Host, s.saved = name, true
+	s.Host = name
 	return name, err
 }
 
@@ -50,17 +53,20 @@ func (s *Session) saveLocked() (string, error) {
 	a := s.addr
 	if c := findCompatible(f, a); c != nil {
 		s.Host = c.Name
+		if s.req.Name != "" && s.req.Name != c.Name {
+			s.Existing = c.Name
+		}
 		return c.Name, s.applyGroupsLocked()
 	}
 	base := s.req.Name
 	if base == "" {
 		base = defaultHostName(a.host, a.port)
 	}
-	jump := a.jump
+	jump, jumpSaved := a.jump, ""
 	var warn error
 	if jump == "" && a.foreignJmp != "" {
 		if name, jerr := saveForeignJump(f, a.foreignJmp); jerr == nil {
-			jump, s.Result.JumpSaved = name, name
+			jump, jumpSaved = name, name
 		} else {
 			warn = &Warning{fmt.Errorf("jump %s not saved: add it as a host and set it with ctrl+e", a.foreignJmp)}
 		}
@@ -70,9 +76,12 @@ func (s *Session) saveLocked() (string, error) {
 	h.Direct = a.direct
 	s.grouped = true
 	f.Hosts = append(f.Hosts, h)
-	if err := saveHosts(s.req.Tenant, f); !ok(err) {
+	err = saveHosts(s.req.Tenant, f)
+	if !ok(err) {
 		return "", err
-	} else if err != nil {
+	}
+	s.saved, s.Result.JumpSaved = true, jumpSaved
+	if err != nil {
 		return h.Name, err
 	}
 	return h.Name, warn

@@ -180,7 +180,11 @@ func (m *model) connEvent(msg connEventMsg) tea.Cmd {
 		m.endConn(c)
 		m.retype = ""
 		m.setStatus("", false)
+		unsaved := c.s.Host == ""
 		name, err := c.s.SaveAddress()
+		if unsaved && name == "" && c.s.Host != "" {
+			m.reload(c.s.Host)
+		}
 		switch {
 		case err != nil && !app.IsWarning(err):
 			m.setStatus(err.Error(), true)
