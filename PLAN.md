@@ -608,7 +608,9 @@ internal/app        request.go and address.go for parsing a target and its ssh o
                     hosts.go, tenants.go, presets.go, vault.go, lock.go and admin.go for stored data
 internal/tui        tui.go for model, event loop and key dispatch
                     search.go, menus.go, passwords.go, help.go and view.go for the host list
-                    tabs.go for sessions and prefix commands, panes.go for layout and mouse
+                    tabs.go and taborder.go for tabs, tabbar.go and tabmenu.go for showing them
+                    open.go and sessions.go for the life of a pane, prefix.go for prefix commands
+                    panes.go for layout and mouse
                     term.go and hist.go for terminal emulation and scrollback
                     conn.go for login, guests.go for guest panes, form.go and overlay.go for windows
                     share.go, share_screen.go, restore.go and stats.go for session services
