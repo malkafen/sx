@@ -60,7 +60,10 @@ func (s *CopySession) Copy(ctx context.Context, args []string, pw map[string]str
 	dest := append(slices.Clone(s.opts), s.dest())
 	opts, _, _ := connectionArgs(ctx, s.base, dest)
 	opts = append(opts, s.opts...)
-	code, err := s.exec(ctx, SCPProg, "scp", append(opts, args...), nil, stdout, stderr, interactive)
+	code, err := s.exec(ctx, execSpec{
+		prog: SCPProg, op: "scp", args: append(opts, args...),
+		stdout: stdout, stderr: stderr, interactive: interactive,
+	})
 	if errors.Is(err, runner.ErrInterrupted) {
 		return code, nil
 	}

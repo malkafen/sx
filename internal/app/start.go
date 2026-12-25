@@ -33,15 +33,40 @@ func (s *Session) Start(rows, cols int) error {
 			removeConfig()
 		}
 	}()
+	args, logPath, err := s.sshArgs(base)
+	if err != nil {
+		return err
+	}
+	proc, lw, err := s.launchSSH(args, logPath, rows, cols)
+	if err != nil {
+		return err
+	}
+	s.proc = proc
+	s.started = time.Now()
+	decided := make(chan struct{})
+	switch {
+	case s.muxed:
+		go s.awaitOutput(first, decided)
+	case s.immediate:
+		s.events <- Event{Authed: true}
+		close(decided)
+	default:
+		close(decided)
+	}
+	go s.waitForExit(proc, decided, lw, logPath, removeConfig)
+	return nil
+}
+
+// sshArgs builds the arguments of ssh, creates its log file and sets how the
+// login is observed. It must run before launchSSH, whose log watcher reads
+// s.immediate from another goroutine.
+func (s *Session) sshArgs(base []string) (args []string, logPath string, err error) {
 	dest := append(append([]string{}, s.opts...), "--", s.dest())
 	args, info, ok := connectionArgs(context.Background(), base, dest)
-	var logPath string
 	if s.watch {
-		p, err := newLogFile()
-		if err != nil {
-			return err
+		if logPath, err = newLogFile(); err != nil {
+			return nil, "", err
 		}
-		logPath = p
 		args = append(args, runner.AuthLogArgs(logPath)...)
 		s.immediate = ok && info.MuxActive
 		s.muxed = s.immediate && !s.HasCommand()
@@ -59,7 +84,10 @@ func (s *Session) Start(rows, cols int) error {
 	}
 	args = append(args, dest...)
 	args = append(args, s.command...)
+	return args, logPath, nil
+}
 
+func (s *Session) launchSSH(args []string, logPath string, rows, cols int) (*runner.Proc, *runner.LogWatcher, error) {
 	var lw *runner.LogWatcher
 	if s.watch {
 		lw = runner.WatchLog(logPath, s.sink, func(l string) {
@@ -80,36 +108,25 @@ func (s *Session) Start(rows, cols int) error {
 			lw.Stop()
 		}
 		os.Remove(logPath)
-		return err
+		return nil, nil, err
 	}
-	s.proc = proc
-	s.started = time.Now()
-	decided := make(chan struct{})
-	switch {
-	case s.muxed:
-		go s.awaitOutput(first, decided)
-	case s.immediate:
-		s.events <- Event{Authed: true}
-		close(decided)
-	default:
-		close(decided)
+	return proc, lw, nil
+}
+
+func (s *Session) waitForExit(proc *runner.Proc, decided <-chan struct{}, lw *runner.LogWatcher, logPath string, removeConfig func()) {
+	<-proc.Done()
+	close(s.stop)
+	<-decided // Authed, if any, goes before Exited
+	if lw != nil {
+		lw.Stop()
+		os.Remove(logPath)
 	}
-	go func() {
-		<-proc.Done()
-		close(s.stop)
-		<-decided // Authed, if any, goes before Exited
-		if lw != nil {
-			lw.Stop()
-			os.Remove(logPath)
-		}
-		if s.ownMux {
-			os.Remove(s.mux)
-		}
-		removeConfig()
-		close(s.exited)
-		s.events <- Event{Exited: true}
-	}()
-	return nil
+	if s.ownMux {
+		os.Remove(s.mux)
+	}
+	removeConfig()
+	close(s.exited)
+	s.events <- Event{Exited: true}
 }
 
 // muxWait is how long a session over a live ControlMaster may stay silent
