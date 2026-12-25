@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"fmt"
 
 	"github.com/malkafen/sx/internal/config"
@@ -21,7 +22,12 @@ func CheckMaster(master string) error {
 
 // Passwords returns the stored passwords of the given hosts of tenant t.
 func Passwords(t, master string, hosts []string) (map[string]string, error) {
-	d, err := vault.Open(master)
+	return PasswordsContext(context.Background(), t, master, hosts)
+}
+
+// PasswordsContext is like Passwords with a cancellable vault unlock.
+func PasswordsContext(ctx context.Context, t, master string, hosts []string) (map[string]string, error) {
+	d, err := vault.OpenContext(ctx, master)
 	if err != nil {
 		return nil, err
 	}
@@ -33,8 +39,8 @@ func Passwords(t, master string, hosts []string) (map[string]string, error) {
 }
 
 // Passwords returns vault passwords bound to the copy's destination and jumps.
-func (s *CopySession) Passwords(master string) (map[string]string, error) {
-	d, err := vault.Open(master)
+func (s *CopySession) Passwords(ctx context.Context, master string) (map[string]string, error) {
+	d, err := vault.OpenContext(ctx, master)
 	if err != nil {
 		return nil, err
 	}

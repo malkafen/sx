@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"golang.org/x/sys/unix"
 	"golang.org/x/term"
 
 	"github.com/malkafen/sx/internal/app"
@@ -84,7 +85,7 @@ func blankCommand(cmd []string) bool {
 	return strings.TrimSpace(strings.Join(cmd, "")) == ""
 }
 
-func runCommand(t, preset, target string, args []string, timeout time.Duration, maxOut int64, stdout, stderr io.Writer) int {
+func runCommand(ctx context.Context, t, preset, target string, args []string, timeout time.Duration, maxOut int64, stdout, stderr io.Writer) int {
 	fail := func(err error) int {
 		fmt.Fprintln(stderr, "sx:", err)
 		return failureCode(err)
@@ -96,18 +97,16 @@ func runCommand(t, preset, target string, args []string, timeout time.Duration, 
 	if err := app.CheckRun([]*app.Session{s}, false); err != nil {
 		return fail(err)
 	}
-	interactive := term.IsTerminal(int(os.Stdin.Fd()))
+	interactive := stdinTerminal()
 	if s.NeedsVault() {
-		pw, err := vaultPasswords(t, s.PasswordHosts(), interactive)
+		pw, err := vaultPasswords(ctx, t, s.PasswordHosts(), interactive)
 		if err == nil {
-			err = s.UsePasswords(pw)
+			err = s.UsePasswordsContext(ctx, pw)
 		}
-		if err != nil {
+		if err != nil && ctx.Err() == nil {
 			return fail(err)
 		}
 	}
-	ctx, stdout, stderr, stop := runContext(stdout, stderr)
-	defer stop()
 	h := hostContext(ctx, timeout, stdout, stderr)
 	defer h.stop()
 	stdout, stderr = h.streams(maxOut)
@@ -143,16 +142,18 @@ func (h *hostOutput) commandExit(ctx context.Context, label string, timeout time
 
 // vaultPasswords returns the stored passwords of hosts of tenant t, with
 // the master password from SX_MASTER, else asked on the terminal.
-func vaultPasswords(t string, hosts []string, interactive bool) (map[string]string, error) {
-	return readPasswords(hosts, interactive, func(master string) (map[string]string, error) {
-		return app.Passwords(t, master, hosts)
+func vaultPasswords(ctx context.Context, t string, hosts []string, interactive bool) (map[string]string, error) {
+	return readPasswords(ctx, hosts, interactive, func(ctx context.Context, master string) (map[string]string, error) {
+		return app.PasswordsContext(ctx, t, master, hosts)
 	})
 }
 
-func readPasswords(hosts []string, interactive bool, load func(string) (map[string]string, error)) (map[string]string, error) {
+func readPasswords(ctx context.Context, hosts []string, interactive bool, load func(context.Context, string) (map[string]string, error)) (map[string]string, error) {
 	switch {
+	case ctx.Err() != nil:
+		return nil, runner.ErrNotRun
 	case masterEnv != "":
-		pw, err := load(masterEnv)
+		pw, err := load(ctx, masterEnv)
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", MasterEnv, err)
 		}
@@ -161,19 +162,19 @@ func readPasswords(hosts []string, interactive bool, load func(string) (map[stri
 		return nil, fmt.Errorf("%s needs the master password of the vault: run sx in a terminal or set %s", strings.Join(hosts, ", "), MasterEnv)
 	}
 
-	tty, err := os.OpenFile("/dev/tty", os.O_RDWR, 0)
+	tty, err := os.OpenFile("/dev/tty", os.O_RDWR|unix.O_NONBLOCK, 0)
 	if err != nil {
 		return nil, err
 	}
 	defer tty.Close()
 	for attempt := 1; ; attempt++ {
-		fmt.Fprint(tty, "sx: master password: ")
-		b, err := term.ReadPassword(int(tty.Fd()))
-		fmt.Fprintln(tty)
+		b, err := promptMaster(ctx, tty)
 		if err != nil {
 			return nil, err
 		}
-		pw, err := load(string(b))
+		master := string(b)
+		clear(b)
+		pw, err := load(ctx, master)
 		if err == nil {
 			return pw, nil
 		}
@@ -182,6 +183,51 @@ func readPasswords(hosts []string, interactive bool, load func(string) (map[stri
 		}
 		fmt.Fprintf(tty, "sx: wrong master password, attempts left: %d\n", app.MaxMasterAttempts-attempt)
 	}
+}
+
+// Keep canonical input and ISIG so Ctrl+C cancels the run. A signal can
+// flush a ready line before read, so the private tty must be nonblocking.
+func promptMaster(ctx context.Context, tty *os.File) ([]byte, error) {
+	fd := int(tty.Fd())
+	old, err := unix.IoctlGetTermios(fd, getTermios)
+	if err != nil {
+		return nil, err
+	}
+	mode := *old
+	mode.Lflag &^= unix.ECHO
+	mode.Lflag |= unix.ICANON | unix.ISIG
+	mode.Iflag |= unix.ICRNL
+	if err := unix.IoctlSetTermios(fd, setTermios, &mode); err != nil {
+		return nil, err
+	}
+	defer fmt.Fprintln(tty)
+	defer func() {
+		if ctx.Err() != nil {
+			// Discard any unfinished password before returning to the shell.
+			if unix.IoctlSetTermios(fd, flushTermios, old) == nil {
+				return
+			}
+		}
+		unix.IoctlSetTermios(fd, setTermios, old)
+	}()
+	fmt.Fprint(tty, "sx: master password: ")
+	fds := []unix.PollFd{{Fd: int32(fd), Events: unix.POLLIN}}
+	for ctx.Err() == nil {
+		n, err := unix.Poll(fds, 25)
+		if err == unix.EINTR {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		if n > 0 {
+			b, err := term.ReadPassword(fd)
+			if err != unix.EAGAIN && err != unix.EINTR {
+				return b, err
+			}
+		}
+	}
+	return nil, ctx.Err()
 }
 
 func commandRequest(t, preset, target string, args []string) app.Request {

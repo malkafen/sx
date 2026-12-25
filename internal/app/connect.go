@@ -706,6 +706,9 @@ func (s *Session) startLocal(rows, cols int) error {
 // without one (interactive false) they are refused, so nothing waits for an
 // answer. A new address is not saved. ctx is a runner.SignalContext.
 func (s *Session) Run(ctx context.Context, stdin io.Reader, stdout, stderr io.Writer, interactive bool) (int, error) {
+	if ctx.Err() == context.Canceled {
+		return 1, runner.ErrNotRun
+	}
 	dest := append([]string{}, s.opts...)
 	if s.NoTTY {
 		dest = append(dest, "-T")
@@ -749,6 +752,9 @@ func (s *CopySession) RemotePath(path string) string { return s.dest() + ":" + p
 
 // Copy runs scp with one configuration for password prompts, probes and all operands.
 func (s *CopySession) Copy(ctx context.Context, args []string, pw map[string]string, stdout, stderr io.Writer, interactive bool) (int, error) {
+	if ctx.Err() == context.Canceled {
+		return 1, runner.ErrNotRun
+	}
 	path, remove, err := sshconfig.Snapshot(s.req.Tenant, s.hosts)
 	if err != nil {
 		return 1, err
@@ -756,8 +762,11 @@ func (s *CopySession) Copy(ctx context.Context, args []string, pw map[string]str
 	defer remove()
 	s.base = []string{"-F", path}
 	if err := s.UsePasswordsContext(ctx, pw); err != nil {
-		if ctx.Err() == context.DeadlineExceeded {
+		switch ctx.Err() {
+		case context.DeadlineExceeded:
 			return runner.ExitTimeout, runner.ErrTimeout
+		case context.Canceled:
+			return 1, runner.ErrNotRun
 		}
 		return 1, err
 	}
