@@ -42,7 +42,8 @@ target or --.
       --diff           group matching results in text or JSON
       --dry-run        preview routes without ssh or vault access
       --preset <name>  use a connection preset of this tenant
-  -t, --tenant <t>     tenant (default: last used, else global)
+  -t, --tenant <t>     last tenant, or global if none recorded
+                       required if the last tenant is unavailable
   -g, --groups <g>     one comma-separated list, match any group
       --hosts <names>  exact saved names, comma-separated
       --and <groups>   require every listed group
@@ -274,10 +275,14 @@ func runSub(args []string, stdout, stderr io.Writer) int {
 	if msg := o.validate(args); msg != "" {
 		return usageErr(msg)
 	}
-	if o.dryRun {
-		return previewRun(o.tenant, o.preset, o.sel, o.rest, o.command, o.script, o.asJSON, o.ndjson, stdout, stderr)
-	}
 	diag := runDiagnostics{stderr, o.asJSON || o.ndjson}
+	t, code := commandTenant(o.tenant, !o.dryRun, diag)
+	if code != 0 {
+		return code
+	}
+	if o.dryRun {
+		return previewRun(t, o.preset, o.sel, o.rest, o.command, o.script, o.asJSON, o.ndjson, stdout, stderr)
+	}
 	var input []byte
 	if o.script {
 		if stdinTerminal() {
@@ -298,10 +303,6 @@ func runSub(args []string, stdout, stderr io.Writer) int {
 		stdin = os.Stdin
 	}
 	_ = sshconfig.Sync()
-	t, code := commandTenant(o.tenant, diag)
-	if code != 0 {
-		return code
-	}
 	if !o.sel.Active() && !o.asJSON && !o.ndjson && !o.script && !o.compact {
 		return runCommand(t, o.preset, o.rest[0], o.rest[1:], time.Duration(o.timeout), int64(o.maxOut), stdout, stderr)
 	}
@@ -650,16 +651,28 @@ func runFlag(args, names []string, single bool) string {
 	return ""
 }
 
-// commandTenant resolves the tenant of a command; it must exist (global is
-// created when missing).
-func commandTenant(flagT string, diag runDiagnostics) (string, int) {
-	warnGlobalConfig(diag)
-	t := config.CurrentTenant(flagT)
-	if err := config.ValidateTenant(t); err != nil {
-		fmt.Fprintln(diag, "sx:", err)
-		return "", exitUsage
+func commandTenant(flagT string, createGlobal bool, diag runDiagnostics) (string, int) {
+	t, warning := config.RecordedTenant()
+	if flagT != "" {
+		if err := config.ValidateTenant(flagT); err != nil {
+			fmt.Fprintln(diag, "sx:", err)
+			return "", exitUsage
+		}
+		t = flagT
+	} else if t == "" {
+		return "", diag.fail("tenant_error", errors.New("cannot read current tenant from config.yaml, use -t"))
 	}
-	if err := config.EnsureTenant(t); err != nil {
+	var err error
+	if t != config.DefaultTenant || createGlobal {
+		err = config.EnsureTenant(t)
+	}
+	if warning != nil && (flagT != "" || err == nil) {
+		fmt.Fprintln(diag, "sx:", warning)
+	}
+	if err != nil {
+		if flagT == "" {
+			err = fmt.Errorf("%w, use -t", err)
+		}
 		return "", diag.fail("tenant_error", err)
 	}
 	return t, 0

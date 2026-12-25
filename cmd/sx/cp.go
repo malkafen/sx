@@ -15,7 +15,8 @@ Copies with scp between here and one saved host, written name:path.
 Use the exact saved name. Jumps, keys and vault passwords work as for ssh.
 
       --preset <name>  use a connection preset of this tenant
-  -t, --tenant <t>   tenant (default: last used, else global)
+  -t, --tenant <t>   last tenant, or global if none recorded
+                     required if the last tenant is unavailable
   -r                 copy directories
   -p                 keep times and modes
 
@@ -56,7 +57,7 @@ func cpSub(args []string, stdout, stderr io.Writer) int {
 	if len(ops) < 2 {
 		return usageErr("a source and a target are needed")
 	}
-	t, code := commandTenant(tenant, runDiagnostics{Writer: stderr})
+	t, code := commandTenant(tenant, true, runDiagnostics{Writer: stderr})
 	if code != 0 {
 		return code
 	}

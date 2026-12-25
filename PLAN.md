@@ -488,10 +488,13 @@ resolution. Keep hosts and history separate per tenant. The vault and master
 password span all tenants. Runtime sockets and logs need a private directory.
 Use [the config validators](internal/config/config.go) for tenant and host names.
 
-- Choice at start: `-t` > last used (`config.yaml: current`) > `global`.
+- `-t` overrides `current` in `config.yaml`. An absent file or key selects `global`.
+  Only the TUI falls back to `global` if the saved tenant cannot be resolved.
+  Commands, previews, copies and listings share one check before using the tenant.
 - Migration: if an old tenant `default` exists and `global` does not, `tenants/default` and
   `~/.local/state/sx/default` are renamed to `global` and `current` is updated. After that
-  `default` is an ordinary name.
+  `default` is an ordinary name. Defer the rename if an invalid setting prevents saving
+  a change from `current: default`.
 - Reserve qualified SSH aliases before offering short names. A short name must
   be unique across tenants, must not collide with a qualified alias and must not be
   an IP address.

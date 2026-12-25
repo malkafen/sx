@@ -34,7 +34,8 @@ address (IP, user@host or host:port), saved after the login. With -- command
 sx runs it once without the TUI and exits with its code.
 
       --preset <name>  use a connection preset of this tenant
-  -t, --tenant <t>   tenant (default: last used, else global)
+  -t, --tenant <t>   last tenant, or global if none recorded
+                     required outside the TUI if the last tenant is unavailable
   -f, --filter <q>   initial filter of the host list
   -n, --name <name>  name for a new address
   -g, --groups <g>   groups for the target, comma-separated
@@ -138,11 +139,9 @@ func run(args []string, stdout, stderr io.Writer) int {
 			fmt.Fprintln(stderr, "sx: -n and -g are not for -l")
 			return exitUsage
 		}
-		warnGlobalConfig(stderr)
-		t := config.CurrentTenant(tenant)
-		if err := config.ValidateTenant(t); err != nil {
-			fmt.Fprintln(stderr, "sx:", err)
-			return exitUsage
+		t, code := commandTenant(tenant, false, runDiagnostics{stderr, asJSON})
+		if code != 0 {
+			return code
 		}
 		return listHosts(t, strings.TrimSpace(filter+" "+strings.Join(rest, " ")), asJSON, stdout, stderr)
 	}
@@ -189,21 +188,22 @@ func run(args []string, stdout, stderr io.Writer) int {
 		_ = sshconfig.Sync()
 	}
 	if command {
-		warnGlobalConfig(stderr)
+		t, code := commandTenant(tenant, true, runDiagnostics{Writer: stderr})
+		if code != 0 {
+			return code
+		}
+		return runCommand(t, preset, rest[0], rest[1:], 0, 0, stdout, stderr)
 	}
 	t := config.CurrentTenant(tenant)
 	if err := config.ValidateTenant(t); err != nil {
 		fmt.Fprintln(stderr, "sx:", err)
 		return exitUsage
 	}
-	if t == config.DefaultTenant || command {
+	if t == config.DefaultTenant {
 		if err := config.EnsureTenant(t); err != nil {
 			fmt.Fprintln(stderr, "sx:", err)
 			return exitNotRun
 		}
-	}
-	if command {
-		return runCommand(t, preset, rest[0], rest[1:], 0, 0, stdout, stderr)
 	}
 	pfx, err := config.LoadPrefix()
 	if err != nil {
@@ -243,12 +243,6 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 	return 0
-}
-
-func warnGlobalConfig(stderr io.Writer) {
-	if err := config.GlobalConfigError(); err != nil {
-		fmt.Fprintln(stderr, "sx:", err)
-	}
 }
 
 // synopsis is the "usage:" lines of the help text u.
