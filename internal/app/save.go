@@ -74,13 +74,12 @@ func (s *Session) saveLocked() (string, error) {
 	h := a.rawHost()
 	h.Name, h.Jump, h.Groups = f.FreeName(base), jump, slices.Clone(s.req.Groups)
 	h.Direct = a.direct
-	s.grouped = true
 	f.Hosts = append(f.Hosts, h)
 	err = saveHosts(s.req.Tenant, f)
 	if !ok(err) {
 		return "", err
 	}
-	s.saved, s.Result.JumpSaved = true, jumpSaved
+	s.saved, s.grouped, s.Result.JumpSaved = true, true, jumpSaved
 	if err != nil {
 		return h.Name, err
 	}
