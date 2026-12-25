@@ -74,7 +74,8 @@ Use `sx` for SSH and SCP on authorized hosts. Check `sx run -h` for supported fl
   [{host, exit, stdout, stderr, duration_ms, timed_out, truncated, error, error_kind, stage, ssh_hint}]; `--ndjson` gives one
   such object per line as soon as each host is done.
   If `error_kind` is `interrupted`, a signal stopped ssh. The remote command may
-  have run. Only `not_run` confirms that sx skipped a queued host.
+  have run. Only `not_run` confirms that sx skipped a host. This also covers
+  signals while sx reads a script or unlocks the vault.
 - `sx run -T 60 ...` gives each host 60 seconds, including time to drain ssh output
   (exit 124 for one host, 1 for a group on timeout). The remote command may keep
   running, so also limit it on the host when needed, e.g.

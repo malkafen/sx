@@ -5,6 +5,7 @@ package vault
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -172,6 +173,14 @@ func cache(gen uint64, master string, fi os.FileInfo, d *Data) {
 // Open decrypts the vault. The decrypted vault is kept for as long as the
 // file and the master password are unchanged; callers get their own copy.
 func Open(master string) (*Data, error) {
+	return OpenContext(context.Background(), master)
+}
+
+// OpenContext is like Open but stops waiting for the lock or scrypt on cancellation.
+func OpenContext(ctx context.Context, master string) (*Data, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	fi, err := os.Stat(paths.VaultFile())
 	if os.IsNotExist(err) {
 		return nil, ErrNoVault
@@ -188,12 +197,15 @@ func Open(master string) (*Data, error) {
 		return d, nil
 	}
 	opened.mu.Unlock()
-	d, err := decrypt(master)
+	d, err := decrypt(ctx, master)
 	if err != nil {
 		return nil, err
 	}
 	if afterDecrypt != nil {
 		afterDecrypt()
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
 	}
 	cache(gen, master, fi, d)
 	opened.mu.Lock()
@@ -204,7 +216,7 @@ func Open(master string) (*Data, error) {
 
 // Keep the lock file in place. Removing it would let a new opener lock a
 // different inode while waiters still use the old one.
-func withScrypt[T any](derive func() (T, error)) (T, error) {
+func withScrypt[T any](ctx context.Context, derive func() (T, error)) (T, error) {
 	var zero T
 	dir := paths.RuntimeDir()
 	if err := fsutil.EnsureDir(dir); err != nil {
@@ -217,6 +229,9 @@ func withScrypt[T any](derive func() (T, error)) (T, error) {
 	defer f.Close()
 	deadline := time.Now().Add(scryptWait)
 	for {
+		if err := ctx.Err(); err != nil {
+			return zero, err
+		}
 		err := unix.Flock(int(f.Fd()), unix.LOCK_EX|unix.LOCK_NB)
 		if err == nil {
 			break
@@ -228,14 +243,41 @@ func withScrypt[T any](derive func() (T, error)) (T, error) {
 		if left <= 0 {
 			return zero, errors.New("vault busy: timed out waiting for scrypt")
 		}
-		time.Sleep(min(left, 25*time.Millisecond))
+		select {
+		case <-ctx.Done():
+			return zero, ctx.Err()
+		case <-time.After(min(left, 25*time.Millisecond)):
+		}
 	}
 	// Return scrypt's 256 MiB workspace before another process allocates its own.
-	defer debug.FreeOSMemory()
-	return derive()
+	if ctx.Done() == nil {
+		defer debug.FreeOSMemory()
+		return derive()
+	}
+	// Only the derivation is uninterruptible. Keep lock ownership here so
+	// a canceled command can release it and exit without waiting for scrypt.
+	var result T
+	var deriveErr error
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		if ctx.Err() == nil {
+			result, deriveErr = derive()
+			debug.FreeOSMemory()
+		}
+	}()
+	select {
+	case <-ctx.Done():
+		return zero, ctx.Err()
+	case <-done:
+		if ctx.Err() != nil {
+			return zero, ctx.Err()
+		}
+		return result, deriveErr
+	}
 }
 
-func decrypt(master string) (*Data, error) {
+func decrypt(ctx context.Context, master string) (*Data, error) {
 	b, err := os.ReadFile(paths.VaultFile())
 	if os.IsNotExist(err) {
 		return nil, ErrNoVault
@@ -243,11 +285,11 @@ func decrypt(master string) (*Data, error) {
 	if err != nil {
 		return nil, err
 	}
-	id, err := age.NewScryptIdentity(master)
-	if err != nil {
-		return nil, err
-	}
-	r, err := withScrypt(func() (io.Reader, error) {
+	r, err := withScrypt(ctx, func() (io.Reader, error) {
+		id, err := age.NewScryptIdentity(master)
+		if err != nil {
+			return nil, err
+		}
 		return age.Decrypt(bytes.NewReader(b), id)
 	})
 	if err != nil {
@@ -287,7 +329,7 @@ func Save(master string, d *Data) error {
 		return err
 	}
 	var buf bytes.Buffer
-	w, err := withScrypt(func() (io.WriteCloser, error) {
+	w, err := withScrypt(context.Background(), func() (io.WriteCloser, error) {
 		return age.Encrypt(&buf, rcp)
 	})
 	if err != nil {

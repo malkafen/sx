@@ -7,6 +7,7 @@ import (
 	"regexp"
 
 	"github.com/malkafen/sx/internal/app"
+	"github.com/malkafen/sx/internal/runner"
 )
 
 const cpUsage = `usage: sx cp [-t tenant] [--preset name] [-r] [-p] source... target
@@ -28,6 +29,7 @@ Examples:
   sx cp ./a:b web1:/tmp/             a local path with ":" starts with ./
 
 Exit: scp's; 2 sx could not run scp; 3 denied by policy; 64 usage error.
+SIGINT, SIGTERM or SIGHUP during vault unlock stops the copy with exit 2.
 Vault master password without a terminal: SX_MASTER.
 `
 
@@ -35,6 +37,8 @@ Vault master password without a terminal: SX_MASTER.
 var remoteRe = regexp.MustCompile(`(?s)^([^/:]+):(.*)$`)
 
 func cpSub(args []string, stdout, stderr io.Writer) int {
+	ctx, stop := runner.SignalContext()
+	defer stop()
 	fs := flag.NewFlagSet("sx cp", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	var preset string
@@ -101,7 +105,10 @@ func cpSub(args []string, stdout, stderr io.Writer) int {
 	interactive := stdinTerminal()
 	var pw map[string]string
 	if s.NeedsVault() {
-		pw, err = readPasswords(s.PasswordHosts(), interactive, s.Passwords)
+		pw, err = readPasswords(ctx, s.PasswordHosts(), interactive, s.Passwords)
+		if ctx.Err() != nil {
+			return fail(runner.ErrNotRun)
+		}
 		if err != nil {
 			return fail(err)
 		}
@@ -117,7 +124,7 @@ func cpSub(args []string, stdout, stderr io.Writer) int {
 		ops[r.i] = s.RemotePath(r.path)
 	}
 	scpArgs = append(append(scpArgs, "--"), ops...)
-	code, err = s.Copy(scpArgs, pw, stdout, stderr, interactive)
+	code, err = s.Copy(ctx, scpArgs, pw, stdout, stderr, interactive)
 	if err != nil {
 		return fail(err)
 	}

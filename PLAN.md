@@ -112,12 +112,14 @@ and [copying files](docs/cli.md#copying-files) for SCP operands.
   no grace period. Keep watching for cancellation until EOF. On timeout or
   interruption, signal ssh, then kill it and stop reading after the grace
   period. Preserve output already captured.
-- Handle signals once per invocation, after preparation so a master password prompt
-  can still be interrupted. Pass the shared context to every host. Hosts left in the
-  queue take the normal result path without starting ssh. Use the local wait
-  status to tell whether a signal killed ssh. After login ssh can catch a
-  signal and exit 255, so Exec tracks whether it sent a signal. Cancellation
-  while draining output after ssh exits leaves its status intact.
+- Handle signals once per command or copy before tenant selection. Share the
+  context with script input, vault access, probes and every host. Stop waiting
+  for a blocked stdin read on cancellation. Read the master on a nonblocking
+  terminal and restore echo before returning. Resolve targets even after an
+  interrupted script read so unstarted hosts take the normal result path.
+  Use the local wait status to tell whether a signal killed ssh. After login
+  ssh can catch a signal and exit 255, so Exec tracks whether it sent a
+  signal. Cancellation while draining output after ssh exits leaves its status intact.
 - Copy output that goes to a pipe through sx, so that EPIPE cancels the same context.
   Other write errors do not cancel it. Serialize writes per descriptor and poll
   for space in bounded intervals. Keep pipe writes within PIPE_BUF and use
@@ -133,8 +135,8 @@ and [copying files](docs/cli.md#copying-files) for SCP operands.
   errors off stdout for [machine readers](docs/cli.md#machine-readable-failures).
 - For SCP, resolve saved hosts through the generated aliases and put the operands
   after `--`. Use one loaded inventory for the route, policy and vault bindings.
-  After the master prompt, install signal handling and create the same private
-  snapshot as for group runs. Keep it for all `ssh -G` probes and until scp exits.
+  After the master prompt, create the same private snapshot as for group runs.
+  Keep it for all `ssh -G` probes and until scp exits.
 
 ## TUI
 
@@ -564,7 +566,9 @@ minimum and three prompt attempts. Keep the master in memory until exit or lock.
   change prevents in-flight decrypts or saves from repopulating the cache.
   Serialize scrypt for opens and saves with a separate runtime file lock.
   Wait up to 2 minutes and release the workspace to the OS before unlocking,
-  including on a wrong password. Keep
+  including on a wrong password. Commands and copies acquire the lock in the
+  caller and run the derivation in a goroutine. On cancellation, release the
+  lock and exit without waiting for scrypt or caching its result. Keep
   `PR_SET_DUMPABLE=0`. Purge deleted hosts and tenants on the next vault write.
 - askpass: `ssh` runs with `SSH_ASKPASS=<sx>`, `SSH_ASKPASS_REQUIRE=force`, `SX_ASKPASS_SOCK`,
   `SX_ASKPASS_TOKEN`. The `sx` binary started by ssh with these variables acts as the askpass

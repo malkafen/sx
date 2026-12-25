@@ -206,6 +206,13 @@ For a group literally named `--dry-run`, use
   get the same signal, then SIGKILL 2 seconds later. A group exits 1 and lists the hosts that
   never started as `web2 (not run)`; in JSON they have `"exit": 2` and `"error_kind": "not_run"`.
   One host exits with the status of ssh, or 2 if ssh did not start.
+  This includes signals while reading `--script -`, waiting for the master
+  password or unlocking the vault. sx stops waiting, restores terminal echo
+  and reports every selected host as not run. JSON and NDJSON results go to
+  stdout even for one host. If target resolution fails, sx reports the usual
+  preparation error instead. The same signals stop `sx target -- command`
+  and `sx cp` with exit 2 before launch. sx ignores further signals while
+  finishing the run.
   If a signal kills ssh, even from outside sx, the result is `interrupted` with
   exit 128 plus the signal number (143 for SIGTERM). After login, ssh can catch
   the signal and exit 255. sx reports `interrupted` for that exit when it sent

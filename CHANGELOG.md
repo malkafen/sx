@@ -31,6 +31,7 @@ history.
 - Limit peak memory when several sx processes open or save the vault at once.
 - Let `sx cp` download several files from the same host with stored passwords, including through a jump host.
 - Run hosts in preview order with `sx run -P 1`.
+- Handle signals while reading a script or unlocking the vault in commands and copies, and report unstarted hosts as `not_run` in `sx run` JSON.
 - Correct the keyboard guide for Ctrl+Y, help during search and the tenant tab.
 - Distinguish exact saved aliases such as `node` and `Node` in command policy while keeping address checks case-insensitive.
 - Cancel the split picker when its destination tab closes.

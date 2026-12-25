@@ -3,6 +3,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"flag"
 	"fmt"
@@ -187,6 +188,12 @@ func run(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "sx: needs a terminal; without one: sx host -- command")
 		return exitUsage
 	}
+	var ctx context.Context
+	if command {
+		var stop func()
+		ctx, stdout, stderr, stop = runContext(stdout, stderr)
+		defer stop()
+	}
 	if err := secure.NoDump(); err != nil {
 		fmt.Fprintln(stderr, "sx: warning:", err)
 	}
@@ -203,7 +210,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 		if code != 0 {
 			return code
 		}
-		return runCommand(t, preset, rest[0], rest[1:], 0, 0, stdout, stderr)
+		return runCommand(ctx, t, preset, rest[0], rest[1:], 0, 0, stdout, stderr)
 	}
 	t := config.CurrentTenant(tenant)
 	if err := config.ValidateTenant(t); err != nil {
