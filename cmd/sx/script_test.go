@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -11,6 +12,42 @@ import (
 	"github.com/malkafen/sx/internal/app"
 	"github.com/malkafen/sx/internal/config"
 )
+
+func TestScriptTenantValidation(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(dir, "cfg"))
+	old := os.Stdin
+	defer func() { os.Stdin = old }()
+	for _, tc := range []struct {
+		tenant, input, message string
+		code                   int
+	}{
+		{"Bad", "echo ok", "invalid tenant name", exitUsage},
+		{"missing", "echo ok", "tenant_not_found", exitNotRun},
+		{"global", "", "script_error", exitNotRun},
+	} {
+		in, err := os.CreateTemp(dir, "script")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer in.Close()
+		if _, err := in.WriteAt([]byte(tc.input), 0); err != nil {
+			t.Fatal(err)
+		}
+		os.Stdin = in
+		var out, stderr bytes.Buffer
+		code := runSub([]string{"-t", tc.tenant, "--script", "-", "--json", "web1"}, &out, &stderr)
+		if code != tc.code || out.Len() != 0 || !strings.Contains(stderr.String(), tc.message) {
+			t.Errorf("%s: exit %d, stdout %q, stderr %q", tc.tenant, code, out.String(), stderr.String())
+		}
+		if pos, err := in.Seek(0, io.SeekCurrent); err != nil || pos != 0 {
+			t.Errorf("%s: stdin offset %d, %v", tc.tenant, pos, err)
+		}
+		if _, err := os.Stat(os.Getenv("XDG_CONFIG_HOME")); !os.IsNotExist(err) {
+			t.Fatalf("%s: unexpected config directory: %v", tc.tenant, err)
+		}
+	}
+}
 
 func TestRunScript(t *testing.T) {
 	dir := t.TempDir()

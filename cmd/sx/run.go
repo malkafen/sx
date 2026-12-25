@@ -276,7 +276,7 @@ func runSub(args []string, stdout, stderr io.Writer) int {
 		return usageErr(msg)
 	}
 	diag := runDiagnostics{stderr, o.asJSON || o.ndjson}
-	t, code := commandTenant(o.tenant, !o.dryRun, diag)
+	t, code := commandTenant(o.tenant, !o.dryRun && !o.script, diag)
 	if code != 0 {
 		return code
 	}
@@ -296,6 +296,11 @@ func runSub(args []string, stdout, stderr io.Writer) int {
 		}
 		if len(input) == 0 || len(input) > limit {
 			return diag.fail("script_error", errors.New("script must be 1 byte to 8 MiB"))
+		}
+		if t == config.DefaultTenant {
+			if err := config.EnsureTenant(t); err != nil {
+				return diag.fail("tenant_error", err)
+			}
 		}
 	}
 	var stdin io.Reader

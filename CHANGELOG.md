@@ -30,6 +30,7 @@ history.
 - Cancel the split picker when its destination tab closes.
 - Select the first match when reattaching with `sx -f` even if another row was selected.
 - Keep Enter from submitting a filter as an address when reattaching with `-f` or an unknown host name.
+- Check the tenant before reading `sx run --script -` and leave `global` uncreated if the script is invalid.
 - Generate a valid `LocalForward` so OpenSSH can read all aliases in the example configuration.
 - Accept `--` before a single saved host name starting with a hyphen in `sx run --script -`.
 - Match OpenSSH login, port and jump selection for combined or repeated options in previews and connections.
