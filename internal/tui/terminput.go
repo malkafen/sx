@@ -17,14 +17,38 @@ func (s *screen) mouseOn() bool {
 func (s *screen) sendMouse(e tea.MouseMsg, x, y int) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if !s.wantsMouse(e) {
+		return
+	}
+	m := s.mouseEvent(e, x, y)
+	switch {
+	case tea.MouseEvent(e).IsWheel():
+		s.vt.SendMouse(vt.MouseWheel(m))
+	case e.Action == tea.MouseActionPress:
+		s.vt.SendMouse(vt.MouseClick(m))
+	case e.Action == tea.MouseActionRelease:
+		s.vt.SendMouse(vt.MouseRelease(m))
+	case e.Action == tea.MouseActionMotion:
+		s.vt.SendMouse(vt.MouseMotion(m))
+	}
+}
+
+// wantsMouse tells whether the mouse modes of the program let the event
+// through; that one of them is on is checked by mouseOn. s.mu is held.
+func (s *screen) wantsMouse(e tea.MouseMsg) bool {
 	if e.Action == tea.MouseActionMotion && !s.mouse[ansi.ModeMouseAnyEvent] &&
 		(!s.mouse[ansi.ModeMouseButtonEvent] || e.Button == tea.MouseButtonNone) {
-		return
+		return false
 	}
 	if e.Action == tea.MouseActionRelease && s.mouse[ansi.ModeMouseX10] &&
 		!s.mouse[ansi.ModeMouseNormal] && !s.mouse[ansi.ModeMouseButtonEvent] && !s.mouse[ansi.ModeMouseAnyEvent] {
-		return
+		return false
 	}
+	return true
+}
+
+// mouseEvent uses the current mouse encoding with s.mu held.
+func (s *screen) mouseEvent(e tea.MouseMsg, x, y int) uv.Mouse {
 	m := uv.Mouse{X: x, Y: y, Button: uv.MouseButton(e.Button)}
 	if e.Action == tea.MouseActionRelease && !s.mouse[ansi.ModeMouseExtSgr] {
 		m.Button = uv.MouseNone
@@ -38,16 +62,7 @@ func (s *screen) sendMouse(e tea.MouseMsg, x, y int) {
 	if e.Ctrl {
 		m.Mod |= uv.ModCtrl
 	}
-	switch {
-	case tea.MouseEvent(e).IsWheel():
-		s.vt.SendMouse(vt.MouseWheel(m))
-	case e.Action == tea.MouseActionPress:
-		s.vt.SendMouse(vt.MouseClick(m))
-	case e.Action == tea.MouseActionRelease:
-		s.vt.SendMouse(vt.MouseRelease(m))
-	case e.Action == tea.MouseActionMotion:
-		s.vt.SendMouse(vt.MouseMotion(m))
-	}
+	return m
 }
 
 func (s *screen) focus(on bool) {
