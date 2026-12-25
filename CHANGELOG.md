@@ -50,6 +50,7 @@ history.
 - Keep draining ssh and scp output after a failed write in `sx run`, `sx target -- command` and `sx cp`, report the error once and exit 1.
 - Preserve the destination of `RemoteForward` in the generated SSH configuration.
 - Apply the per-host `sx run -T` deadline to the SSH configuration probe and command startup.
+- Stop local ProxyJump processes on timeouts and signals in noninteractive `sx run`, `sx target -- command` and `sx cp`.
 - Report failed writes of `sx run -g` and `sx -l` text output and exit 1.
 - Keep draining `sx run -T` output for slow readers after ssh exits and report a timeout if output is still pending at the deadline.
 - Stop queued hosts when `sx run` gets SIGINT, SIGTERM or SIGHUP and report them as not run.

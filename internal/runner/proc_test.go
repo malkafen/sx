@@ -10,6 +10,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"golang.org/x/sys/unix"
 )
 
 func startShell(t *testing.T, script string) *Proc {
@@ -177,7 +179,7 @@ func TestExecGroupInterrupted(t *testing.T) {
 	ctx, stop := SignalContext()
 	defer stop()
 	const script = `trap 'exit 255' TERM; kill -TERM "$PPID"; while :; do sleep 0.05; done`
-	spec := Spec{Prog: "sh", Args: []string{"-c", script}, KillGroup: true}
+	spec := Spec{Prog: "sh", Args: []string{"-c", script}}
 	code, err := Exec(ctx, spec, nil, nil, nil)
 	if code != 255 || err != ErrInterrupted {
 		t.Fatalf("exit %d, %v, want 255 and ErrInterrupted", code, err)
@@ -232,6 +234,17 @@ func TestExecIdlePipe(t *testing.T) {
 		var out bytes.Buffer
 		code, err := Exec(ctx, s, r, &out, &out)
 		r.Close()
+		fds := []unix.PollFd{{Fd: int32(w.Fd())}}
+		for {
+			_, err := unix.Poll(fds, 1000)
+			if err == unix.EINTR {
+				continue
+			}
+			if err != nil || fds[0].Revents&(unix.POLLERR|unix.POLLHUP) == 0 {
+				t.Errorf("jump still holds stdin: %v, %v", fds, err)
+			}
+			break
+		}
 		w.Close()
 		if !guard.Stop() || ctx.Err() == nil || code != 255 || err != nil || out.String() != "out\nerr\n" {
 			t.Errorf("interrupt %v: context %v, exit %d, %v, output %q", interrupt, ctx.Err(), code, err, out.String())

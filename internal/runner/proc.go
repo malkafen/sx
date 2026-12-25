@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -15,7 +16,7 @@ import (
 	"time"
 
 	"github.com/creack/pty"
-	"golang.org/x/sys/unix"
+	"golang.org/x/term"
 
 	"github.com/malkafen/sx/internal/askpass"
 )
@@ -28,7 +29,6 @@ type Spec struct {
 	Ask        askpass.AskFunc
 	Rows, Cols int
 	Out        *Sink // pty output; nil: discarded until Attach
-	KillGroup  bool  // Exec: signal the group unless stdin is the foreground terminal
 	Local      bool  // a local shell: no askpass, ssh inside it asks on its terminal
 }
 
@@ -107,7 +107,7 @@ func SignalContext() (ctx context.Context, stop func()) {
 	}
 }
 
-// Exec runs s.Prog in the foreground on stdin, stdout and stderr with sx as
+// Exec runs s.Prog on stdin, stdout and stderr with sx as
 // its askpass program and returns its exit code. The outer TERM is kept: the
 // outer terminal shows the output. At the deadline the program gets SIGTERM,
 // then SIGKILL, and Exec returns ErrTimeout. When a SignalContext is canceled
@@ -131,28 +131,39 @@ func Exec(ctx context.Context, s Spec, stdin io.Reader, stdout, stderr io.Writer
 	cmd := exec.CommandContext(ctx, s.Prog, s.Args...)
 	// WaitDelay bounds escalation and os/exec's stdin copy only.
 	cmd.WaitDelay = timeoutGrace
-	// Keep sx and scp in the shell's foreground job so Ctrl+Z stops both.
-	killGroup := s.KillGroup && !foregroundStdin()
+	// SIGTTIN and Ctrl+Z must stop the whole shell job so fg resumes it.
+	killGroup := !term.IsTerminal(int(os.Stdin.Fd()))
 	if killGroup {
 		cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	}
-	var timedOut, sentSignal atomic.Bool
+	var exited atomic.Bool
+	var mu sync.Mutex
+	var timedOut, sentSignal, reaping bool
+	var cleanup func()
 	cmd.Cancel = func() error {
+		mu.Lock()
+		defer mu.Unlock()
+		if exited.Load() {
+			return os.ErrProcessDone
+		}
 		sig := syscall.SIGTERM
 		if s, ok := context.Cause(ctx).(signalError); ok {
 			sig = s.Signal
 		}
 		var err error
-		if killGroup {
+		if killGroup && !reaping {
 			err = syscall.Kill(-cmd.Process.Pid, sig)
 			if err == syscall.ESRCH {
 				return os.ErrProcessDone
 			}
 		} else {
+			if !reaping {
+				cleanup = terminalCleanup(cmd.Process.Pid)
+			}
 			err = cmd.Process.Signal(sig)
 		}
-		sentSignal.Store(err == nil)
-		timedOut.Store(ctx.Err() == context.DeadlineExceeded && !errors.Is(err, os.ErrProcessDone))
+		sentSignal = err == nil
+		timedOut = ctx.Err() == context.DeadlineExceeded && !errors.Is(err, os.ErrProcessDone)
 		return err
 	}
 	cmd.Env = append(os.Environ(), srv.Env(self)...)
@@ -167,15 +178,28 @@ func Exec(ctx context.Context, s Spec, stdin io.Reader, stdout, stderr io.Writer
 		}
 		return 1, err
 	}
-	var exited atomic.Bool
 	var wg sync.WaitGroup
 	for _, p := range pipes {
 		wg.Go(func() { p.copy(ctx, &exited) })
 	}
+	// Keep the leader waitable until the last group signal. Reaping it
+	// earlier would allow its ID to be reused during a slow drain.
+	waitErr := waitForExit(cmd.Process.Pid)
+	mu.Lock()
+	reaping = true
+	exited.Store(waitErr == nil)
+	mu.Unlock()
+	if killGroup && waitErr == nil {
+		if ctx.Err() == nil && slices.ContainsFunc(pipes, (*outputPipe).hasWriter) {
+			wg.Wait()
+		}
+		if ctx.Err() != nil {
+			_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+		}
+	}
 	err = cmd.Wait()
-	if killGroup && sentSignal.Load() {
-		// WaitDelay kills only the leader. A surviving ssh may still own the pipes.
-		_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+	if cleanup != nil {
+		cleanup()
 	}
 	exited.Store(true)
 	wg.Wait()
@@ -183,7 +207,7 @@ func Exec(ctx context.Context, s Spec, stdin io.Reader, stdout, stderr io.Writer
 	if errors.Is(err, exec.ErrWaitDelay) || errors.Is(err, context.Canceled) {
 		err = nil
 	}
-	if timedOut.Load() {
+	if timedOut {
 		return ExitTimeout, ErrTimeout
 	}
 	for _, p := range pipes {
@@ -196,15 +220,10 @@ func Exec(ctx context.Context, s Spec, stdin io.Reader, stdout, stderr io.Writer
 	}
 	code, signaled, err := exitCode(err)
 	// After login OpenSSH catches the signal and exits 255.
-	if signaled || code == 255 && sentSignal.Load() {
+	if signaled || code == 255 && sentSignal {
 		return code, ErrInterrupted
 	}
 	return code, err
-}
-
-func foregroundStdin() bool {
-	group, err := unix.IoctlGetInt(int(os.Stdin.Fd()), unix.TIOCGPGRP)
-	return err == nil && group == syscall.Getpgrp()
 }
 
 // Start launches ssh on a new pty with sx as its askpass program.
