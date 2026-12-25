@@ -10,6 +10,27 @@
  - doc comments on the package and on exported Go symbols: the API contract, so the purpose
    is clear without reading the implementation.
  Remove every other comment.
+- **Keep files and functions small.** Split code by responsibility before it grows past the limit,
+  in new code and in code you change:
+
+  | Metric | Aim for | Refactor above |
+  |---|---:|---:|
+  | Lines in a file | 100-300 | 500 |
+  | Functions in a file | 5-15 | 20 |
+  | Lines in a function | 5-30 | 50 |
+  | Parameters | 1-3 | 5 |
+  | Results | 1-2 | 3 |
+  | Nesting | 1-2 | 3 |
+  | Cyclomatic complexity | 1-7 | 10 |
+
+  - Priorities: stability, correctness, simple maintenance, readability, then the metrics. No
+    splitting or abstractions only to meet a number; flat `switch` tables, exported signatures and
+    risky code may stay above it, with the reason in the PR. Tests may be longer.
+  - Do not add to a file or function above the limit: put new code in a file of its own.
+  - A refactoring keeps behaviour, including error texts and the order of side effects. Cover the
+    code with tests first, move declarations unchanged in one PR and rewrite them in another.
+  - Open stacked PRs one at a time, each from the current `main`: a rebase merge rewrites the
+    commits below the others.
 - **Short, clear error messages.** One line that says what is wrong and, if not obvious, the
  fix, like `sx: --json goes with -l`. No explanations or examples in the message: details
  belong in the usage text and `README.md`.
