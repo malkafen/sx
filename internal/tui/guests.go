@@ -298,6 +298,10 @@ func guestName(p *pane) string {
 	return p.label()
 }
 
+func (m *model) pinnedSlip(p *pane) {
+	m.setSlip(guestName(p) + " is pinned · " + m.prefixHint() + " G unpins")
+}
+
 func tabName(t *tab) string { return fmt.Sprintf("%s %d %s", t.tenant, t.num, t.name) }
 
 // guestMenu lists the panes of the other tabs of all tenants as a tree;
@@ -345,7 +349,7 @@ func (m *model) guestMenu(t *tab, pin bool) *menu {
 					if t.zoom {
 						m.relayout(t)
 					}
-					m.setSlip(guestName(p) + " is pinned · " + m.prefixHint() + " G unpins")
+					m.pinnedSlip(p)
 				} else {
 					m.hideGuest(t, p)
 				}
@@ -415,7 +419,7 @@ func (m *model) guestMenu(t *tab, pin bool) *menu {
 				if t.zoom {
 					m.relayout(t)
 				}
-				m.setSlip(guestName(p) + " is pinned · " + m.prefixHint() + " G unpins")
+				m.pinnedSlip(p)
 				return nil
 			}})
 		}

@@ -902,7 +902,7 @@ func (m *model) closePaneKey(t *tab, p *pane, panes bool) tea.Cmd {
 	}
 	if t.isGuest(p) {
 		if m.isPinned(p) {
-			m.setSlip(guestName(p) + " is pinned · " + m.prefixHint() + " G unpins")
+			m.pinnedSlip(p)
 			return nil
 		}
 		m.hideGuest(t, p)
