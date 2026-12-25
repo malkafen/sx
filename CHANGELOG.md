@@ -64,6 +64,7 @@ history.
 - Keep the hosts of a group run on the addresses and jump hosts they had at its start when the configuration changes.
 - Keep the same destination and jump hosts for every file in one `sx cp` when the inventory changes.
 - Clear `connection lost` from the tab bar and the host list after 3.5 seconds. The pane keeps it until closed or reconnected.
+- Clear stale search state after saving via `Ctrl+A` and `Ctrl+Y`, so Enter cannot reconnect with the old typed target/options.
 
 ## [0.49.0] - 2026-12-20
 
