@@ -27,6 +27,7 @@ history.
 - Limit peak memory when several sx processes open or save the vault at once.
 - Run hosts in preview order with `sx run -P 1`.
 - Correct the keyboard guide for Ctrl+Y, help during search and the tenant tab.
+- Distinguish exact saved aliases such as `node` and `Node` in command policy while keeping address checks case-insensitive.
 - Cancel the split picker when its destination tab closes.
 - Select the first match when reattaching with `sx -f` even if another row was selected.
 - Keep Enter from submitting a filter as an address when reattaching with `-f` or an unknown host name.

@@ -60,11 +60,24 @@ func policyRules(f *config.HostsFile, s *Session) []config.ScopedRule {
 	if s.named && !s.changedLogin && !strings.EqualFold(h.Name, h.Host) {
 		return rules
 	}
+	short := f.Find(h.Host)
+	var qualified *config.Host
+	if name, ok := strings.CutPrefix(h.Host, s.req.Tenant+"."); ok {
+		qualified = f.Find(name)
+	}
+	lower := strings.ToLower(h.Host)
+	matches := func(alias string, exact *config.Host, address string) bool {
+		if !strings.EqualFold(h.Host, alias) {
+			return false
+		}
+		// CanonicalizeHostname and Match final can make ssh match again in lower case.
+		return exact == nil || alias == h.Host || alias == lower || strings.EqualFold(exact.Host, address)
+	}
 	for _, saved := range f.Hosts {
 		at := f.ResolveHost(saved)
 		same := at.HasAddress(at.User, h.Host, h.Port) ||
-			strings.EqualFold(h.Host, at.Name) ||
-			strings.EqualFold(h.Host, config.Alias(s.req.Tenant, at.Name))
+			matches(at.Name, short, at.Host) ||
+			matches(config.Alias(s.req.Tenant, at.Name), qualified, at.Host)
 		if at.Name != h.Name && same {
 			rules = append(rules, f.RulesFor(at)...)
 		}

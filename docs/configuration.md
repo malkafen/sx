@@ -160,9 +160,12 @@ must permit the action, so the strictest wins and a host rule cannot relax a gro
   not resolve symlinks on the server.
 - For a target given by address, even if a saved host has that address as its name, the rules
   of all saved hosts with the same address and port apply, whatever the login. Addresses are
-  compared as text, without DNS. `sx -l --json` does not list rules added this way.
-- `user@db1` and `user@lab.db1` (the ssh alias) get the rules of the saved host `db1`, on any
-  port.
+  compared case-insensitively, without DNS. `sx -l --json` does not list rules added this way.
+- `user@db1` and `user@lab.db1` (the ssh alias) get the rules of the saved host `db1` on any
+  port. With both `Node` and `node` at different addresses, `user@lab.node` gets only the
+  rules of `node`. Without an exact spelling, all case variants apply. Even with an exact
+  match, sx keeps the rules of variants at the same address and of the lowercase spelling,
+  since ssh can match again in lowercase with `CanonicalizeHostname` or `Match final`.
 - Jump hosts are not checked. `max_hosts` applies separately to each invocation.
 
 All hosts are checked before the vault is opened or anything starts. One denied host stops
