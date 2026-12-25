@@ -22,6 +22,7 @@ history.
 - Resolve saved host names in `-J` lists such as `gate,inner` in the current tenant, also in `--dry-run`.
 - Reject port 0 in explicit addresses before connecting or showing a preview.
 - Write multi-argument SSH options such as `IPQoS: "af21 cs1"` as separate arguments, so one host cannot break all connections.
+- Drop stale SSH aliases when `sx -l`, `sx cp`, `sx run` or a tenant switch in the TUI fails to load a tenant.
 - Preserve literal `#` in `SetEnv` values and single paths with spaces in `UserKnownHostsFile`.
 - Stop commands, copies and listings from switching to `global` when the last tenant cannot be determined. Use `-t` to choose one.
 - Limit peak memory when several sx processes open or save the vault at once.

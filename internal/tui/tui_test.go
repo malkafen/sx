@@ -171,6 +171,22 @@ func TestBrokenTenantShowsError(t *testing.T) {
 	waitAll(t, tm, "hosts.yaml", "yaml:")
 }
 
+func TestSwitchToBrokenTenantDropsAliases(t *testing.T) {
+	setup(t, "lab", "other")
+	if err := app.AddHost("lab", config.Host{Name: "web", Host: "192.0.2.10"}); err != nil {
+		t.Fatal(err)
+	}
+	m := New(Options{Tenant: "other"}).(*model)
+	if err := os.WriteFile(paths.HostsFile("lab"), []byte("hosts: [\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	m.Update(tea.KeyMsg{Type: tea.KeyTab})
+	data, err := os.ReadFile(paths.GeneratedSSHConfig())
+	if err != nil || m.tenant != "lab" || bytes.Contains(data, []byte("lab.web")) {
+		t.Fatalf("tenant %q, aliases %s, %v", m.tenant, data, err)
+	}
+}
+
 func TestEditLongGroups(t *testing.T) {
 	setup(t, "lab")
 	var groups []string

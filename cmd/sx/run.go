@@ -276,7 +276,8 @@ func runSub(args []string, stdout, stderr io.Writer) int {
 		return usageErr(msg)
 	}
 	diag := runDiagnostics{stderr, o.asJSON || o.ndjson}
-	t, code := commandTenant(o.tenant, !o.dryRun, diag)
+	opts := tenantOptions{createGlobal: !o.dryRun, syncMissing: !o.dryRun}
+	t, code := commandTenant(o.tenant, opts, diag)
 	if code != 0 {
 		return code
 	}
@@ -651,7 +652,12 @@ func runFlag(args, names []string, single bool) string {
 	return ""
 }
 
-func commandTenant(flagT string, createGlobal bool, diag runDiagnostics) (string, int) {
+type tenantOptions struct {
+	createGlobal bool
+	syncMissing  bool
+}
+
+func commandTenant(flagT string, opts tenantOptions, diag runDiagnostics) (string, int) {
 	t, warning := config.RecordedTenant()
 	if flagT != "" {
 		if err := config.ValidateTenant(flagT); err != nil {
@@ -663,13 +669,16 @@ func commandTenant(flagT string, createGlobal bool, diag runDiagnostics) (string
 		return "", diag.fail("tenant_error", fmt.Errorf("%w, use -t", warning))
 	}
 	var err error
-	if t != config.DefaultTenant || createGlobal {
+	if t != config.DefaultTenant || opts.createGlobal {
 		err = config.EnsureTenant(t)
 	}
 	if warning != nil && (flagT != "" || err == nil) {
 		fmt.Fprintln(diag, "sx:", warning)
 	}
 	if err != nil {
+		if opts.syncMissing && errors.Is(err, config.ErrNotFound) {
+			_ = sshconfig.SyncWithout(t)
+		}
 		if flagT == "" {
 			err = fmt.Errorf("%w, use -t", err)
 		}

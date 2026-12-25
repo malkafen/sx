@@ -138,7 +138,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 			fmt.Fprintln(stderr, "sx: -n and -g are not for -l")
 			return exitUsage
 		}
-		t, code := commandTenant(tenant, false, runDiagnostics{stderr, asJSON})
+		t, code := commandTenant(tenant, tenantOptions{syncMissing: true}, runDiagnostics{stderr, asJSON})
 		if code != 0 {
 			return code
 		}
@@ -187,7 +187,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 		_ = sshconfig.Sync()
 	}
 	if command {
-		t, code := commandTenant(tenant, true, runDiagnostics{Writer: stderr})
+		t, code := commandTenant(tenant, tenantOptions{createGlobal: true}, runDiagnostics{Writer: stderr})
 		if code != 0 {
 			return code
 		}
