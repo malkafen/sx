@@ -156,7 +156,7 @@ type adhoc struct {
 	user, host string
 	port       int
 	dest       string // ssh destination: [user@]host, no port or brackets
-	identity   string
+	identities []string
 	jump       string   // tenant host name
 	foreignJmp string   // raw -J value that is not a tenant host
 	listAlias  bool     // foreignJmp is a list that names a tenant host
@@ -971,6 +971,11 @@ func (s *Session) dest() string {
 }
 
 func (s *Session) save() (string, error) {
+	for _, path := range s.addr.identities {
+		if err := config.ValidateStoredIdentity(path); err != nil {
+			return "", err
+		}
+	}
 	var name string
 	err := locked(func() error {
 		var err error
@@ -1113,6 +1118,9 @@ func DraftHost(tenant, target string, args []string) (config.Host, error) {
 		return config.Host{}, fmt.Errorf("save the jump host first")
 	}
 	h := a.rawHost()
+	if err := config.ValidateStoredIdentity(h.Identity); err != nil {
+		return config.Host{}, err
+	}
 	h.Name, h.Groups, h.Preset = name, groups, r.Preset
 	return h, nil
 }
@@ -1139,7 +1147,7 @@ func parseAdhoc(f *config.HostsFile, t, target string, opts []string) (*adhoc, [
 		a.port = port
 		out = append([]string{"-p", strconv.Itoa(port)}, out...)
 	}
-	probe := config.Host{Name: "probe", Host: a.host, User: a.user, Port: a.port, Identity: a.identity}
+	probe := config.Host{Name: "probe", Host: a.host, User: a.user, Port: a.port}
 	if err := probe.Validate(); err != nil {
 		return nil, nil, fmt.Errorf("%s: %s", target, strings.TrimPrefix(err.Error(), "host probe: "))
 	}
@@ -1246,7 +1254,7 @@ func (a *adhoc) parseOptions(f *config.HostsFile, t string, opts []string) ([]st
 				a.port = p
 			}
 		case 'i':
-			a.identity = val
+			a.identities = append(a.identities, val)
 		case 'J':
 			if a.jump != "" || a.foreignJmp != "" || a.direct {
 				return nil, fmt.Errorf("use -J once")

@@ -116,6 +116,12 @@ How connecting works:
   is saved right away, together with a `-J` foreign jump address (a single `[user@]host[:port]`,
   not a multi-hop list) as its own host. When ssh asks the same question again (a wrong
   password or code), the window says `the previous answer was refused, try again`.
+- Saved key paths cannot contain spaces, quotes, backslashes, `#` or ASCII control
+  characters. For a path with spaces, start the TUI from your shell with
+  `sx user@192.0.2.11 -i "/tmp/key dir/id"`. After login the session stays open
+  and the status line explains why sx saved neither the new address nor its jump host.
+  With several `-i` options, ssh receives every path. sx saves only the last key
+  and skips saving the host if any path is unsupported.
 - A failed login keeps you in the TUI with the error in the status line, and nothing is saved.
   When several marked hosts are opened, the failures are reported once all are tried: one in
   the status line, more in a `not connected` window with a line per host.

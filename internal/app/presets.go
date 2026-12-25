@@ -7,8 +7,12 @@ import (
 )
 
 func (a *adhoc) rawHost() config.Host {
-	return config.Host{Host: a.host, Port: a.port, User: a.user, Identity: a.identity,
+	h := config.Host{Host: a.host, Port: a.port, User: a.user,
 		Jump: a.jump, Preset: a.preset, Direct: a.direct || a.foreignJmp != ""}
+	if n := len(a.identities); n > 0 {
+		h.Identity = a.identities[n-1]
+	}
+	return h
 }
 
 // Both ssh and scp accept -o, but their port and login flags differ.
@@ -39,7 +43,7 @@ func (a *adhoc) missing(p config.Preset) config.Preset {
 	if a.port != 0 {
 		p.Port = 0
 	}
-	if a.identity != "" {
+	if len(a.identities) > 0 {
 		p.Identity = ""
 	}
 	if a.jump != "" || a.direct || a.foreignJmp != "" {

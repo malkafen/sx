@@ -97,6 +97,46 @@ func TestDryRunTenantFailureLeavesAliasesUntouched(t *testing.T) {
 	}
 }
 
+func TestIdentityArgument(t *testing.T) {
+	snapshotSetup(t, `#!/bin/sh
+printf '%s\n' "$@"
+`)
+	h := config.Host{Name: "web1", Host: "192.0.2.11", User: "user"}
+	if err := config.SaveHosts("global", &config.HostsFile{Hosts: []config.Host{h}}); err != nil {
+		t.Fatal(err)
+	}
+	for _, target := range []string{"web1", "user@192.0.2.11"} {
+		for _, key := range []string{"/tmp/key dir/id", `~/.ssh/a'b"c`, "%d/.ssh/missing"} {
+			for _, prefix := range []string{"", "run", "run --dry-run"} {
+				args := append(strings.Fields(prefix), target, "-i", key, "--", "hostname")
+				var out, stderr bytes.Buffer
+				want := "-i\n" + key + "\n--\n"
+				if prefix == "run --dry-run" {
+					want = "user@192.0.2.11:22"
+				}
+				if code := run(args, &out, &stderr); code != 0 || !strings.Contains(out.String(), want) {
+					t.Errorf("sx %q: exit %d, stdout %q, stderr %q", args, code, out.String(), stderr.String())
+				}
+			}
+		}
+	}
+}
+
+func TestPreviewAddressError(t *testing.T) {
+	emptyTenantSetup(t)
+	for target, reason := range map[string]string{
+		"bad user@192.0.2.11": `invalid user "bad user"`,
+		"user@bad host":       `invalid address "bad host"`,
+	} {
+		var out, stderr bytes.Buffer
+		args := []string{"run", "--dry-run", target, "--", "hostname"}
+		want := "sx: " + target + ": " + reason + "\n"
+		if code := run(args, &out, &stderr); code != exitNotRun || stderr.String() != want {
+			t.Errorf("sx %q: exit %d, stderr %q, want %q", args, code, stderr.String(), want)
+		}
+	}
+}
+
 func TestExplicitPortZero(t *testing.T) {
 	marker := emptyTenantSetup(t)
 	for _, addr := range []string{"host:0", "user@host:0", "[2001:db8::1]:0"} {

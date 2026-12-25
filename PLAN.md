@@ -446,6 +446,9 @@ for saved routes. The TUI saves new addresses on login. Non-TUI commands never a
 - Keep the naming and collision rules in [HostsFile.FreeName](internal/config/config.go).
   Derive the name from the requested name or host and nonstandard port.
   Persist the login, port, identity and supported jump settings.
+- Pass each `-i` argument unchanged to ssh. Apply stored key path restrictions
+  in the host form and before auto-save, so a failed save leaves both the
+  destination and any new jump host out of the inventory.
 - If the address (user, host, port) is already saved and `-i`/`-J` do not contradict it, the
   saved host is used and no duplicate is created.
 - Default `ConnectTimeout`: sx runs `ssh -G` once per connection (also used to detect a live
