@@ -27,24 +27,7 @@ func (m *model) layoutTabBar(x int) (string, int) {
 	parts := m.tabParts()
 	tabs := m.tenantTabs()
 	first := slices.Index(tabs, m.tab()) + 1
-	list := parts[0]
-	if first > 0 {
-		free := room - lipgloss.Width(parts[first]) - 1
-		if first < len(tabs) {
-			free-- // leave a cell for the right ellipsis
-		}
-		list = ansi.Truncate(list, max(0, free), "")
-		free -= lipgloss.Width(list)
-		for first > 1 {
-			free -= lipgloss.Width(parts[first-1]) + 1
-			if free < 0 {
-				break
-			}
-			first--
-		}
-	}
-
-	first = max(1, first)
+	first, list := tabWindow(parts, first, room)
 	sep := stBar.Foreground(lipgloss.Color("240")).Render("│")
 	left := list
 	if first < len(parts) {
@@ -63,19 +46,43 @@ func (m *model) layoutTabBar(x int) (string, int) {
 
 	hit := -1
 	if x >= 0 && x < end {
-		col := lipgloss.Width(list)
-		if x < col {
-			hit = 0
-		}
-		for i := first; i < len(parts) && x > col; i++ {
-			col += 1 + lipgloss.Width(parts[i])
-			if x < col {
-				hit = m.tabIndex(tabs[i-1])
-			}
-		}
+		hit = m.tabBarHit(x, lipgloss.Width(list), parts[first:], tabs[first-1:])
 	}
 	gap := stBar.Render(strings.Repeat(" ", room-lipgloss.Width(left)))
 	return left + gap + right, hit
+}
+
+func tabWindow(parts []string, first, room int) (int, string) {
+	list := parts[0]
+	if first > 0 {
+		free := room - lipgloss.Width(parts[first]) - 1
+		if first < len(parts)-1 {
+			free-- // leave a cell for the right ellipsis
+		}
+		list = ansi.Truncate(list, max(0, free), "")
+		free -= lipgloss.Width(list)
+		for first > 1 {
+			free -= lipgloss.Width(parts[first-1]) + 1
+			if free < 0 {
+				break
+			}
+			first--
+		}
+	}
+	return max(1, first), list
+}
+
+func (m *model) tabBarHit(x, col int, parts []string, tabs []*tab) int {
+	if x < col {
+		return 0
+	}
+	for i := 0; i < len(parts) && x > col; i++ {
+		col += 1 + lipgloss.Width(parts[i])
+		if x < col {
+			return m.tabIndex(tabs[i])
+		}
+	}
+	return -1
 }
 
 // rightMax is the width the right end of the tab bar may take: half the
@@ -95,19 +102,7 @@ func (m *model) tabParts() []string {
 	}
 	parts := []string{list}
 	for _, t := range m.tenantTabs() {
-		name := t.name
-		if t.zoom {
-			name += " Z"
-		}
-		if t.syncCount() > 0 {
-			name = "≡" + name
-		}
-		if m.twofold(t) {
-			name = "⧉ " + name
-		}
-		if t.focus != nil && t.focus.passthrough && !t.focus.done {
-			name = "⇣" + name
-		}
+		name := m.barTabName(t)
 		mark := ""
 		if t.done() {
 			mark = "✗"
@@ -124,50 +119,38 @@ func (m *model) tabParts() []string {
 	return parts
 }
 
+func (m *model) barTabName(t *tab) string {
+	name := t.name
+	if t.zoom {
+		name += " Z"
+	}
+	if t.syncCount() > 0 {
+		name = "≡" + name
+	}
+	if m.twofold(t) {
+		name = "⧉ " + name
+	}
+	if t.focus != nil && t.focus.passthrough && !t.focus.done {
+		name = "⇣" + name
+	}
+	return name
+}
+
 // barRight is the right end of the tab bar: the multi-input mark of the
 // focused pane, the prefix icon, scroll position or status, then the load.
 // A fresh status takes the place of the load for a while.
 func (m *model) barRight() string {
-	var right, scroll, passthrough string
-	if t := m.tab(); t != nil && t.focus != nil {
-		scroll = t.focus.scrollLabel()
-		if t.focus.passthrough && !t.focus.done {
-			passthrough = "keys → " + ansi.Truncate(t.focus.label(), 12, "…") + " · F12 back"
-		}
-	}
-	status := ""
+	scroll, passthrough := m.barPaneHints()
 	room := max(0, m.w/2)
 	note := m.noteShown()
-	if m.status != "" && (m.active > 0 || note) {
-		st := stBar.Foreground(lipgloss.Color("187"))
-		if m.isErr {
-			st = st.Foreground(lipgloss.Color("174"))
-		}
-		status = st.Render(m.status + " ")
-	}
-	// the prefix icon, lit while the prefix is armed (the next key is a
-	// command)
-	right = stBar.Foreground(lipgloss.Color("245")).Render(" ⌨ ")
-	if t := m.tab(); t != nil && t.focus != nil && t.focus.sync && !t.isGuest(t.focus) {
-		right = stBar.Foreground(lipgloss.Color("179")).Render(" ≡") + right
-	}
+	status := m.barStatus(note)
+	right := m.barKeys()
 	share := m.shareMark()
 	suffix := ""
-	switch {
-	case m.prefix:
+	if m.prefix {
 		right = strings.Replace(right, stBar.Foreground(lipgloss.Color("245")).Render(" ⌨ "), stTabOn.Render(" ⌨ "), 1)
-	case passthrough != "" && note:
-		suffix = status
-	case passthrough != "":
-		suffix = stTabOn.Render(" "+passthrough+" ") + status
-	case scroll != "":
-		if status != "" {
-			scroll, _, _ = strings.Cut(scroll, " · ") // without the key hints
-			status = stBar.Render(" ") + status
-		}
-		suffix = stTabOn.Render(" "+scroll+" ") + status
-	case status != "":
-		suffix = status
+	} else {
+		suffix = barSuffix(scroll, passthrough, status, note)
 	}
 	if g := m.guestMark(); g != "" {
 		space := m.rightMax() - lipgloss.Width(share) - lipgloss.Width(right) - lipgloss.Width(suffix)
@@ -185,6 +168,53 @@ func (m *model) barRight() string {
 		right += stBar.Render(" ") + info
 	}
 	return right
+}
+
+func (m *model) barPaneHints() (scroll, passthrough string) {
+	if t := m.tab(); t != nil && t.focus != nil {
+		scroll = t.focus.scrollLabel()
+		if t.focus.passthrough && !t.focus.done {
+			passthrough = "keys → " + ansi.Truncate(t.focus.label(), 12, "…") + " · F12 back"
+		}
+	}
+	return scroll, passthrough
+}
+
+func (m *model) barStatus(note bool) string {
+	if m.status != "" && (m.active > 0 || note) {
+		st := stBar.Foreground(lipgloss.Color("187"))
+		if m.isErr {
+			st = st.Foreground(lipgloss.Color("174"))
+		}
+		return st.Render(m.status + " ")
+	}
+	return ""
+}
+
+func (m *model) barKeys() string {
+	// the prefix icon, lit while the prefix is armed (the next key is a
+	// command)
+	right := stBar.Foreground(lipgloss.Color("245")).Render(" ⌨ ")
+	if t := m.tab(); t != nil && t.focus != nil && t.focus.sync && !t.isGuest(t.focus) {
+		right = stBar.Foreground(lipgloss.Color("179")).Render(" ≡") + right
+	}
+	return right
+}
+
+func barSuffix(scroll, passthrough, status string, note bool) string {
+	switch {
+	case passthrough != "" && note:
+		return status
+	case passthrough != "":
+		return stTabOn.Render(" "+passthrough+" ") + status
+	case scroll != "":
+		if status != "" {
+			scroll, _, _ = strings.Cut(scroll, " · ") // without the key hints
+			status = stBar.Render(" ") + status
+		}
+		return stTabOn.Render(" "+scroll+" ") + status
+	}
+	return status
 }
 
 // noteShown reports whether a fresh status takes the place of the load at
