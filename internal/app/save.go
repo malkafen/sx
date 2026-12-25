@@ -1,0 +1,135 @@
+package app
+
+import (
+	"fmt"
+	"slices"
+	"strconv"
+
+	"github.com/malkafen/sx/internal/config"
+)
+
+// SaveAddress saves a new address right after the Authed event, so that a
+// long session does not wait for its end. It returns the new host name, or
+// "" when nothing was saved (a saved host, or a login that could only be
+// judged by the exit code; Finish handles those).
+func (s *Session) SaveAddress() (string, error) {
+	if s.immediate {
+		return "", nil
+	}
+	if s.Host != "" || s.addr == nil {
+		return "", s.applyGroups()
+	}
+	name, err := s.save()
+	if !ok(err) {
+		return "", fmt.Errorf("connected, but not saved: %w", err)
+	}
+	s.Host, s.saved = name, true
+	return name, err
+}
+
+func (s *Session) save() (string, error) {
+	for _, path := range s.addr.identities {
+		if err := config.ValidateStoredIdentity(path); err != nil {
+			return "", err
+		}
+	}
+	var name string
+	err := locked(func() error {
+		var err error
+		name, err = s.saveLocked()
+		return err
+	})
+	return name, err
+}
+
+func (s *Session) saveLocked() (string, error) {
+	f, err := config.LoadHosts(s.req.Tenant)
+	if err != nil {
+		return "", err
+	}
+	a := s.addr
+	if c := findCompatible(f, a); c != nil {
+		s.Host = c.Name
+		return c.Name, s.applyGroupsLocked()
+	}
+	base := s.req.Name
+	if base == "" {
+		base = defaultHostName(a.host, a.port)
+	}
+	jump := a.jump
+	var warn error
+	if jump == "" && a.foreignJmp != "" {
+		if name, jerr := saveForeignJump(f, a.foreignJmp); jerr == nil {
+			jump, s.Result.JumpSaved = name, name
+		} else {
+			warn = &Warning{fmt.Errorf("jump %s not saved: add it as a host and set it with ctrl+e", a.foreignJmp)}
+		}
+	}
+	h := a.rawHost()
+	h.Name, h.Jump, h.Groups = f.FreeName(base), jump, slices.Clone(s.req.Groups)
+	h.Direct = a.direct
+	s.grouped = true
+	f.Hosts = append(f.Hosts, h)
+	if err := saveHosts(s.req.Tenant, f); !ok(err) {
+		return "", err
+	} else if err != nil {
+		return h.Name, err
+	}
+	return h.Name, warn
+}
+
+// applyGroups adds the requested groups to the saved host s.Host, once.
+func (s *Session) applyGroups() error {
+	return locked(s.applyGroupsLocked)
+}
+
+func (s *Session) applyGroupsLocked() error {
+	if len(s.req.Groups) == 0 || s.grouped || s.Host == "" {
+		return nil
+	}
+	s.grouped = true
+	f, err := config.LoadHosts(s.req.Tenant)
+	if err != nil {
+		return fmt.Errorf("groups not added: %w", err)
+	}
+	h := f.Find(s.Host)
+	if h == nil {
+		return nil
+	}
+	var added []string
+	if h.Groups, added = addGroups(h.Groups, s.req.Groups); len(added) == 0 {
+		return nil
+	}
+	err = saveHosts(s.req.Tenant, f)
+	if !ok(err) {
+		return fmt.Errorf("groups not added: %w", err)
+	}
+	s.Result.GroupsAdded = added
+	return err
+}
+
+// saveForeignJump saves raw (a -J value that parseAdhoc could not resolve
+// to a saved host) as a new host and returns its name. It fails for
+// anything config.ParseAddress cannot parse as a single [user@]host[:port],
+// in particular a multi-hop "a,b" jump list.
+func saveForeignJump(f *config.HostsFile, raw string) (string, error) {
+	user, host, port, ok := parseJumpAddr(raw)
+	if !ok {
+		return "", fmt.Errorf("invalid jump address %q", raw)
+	}
+	base := defaultHostName(host, port)
+	// A raw -J hop did not inherit the target tenant's connection settings.
+	h := config.Host{Name: f.FreeName(base), Host: host, Port: port, User: user, NoDefaults: true}
+	if err := h.Validate(); err != nil {
+		return "", err
+	}
+	f.Hosts = append(f.Hosts, h)
+	return h.Name, nil
+}
+
+func defaultHostName(host string, port int) string {
+	if port == 0 || port == 22 {
+		return host
+	}
+	return host + "-" + strconv.Itoa(port)
+}
