@@ -6,12 +6,15 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"reflect"
 	"runtime"
+	"sync"
 	"sync/atomic"
 	"syscall"
 	"time"
 
 	"golang.org/x/sys/unix"
+	"golang.org/x/term"
 
 	"github.com/malkafen/sx/internal/runner"
 )
@@ -117,6 +120,66 @@ type hostOutput struct {
 	stdout, stderr io.Writer
 	stop           func()
 	failed         atomic.Bool
+	firstError     sync.Once
+	writeErr       error
+}
+
+// Returning a destination error to io.Copy closes the child's output pipe early.
+// Keep draining that stream while the other one can still deliver output.
+type streamWriter struct {
+	mu   sync.Mutex // -M uses two copiers even for 2>&1
+	dst  io.Writer
+	host *hostOutput
+}
+
+func (w *streamWriter) Write(p []byte) (int, error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	n, err := w.dst.Write(p)
+	if errors.Is(err, runner.ErrOutputInterrupted) {
+		return n, err
+	}
+	if err == nil && n != len(p) {
+		err = io.ErrShortWrite
+	}
+	if err != nil {
+		w.host.firstError.Do(func() { w.host.writeErr = err })
+		w.dst = io.Discard
+	}
+	return len(p), nil
+}
+
+func (h *hostOutput) streams(limit int64) (io.Writer, io.Writer) {
+	wrap := func(w io.Writer) io.Writer {
+		if f, ok := w.(*os.File); ok && limit == 0 && term.IsTerminal(int(f.Fd())) {
+			return f
+		}
+		return &streamWriter{dst: w, host: h}
+	}
+	out := wrap(h.stdout)
+	if sameOutput(h.stdout, h.stderr) {
+		return out, out
+	}
+	return out, wrap(h.stderr)
+}
+
+// Without a cap, one writer makes the runner use one pipe, preserving
+// the order of writes to a file redirected with 2>&1.
+func sameOutput(a, b io.Writer) bool {
+	if a != nil && reflect.ValueOf(a).Comparable() && a == b {
+		return true
+	}
+	f, ok := a.(*os.File)
+	g, ok2 := b.(*os.File)
+	if !ok || !ok2 {
+		return false
+	}
+	x, err := f.Stat()
+	if err != nil || !x.Mode().IsRegular() {
+		return false
+	}
+	y, err := g.Stat()
+	return err == nil && os.SameFile(x, y)
 }
 
 // The host deadline covers the probe, ssh and the final buffered text line.
@@ -201,8 +264,7 @@ func runContext(stdout, stderr io.Writer) (ctx context.Context, out, errOut io.W
 	}
 }
 
-// pipeInfo returns nil unless w is a pipe or a socket: ssh gets terminals and
-// regular files directly.
+// pipeInfo returns nil unless w is a pipe or a socket.
 func pipeInfo(w io.Writer) os.FileInfo {
 	f, ok := w.(*os.File)
 	if !ok {

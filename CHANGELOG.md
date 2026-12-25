@@ -46,6 +46,7 @@ history.
 - Match OpenSSH login, port and jump selection for combined or repeated options in previews and connections.
 - Reject misplaced `sx run` options such as `-T5`, `-M=64k` and `--json` after a target before starting ssh.
 - Keep all bytes that fit `sx run -M` when malformed UTF-8 follows the limit.
+- Keep draining ssh and scp output after a failed write in `sx run`, `sx target -- command` and `sx cp`, report the error once and exit 1.
 - Preserve the destination of `RemoteForward` in the generated SSH configuration.
 - Apply the per-host `sx run -T` deadline to the SSH configuration probe and command startup.
 - Report failed writes of `sx run -g` and `sx -l` text output and exit 1.

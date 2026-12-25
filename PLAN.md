@@ -118,8 +118,10 @@ and [copying files](docs/cli.md#copying-files) for SCP operands.
   status to tell whether a signal killed ssh. After login ssh can catch a
   signal and exit 255, so Exec tracks whether it sent a signal. Cancellation
   while draining output after ssh exits leaves its status intact.
-- Copy output that goes to a pipe through sx, so that EPIPE cancels the same context.
-  Other write errors do not cancel it. Serialize writes per descriptor and poll
+- Pass uncapped terminals directly to ssh or scp. Copy redirected output through sx.
+  Keep the first write error separate from the command status and drain the
+  failed stream to EOF so the child can finish. EPIPE cancels the run.
+  Serialize pipe writes per descriptor and poll
   for space in bounded intervals. Keep pipe writes within PIPE_BUF and use
   MSG_DONTWAIT for sockets. Never change the caller's shared descriptor flags.
   Bound waits for streaming text by the host's cancellation plus the grace period.
