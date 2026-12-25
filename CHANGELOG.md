@@ -73,6 +73,7 @@ history.
 - Queue open requests from another terminal while a modal window or login is active, instead of dropping them.
 - Return exit 1 for closed output pipes in `sx -l` and `sx -l --json` instead of terminating with SIGPIPE.
 - Reject `--exclude --` as an accidental command separator; use `--exclude=--` for a literal group name.
+- Clear stale search state after saving via `Ctrl+A` and `Ctrl+Y`, so Enter cannot reconnect with the old typed target/options.
 
 ## [0.49.0] - 2026-12-20
 
