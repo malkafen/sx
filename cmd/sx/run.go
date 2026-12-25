@@ -49,7 +49,7 @@ target or --.
       --exclude <groups> skip hosts in any listed group
       --regex <expr>   match full saved names (Go regexp, group mode)
   -P, --parallel <n>   hosts at a time in group mode (default 10)
-  -T, --timeout <time> stop ssh after this long on each host:
+  -T, --timeout <time> time per host including draining ssh output:
                        30 (seconds), 90s, 5m; exit 124; the remote command may continue
   -M, --max-output <size>
                        keep the first size bytes of stdout and of stderr

@@ -3,6 +3,7 @@ package runner
 import (
 	"bytes"
 	"context"
+	"io"
 	"os"
 	"os/signal"
 	"strings"
@@ -177,4 +178,53 @@ type chanWriter chan struct{}
 func (c chanWriter) Write(p []byte) (int, error) {
 	c <- struct{}{}
 	return len(p), nil
+}
+
+func TestExecDeadlineDuringWrite(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+	defer cancel()
+	r, w := io.Pipe()
+	defer r.Close()
+	go func() {
+		<-ctx.Done()
+		io.Copy(io.Discard, r)
+	}()
+	code, err := Exec(ctx, Spec{Prog: "sh", Args: []string{"-c", "echo last >&2"}}, nil, nil, w)
+	w.Close()
+	if code != ExitTimeout || err != ErrTimeout {
+		t.Fatalf("exit %d, %v", code, err)
+	}
+}
+
+func TestExecIdlePipe(t *testing.T) {
+	old := timeoutGrace
+	timeoutGrace = 100 * time.Millisecond
+	t.Cleanup(func() { timeoutGrace = old })
+	for _, interrupt := range []bool{false, true} {
+		r, w, err := os.Pipe()
+		if err != nil {
+			t.Fatal(err)
+		}
+		// Keep both streams open until the test releases the child.
+		s := Spec{Prog: "sh", Args: []string{"-c", "exec 3<&0; read line <&3 & echo out; echo err >&2; exit 7"}}
+		guard := time.AfterFunc(15*time.Second, func() { w.Close() })
+		var ctx context.Context
+		var stop func()
+		if interrupt {
+			c, cancel := context.WithCancelCause(t.Context())
+			ctx = c
+			timer := time.AfterFunc(time.Second, func() { cancel(signalError{syscall.SIGTERM}) })
+			stop = func() { timer.Stop(); cancel(nil) }
+		} else {
+			ctx, stop = context.WithTimeout(t.Context(), time.Second)
+		}
+		var out bytes.Buffer
+		code, err := Exec(ctx, s, r, &out, &out)
+		r.Close()
+		w.Close()
+		if !guard.Stop() || ctx.Err() == nil || code != 7 || err != nil || out.String() != "out\nerr\n" {
+			t.Errorf("interrupt %v: context %v, exit %d, %v, output %q", interrupt, ctx.Err(), code, err, out.String())
+		}
+		stop()
+	}
 }

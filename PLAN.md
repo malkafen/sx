@@ -105,8 +105,10 @@ and [copying files](docs/cli.md#copying-files) for SCP operands.
   host an independent reader over the bytes and force ssh -T to override RequestTTY.
 - Retain output in fixed-size blocks and encode incrementally. Release each
   NDJSON result after writing it. Start one deadline per host after acquiring a
-  worker slot. Share it between the ConnectTimeout probe and the command.
-  On timeout terminate ssh, then kill it and close its pipes after the grace
+  worker slot. Share it between the ConnectTimeout probe, the command and
+  draining its output. Exec owns the output pipes so a normal exit starts
+  no grace period. Keep watching for cancellation until EOF. On timeout or
+  interruption, signal ssh, then kill it and stop reading after the grace
   period. Preserve output already captured.
 - Handle signals once per invocation, after preparation so a master password prompt
   can still be interrupted. Pass the shared context to every host. Hosts left in the

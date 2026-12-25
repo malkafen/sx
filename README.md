@@ -72,8 +72,9 @@ Use `sx` for SSH and SCP on authorized hosts. Check `sx run -h` for supported fl
 - `sx run [-t tenant] -g GROUP --json -- CMD` runs it on every host of a group in parallel:
   [{host, exit, stdout, stderr, duration_ms, timed_out, truncated, error, error_kind, stage, ssh_hint}]; `--ndjson` gives one
   such object per line as soon as each host is done.
-- `sx run -T 60 ...` stops ssh after 60 seconds (exit 124 for one host, 1 for a group); the
-  remote command may keep running, so also limit it on the host when needed, e.g.
+- `sx run -T 60 ...` gives each host 60 seconds, including time to drain ssh output
+  (exit 124 for one host, 1 for a group on timeout). The remote command may keep
+  running, so also limit it on the host when needed, e.g.
   `sx run -T 70 web1 -- timeout 60 ./job`.
   `-M 64k` keeps the first
   64 KiB of stdout and of stderr of each host, so a large log does not flood the context.

@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -152,6 +153,55 @@ exec sleep 30
 			}
 			if left, _ := filepath.Glob(filepath.Join(paths.RuntimeDir(), "askpass-*")); len(left) != 0 {
 				t.Errorf("askpass sockets left: %v", left)
+			}
+		})
+	}
+}
+
+func TestRunSlowReader(t *testing.T) {
+	for _, target := range []string{"web1", "-g web"} {
+		t.Run(target, func(t *testing.T) {
+			snapshotSetup(t, `#!/bin/sh
+for arg in "$@"; do [ "$arg" = -G ] && exit 0; done
+echo first
+while [ ! -e "$HOME/ready" ]; do sleep 0.01; done
+echo last
+`)
+			saveRoute(t, "192.0.2.1", "192.0.2.12")
+			r, w := io.Pipe()
+			defer r.Close()
+			var stderr bytes.Buffer
+			done := make(chan int, 1)
+			go func() {
+				done <- run(strings.Fields("run -t lab -T 60 "+target+" -- report"), w, &stderr)
+				w.Close()
+			}()
+
+			// Leave the first Write blocked while ssh puts the last line in
+			// its pipe and exits, independent of the kernel pipe capacity.
+			var first [1]byte
+			if _, err := io.ReadFull(r, first[:]); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(os.Getenv("HOME"), "ready"), nil, 0600); err != nil {
+				t.Fatal(err)
+			}
+			time.Sleep(2500 * time.Millisecond)
+			rest, err := io.ReadAll(r)
+			got := string(first[:]) + string(rest)
+			if code := <-done; code != 0 || err != nil || stderr.Len() != 0 {
+				t.Fatalf("exit %d, read %v, stderr %q", code, err, stderr.String())
+			}
+			if target == "web1" {
+				if got != "first\nlast\n" {
+					t.Errorf("output %q", got)
+				}
+			} else {
+				for _, host := range []string{"web1", "web2"} {
+					if !strings.Contains(got, host+" | first\n") || !strings.Contains(got, host+" | last\n") {
+						t.Errorf("incomplete output %q", got)
+					}
+				}
 			}
 		})
 	}
