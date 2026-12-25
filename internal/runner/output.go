@@ -76,25 +76,36 @@ func (p *outputPipe) copy(ctx context.Context, exited *atomic.Bool) {
 }
 
 // A read deadline can fire before Read even tries the kernel. Only an
-// empty pipe with no late writes is an idle jump host. File.Fd would
-// switch the pipe to blocking mode while the copier may still be reading.
+// empty pipe with no late writes is an idle jump host.
 func (p *outputPipe) empty() bool {
+	events, ok := p.poll()
+	return ok && events&^unix.POLLHUP == 0
+}
+
+// A blocked destination can outlive all the processes writing to the pipe.
+func (p *outputPipe) hasWriter() bool {
+	events, ok := p.poll()
+	return ok && events&unix.POLLHUP == 0
+}
+
+// File.Fd would switch the pipe to blocking mode during a concurrent Read.
+func (p *outputPipe) poll() (int16, bool) {
 	rc, err := p.r.SyscallConn()
 	if err != nil {
-		return false
+		return 0, false
 	}
-	empty := false
+	var pollErr error
+	fds := []unix.PollFd{{Events: unix.POLLIN}}
 	err = rc.Control(func(fd uintptr) {
-		fds := []unix.PollFd{{Fd: int32(fd), Events: unix.POLLIN}}
+		fds[0].Fd = int32(fd)
 		for {
-			_, err := unix.Poll(fds, 0)
-			if err != unix.EINTR {
-				empty = err == nil && fds[0].Revents&^unix.POLLHUP == 0
+			_, pollErr = unix.Poll(fds, 0)
+			if pollErr != unix.EINTR {
 				return
 			}
 		}
 	})
-	return err == nil && empty
+	return fds[0].Revents, err == nil && pollErr == nil
 }
 
 func startWithOutput(ctx context.Context, cmd *exec.Cmd, stdout, stderr io.Writer) ([]*outputPipe, error) {
