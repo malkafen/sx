@@ -6,6 +6,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/charmbracelet/x/ansi/parser"
 	"github.com/charmbracelet/x/vt"
@@ -147,20 +148,27 @@ func (s *screen) writeOutput(p []byte) {
 		if action == parser.DispatchAction || action == parser.ExecuteAction {
 			op := s.shareControl(prev, action, c)
 			if len(s.shared) > 0 && op != shareStable {
-				if op == shareIndex {
-					s.writeRun(p[start:i], false, shareStable, prev == parser.GroundState)
-					start = i
-					op = shareBoundary
-					if s.vt.CursorPosition().Y >= s.vt.Height()-1 {
-						op = shareMove
-					}
-				}
-				s.writeRun(p[start:i+1], text, op, ground)
+				s.writeSharedControl(p[start:i+1], text, op, prev, ground)
 				start = i + 1
 			}
 		}
 	}
 	s.writeRun(p[start:], text, shareStable, ground)
+}
+
+// writeSharedControl writes a run that ends with a control character or
+// sequence a shared screen has to know of. The caller holds emulating and s.mu.
+func (s *screen) writeSharedControl(p []byte, text bool, op shareOp, prev parser.State, ground bool) {
+	if op == shareIndex {
+		last := len(p) - 1
+		s.writeRun(p[:last], false, shareStable, prev == parser.GroundState)
+		p = p[last:]
+		op = shareBoundary
+		if s.vt.CursorPosition().Y >= s.vt.Height()-1 {
+			op = shareMove
+		}
+	}
+	s.writeRun(p, text, op, ground)
 }
 
 func (s *screen) writeRun(p []byte, text bool, op shareOp, ground bool) {
@@ -173,33 +181,46 @@ func (s *screen) writeRun(p []byte, text bool, op shareOp, ground bool) {
 	top := s.added + s.vt.ScrollbackLen()
 	pos, alt := s.vt.CursorPosition(), s.vt.IsAltScreen()
 	margins := s.activeShareMargins()
-	if text && len(s.shared) > 0 {
-		remaining := s.vt.Width() - pos.X
-		if alt && !margins.vertical {
-			remaining += (s.vt.Height() - pos.Y - 1) * s.vt.Width()
-		}
-		if margins.horizontal || (alt || margins.vertical) && 2*len(p) >= remaining {
-			op = shareMove
-		}
+	if text && len(s.shared) > 0 && s.textMayMoveRows(len(p), pos, alt, margins) {
+		op = shareMove
 	}
 	_, _ = s.vt.Write(p)
 	if len(s.shared) > 0 {
-		// The main cursor can be outside the resized grid after leaving the
-		// alternate screen. In that case its old position cannot locate writes.
-		outside := pos.X < 0 || pos.X >= s.vt.Width() || pos.Y < 0 || pos.Y >= s.vt.Height()
-		if op != shareRepeat && (outside || s.vt.ScrollbackLen() == histMax) {
-			op = shareMove
-		}
+		op = s.shareOpAfterWrite(pos, op)
 		s.updateShared(top, pos.Y, alt, text, op, ground)
 	}
 	if !text {
 		return
 	}
+	s.recordWraps(top+pos.Y, alt)
+}
+
+// textMayMoveRows uses the grid before vt.Write with s.mu held.
+func (s *screen) textMayMoveRows(n int, pos uv.Position, alt bool, margins *shareMargins) bool {
+	remaining := s.vt.Width() - pos.X
+	if alt && !margins.vertical {
+		remaining += (s.vt.Height() - pos.Y - 1) * s.vt.Width()
+	}
+	return margins.horizontal || (alt || margins.vertical) && 2*n >= remaining
+}
+
+// shareOpAfterWrite checks the previous cursor against the new grid with s.mu held.
+func (s *screen) shareOpAfterWrite(pos uv.Position, op shareOp) shareOp {
+	// The main cursor can be outside the resized grid after leaving the
+	// alternate screen. In that case its old position cannot locate writes.
+	outside := pos.X < 0 || pos.X >= s.vt.Width() || pos.Y < 0 || pos.Y >= s.vt.Height()
+	if op != shareRepeat && (outside || s.vt.ScrollbackLen() == histMax) {
+		return shareMove
+	}
+	return op
+}
+
+// recordWraps starts at the absolute line before vt.Write with s.mu held.
+func (s *screen) recordWraps(first int, alt bool) {
 	wrapped := s.wrapped
 	if alt {
 		wrapped = s.altWrap
 	}
-	first := top + pos.Y
 	last := s.added + s.vt.ScrollbackLen() + s.vt.CursorPosition().Y
 	for l := first; l < last; l++ {
 		wrapped[l] = s.vt.Width()
