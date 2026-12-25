@@ -88,17 +88,24 @@ func runCommand(t, preset, target string, args []string, timeout time.Duration, 
 			return fail(err)
 		}
 	}
-	s.Timeout = timeout
 	ctx, stdout, stderr, stop := runContext(stdout, stderr)
 	defer stop()
-	out, errOut, done := capped(maxOut, stdout, stderr)
-	code, err := s.Run(ctx, os.Stdin, out, errOut, interactive)
+	h := hostContext(ctx, timeout, stdout, stderr)
+	defer h.stop()
+	stderr = h.stderr
+	out, errOut, done := capped(maxOut, h.stdout, stderr)
+	code, err := s.Run(h.ctx, os.Stdin, out, errOut, interactive)
 	if c := done(); c != "" {
 		fmt.Fprintln(stderr, strings.Replace(c, "sx: ", "sx: "+s.Label()+": ", 1))
 	}
 	if err := closedPipe(ctx); err != nil {
 		fmt.Fprintln(stderr, "sx:", err)
 		return 1
+	}
+	code, err = h.result(code, err)
+	if errors.Is(err, runner.ErrOutputInterrupted) {
+		fmt.Fprintln(stderr, "sx:", err)
+		return code
 	}
 	if errors.Is(err, runner.ErrTimeout) {
 		fmt.Fprintf(stderr, "sx: %s: timed out after %s\n", s.Label(), timeout)

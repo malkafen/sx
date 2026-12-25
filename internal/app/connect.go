@@ -267,9 +267,8 @@ type Event struct {
 type Session struct {
 	changedLogin bool
 	req          Request
-	Host         string        // saved host name, "" for a new address
-	Timeout      time.Duration // Run: deadline for the probe and ssh, 0 for no limit
-	NoTTY        bool          // Run: ssh -T, which wins over RequestTTY in ssh_config
+	Host         string // saved host name, "" for a new address
+	NoTTY        bool   // Run: ssh -T, which wins over RequestTTY in ssh_config
 	addr         *adhoc
 	chain        []*config.Host
 	rawJump      string
@@ -725,11 +724,6 @@ func (s *Session) Run(ctx context.Context, stdin io.Reader, stdout, stderr io.Wr
 		dest = append(dest, "-T")
 	}
 	dest = append(dest, "--", s.dest())
-	if s.Timeout > 0 {
-		var cancel context.CancelFunc
-		ctx, cancel = context.WithTimeout(ctx, s.Timeout)
-		defer cancel()
-	}
 	base, removeConfig, err := runner.ExplicitArgs(s.base, s.literal)
 	if err != nil {
 		return 1, err
@@ -806,7 +800,7 @@ func (s *Session) exec(ctx context.Context, prog, op string, args []string, stdi
 		s.creds[i].Password = ""
 	}
 	s.creds = nil
-	if (err == nil || errors.Is(err, runner.ErrTimeout)) && s.Host != "" {
+	if (err == nil || errors.Is(err, runner.ErrTimeout) || errors.Is(err, runner.ErrOutputInterrupted)) && s.Host != "" {
 		_ = history.Append(s.req.Tenant, history.Record{
 			Host: s.Host, Op: op, DurationMs: time.Since(started).Milliseconds(), Exit: code,
 		})
