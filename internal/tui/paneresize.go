@@ -188,17 +188,24 @@ func (m *model) resizePanes(t *tab) []*pane {
 		if _, ok := shown[p]; ok {
 			continue
 		}
-		if w, h := p.scr.size(); !p.done && (w != c.w || h != c.h) {
+		if m.sizePane(p, c) {
 			resized = append(resized, p)
 		}
-		p.scr.resize(c.w, c.h)
-		if p.textShow && m.sized {
-			p.textShow = false
-			_, _ = p.scr.Write(savedText(p.text, p.textAt))
-		}
-		if !p.done {
-			p.s.Resize(c.h, c.w)
-		}
+	}
+	return resized
+}
+
+// sizePane reports whether p is live and its size changed.
+func (m *model) sizePane(p *pane, c rect) bool {
+	w, h := p.scr.size()
+	resized := !p.done && (w != c.w || h != c.h)
+	p.scr.resize(c.w, c.h)
+	if p.textShow && m.sized {
+		p.textShow = false
+		_, _ = p.scr.Write(savedText(p.text, p.textAt))
+	}
+	if !p.done {
+		p.s.Resize(c.h, c.w)
 	}
 	return resized
 }
