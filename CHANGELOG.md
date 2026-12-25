@@ -71,6 +71,7 @@ history.
 - Let the Unison agent-access dialog scroll in short windows, so the full share command remains reachable.
 - Keep copied selection text stable after pane shrink and line clear operations.
 - Queue open requests from another terminal while a modal window or login is active, instead of dropping them.
+- Return exit 1 for closed output pipes in `sx -l` and `sx -l --json` instead of terminating with SIGPIPE.
 
 ## [0.49.0] - 2026-12-20
 
