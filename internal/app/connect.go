@@ -1,16 +1,11 @@
 package app
 
 import (
-	"bytes"
 	"context"
-	"crypto/rand"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
 	"os"
-	"os/exec"
-	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -25,49 +20,11 @@ import (
 	"github.com/malkafen/sx/internal/paths"
 	"github.com/malkafen/sx/internal/runner"
 	"github.com/malkafen/sx/internal/sshconfig"
-	"github.com/malkafen/sx/internal/sysstat"
 	"github.com/malkafen/sx/internal/vault"
 )
 
 // SSHProg is the ssh binary; replaced in tests.
 var SSHProg = "ssh"
-
-// ShareConnection makes each ssh session a ControlMaster on a socket of its
-// own (unless the ssh configuration sets a ControlPath), so Sample reads the
-// host over the open connection without another login.
-var ShareConnection bool
-
-// ErrNoSample: the load of the session's host cannot be read.
-var ErrNoSample = errors.New("no load figures for this session")
-
-// Sample reads the load of the session's host: this machine for a local
-// shell, else the remote host through the session's ControlMaster. Without
-// a live socket it gives ErrNoSample and connects nowhere.
-func (s *Session) Sample(ctx context.Context) (sysstat.Sample, error) {
-	if s.restored {
-		return sysstat.Sample{}, ErrNoSample
-	}
-	if s.req.Local {
-		return sysstat.Local()
-	}
-	if s.mux == "" {
-		return sysstat.Sample{}, ErrNoSample
-	}
-	if st, err := os.Stat(s.mux); err != nil || st.Mode()&os.ModeSocket == 0 {
-		return sysstat.Sample{}, ErrNoSample
-	}
-	out, err := exec.CommandContext(ctx, SSHProg, "-F", "/dev/null", "-o", "ControlMaster=no",
-		"-o", "ControlPath="+strings.ReplaceAll(s.mux, "%", "%%"), "-o", "BatchMode=yes",
-		"-T", "sx-sample", "--", sysstat.RemoteCommand).Output()
-	smp := sysstat.Parse(out)
-	if smp == (sysstat.Sample{}) {
-		if err == nil {
-			err = ErrNoSample
-		}
-		return smp, err
-	}
-	return smp, nil
-}
 
 // Request is what the user asked to connect to.
 type Request struct {
@@ -219,45 +176,6 @@ func (s *Session) Retry() Request {
 	r.SavedOnly = r.SavedOnly || s.named
 	r.Groups = nil
 	return r
-}
-
-// Prompt is a question ssh asks during login, shown by the TUI.
-type Prompt struct {
-	Text  string
-	Kind  string // PromptSecret, PromptYesNo, PromptConfirm or PromptNotice
-	reply chan promptReply
-}
-
-const (
-	PromptSecret  = "secret"  // password, passphrase, code: hidden input
-	PromptYesNo   = "yesno"   // unknown host key: answer "yes" or "no"
-	PromptConfirm = "confirm" // y/n question
-	PromptNotice  = "notice"  // information only (e.g. touch the security key)
-)
-
-type promptReply struct {
-	text string
-	ok   bool
-}
-
-// Answer replies to the prompt.
-func (p *Prompt) Answer(text string) { p.send(promptReply{text, true}) }
-
-// Refuse declines the prompt; ssh treats it as cancelled.
-func (p *Prompt) Refuse() { p.send(promptReply{}) }
-
-func (p *Prompt) send(r promptReply) {
-	select {
-	case p.reply <- r:
-	default:
-	}
-}
-
-// Event is something that happened while ssh is logging in.
-type Event struct {
-	Prompt *Prompt // a question for the human
-	Authed bool    // login succeeded: hand the terminal over (Run)
-	Exited bool    // ssh exited; call Finish
 }
 
 // Session is one prepared ssh connection. Start launches ssh on its own pty
@@ -667,20 +585,6 @@ func (s *Session) awaitOutput(first, decided chan struct{}) {
 	s.events <- Event{Authed: true}
 }
 
-// notifyWriter closes ch at the first write.
-type notifyWriter struct {
-	w    io.Writer
-	ch   chan struct{}
-	once sync.Once
-}
-
-func (n *notifyWriter) Write(p []byte) (int, error) {
-	if len(p) > 0 {
-		n.once.Do(func() { close(n.ch) })
-	}
-	return n.w.Write(p)
-}
-
 // startLocal launches the user's shell; it is "logged in" at once.
 func (s *Session) startLocal(rows, cols int) error {
 	sh := os.Getenv("SHELL")
@@ -843,34 +747,6 @@ func (s *Session) Close() {
 func (s *Session) Resize(rows, cols int) {
 	if s.proc != nil {
 		s.proc.Resize(rows, cols)
-	}
-}
-
-func (s *Session) ask(p askpass.Prompt) (string, bool, bool) {
-	pr := &Prompt{Text: strings.TrimRight(p.Text, " \r\n"), reply: make(chan promptReply, 1)}
-	switch {
-	case p.Kind == "none":
-		pr.Kind = PromptNotice
-	case p.Kind == "confirm":
-		pr.Kind = PromptConfirm
-	case strings.Contains(p.Text, "(yes/no"):
-		pr.Kind = PromptYesNo
-	default:
-		pr.Kind = PromptSecret
-	}
-	select {
-	case s.events <- Event{Prompt: pr}:
-	case <-s.stop:
-		return "", false, true
-	}
-	if pr.Kind == PromptNotice {
-		return "", true, true
-	}
-	select {
-	case r := <-pr.reply:
-		return r.text, r.ok, true
-	case <-s.stop:
-		return "", false, true
 	}
 }
 
@@ -1351,24 +1227,6 @@ func parseJumpAddr(raw string) (user, host string, port int, ok bool) {
 	return user, host, port, err == nil
 }
 
-// newMuxPath is a fresh ControlPath in the runtime directory; ssh creates
-// the socket. A path too long for a unix socket gives an error.
-func newMuxPath() (string, error) {
-	dir := paths.RuntimeDir()
-	if err := fsutil.EnsureDir(dir); err != nil {
-		return "", err
-	}
-	var b [6]byte
-	if _, err := rand.Read(b[:]); err != nil {
-		return "", err
-	}
-	p := filepath.Join(dir, "cm-"+hex.EncodeToString(b[:]))
-	if len(p) > 100 {
-		return "", fmt.Errorf("control path %s is too long", p)
-	}
-	return p, nil
-}
-
 func newLogFile() (string, error) {
 	dir := paths.RuntimeDir()
 	if err := fsutil.EnsureDir(dir); err != nil {
@@ -1385,126 +1243,4 @@ func newLogFile() (string, error) {
 		return "", err
 	}
 	return name, f.Close()
-}
-
-// lastLine forwards writes and remembers the last non-empty line, and the
-// last line that says why the login was refused.
-type lastLine struct {
-	w      io.Writer
-	mu     sync.Mutex
-	buf    []byte
-	last   string
-	denied string
-}
-
-func (l *lastLine) Write(p []byte) (int, error) {
-	l.mu.Lock()
-	l.buf = append(l.buf, p...)
-	for {
-		i := bytes.IndexByte(l.buf, '\n')
-		if i < 0 {
-			break
-		}
-		if s := strings.TrimSpace(string(l.buf[:i])); s != "" {
-			l.last = s
-			if strings.Contains(s, "Permission denied") || strings.Contains(s, "Too many authentication failures") {
-				l.denied = s
-			}
-		}
-		l.buf = l.buf[i+1:]
-	}
-	if len(l.buf) > 4096 {
-		l.buf = l.buf[len(l.buf)-4096:]
-	}
-	l.mu.Unlock()
-	return l.w.Write(p)
-}
-
-func (l *lastLine) get() string {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	s := l.last
-	if t := strings.TrimSpace(string(l.buf)); t != "" {
-		s = t
-	}
-	// after the refusal ssh adds only a bare "Disconnected from ..."
-	if l.denied != "" && (strings.HasPrefix(s, "Disconnected from ") || strings.HasPrefix(s, "Connection closed by ")) {
-		return l.denied
-	}
-	return s
-}
-
-// tail forwards a session's output and keeps its end, where ssh says why
-// the connection ended.
-type tail struct {
-	w  io.Writer
-	mu sync.Mutex
-	b  []byte
-}
-
-const (
-	tailMax   = 4096
-	tailLines = 4 // ssh's closing messages are the last lines of the output
-)
-
-func (t *tail) Write(p []byte) (int, error) {
-	t.mu.Lock()
-	t.b = append(t.b, p...)
-	if len(t.b) > tailMax {
-		t.b = t.b[len(t.b)-tailMax:]
-	}
-	t.mu.Unlock()
-	return t.w.Write(p)
-}
-
-// sshEnd are the starts of the messages ssh prints when a connection ends
-// on its own (clientloop.c, packet.c, ssh.c).
-var sshEnd = []string{
-	"Connection to ",
-	"Connection closed by ",
-	"Connection reset by ",
-	"Timeout, server ",
-	"client_loop: ",
-	"Read from remote host ",
-	"Write failed: ",
-	"packet_write_wait: ",
-	"Received disconnect from ",
-	"Disconnected from ",
-	"ssh_dispatch_run_fatal: ",
-	"Bad packet length ",
-	"Corrupted MAC on input",
-}
-
-// reason is the last ssh message about the end of the connection in the
-// last lines of the output, "" if there is none. The bare "Connection to X
-// closed." that follows a more telling message gives way to it.
-func (t *tail) reason() string {
-	t.mu.Lock()
-	var lines []string
-	for _, l := range strings.Split(string(t.b), "\n") {
-		if l = strings.TrimSpace(l); l != "" {
-			lines = append(lines, l)
-		}
-	}
-	t.mu.Unlock()
-	found, bare := "", ""
-	for _, l := range lines[max(0, len(lines)-tailLines):] {
-		for _, p := range sshEnd {
-			i := strings.Index(l, p) // after a prompt without a newline
-			if i < 0 {
-				continue
-			}
-			l = l[i:]
-			if strings.HasPrefix(l, "Connection to ") && strings.HasSuffix(l, " closed.") {
-				bare = l
-			} else {
-				found = l
-			}
-			break
-		}
-	}
-	if found == "" {
-		return bare
-	}
-	return found
 }
