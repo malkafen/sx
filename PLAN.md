@@ -105,7 +105,7 @@ and [copying files](docs/cli.md#copying-files) for SCP operands.
   host an independent reader over the bytes and force ssh -T to override RequestTTY.
 - Retain output in fixed-size blocks and encode incrementally. Release each
   NDJSON result after writing it. Start one deadline per host after acquiring a
-  worker slot. Share it between the ConnectTimeout probe, the command and
+  worker slot. Share it between the SSH settings probe, the command and
   draining its output. Exec owns the output pipes so a normal exit starts
   no grace period. Keep watching for cancellation until EOF. On timeout or
   interruption, signal ssh, then kill it and stop reading after the grace
@@ -126,6 +126,9 @@ and [copying files](docs/cli.md#copying-files) for SCP operands.
   after `--`. Use one loaded inventory for the route, policy and vault bindings.
   After the master prompt, install signal handling and create the same private
   snapshot as for group runs. Keep it for all `ssh -G` probes and until scp exits.
+  Start one optional deadline after the prompt for all probes and files. Give
+  timed scp its own process group so cancellation reaches its ssh children.
+  Keep the group in the foreground for interactive askpass prompts.
 
 ## TUI
 
@@ -446,10 +449,11 @@ for saved routes. The TUI saves new addresses on login. Non-TUI commands never a
   ControlMaster) and adds `-o ConnectTimeout=15` only if that shows none is in effect, so a
   host's own option, the user's `-o`/`~/.ssh/config` always win; a failing `ssh -G` (old ssh)
   adds nothing. Not applied to a ProxyJump's own hop (its sub-ssh doesn't inherit `-o`).
-- Default `ServerAliveInterval`: the same `ssh -G` decides whether a TUI session gets
-  `-o ServerAliveInterval=10`, so a host gone from the network ends the session in about 30s
-  (ssh's `ServerAliveCountMax` 3) with "connection lost (timeout)" instead of a frozen pane
-  until the OS TCP timeout. `sx run` and `sx cp` do not get it.
+- The TUI, `sx run`, `sx target -- command` and `sx cp` share the same `ssh -G`
+  check for `ServerAliveInterval`. Add `-o ServerAliveInterval=10` only when the
+  probe succeeds and reports no positive interval. An explicit zero is
+  indistinguishable from the default. With `ServerAliveCountMax` 3, ssh detects
+  a dead connection in about 30 seconds even when the command produces no output.
 - A reused ControlMaster produces no authentication log entry. With auth watching
   enabled, wait for the first output of an interactive session. Stop a silent
   session after `muxWait` (15 s) and report a failed login because ssh can wait

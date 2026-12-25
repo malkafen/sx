@@ -100,12 +100,17 @@ func runCommand(t, preset, target string, args []string, timeout time.Duration, 
 		fmt.Fprintln(stderr, "sx:", err)
 		return 1
 	}
+	return commandExit(s, code, err, stderr)
+}
+
+func commandExit(s *app.Session, code int, err error, stderr io.Writer) int {
 	if errors.Is(err, runner.ErrTimeout) {
-		fmt.Fprintf(stderr, "sx: %s: timed out after %s\n", s.Label(), timeout)
+		fmt.Fprintf(stderr, "sx: %s: timed out after %s\n", s.Label(), s.Timeout)
 		return code
 	}
 	if err != nil {
-		return fail(err)
+		fmt.Fprintln(stderr, "sx:", err)
+		return failureCode(err)
 	}
 	return code
 }

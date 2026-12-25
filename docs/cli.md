@@ -5,7 +5,7 @@ sx [-t tenant] [--preset name] [-f filter] [-n name] [-g groups] [target [ssh op
 sx [-t tenant] [--preset name] target [ssh options] -- command
 sx -l [--json] [-t tenant] [filter]
 sx run [--dry-run|--diff] [-t tenant] [--preset name] [--json|--ndjson] [-T time] [-M size] [-P n] (target [ssh options] | -g groups | --regex pattern | --hosts names) [--and groups] [--exclude groups] -- command
-sx cp [-t tenant] [--preset name] [-r] [-p] source... target
+sx cp [-t tenant] [--preset name] [-T time] [-r] [-p] source... target
 ```
 
 `sx -h`, `sx run -h` and `sx cp -h` give a short help with examples. A usage error prints one
@@ -67,6 +67,19 @@ sx -t lab --preset vpn 10.0.1.15
 sx run -t lab --preset farm -g web -- uptime
 sx cp -t lab --preset vpn file.txt web1:/tmp/
 ```
+
+## Connection keepalives
+
+Like the TUI, `sx run`, `sx target -- command` and `sx cp` add
+`-o ServerAliveInterval=10` when `ssh -G` reports no positive interval.
+With the default `ServerAliveCountMax` of 3, ssh detects a lost connection
+in about 30 seconds. A quiet command can run indefinitely while the server
+answers. Use `-T` with `sx run` or `sx cp` to limit elapsed time.
+
+A positive interval in the effective host options, `~/.ssh/config` or an SSH
+`-o` option wins. An explicit zero looks the same as the default in `ssh -G`,
+so sx also sets it to 10. If the probe fails, sx adds no interval. A reused
+ControlMaster keeps its own connection settings.
 
 ## Running a command
 
@@ -195,7 +208,7 @@ exits 64 before connecting. For a group literally named `--dry-run`, use
   stderr are JSON strings: bytes that are not UTF-8 become `�`, so binary output needs the
   text form (or `base64` on the host).
 - `-T` / `--timeout` (`30` seconds, `90s`, `5m`) sets a deadline for each host after preparation,
-  when its worker starts. The `ssh -G` check for ConnectTimeout, the command and draining
+  when its worker starts. The `ssh -G` check for connection settings, the command and draining
   ssh output share that deadline. If the check times out, sx skips the command.
   After ssh exits, sx keeps copying output for slow readers. Output still pending at
   the deadline counts as a timeout. An idle jump host holding an empty pipe open
@@ -329,11 +342,18 @@ saved name. Jump hosts, users, ports, keys and vault passwords
 work as for ssh; without a terminal the master password comes from `SX_MASTER`.
 
 ```sh
-sx cp ./app.tar.gz web1:/tmp/          # upload
+sx cp -T 5m ./app.tar.gz web1:/tmp/    # upload within five minutes
 sx cp -r db1:/var/log/nginx ./logs     # download a directory
 sx cp -t lab a.conf b.conf web1:/etc/  # several sources
 sx cp web1:a.conf web1:b.conf ./       # download both files
 ```
+
+`-T` / `--timeout` accepts the same values as `sx run` (for example `30` for
+30 seconds, `90s` or `5m`). One deadline covers the `ssh -G` checks and all
+files, starting after preparation and any vault prompt. If it expires, sx
+stops local scp and its ssh children, prints `sx: web1: timed out after 30s`
+on stderr and exits 124. As with scp, a partially copied file can remain
+at the destination.
 
 scp can start a separate login for each remote source. sx tries each stored
 password once per login, including on jump hosts. If the password is rejected,
@@ -349,8 +369,8 @@ can include a newline. Pass the entire `host:path` as one argument. Policies
 that restrict commands or copies, including `cp_paths`, reject such paths.
 
 One remote host per copy; a local path with a colon is written `./a:b`. `-r` copies
-directories, `-p` keeps times and modes. The exit code is scp's, 2 when sx could not run it,
-3 when the [command policy](configuration.md#command-policy) forbids the copy.
+directories, `-p` keeps times and modes. The exit code is scp's, 124 on timeout,
+2 when sx could not run it, or 3 when the [command policy](configuration.md#command-policy) forbids the copy.
 A host named `cp` is reached as `sx -t tenant cp`.
 
 ## Listing hosts

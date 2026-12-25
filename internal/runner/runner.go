@@ -141,7 +141,7 @@ func Creds(ctx context.Context, base []string, tenant string, chain []*config.Ho
 // host fails quickly instead of waiting for the OS TCP timeout.
 const DefaultConnectTimeout = 15
 
-// DefaultServerAliveInterval is added to a TUI session's ssh command line
+// DefaultServerAliveInterval is added to the ssh or scp command line
 // when ssh -G reports no ServerAliveInterval, so a host that drops off the
 // network ends the session after ServerAliveCountMax (3 by default) missed
 // replies instead of after the OS TCP timeout.

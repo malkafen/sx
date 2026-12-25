@@ -15,6 +15,8 @@ import (
 	"time"
 
 	"github.com/creack/pty"
+	"golang.org/x/sys/unix"
+	"golang.org/x/term"
 
 	"github.com/malkafen/sx/internal/askpass"
 )
@@ -27,6 +29,7 @@ type Spec struct {
 	Ask        askpass.AskFunc
 	Rows, Cols int
 	Out        *Sink // pty output; nil: discarded until Attach
+	KillGroup  bool  // Exec: stop the program and its children together
 	Local      bool  // a local shell: no askpass, ssh inside it asks on its terminal
 }
 
@@ -125,12 +128,25 @@ func Exec(ctx context.Context, s Spec, stdin io.Reader, stdout, stderr io.Writer
 	cmd := exec.CommandContext(ctx, s.Prog, s.Args...)
 	// WaitDelay bounds escalation and os/exec's stdin copy only.
 	cmd.WaitDelay = timeoutGrace
-	var timedOut atomic.Bool
+	if s.KillGroup {
+		defer newProcessGroup(cmd)()
+	}
+	var timedOut, groupSignaled atomic.Bool
 	cmd.Cancel = func() error {
-		if s, ok := context.Cause(ctx).(signalError); ok {
-			return cmd.Process.Signal(s.Signal)
+		sig := syscall.SIGTERM
+		if cause, ok := context.Cause(ctx).(signalError); ok {
+			sig = cause.Signal
 		}
-		err := cmd.Process.Signal(syscall.SIGTERM)
+		var err error
+		if s.KillGroup {
+			err = syscall.Kill(-cmd.Process.Pid, sig)
+			if err == syscall.ESRCH {
+				return os.ErrProcessDone
+			}
+			groupSignaled.Store(err == nil)
+		} else {
+			err = cmd.Process.Signal(sig)
+		}
 		timedOut.Store(ctx.Err() == context.DeadlineExceeded && !errors.Is(err, os.ErrProcessDone))
 		return err
 	}
@@ -152,6 +168,10 @@ func Exec(ctx context.Context, s Spec, stdin io.Reader, stdout, stderr io.Writer
 		wg.Go(func() { p.copy(ctx, &exited) })
 	}
 	err = cmd.Wait()
+	if groupSignaled.Load() {
+		// WaitDelay kills only the leader. A surviving ssh may still own the pipes.
+		_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+	}
 	exited.Store(true)
 	wg.Wait()
 	// Wait returns Canceled if the program exited 0 after the signal.
@@ -170,6 +190,28 @@ func Exec(ctx context.Context, s Spec, stdin io.Reader, stdout, stderr io.Writer
 		}
 	}
 	return exitCode(err)
+}
+
+func newProcessGroup(cmd *exec.Cmd) func() {
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	// askpass reads /dev/tty and would be stopped by SIGTTIN in the background.
+	fd := int(os.Stdin.Fd())
+	group, err := unix.IoctlGetInt(fd, unix.TIOCGPGRP)
+	if err != nil || group != syscall.Getpgrp() {
+		return func() {}
+	}
+	state, _ := term.GetState(fd)
+	cmd.SysProcAttr.Foreground, cmd.SysProcAttr.Ctty = true, fd
+	return func() {
+		if !signal.Ignored(syscall.SIGTTOU) {
+			signal.Ignore(syscall.SIGTTOU)
+			defer signal.Reset(syscall.SIGTTOU)
+		}
+		_ = unix.IoctlSetPointerInt(fd, unix.TIOCSPGRP, group)
+		if state != nil {
+			_ = term.Restore(fd, state)
+		}
+	}
 }
 
 // Start launches ssh on a new pty with sx as its askpass program.

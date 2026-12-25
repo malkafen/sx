@@ -5,29 +5,33 @@ import (
 	"fmt"
 	"io"
 	"regexp"
+	"time"
 
 	"github.com/malkafen/sx/internal/app"
 )
 
-const cpUsage = `usage: sx cp [-t tenant] [--preset name] [-r] [-p] source... target
+const cpUsage = `usage: sx cp [-t tenant] [--preset name] [-T time] [-r] [-p] source... target
 
 Copies with scp between here and one saved host, written name:path.
 Use the exact saved name. Jumps, keys and vault passwords work as for ssh.
 All files use the same saved address and jump hosts throughout the copy.
+If ssh -G reports no positive ServerAliveInterval, sx sets it to 10 seconds.
 
       --preset <name>  use a connection preset of this tenant
-  -t, --tenant <t>   tenant (default: last used, else global)
-                     required outside the TUI if the last tenant is unavailable
-  -r                 copy directories
-  -p                 keep times and modes
+  -t, --tenant <t>     tenant (default: last used, else global)
+                       required outside the TUI if the last tenant is unavailable
+  -T, --timeout <time> limit the whole copy after vault unlock, including ssh -G
+                       Use 30 (seconds), 90s or 5m. A partial file can remain.
+  -r                   copy directories
+  -p                   keep times and modes
 
 Examples:
-  sx cp ./app.tar.gz web1:/tmp/
+  sx cp -T 5m ./app.tar.gz web1:/tmp/
   sx cp web1:a.conf web1:b.conf ./
   sx cp -r db1:/var/log/nginx ./logs
   sx cp ./a:b web1:/tmp/             a local path with ":" starts with ./
 
-Exit: scp's; 2 sx could not run scp; 3 denied by policy; 64 usage error.
+Exit: scp's, 124 timed out, 2 could not run scp, 3 denied by policy, 64 usage error.
 Vault master password without a terminal: SX_MASTER.
 `
 
@@ -41,6 +45,8 @@ func cpSub(args []string, stdout, stderr io.Writer) int {
 	registerPreset(fs, &preset)
 	var tenant string
 	var recursive, preserve bool
+	var timeout timeoutFlag
+	registerTimeout(fs, &timeout)
 	registerTenant(fs, &tenant)
 	fs.BoolVar(&recursive, "r", false, "")
 	fs.BoolVar(&preserve, "p", false, "")
@@ -117,9 +123,7 @@ func cpSub(args []string, stdout, stderr io.Writer) int {
 		ops[r.i] = s.RemotePath(r.path)
 	}
 	scpArgs = append(append(scpArgs, "--"), ops...)
+	s.Timeout = time.Duration(timeout)
 	code, err = s.Copy(scpArgs, pw, stdout, stderr, interactive)
-	if err != nil {
-		return fail(err)
-	}
-	return code
+	return commandExit(s.Session, code, err, stderr)
 }
