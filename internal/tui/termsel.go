@@ -142,36 +142,46 @@ func (s *screen) selText() string {
 	for l := a.line; l <= b.line; l++ {
 		c0, c1, _ := s.selCols(l)
 		cells := s.cells(l)
-		wrap := s.wrapped[l]
-		if s.vt.IsAltScreen() && l >= s.added {
-			wrap = s.altWrap[l]
-		}
-		validWrap := wrap > 0 && wrap <= s.vt.Width()
+		wrap, validWrap := s.selectionWrap(l)
 		if validWrap && l < b.line {
 			c1 = wrap - 1
 		}
-		var t strings.Builder
-		for x := from(cells, c0); x < len(cells) && x <= c1; x++ {
-			switch c := cells[x]; {
-			case cont(cells, x):
-			case c.Content == "":
-				t.WriteByte(' ')
-			default:
-				t.WriteString(c.Content)
-			}
-		}
+		text := selectedText(cells, c0, c1)
 		if l < b.line && validWrap {
-			out.WriteString(t.String())
+			out.WriteString(text)
 			// vt trims blank cells when a row moves into scrollback.
 			if n := wrap - max(c0, len(cells)); n > 0 {
 				out.WriteString(strings.Repeat(" ", n))
 			}
 			continue
 		}
-		out.WriteString(strings.TrimRight(t.String(), " "))
+		out.WriteString(strings.TrimRight(text, " "))
 		if l < b.line {
 			out.WriteByte('\n')
 		}
 	}
 	return out.String()
+}
+
+// selectionWrap checks the stored wrap against the grid width with s.mu held.
+func (s *screen) selectionWrap(l int) (int, bool) {
+	wrap := s.wrapped[l]
+	if s.vt.IsAltScreen() && l >= s.added {
+		wrap = s.altWrap[l]
+	}
+	return wrap, wrap > 0 && wrap <= s.vt.Width()
+}
+
+func selectedText(cells uv.Line, c0, c1 int) string {
+	var t strings.Builder
+	for x := from(cells, c0); x < len(cells) && x <= c1; x++ {
+		switch c := cells[x]; {
+		case cont(cells, x):
+		case c.Content == "":
+			t.WriteByte(' ')
+		default:
+			t.WriteString(c.Content)
+		}
+	}
+	return t.String()
 }
