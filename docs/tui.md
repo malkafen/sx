@@ -339,8 +339,7 @@ the agent access menu:
   A window shows the command to give the agent; Enter copies it:
 
   ```
-  Read-only access to my terminal in sx (lab: pane web1 in tab 2 web1): I run the
-  commands, you see the screen. Start with:
+  Read-only view of my terminal in sx (lab: pane web1 in tab 2 web1): I type, you watch. Start with:
   curl -s http://127.0.0.1:41523/<token>/
   ```
 

@@ -221,7 +221,7 @@ func (m *model) pinGuest(p *pane) {
 			m.relayout(t)
 		}
 	}
-	m.setStatus(guestName(p)+" pinned in every tab · "+m.prefixHint()+" G to unpin", false)
+	m.setStatus(guestName(p)+" pinned in every tab · "+m.prefixHint()+" G unpins", false)
 }
 
 // addPinnedGuests shows the pinned panes in t, a new tab, without focusing
@@ -276,7 +276,7 @@ func (m *model) dropGuest(t *tab, p *pane) {
 func (m *model) guestKey(pin bool) {
 	t := m.tab()
 	if t == nil {
-		m.setSlip("guest panes go into a session tab: open a host first")
+		m.setSlip("guests need a session tab: open a host")
 		return
 	}
 	m.ov = m.guestMenu(t, pin)
@@ -345,7 +345,7 @@ func (m *model) guestMenu(t *tab, pin bool) *menu {
 					if t.zoom {
 						m.relayout(t)
 					}
-					m.setSlip(guestName(p) + " is pinned in every tab · " + m.prefixHint() + " G to unpin")
+					m.setSlip(guestName(p) + " is pinned · " + m.prefixHint() + " G unpins")
 				} else {
 					m.hideGuest(t, p)
 				}
@@ -415,7 +415,7 @@ func (m *model) guestMenu(t *tab, pin bool) *menu {
 				if t.zoom {
 					m.relayout(t)
 				}
-				m.setSlip(guestName(p) + " is pinned in every tab · " + m.prefixHint() + " G to unpin")
+				m.setSlip(guestName(p) + " is pinned · " + m.prefixHint() + " G unpins")
 				return nil
 			}})
 		}

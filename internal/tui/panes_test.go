@@ -1037,7 +1037,7 @@ func TestResizeKeys(t *testing.T) {
 	tb.remove(p2)
 	tb.remove(p3)
 	m.prefixCmd(digitKey("H"))
-	if !strings.Contains(m.status, "resizing needs panes") {
+	if !strings.Contains(m.status, "resizing needs a split") {
 		t.Fatalf("one pane: %q", m.status)
 	}
 }

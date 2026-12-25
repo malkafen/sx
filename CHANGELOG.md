@@ -11,6 +11,10 @@ history.
 - Limit `sx run`, `sx cp` and `sx target -- command` per tenant, group or host with an optional `policy` in `hosts.yaml`. A denial exits 3.
 - Detect lost connections with SSH keepalives in `sx run`, `sx target -- command` and `sx cp`. Limit a whole copy with `sx cp -T` or `--timeout` (exit 124).
 
+### Changed
+
+- Shorten TUI hints, the text and help for agents in Unison and the missing master password error, so hints fit 80 columns.
+
 ### Documentation
 
 - Document tenant and host name limits and how sx names new connections.

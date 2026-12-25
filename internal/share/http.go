@@ -270,9 +270,8 @@ func (s *Server) help(w http.ResponseWriter, r *http.Request, what string, ps []
 		pane = "pane=1&"
 	}
 	var b strings.Builder
-	fmt.Fprintf(&b, `sx: a read-only view of terminal panes a person shares with you (%s).
-They type and run the commands; you see their screen and cannot type.
-Suggest commands to the person instead of asking to be given input.
+	fmt.Fprintf(&b, `sx: read-only view of terminal panes a person shares with you (%s).
+You cannot type: suggest commands, the person runs them.
 
 Paths (GET), JSON unless format=text:
   %[2]s '%[3]s/panes'
@@ -299,9 +298,8 @@ Paths (GET), JSON unless format=text:
 404: no such token; another share of the same sx may still be live.
      After the last share ends sx closes the server: a refused connection
      means sharing has ended.
-Fresh output appears after a pause. Lines written during the pause stay
-masked as "` + HiddenLine + `" on the screen and in history.
-A partial line remains masked if it may still contain output from the pause.
+After a pause new output is readable. Lines written during it, and partial
+lines that may hold such output, stay "` + HiddenLine + `".
 
 Shared panes:
 `)

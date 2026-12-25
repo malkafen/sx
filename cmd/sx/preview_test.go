@@ -177,7 +177,7 @@ func TestJumpListVault(t *testing.T) {
 	for _, prefix := range []string{"", "run ", "run --json ", "run --ndjson "} {
 		var out, stderr bytes.Buffer
 		args := strings.Fields(prefix + "web -J lab.inner,192.0.2.4 -- hostname")
-		if code := run(args, &out, &stderr); code != 2 || out.Len() != 0 || !strings.Contains(stderr.String(), "gate needs") || !strings.Contains(stderr.String(), "SX_MASTER") {
+		if code := run(args, &out, &stderr); code != 2 || out.Len() != 0 || !strings.Contains(stderr.String(), "gate: master password needed") || !strings.Contains(stderr.String(), "SX_MASTER") {
 			t.Errorf("sx %v: exit %d, stdout %q, stderr %q", args, code, out.String(), stderr.String())
 		}
 	}

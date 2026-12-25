@@ -309,7 +309,7 @@ func (s *shareInfo) hints() string { return "enter copy · p pause · s stop · 
 
 // agentText is what the person gives the agent.
 func (s *shareInfo) agentText() string {
-	return "Read-only access to my terminal in sx (" + s.a.what() + "): I run the commands, you see the screen. Start with:\n" + s.a.sh.Curl()
+	return "Read-only view of my terminal in sx (" + s.a.what() + "): I type, you watch. Start with:\n" + s.a.sh.Curl()
 }
 
 func (s *shareInfo) update(m *model, msg tea.Msg) tea.Cmd {

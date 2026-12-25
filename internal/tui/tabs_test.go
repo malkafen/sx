@@ -602,7 +602,7 @@ func TestStatusExpires(t *testing.T) {
 	m.tabs, m.active = nil, 0
 	m.picking = &batch{}
 	defer func() { m.picking = nil }()
-	set("choose the host for the new pane", false)
+	set("choose a host for the new pane", false)
 	m.Update(statusExpireMsg{m.statusGen})
 	if m.status == "" {
 		t.Fatal("the pick hint expired")

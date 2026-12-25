@@ -312,7 +312,7 @@ func resizes(k tea.KeyMsg) (rs []resize, rest []rune) {
 // more need no prefix.
 func (m *model) resizeKey(t *tab, rs []resize) {
 	if t == nil || t.root.p != nil {
-		m.setSlip("resizing needs panes: split with " + m.prefixHint() + " % or " + m.prefixHint() + " \"")
+		m.setSlip("resizing needs a split: " + m.prefixHint() + " % or \"")
 		return
 	}
 	for _, rz := range rs {
