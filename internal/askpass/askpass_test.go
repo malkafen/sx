@@ -166,9 +166,6 @@ func TestEnv(t *testing.T) {
 	}
 }
 
-// TestStoredPasswordOnce: a stored password answers only the exact password
-// prompt of its user@host, and only once, so that a refused password goes
-// to the human instead of being sent again.
 func TestStoredPasswordOnce(t *testing.T) {
 	r := &recorder{answer: "typed", ok: true, handled: true}
 	s := start(t, []Cred{
@@ -203,6 +200,31 @@ func TestStoredPasswordOnce(t *testing.T) {
 	}
 	if s.Typed() != "typed" {
 		t.Fatalf("Typed = %q", s.Typed())
+	}
+}
+
+func TestStoredPasswordPerSSHProcess(t *testing.T) {
+	r := &recorder{answer: "typed", ok: true, handled: true}
+	s := start(t, []Cred{{User: "deploy", HostName: "192.0.2.10", Password: "stored"}}, r.ask)
+	const keyboard = "(deploy@192.0.2.10) Password:"
+	const password = "deploy@192.0.2.10's password: "
+
+	// ask runs here and client runs in a child, so they have different parents.
+	if resp, ok := ask(keyboard, ""); !ok || resp.Answer != "stored" {
+		t.Fatalf("first login: %+v %v", resp, ok)
+	}
+	if out, _, code := client(t, keyboard, ""); code != 0 || out != "stored\n" {
+		t.Fatalf("second login: exit %d, output %q", code, out)
+	}
+	if resp, ok := ask(password, ""); !ok || resp.Answer != "typed" {
+		t.Fatalf("first login retry: %+v %v", resp, ok)
+	}
+	r.set("", false, true)
+	if out, _, code := client(t, password, ""); code != 1 || out != "" {
+		t.Fatalf("second login retry: exit %d, output %q", code, out)
+	}
+	if s.Answered() != 2 || s.Typed() != "typed" || len(r.prompts()) != 2 {
+		t.Fatalf("answered %d, typed %q, prompts %v", s.Answered(), s.Typed(), r.prompts())
 	}
 }
 

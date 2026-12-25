@@ -547,9 +547,11 @@ minimum and three prompt attempts. Keep the master in memory until exit or lock.
   `PR_SET_DUMPABLE=0`. Purge deleted hosts and tenants on the next vault write.
 - askpass: `ssh` runs with `SSH_ASKPASS=<sx>`, `SSH_ASKPASS_REQUIRE=force`, `SX_ASKPASS_SOCK`,
   `SX_ASKPASS_TOKEN`. The `sx` binary started by ssh with these variables acts as the askpass
-  client (not a subcommand). A stored password is given only to a password prompt that exactly
-  matches `user@hostname`, once; other questions go to the TUI, or to `/dev/tty` for
-  `run`, `cp` and `-- command`; without a terminal they are refused at once.
+  client. It sends its parent PID with the token and prompt. OpenSSH forks the client
+  directly, so the server can answer an exact `user@hostname` password prompt once per
+  ssh process, including each new login scp starts for a remote source or jump host.
+  Retries and other questions go to the TUI or to `/dev/tty` for `run`, `cp` and
+  `-- command`. Without a terminal sx refuses them.
 
 ## Code layout
 
@@ -607,4 +609,4 @@ Without a local Go: `make GO="docker run --rm -u $(id -u) -v $PWD:/src -w /src
 | sx binary replaced | root-owned install, checked by diagnostics |
 | Master password brute force on vault.age | scrypt, at least 12 characters |
 | OpenSSH < 8.4 | diagnostics; password hosts are not supported |
-| askpass answers the wrong prompt | exact `user@hostname` match, once |
+| askpass answers the wrong prompt | exact `user@hostname` match, once per ssh process |

@@ -22,6 +22,7 @@ All files use the same saved address and jump hosts throughout the copy.
 
 Examples:
   sx cp ./app.tar.gz web1:/tmp/
+  sx cp web1:a.conf web1:b.conf ./
   sx cp -r db1:/var/log/nginx ./logs
   sx cp ./a:b web1:/tmp/             a local path with ":" starts with ./
 

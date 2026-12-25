@@ -3,7 +3,7 @@
 // The sx process that holds decrypted passwords runs a Server on a unix socket
 // in a private 0700 directory. ssh invokes the sx binary as SSH_ASKPASS; in
 // that mode sx forwards the prompt text to the server. Passwords are returned
-// only for an exact "user@host" password prompt, once per credential. Other
+// only for an exact "user@host" password prompt, once per ssh process. Other
 // prompts (host key confirmation, key passphrases, retries) go to the Ask
 // handler, i.e. to the sx TUI; if it has none, to the human via /dev/tty.
 package askpass
@@ -38,7 +38,7 @@ const (
 // Cred is a password for user@hostname as ssh prints it in prompts.
 type Cred struct {
 	User, HostName, Password string
-	used                     bool
+	usedBy                   map[int]bool
 }
 
 // Prompt is a question ssh asks through askpass.
@@ -51,7 +51,7 @@ type Prompt struct {
 // the terminal; ok=false refuses it.
 type AskFunc func(p Prompt) (answer string, ok, handled bool)
 
-// Server serves askpass requests for one ssh invocation.
+// Server serves askpass requests for one ssh or scp invocation.
 type Server struct {
 	dir, sock, token string
 	ln               net.Listener
@@ -83,9 +83,10 @@ func (s *Server) Answered() int {
 }
 
 type request struct {
-	Token  string `json:"token"`
-	Prompt string `json:"prompt"`
-	Kind   string `json:"kind,omitempty"`
+	Token     string `json:"token"`
+	ParentPID int    `json:"ppid"`
+	Prompt    string `json:"prompt"`
+	Kind      string `json:"kind,omitempty"`
 }
 
 type response struct {
@@ -133,6 +134,7 @@ func Start(creds []Cred, ask AskFunc) (*Server, error) {
 	s := &Server{dir: dir, sock: filepath.Join(dir, "s"), token: hex.EncodeToString(tok), ask: ask}
 	for i := range creds {
 		c := creds[i]
+		c.usedBy = make(map[int]bool)
 		s.creds = append(s.creds, &c)
 	}
 	ln, err := net.Listen("unix", s.sock)
@@ -190,8 +192,11 @@ func (s *Server) handle(c net.Conn) {
 	var resp response
 	s.mu.Lock()
 	for _, cr := range s.creds {
-		if req.Kind == "" && !cr.used && MatchPrompt(req.Prompt, cr.User, cr.HostName) {
-			cr.used = true
+		if req.Kind == "" && MatchPrompt(req.Prompt, cr.User, cr.HostName) {
+			if cr.usedBy[req.ParentPID] {
+				break
+			}
+			cr.usedBy[req.ParentPID] = true
 			resp = response{Answer: cr.Password, Found: true}
 			s.answered++
 			break
@@ -291,7 +296,9 @@ func ask(prompt, kind string) (response, bool) {
 	}
 	defer c.Close()
 	_ = c.SetWriteDeadline(time.Now().Add(10 * time.Second))
-	if err := json.NewEncoder(c).Encode(request{Token: os.Getenv(EnvToken), Prompt: prompt, Kind: kind}); err != nil {
+	// OpenSSH forks askpass directly for each prompt, including on jump hosts.
+	req := request{Token: os.Getenv(EnvToken), ParentPID: os.Getppid(), Prompt: prompt, Kind: kind}
+	if err := json.NewEncoder(c).Encode(req); err != nil {
 		return resp, false
 	}
 	if err := json.NewDecoder(c).Decode(&resp); err != nil {
