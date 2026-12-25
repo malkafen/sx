@@ -161,10 +161,10 @@ func generate(all map[string]*config.HostsFile, short map[string]bool) []byte {
 	return b.Bytes()
 }
 
-func loadAll(all map[string]*config.HostsFile) []error {
+func loadAll(all map[string]*config.HostsFile, except string) []error {
 	var errs []error
 	for _, t := range config.Tenants() {
-		if all[t] != nil {
+		if t == except {
 			continue
 		}
 		f, err := config.LoadHosts(t)
@@ -180,7 +180,7 @@ func loadAll(all map[string]*config.HostsFile) []error {
 // Regenerate writes the generated ssh_config from all tenants.
 func Regenerate() error {
 	all := map[string]*config.HostsFile{}
-	errs := loadAll(all)
+	errs := loadAll(all, "")
 	if err := fsutil.WriteAtomic(paths.GeneratedSSHConfig(), Generate(all), 0o600); err != nil {
 		return err
 	}
@@ -193,28 +193,34 @@ func Regenerate() error {
 // Sync rewrites ssh_config when it no longer matches hosts.yaml, e.g. after a
 // hand edit. Broken tenants are omitted and reported as ErrBrokenTenants.
 func Sync() error {
-	return syncHosts(map[string]*config.HostsFile{})
+	return SyncWithout("")
+}
+
+// SyncWithout refreshes aliases after tenant t failed to load, without retrying it.
+func SyncWithout(t string) error {
+	return syncHosts(map[string]*config.HostsFile{}, t)
 }
 
 // SyncTenant refreshes the aliases and returns the same inventory used for t.
-// Unreadable tenants other than t are omitted.
+// If t fails to load, it refreshes the other aliases and returns t's load error.
 func SyncTenant(t string) (*config.HostsFile, error) {
 	f, err := config.LoadHosts(t)
 	if err != nil {
+		_ = SyncWithout(t)
 		return nil, err
 	}
 	all := map[string]*config.HostsFile{}
 	if len(f.Hosts) > 0 || config.TenantExists(t) {
 		all[t] = f
 	}
-	if err := syncHosts(all); err != nil && !errors.Is(err, ErrBrokenTenants) {
+	if err := syncHosts(all, t); err != nil && !errors.Is(err, ErrBrokenTenants) {
 		return nil, err
 	}
 	return f, nil
 }
 
-func syncHosts(all map[string]*config.HostsFile) error {
-	errs := loadAll(all)
+func syncHosts(all map[string]*config.HostsFile, except string) error {
+	errs := loadAll(all, except)
 	old, err := os.ReadFile(paths.GeneratedSSHConfig())
 	data := Generate(all)
 	if err != nil || !bytes.Equal(old, data) {
@@ -237,7 +243,7 @@ var SystemConfig = "/etc/ssh/ssh_config"
 // address matches a short alias, so the usual configuration is safe.
 func ExplicitConfig(addresses []string) (path string, remove func(), err error) {
 	all := map[string]*config.HostsFile{}
-	if err := syncHosts(all); err != nil && !errors.Is(err, ErrBrokenTenants) {
+	if err := syncHosts(all, ""); err != nil && !errors.Is(err, ErrBrokenTenants) {
 		return "", nil, err
 	}
 	short := shortAliases(all)
@@ -257,7 +263,7 @@ func ExplicitConfig(addresses []string) (path string, remove func(), err error) 
 // aliases to a private configuration. Call remove after the last ssh exits.
 func Snapshot(t string, f *config.HostsFile) (path string, remove func(), err error) {
 	all := map[string]*config.HostsFile{t: f}
-	loadAll(all)
+	loadAll(all, t)
 	return privateConfig(Generate(all))
 }
 

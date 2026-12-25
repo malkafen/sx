@@ -24,6 +24,7 @@ type listedHost struct {
 
 func listHosts(t, filter string, asJSON bool, stdout, stderr io.Writer) int {
 	if !config.TenantExists(t) && t != config.DefaultTenant {
+		_ = sshconfig.SyncWithout(t)
 		fmt.Fprintf(stderr, "sx: tenant %q not found\n", t)
 		return exitNotRun
 	}

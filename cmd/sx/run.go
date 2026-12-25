@@ -660,6 +660,7 @@ func commandTenant(flagT string, diag runDiagnostics) (string, int) {
 		return "", exitUsage
 	}
 	if err := config.EnsureTenant(t); err != nil {
+		_ = sshconfig.SyncWithout(t)
 		return "", diag.fail("tenant_error", err)
 	}
 	return t, 0
