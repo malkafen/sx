@@ -7,6 +7,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -16,6 +17,7 @@ import (
 	"github.com/malkafen/sx/internal/askpass"
 	"github.com/malkafen/sx/internal/config"
 	"github.com/malkafen/sx/internal/history"
+	"github.com/malkafen/sx/internal/paths"
 	"github.com/malkafen/sx/internal/vault"
 )
 
@@ -1402,5 +1404,118 @@ func TestLegacyPasswordAfterEdit(t *testing.T) {
 	}
 	if pw, err := Passwords("lab", master, []string{"web"}); err != nil || len(pw) != 0 {
 		t.Fatal("legacy password reused after login change")
+	}
+}
+
+func TestSelectionErrorOrder(t *testing.T) {
+	f := &config.HostsFile{Hosts: []config.Host{
+		{Name: "web1", Groups: []string{"web"}},
+		{Name: "db1", Groups: []string{"db"}},
+	}}
+	sel := Selection{
+		Hosts:   []string{"db1", "missing"},
+		Groups:  []string{"bad", "web", "other"},
+		Require: []string{"red"},
+		Exclude: []string{"blue"},
+		Pattern: regexp.MustCompile("1"),
+	}
+	check := func(want string) {
+		t.Helper()
+		if names, err := sel.names(f, "lab"); names != nil || err == nil || err.Error() != want {
+			t.Fatalf("%+v: got %v, %v, want %q", sel, names, err, want)
+		}
+	}
+	check(`"missing" is not a saved host of tenant lab`)
+	sel.Hosts = []string{"db1"}
+	check("no hosts in the groups bad, other of tenant lab")
+	sel.Groups = []string{"web"}
+	check(`unknown required group "red" in tenant lab`)
+	sel.Require = nil
+	check(`unknown excluded group "blue" in tenant lab`)
+	sel.Hosts = []string{"web1"}
+	sel.Exclude = []string{"db"}
+	check("no hosts match the filters in tenant lab")
+	sel.Exclude = nil
+	check("no hosts match --regex in tenant lab")
+	sel.Pattern = nil
+	sel.Hosts = []string{"db1"}
+	check("no hosts in the groups web of tenant lab")
+}
+
+func TestDoctor(t *testing.T) {
+	setup(t)
+	t.Setenv("PATH", paths.Home())
+	if err := os.WriteFile(SSHProg, []byte("#!/bin/sh\necho other\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	self, err = filepath.EvalSymlinks(self)
+	if err != nil {
+		t.Fatal(err)
+	}
+	binary := Check{"binary", true, self}
+	if w := writableBy(self); w != "" {
+		binary = Check{"binary", false, self + " is " + w + "; a replaced sx would see master passwords"}
+	}
+	want := []Check{
+		{"ssh", false, "unknown ssh version: other"},
+		{"include", false, "~/.ssh/config does not include sx hosts (ctrl+x); sx uses ssh -F"},
+		{"ssh_config", true, "~/cfg/sx/ssh_config"},
+		{"permissions", true, "no group/other access"},
+		binary,
+	}
+	if got := Doctor(); !slices.Equal(got, want) {
+		t.Fatalf("got %+v, want %+v", got, want)
+	}
+	if _, err := AddInclude(); err != nil {
+		t.Fatal(err)
+	}
+	want[1] = Check{"include", true, "~/.ssh/config includes ~/cfg/sx/ssh_config"}
+	for _, c := range []struct {
+		version string
+		check   Check
+	}{
+		{"OpenSSH_8.3", Check{"ssh", false, "OpenSSH_8.3 (8.4+ needed for stored passwords)"}},
+		{"OpenSSH_8.4", Check{"ssh", true, "OpenSSH_8.4"}},
+		{"OpenSSH_9.0", Check{"ssh", true, "OpenSSH_9.0"}},
+	} {
+		if err := os.WriteFile(SSHProg, []byte("#!/bin/sh\necho "+c.version+"\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		want[0] = c.check
+		if got := Doctor(); !slices.Equal(got, want) {
+			t.Fatalf("got %+v, want %+v", got, want)
+		}
+	}
+}
+
+func TestDoctorBrokenTenant(t *testing.T) {
+	setup(t)
+	t.Setenv("PATH", t.TempDir())
+	if err := os.Mkdir(paths.TenantDir("empty"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	file := paths.HostsFile("lab")
+	if err := os.WriteFile(file, []byte("version: 2\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(paths.GlobalConfig(), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range []string{paths.GlobalConfig(), file} {
+		if err := os.Chmod(p, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	const mode = " has mode 644, expected no group/other access"
+	want := []Check{
+		{"ssh_config", false, "ssh_config generated without broken tenants: [tenant lab: " + file + ": unsupported version 2]"},
+		{"permissions", false, paths.GlobalConfig() + mode + "; " + file + mode},
+	}
+	if got := Doctor(); len(got) < 4 || !slices.Equal(got[2:4], want) {
+		t.Fatalf("got %+v, want %+v", got, want)
 	}
 }

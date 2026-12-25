@@ -60,11 +60,11 @@ func policyRules(f *config.HostsFile, s *Session) []config.ScopedRule {
 	if s.named && !s.changedLogin && !strings.EqualFold(h.Name, h.Host) {
 		return rules
 	}
-	short := f.Find(h.Host)
-	var qualified *config.Host
-	if name, ok := strings.CutPrefix(h.Host, s.req.Tenant+"."); ok {
-		qualified = f.Find(name)
-	}
+	return appendAddressRules(rules, f, s.req.Tenant, h)
+}
+
+func appendAddressRules(rules []config.ScopedRule, f *config.HostsFile, tenant string, h config.Host) []config.ScopedRule {
+	short, qualified := policyAliases(f, tenant, h.Host)
 	lower := strings.ToLower(h.Host)
 	matches := func(alias string, exact *config.Host, address string) bool {
 		if !strings.EqualFold(h.Host, alias) {
@@ -77,10 +77,19 @@ func policyRules(f *config.HostsFile, s *Session) []config.ScopedRule {
 		at := f.ResolveHost(saved)
 		same := at.HasAddress(at.User, h.Host, h.Port) ||
 			matches(at.Name, short, at.Host) ||
-			matches(config.Alias(s.req.Tenant, at.Name), qualified, at.Host)
+			matches(config.Alias(tenant, at.Name), qualified, at.Host)
 		if at.Name != h.Name && same {
 			rules = append(rules, f.RulesFor(at)...)
 		}
 	}
 	return rules
+}
+
+func policyAliases(f *config.HostsFile, tenant, host string) (*config.Host, *config.Host) {
+	short := f.Find(host)
+	var qualified *config.Host
+	if name, ok := strings.CutPrefix(host, tenant+"."); ok {
+		qualified = f.Find(name)
+	}
+	return short, qualified
 }
