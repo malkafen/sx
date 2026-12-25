@@ -102,29 +102,39 @@ func (s *screen) fitGrid() {
 	alt := s.vt.IsAltScreen()
 	n := s.liveTop() - s.added
 	if n > 0 && !s.vt.IsAltScreen() {
-		for y := range n {
-			s.vt.Scrollback().Push(s.cells(s.added + y))
-		}
-		s.keep()
-		for y := range s.rows {
-			for x := range min(s.cols, s.vt.Width()) {
-				if c := s.vt.CellAt(x, y+n); c != nil && c.Width > 0 {
-					s.vt.SetCell(x, y, c)
-				}
-			}
-		}
+		s.scrollGrid(n)
 	}
 	if s.cols < s.vt.Width() {
-		for y := range min(s.rows, s.vt.Height()) {
-			if c := s.vt.CellAt(s.cols-1, y); c != nil && c.Width > 1 {
-				s.vt.SetCell(s.cols-1, y, nil)
-			}
-		}
+		s.clearClippedWideCells()
 	}
 	s.vt.Resize(s.cols, s.rows)
 	s.shareMargin = [2]shareMargins{}
 	if len(s.shared) > 0 {
 		s.updateShared(top, 0, alt, false, shareMove, false)
+	}
+}
+
+// scrollGrid moves the first n rows to history with s.mu held.
+func (s *screen) scrollGrid(n int) {
+	for y := range n {
+		s.vt.Scrollback().Push(s.cells(s.added + y))
+	}
+	s.keep()
+	for y := range s.rows {
+		for x := range min(s.cols, s.vt.Width()) {
+			if c := s.vt.CellAt(x, y+n); c != nil && c.Width > 0 {
+				s.vt.SetCell(x, y, c)
+			}
+		}
+	}
+}
+
+// clearClippedWideCells runs before vt.Resize with s.mu held.
+func (s *screen) clearClippedWideCells() {
+	for y := range min(s.rows, s.vt.Height()) {
+		if c := s.vt.CellAt(s.cols-1, y); c != nil && c.Width > 1 {
+			s.vt.SetCell(s.cols-1, y, nil)
+		}
 	}
 }
 
