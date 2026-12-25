@@ -29,6 +29,7 @@ history.
 - Correct the keyboard guide for Ctrl+Y, help during search and the tenant tab.
 - Cancel the split picker when its destination tab closes.
 - Select the first match when reattaching with `sx -f` even if another row was selected.
+- Keep carriage returns outside CRLF in group output, including at the `sx run -M` limit.
 - Keep Enter from submitting a filter as an address when reattaching with `-f` or an unknown host name.
 - Generate a valid `LocalForward` so OpenSSH can read all aliases in the example configuration.
 - Accept `--` before a single saved host name starting with a hyphen in `sx run --script -`.

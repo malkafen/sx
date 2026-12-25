@@ -869,20 +869,25 @@ func (l *lineWriter) Write(p []byte) (int, error) {
 	}
 	for len(p) > 0 {
 		space := 65536 - len(l.buf)
-		part := p[:min(len(p), space)]
-		if i := bytes.IndexByte(part, '\n'); i >= 0 {
-			l.buf = append(l.buf, part[:i+1]...)
-			if !l.split || len(bytes.TrimRight(l.buf, "\r\n")) > 0 {
-				l.emit(l.buf)
+		if i := bytes.IndexByte(p[:min(len(p), space+1)], '\n'); i >= 0 {
+			l.buf = append(l.buf, p[:i]...)
+			line := bytes.TrimSuffix(l.buf, []byte{'\r'})
+			if !l.split || len(line) > 0 {
+				l.emitChunk(line)
 			}
 			l.buf = l.buf[:0]
 			l.split = false
 			p = p[i+1:]
 			continue
 		}
+		part := p[:min(len(p), space)]
 		l.buf = append(l.buf, part...)
 		p = p[len(part):]
 		if len(l.buf) == 65536 {
+			// A trailing CR may be half of a CRLF split across writes.
+			if len(p) == 0 && l.buf[len(l.buf)-1] == '\r' {
+				break
+			}
 			end := len(l.buf) - partial(l.buf)
 			l.emitChunk(l.buf[:end])
 			copy(l.buf, l.buf[end:])
@@ -891,10 +896,6 @@ func (l *lineWriter) Write(p []byte) (int, error) {
 		}
 	}
 	return n, nil
-}
-
-func (l *lineWriter) emit(line []byte) {
-	l.emitChunk(bytes.TrimRight(line, "\r\n"))
 }
 
 func (l *lineWriter) emitChunk(line []byte) {
@@ -906,7 +907,7 @@ func (l *lineWriter) emitChunk(line []byte) {
 
 func (l *lineWriter) flush() {
 	if len(l.buf) > 0 {
-		l.emit(append(l.buf, '\n'))
+		l.emitChunk(l.buf)
 		l.buf = nil
 	}
 }
