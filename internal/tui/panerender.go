@@ -14,70 +14,102 @@ func (m *model) render(t *tab) []string {
 	if t.root.p != nil {
 		return m.renderPane(t, t.root.p, w, h)
 	}
-	own := make([][]*pane, h)
-	edge := make([][]bool, h)
+	g := paneGrid{w: w, h: h}
+	g.own = make([][]*pane, h)
+	g.edge = make([][]bool, h)
 	for y := range h {
-		own[y], edge[y] = make([]*pane, w), make([]bool, w)
+		g.own[y], g.edge[y] = make([]*pane, w), make([]bool, w)
 	}
-	ar := map[*pane]rect{}
-	t.root.layout(rect{0, 0, w, h}, ar, func(r rect) {
-		for y := max(0, r.y); y < min(h, r.y+r.h); y++ {
-			for x := max(0, r.x); x < min(w, r.x+r.w); x++ {
-				edge[y][x] = true
-			}
-		}
-	})
-	lines := map[*pane][]string{}
-	for p, r := range ar {
-		lines[p] = m.renderPane(t, p, r.w, r.h)
-		for y := max(0, r.y); y < min(h, r.y+r.h); y++ {
-			for x := max(0, r.x); x < min(w, r.x+r.w); x++ {
-				own[y][x] = p
-			}
-		}
+	g.areas = map[*pane]rect{}
+	t.root.layout(rect{0, 0, w, h}, g.areas, g.markBorder)
+	g.lines = map[*pane][]string{}
+	for p, r := range g.areas {
+		g.lines[p] = m.renderPane(t, p, r.w, r.h)
+		g.markPane(p, r)
 	}
-	f, focused := ar[t.focus]
+	g.focus, g.focused = g.areas[t.focus]
 	out := make([]string, h)
-	var b strings.Builder
-	lit := func(x, y int) bool {
-		return focused && x >= f.x-1 && x <= f.x+f.w && y >= f.y-1 && y <= f.y+f.h
-	}
-	shared := m.sharedArea(ar)
-	kind := func(x, y int) int {
-		switch {
-		case shared(x, y):
-			return 2
-		case lit(x, y):
-			return 1
+	g.shared = m.sharedArea(g.areas)
+	g.draw(out)
+	return out
+}
+
+type paneGrid struct {
+	w, h    int
+	own     [][]*pane
+	edge    [][]bool
+	areas   map[*pane]rect
+	lines   map[*pane][]string
+	focus   rect
+	focused bool
+	shared  func(x, y int) bool
+}
+
+func (g *paneGrid) markBorder(r rect) {
+	for y := max(0, r.y); y < min(g.h, r.y+r.h); y++ {
+		for x := max(0, r.x); x < min(g.w, r.x+r.w); x++ {
+			g.edge[y][x] = true
 		}
-		return 0
 	}
-	for y := range h {
+}
+
+func (g *paneGrid) markPane(p *pane, r rect) {
+	for y := max(0, r.y); y < min(g.h, r.y+r.h); y++ {
+		for x := max(0, r.x); x < min(g.w, r.x+r.w); x++ {
+			g.own[y][x] = p
+		}
+	}
+}
+
+func (g *paneGrid) draw(out []string) {
+	var b strings.Builder
+	for y := range g.h {
 		b.Reset()
-		for x := 0; x < w; {
-			if p := own[y][x]; p != nil {
-				r := ar[p]
-				b.WriteString(lines[p][y-r.y])
+		for x := 0; x < g.w; {
+			if p := g.own[y][x]; p != nil {
+				r := g.areas[p]
+				b.WriteString(g.lines[p][y-r.y])
 				x += r.w
 				continue
 			}
-			start, k := x, kind(x, y)
-			for x < w && own[y][x] == nil && kind(x, y) == k {
+			start, k := x, g.kind(x, y)
+			for x < g.w && g.own[y][x] == nil && g.kind(x, y) == k {
 				x++
 			}
-			run := borderRun(edge, start, x, y)
-			switch k {
-			case 2:
-				b.WriteString(stBorderShare.Render(run))
-			case 1:
-				b.WriteString(stBorderOn.Render(run))
-			default:
-				b.WriteString(stBorder.Render(run))
-			}
+			b.WriteString(k.render(borderRun(g.edge, start, x, y)))
 		}
 		out[y] = b.String()
 	}
-	return out
+}
+
+type borderKind int
+
+const (
+	plainBorder borderKind = iota
+	litBorder
+	sharedBorder
+)
+
+func (g *paneGrid) kind(x, y int) borderKind {
+	if g.shared(x, y) {
+		return sharedBorder
+	}
+	f := g.focus
+	if g.focused && x >= f.x-1 && x <= f.x+f.w && y >= f.y-1 && y <= f.y+f.h {
+		return litBorder
+	}
+	return plainBorder
+}
+
+func (k borderKind) render(run string) string {
+	switch k {
+	case sharedBorder:
+		return stBorderShare.Render(run)
+	case litBorder:
+		return stBorderOn.Render(run)
+	default:
+		return stBorder.Render(run)
+	}
 }
 
 func borderRun(edge [][]bool, start, end, y int) string {
