@@ -80,7 +80,6 @@ func run(args []string, stdout, stderr io.Writer) int {
 			fmt.Fprintln(stderr, "sx: warning:", err)
 		}
 		if args[0] == "cp" {
-			_ = sshconfig.Sync()
 			return cpSub(args[1:], stdout, stderr)
 		}
 		return runSub(args[1:], stdout, stderr)

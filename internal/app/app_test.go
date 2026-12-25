@@ -1255,6 +1255,36 @@ func TestPrepareGroup(t *testing.T) {
 	}
 }
 
+func TestCopyPasswordBindings(t *testing.T) {
+	setup(t)
+	const master = "test master phrase"
+	f := config.HostsFile{Hosts: []config.Host{
+		{Name: "gateway", Host: "192.0.2.1", Auth: "password"},
+		{Name: "web", Host: "192.0.2.2", Auth: "password", Jump: "gateway"},
+	}}
+	if err := config.SaveHosts("lab", &f); err != nil {
+		t.Fatal(err)
+	}
+	if err := SetPassword("lab", master, "gateway", "first"); err != nil {
+		t.Fatal(err)
+	}
+	s, err := PrepareCopy("lab", "", "web")
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.Hosts[0].Host, f.Hosts[1].Host = "203.0.113.1", "203.0.113.2"
+	if err := config.SaveHosts("lab", &f); err != nil {
+		t.Fatal(err)
+	}
+	if err := SetPassword("lab", master, "web", "second"); err != nil {
+		t.Fatal(err)
+	}
+	pw, err := s.Passwords(master)
+	if err != nil || len(pw) != 1 || pw["gateway"] != "first" {
+		t.Fatalf("expected only the original gateway password: %v", err)
+	}
+}
+
 func TestPresetPasswordBinding(t *testing.T) {
 	setup(t)
 	const master = "test master phrase"

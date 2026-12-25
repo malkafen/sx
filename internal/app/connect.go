@@ -742,21 +742,44 @@ func (s *Session) Run(ctx context.Context, stdin io.Reader, stdout, stderr io.Wr
 // SCPProg is the scp binary; replaced in tests.
 var SCPProg = "scp"
 
-// RemotePath is path on the session's host as an scp operand.
-func (s *Session) RemotePath(path string) string { return s.dest() + ":" + path }
+// CopySession holds a saved host and the inventory used to resolve it.
+type CopySession struct {
+	*Session
+	hosts *config.HostsFile
+}
 
-// Copy runs scp with args (options, then operands made with RemotePath)
-// the way Run runs ssh: with the session's ssh_config and stored passwords.
-func (s *Session) Copy(args []string, stdout, stderr io.Writer, interactive bool) (int, error) {
-	dest := append(slices.Clone(s.opts), s.dest())
+// PrepareCopy resolves one saved host without starting scp or opening the vault.
+func PrepareCopy(t, preset, host string) (*CopySession, error) {
+	f, err := sshconfig.SyncTenant(t)
+	if err != nil {
+		return nil, err
+	}
+	r := Request{Tenant: t, Preset: preset, Target: host, SavedOnly: true}
+	s, err := prepare(r, f, func() ([]string, error) { return nil, nil })
+	if err != nil {
+		return nil, err
+	}
+	return &CopySession{Session: s, hosts: f}, nil
+}
+
+// RemotePath is path on the session's host as an scp operand.
+func (s *CopySession) RemotePath(path string) string { return s.dest() + ":" + path }
+
+// Copy runs scp with one configuration for password prompts, probes and all operands.
+func (s *CopySession) Copy(args []string, pw map[string]string, stdout, stderr io.Writer, interactive bool) (int, error) {
 	ctx, stop := runner.SignalContext()
 	defer stop()
-	base, removeConfig, err := runner.ExplicitArgs(s.base, s.literal)
+	path, remove, err := sshconfig.Snapshot(s.req.Tenant, s.hosts)
 	if err != nil {
 		return 1, err
 	}
-	defer removeConfig()
-	opts := append(s.timeout(ctx, base, dest), s.opts...)
+	defer remove()
+	s.base = []string{"-F", path}
+	if err := s.UsePasswordsContext(ctx, pw); err != nil {
+		return 1, err
+	}
+	dest := append(slices.Clone(s.opts), s.dest())
+	opts := append(s.timeout(ctx, s.base, dest), s.opts...)
 	return s.exec(ctx, SCPProg, "scp", append(opts, args...), nil, stdout, stderr, interactive)
 }
 
