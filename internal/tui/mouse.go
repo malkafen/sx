@@ -132,10 +132,7 @@ func (m *model) hit(x, y int) target {
 		y-- // below the tab bar
 	}
 	if u, ok := m.ov.(*menu); ok {
-		// The menu reserves its first row above the items.
-		if row := y - 2; row >= 0 && row < m.overlayHeight()-1 && u.top+row < len(u.items) {
-			h.item = u.top + row
-		}
+		h.item = m.menuItemAt(u, y)
 		return h
 	}
 	if m.ov != nil {
@@ -145,14 +142,27 @@ func (m *model) hit(x, y int) target {
 		h.pane = m.paneAt(t, x, y)
 		return h
 	}
+	h.host = m.hostRowAt(y)
+	return h
+}
+
+func (m *model) menuItemAt(u *menu, y int) int {
+	// The menu reserves its first row above the items.
+	if row := y - 2; row >= 0 && row < m.overlayHeight()-1 && u.top+row < len(u.items) {
+		return u.top + row
+	}
+	return -1
+}
+
+func (m *model) hostRowAt(y int) int {
 	row := y - 3 // frame, search line and header
 	if m.listRules() {
 		row--
 	}
 	if i := m.top + row; row >= 0 && row < m.listHeight() && i < len(m.shown) {
-		h.host = i
+		return i
 	}
-	return h
+	return -1
 }
 
 // press focuses the pane or selects the host under x, y; it returns the
@@ -211,26 +221,37 @@ func (m *model) wheel(e tea.MouseMsg) {
 		key.Type = tea.KeyUp
 	}
 	if m.ov != nil {
-		if t, ok := m.ov.(*text); ok {
-			for range wheelStep {
-				t.update(m, key)
-			}
-		}
+		m.wheelText(key)
 		return
 	}
 	t := m.tab()
 	if t == nil {
-		if up {
-			m.cur = max(0, m.cur-1)
-		} else {
-			m.cur = min(max(0, len(m.shown)-1), m.cur+1)
-		}
+		m.wheelList(up)
 		return
 	}
 	p := m.paneAt(t, e.X, e.Y-1) // below the tab bar
-	if p == nil {
-		return
+	if p != nil {
+		p.wheel(up, key)
 	}
+}
+
+func (m *model) wheelText(key tea.KeyMsg) {
+	if t, ok := m.ov.(*text); ok {
+		for range wheelStep {
+			t.update(m, key)
+		}
+	}
+}
+
+func (m *model) wheelList(up bool) {
+	if up {
+		m.cur = max(0, m.cur-1)
+	} else {
+		m.cur = min(max(0, len(m.shown)-1), m.cur+1)
+	}
+}
+
+func (p *pane) wheel(up bool, key tea.KeyMsg) {
 	on, off, n, _ := p.scr.scrollPos()
 	switch {
 	case on && up:
@@ -240,13 +261,17 @@ func (m *model) wheel(e tea.MouseMsg) {
 	case on:
 		p.scr.scrollBy(-wheelStep)
 	case p.scr.alt():
-		if !p.done {
-			for range wheelStep {
-				p.scr.key(key)
-			}
-		}
+		p.wheelAlt(key)
 	case up && n > 0:
 		p.scr.setScroll(true)
 		p.scr.scrollBy(wheelStep)
+	}
+}
+
+func (p *pane) wheelAlt(key tea.KeyMsg) {
+	if !p.done {
+		for range wheelStep {
+			p.scr.key(key)
+		}
 	}
 }
