@@ -120,11 +120,10 @@ func (s *Session) saveLogin() {
 	host := s.Host
 	if host == "" && res.Authed {
 		name, err := s.save()
-		if !ok(err) {
+		if s.Host == "" && !ok(err) {
 			res.Err = fmt.Errorf("connected, but not saved: %w", err)
 		} else {
-			res.Err = err
-			host, res.Saved = name, true
+			host, res.Err = name, err
 		}
 	}
 	if res.Authed {
@@ -133,7 +132,7 @@ func (s *Session) saveLogin() {
 		}
 	}
 	res.Host = host
-	res.Saved = res.Saved || s.saved
+	res.Saved = s.saved
 }
 
 // byPassword reports whether ssh's "Authenticated to" line names a

@@ -51,7 +51,7 @@ type Session struct {
 	immediate bool // authentication cannot be observed: attach at once
 	muxed     bool // over a live ControlMaster: attach at the first output, see awaitOutput
 	stalled   atomic.Bool
-	saved     bool // SaveAddress created Host
+	saved     bool // this session created the saved host
 	grouped   bool // the requested groups were applied
 	started   time.Time
 	mu        sync.Mutex

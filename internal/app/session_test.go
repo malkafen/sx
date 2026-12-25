@@ -250,17 +250,49 @@ func TestFinishGroupsOnce(t *testing.T) {
 	}
 }
 
-func TestFinishReusesHostAddedDuringLogin(t *testing.T) {
-	e := setup(t)
-	e.onStart = func(*Session) {
-		if err := AddHost("lab", config.Host{Name: "web", Host: "192.0.2.1"}); err != nil {
-			t.Fatal(err)
-		}
+func TestHostAddedDuringLogin(t *testing.T) {
+	for _, tc := range []struct{ name, mode, existing string }{
+		{"", "key", ""},
+		{"mine", "key", "web"},
+		{"mine", "exit0", "web"},
+	} {
+		t.Run(tc.mode+tc.name, func(t *testing.T) {
+			e := setup(t)
+			e.onStart = func(s *Session) {
+				if err := AddHost("lab", config.Host{Name: "web", Host: "192.0.2.1"}); err != nil {
+					t.Fatal(err)
+				}
+				if tc.mode != "key" {
+					return
+				}
+				if ev := nextEvent(t, s); !ev.Authed {
+					t.Fatalf("expected login, got %+v", ev)
+				}
+				if name, err := s.SaveAddress(); name != "" || err != nil || s.Host != "web" {
+					t.Fatalf("SaveAddress: %q, %v, host %q", name, err, s.Host)
+				}
+			}
+			r := Request{Tenant: "lab", Target: "192.0.2.1", Name: tc.name, Groups: []string{"ops"}}
+			if tc.mode != "key" {
+				r.Args = []string{"-v"} // the login is judged by the exit code
+			}
+			s, res := e.connectReq(tc.mode, r)
+			f := hosts(t)
+			if !res.Authed || res.Err != nil || res.Host != "web" || res.Saved || s.Existing != tc.existing ||
+				!slices.Equal(res.GroupsAdded, []string{"ops"}) || len(f.Hosts) != 1 || !f.Hosts[0].InGroup("ops") {
+				t.Fatalf("result %+v, existing %q, hosts %+v", res, s.Existing, f.Hosts)
+			}
+		})
 	}
-	_, r := e.connectReq("key", Request{Tenant: "lab", Target: "192.0.2.1", Groups: []string{"ops"}})
-	f := hosts(t)
-	if r.Err != nil || r.Host != "web" || len(f.Hosts) != 1 || !f.Hosts[0].InGroup("ops") {
-		t.Fatalf("result %+v, hosts %+v", r, f.Hosts)
+}
+
+func TestJumpNotReportedWithoutSave(t *testing.T) {
+	e := setup(t)
+	r := Request{Tenant: "lab", Target: "192.0.2.1", Groups: []string{"bad/group"}, Args: []string{"-J", "192.0.2.2"}}
+	_, res := e.connectReq("key", r)
+	if !res.Authed || res.Saved || res.Host != "" || res.JumpSaved != "" || res.Err == nil ||
+		!strings.HasPrefix(res.Err.Error(), "connected, but not saved: ") || len(hosts(t).Hosts) != 0 {
+		t.Fatalf("result %+v, hosts %+v", res, hosts(t).Hosts)
 	}
 }
 
