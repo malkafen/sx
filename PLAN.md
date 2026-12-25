@@ -613,7 +613,8 @@ internal/tui        tui.go for the model, run.go for the start, update.go for th
                     open.go and sessions.go for the life of a pane, prefix.go for prefix commands
                     panes.go, panetree.go and paneresize.go for pane layout, panerender.go for drawing
                     mouse.go and selection.go for the mouse
-                    term.go and hist.go for terminal emulation and scrollback
+                    term.go, termcontrol.go, termgrid.go and hist.go for terminal emulation and scrollback
+                    terminput.go, termsel.go and termview.go for its input, selection and drawing
                     conn.go for login, guests.go for guest panes, form.go and overlay.go for windows
                     share.go, share_screen.go, restore.go and stats.go for session services
 internal/server     detach: the background server and the attaching client
