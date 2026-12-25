@@ -62,21 +62,27 @@ func findCompatible(f *config.HostsFile, a *adhoc) *config.Host {
 	want := f.ResolveHost(a.rawHost())
 	for i := range f.Hosts {
 		h := f.ResolveHost(f.Hosts[i])
-		if a.preset != "" && a.preset != h.Preset {
-			continue
+		if a.compatible(&want, &h) {
+			return &h
 		}
-		if !h.HasAddress(want.User, a.host, want.Port) {
-			continue
-		}
-		if want.Identity != "" && paths.Expand(want.Identity) != paths.Expand(h.Identity) {
-			continue
-		}
-		if (want.Direct || want.Jump != "") && (want.Jump != h.Jump || want.Direct != h.Direct) {
-			continue
-		}
-		return &h
 	}
 	return nil
+}
+
+func (a *adhoc) compatible(want, h *config.Host) bool {
+	if a.preset != "" && a.preset != h.Preset {
+		return false
+	}
+	if !h.HasAddress(want.User, a.host, want.Port) {
+		return false
+	}
+	if want.Identity != "" && paths.Expand(want.Identity) != paths.Expand(h.Identity) {
+		return false
+	}
+	if (want.Direct || want.Jump != "") && (want.Jump != h.Jump || want.Direct != h.Direct) {
+		return false
+	}
+	return true
 }
 
 func jumpHost(f *config.HostsFile, t, raw string, addr config.Host) (*config.HostsFile, string, config.Host) {
@@ -114,67 +120,75 @@ func (a *adhoc) parseJump(f *config.HostsFile, t, val string) (string, error) {
 			}
 			continue
 		}
-		user, host, port, err := config.ParseAddress(raw)
+		jump, err := a.parseHop(f, t, hops, i)
 		if err != nil {
-			return "", fmt.Errorf("invalid jump %q", raw)
+			return "", err
 		}
-		hosts, tenant, base := jumpHost(f, t, raw, config.Host{Host: host, User: user, Port: port})
-		if base.Name == "" {
-			a.literal = append(a.literal, host)
-			a.jumps = append(a.jumps, &base)
-			if port == 0 && strings.Contains(host, ":") {
-				hops[i] = Addr(&base)
-			}
-			continue
+		if jump != "" {
+			a.jump = jump
+			return hops[i], nil
 		}
-		h := config.Preset{User: user, Port: port}.Apply(base)
-		if !base.HasAddress(h.User, h.Host, h.Port) {
-			h.Auth = "key"
-		} else {
-			hops[i] = config.Alias(tenant, h.Name)
-			if len(hops) == 1 && tenant == t {
-				a.jump = h.Name
-				return hops[i], nil
-			}
-		}
-		chain := []*config.Host{&h}
-		// OpenSSH supplies the preceding hops as -J to every hop except the first.
-		if i == 0 && h.Jump != "" {
-			inherited, err := hosts.Chain(h.Jump)
-			if err != nil {
-				return "", err
-			}
-			chain = append(chain, inherited...)
-		}
-		if tenant != t {
-			// Vault lookups use names in the selected tenant only.
-			for _, hop := range chain {
-				hop.Name = config.Alias(tenant, hop.Name)
-				hop.Auth = "key"
-			}
-		}
-		a.jumps = append(a.jumps, chain...)
 	}
 	a.foreignJmp = val
 	return strings.Join(hops, ","), nil
+}
+
+// parseHop resolves hops[i] into a.jumps and rewrites it to what ssh gets.
+// jump is set instead when a host of the tenant t is the whole list.
+func (a *adhoc) parseHop(f *config.HostsFile, t string, hops []string, i int) (jump string, err error) {
+	raw := hops[i]
+	user, host, port, err := config.ParseAddress(raw)
+	if err != nil {
+		return "", fmt.Errorf("invalid jump %q", raw)
+	}
+	hosts, tenant, base := jumpHost(f, t, raw, config.Host{Host: host, User: user, Port: port})
+	if base.Name == "" {
+		a.literal = append(a.literal, host)
+		a.jumps = append(a.jumps, &base)
+		if port == 0 && strings.Contains(host, ":") {
+			hops[i] = Addr(&base)
+		}
+		return "", nil
+	}
+	h := config.Preset{User: user, Port: port}.Apply(base)
+	if !base.HasAddress(h.User, h.Host, h.Port) {
+		h.Auth = "key"
+	} else {
+		hops[i] = config.Alias(tenant, h.Name)
+		if len(hops) == 1 && tenant == t {
+			return h.Name, nil
+		}
+	}
+	return "", a.appendHopChain(hosts, t, tenant, &h, i)
+}
+
+func (a *adhoc) appendHopChain(hosts *config.HostsFile, t, tenant string, h *config.Host, i int) error {
+	chain := []*config.Host{h}
+	// OpenSSH supplies the preceding hops as -J to every hop except the first.
+	if i == 0 && h.Jump != "" {
+		inherited, err := hosts.Chain(h.Jump)
+		if err != nil {
+			return err
+		}
+		chain = append(chain, inherited...)
+	}
+	if tenant != t {
+		// Vault lookups use names in the selected tenant only.
+		for _, hop := range chain {
+			hop.Name = config.Alias(tenant, hop.Name)
+			hop.Auth = "key"
+		}
+	}
+	a.jumps = append(a.jumps, chain...)
+	return nil
 }
 
 func (a *adhoc) parseOptions(f *config.HostsFile, t string, opts []string) ([]string, error) {
 	out := make([]string, 0, len(opts)+2)
 	loginSet := false
 	for i := 0; i < len(opts); i++ {
-		o := opts[i]
-		j := runner.ArgOption(o)
-		if j == 0 {
-			out = append(out, o)
-			continue
-		}
 		start := i
-		flag, val := o[j], o[j+1:]
-		if val == "" && i+1 < len(opts) {
-			i++
-			val = opts[i]
-		}
+		flag, val, prefix := readOption(opts, &i)
 		if flag == 'o' {
 			k, _, _ := strings.Cut(val, "=")
 			k, _, _ = strings.Cut(strings.TrimSpace(k), " ")
@@ -189,34 +203,12 @@ func (a *adhoc) parseOptions(f *config.HostsFile, t string, opts []string) ([]st
 		if val == "" {
 			return nil, fmt.Errorf("option -%c needs a value", flag)
 		}
-		if j > 1 {
-			out = append(out, o[:j])
+		if prefix != "" {
+			out = append(out, prefix)
 		}
-		// OpenSSH uses the first -l and -p, overriding user@host:port.
-		switch flag {
-		case 'l':
-			if !loginSet {
-				a.user, loginSet = val, true
-			}
-		case 'p':
-			p, err := strconv.Atoi(val)
-			if err != nil || p < 1 || p > 65535 {
-				return nil, fmt.Errorf("invalid port %q", val)
-			}
-			if a.port == 0 {
-				a.port = p
-			}
-		case 'i':
-			a.identities = append(a.identities, val)
-		case 'J':
-			if a.jump != "" || a.foreignJmp != "" || a.direct {
-				return nil, fmt.Errorf("use -J once")
-			}
-			var err error
-			val, err = a.parseJump(f, t, val)
-			if err != nil {
-				return nil, err
-			}
+		val, err := a.applyOption(f, t, flag, val, &loginSet)
+		if err != nil {
+			return nil, err
 		}
 		if flag == 'J' && i == start {
 			out = append(out, "-J"+val)
@@ -225,6 +217,57 @@ func (a *adhoc) parseOptions(f *config.HostsFile, t string, opts []string) ([]st
 		}
 	}
 	return out, nil
+}
+
+// readOption reads the option at opts[*i] and moves i to its last argument.
+// prefix holds the flags glued before it, as -v in -vp; flag is 0 for an
+// option without a value.
+func readOption(opts []string, i *int) (flag byte, val, prefix string) {
+	o := opts[*i]
+	j := runner.ArgOption(o)
+	if j == 0 {
+		return 0, "", ""
+	}
+	flag, val = o[j], o[j+1:]
+	if val == "" && *i+1 < len(opts) {
+		*i++
+		val = opts[*i]
+	}
+	if j > 1 {
+		prefix = o[:j]
+	}
+	return flag, val, prefix
+}
+
+func (a *adhoc) applyOption(f *config.HostsFile, t string, flag byte, val string, loginSet *bool) (string, error) {
+	// OpenSSH uses the first -l and -p, overriding user@host:port.
+	switch flag {
+	case 'l':
+		if !*loginSet {
+			a.user, *loginSet = val, true
+		}
+	case 'p':
+		return val, a.applyPort(val)
+	case 'i':
+		a.identities = append(a.identities, val)
+	case 'J':
+		if a.jump != "" || a.foreignJmp != "" || a.direct {
+			return "", fmt.Errorf("use -J once")
+		}
+		return a.parseJump(f, t, val)
+	}
+	return val, nil
+}
+
+func (a *adhoc) applyPort(val string) error {
+	p, err := strconv.Atoi(val)
+	if err != nil || p < 1 || p > 65535 {
+		return fmt.Errorf("invalid port %q", val)
+	}
+	if a.port == 0 {
+		a.port = p
+	}
+	return nil
 }
 
 // parseJumpAddr parses raw as a single [user@]host[:port] jump address,
