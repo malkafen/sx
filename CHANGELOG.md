@@ -30,6 +30,7 @@ history.
 - Let `sx cp` download several files from the same host with stored passwords, including through a jump host.
 - Run hosts in preview order with `sx run -P 1`.
 - Correct the keyboard guide for Ctrl+Y, help during search and the tenant tab.
+- Distinguish exact saved aliases such as `node` and `Node` in command policy while keeping address checks case-insensitive.
 - Cancel the split picker when its destination tab closes.
 - Recognize remote paths containing newlines in `sx cp` and apply the copy policy to them.
 - Select the first match when reattaching with `sx -f` even if another row was selected.
