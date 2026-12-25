@@ -54,7 +54,8 @@ Examples:
   sx -l --json -t lab prod            hosts of lab matching "prod"
   sx run -h, sx cp -h                 help on run and cp
 
-Exit: 2 sx could not run the command, 3 denied by policy, 64 usage error.
+Exit: 1 output write failed, 2 sx could not run the command, 3 denied by policy,
+64 usage error.
 Vault master password without a terminal: SX_MASTER. Keys in sx: ?.
 `
 

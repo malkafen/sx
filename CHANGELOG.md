@@ -42,6 +42,7 @@ history.
 - Keep a leading `--` in the remote command for `sx run` selections and policy checks.
 - Match OpenSSH login, port and jump selection for combined or repeated options in previews and connections.
 - Keep all bytes that fit `sx run -M` when malformed UTF-8 follows the limit.
+- Keep draining ssh output after a failed write in `sx run` and `sx target -- command`, report the error once and exit 1.
 - Preserve the destination of `RemoteForward` in the generated SSH configuration.
 - Apply the per-host `sx run -T` deadline to the SSH configuration probe and command startup.
 - Report failed writes of `sx run -g` and `sx -l` text output and exit 1.

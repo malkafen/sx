@@ -113,8 +113,10 @@ and [copying files](docs/cli.md#copying-files) for SCP operands.
 - Handle signals once per invocation, after preparation so a master password prompt
   can still be interrupted. Pass the shared context to every host. Hosts left in the
   queue take the normal result path without starting ssh.
-- Copy output that goes to a pipe through sx, so that EPIPE cancels the same context.
-  Other write errors do not cancel it. Serialize writes per descriptor and poll
+- Pass uncapped terminals directly to ssh. Copy redirected output through sx.
+  Keep the first write error separate from the command status and drain the
+  failed stream to EOF so ssh can finish. EPIPE cancels the run.
+  Serialize pipe writes per descriptor and poll
   for space in bounded intervals. Keep pipe writes within PIPE_BUF and use
   MSG_DONTWAIT for sockets. Never change the caller's shared descriptor flags.
   Bound waits for streaming text by the host's cancellation plus the grace period.
