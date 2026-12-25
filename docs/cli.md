@@ -339,6 +339,10 @@ sx process refreshes the aliases between files. As with group runs, sx takes a
 private snapshot of the aliases and, if it includes them directly, `~/.ssh/config`.
 Other included files and a custom `ProxyCommand` can still use live settings.
 
+With scp in SFTP mode (the default since OpenSSH 9.0), a remote file name
+can include a newline. Pass the entire `host:path` as one argument. Policies
+that restrict commands or copies, including `cp_paths`, reject such paths.
+
 One remote host per copy; a local path with a colon is written `./a:b`. `-r` copies
 directories, `-p` keeps times and modes. The exit code is scp's, 2 when sx could not run it,
 3 when the [command policy](configuration.md#command-policy) forbids the copy.

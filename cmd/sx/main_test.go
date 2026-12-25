@@ -430,6 +430,17 @@ func TestCp(t *testing.T) {
 		!strings.HasSuffix(out.String(), " -- lab.web1:/etc/hosts .\n") {
 		t.Fatalf("download: exit %d, out %q", code, out.String())
 	}
+	for _, c := range []struct{ src, dst, want string }{
+		{"web1:/tmp/a\nb", ".", " -- lab.web1:/tmp/a\nb .\n"},
+		{"file", "web1:/tmp/a\n", " -- file lab.web1:/tmp/a\n\n"},
+	} {
+		out.Reset()
+		errOut.Reset()
+		code := run([]string{"cp", "-t", "lab", c.src, c.dst}, &out, &errOut)
+		if code != 5 || !strings.HasSuffix(out.String(), c.want) {
+			t.Errorf("exit %d, out %q, err %q", code, out.String(), errOut.String())
+		}
+	}
 	out.Reset()
 	if code := run([]string{"cp", "-t", "lab", "--", "-edge:/tmp/x", "."}, &out, &errOut); code != 5 ||
 		!strings.HasSuffix(out.String(), " -- lab.-edge:/tmp/x .\n") {
@@ -446,6 +457,7 @@ func TestCp(t *testing.T) {
 		{[]string{"cp", "-t", "lab", "a", "web:/x"}, exitNotRun, `"web" is not a saved host`},
 		{[]string{"cp", "-t", "lab", "a", "u@192.0.2.9:/x"}, exitNotRun, "not a saved host"},
 		{[]string{"cp", "-t", "lab", "web1:/a", "db1:/b"}, exitNotRun, "one remote host per copy"},
+		{[]string{"cp", "-t", "lab", "web1:/a", "db1:/b\nc", "."}, exitNotRun, "one remote host per copy"},
 	} {
 		errOut.Reset()
 		if code := run(c.args, &out, &errOut); code != c.code || !strings.Contains(errOut.String(), c.err) {

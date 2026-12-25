@@ -29,6 +29,7 @@ history.
 - Run hosts in preview order with `sx run -P 1`.
 - Correct the keyboard guide for Ctrl+Y, help during search and the tenant tab.
 - Cancel the split picker when its destination tab closes.
+- Recognize remote paths containing newlines in `sx cp` and apply the copy policy to them.
 - Select the first match when reattaching with `sx -f` even if another row was selected.
 - Keep carriage returns outside CRLF in group output, including at the `sx run -M` limit.
 - Keep Enter from submitting a filter as an address when reattaching with `-f` or an unknown host name.
