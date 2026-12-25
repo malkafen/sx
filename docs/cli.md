@@ -42,7 +42,13 @@ short options, for example `-vp 2222` or `-vJgate`. As in OpenSSH, the first
 `-l` and the first `-p` win if repeated. Use `-J` only once.
 SSH options go after the target; sx options such as `-n` go before it.
 
-Without `-t`, sx uses the last tenant (first start: global). An empty or blank tenant, such as
+Without `-t`, sx uses the last tenant saved in `config.yaml`. If the file or its `current`
+key is absent, sx uses `global`. If sx cannot read the file, parse it or find a valid
+tenant named by `current`, `sx run` (including `--dry-run`), `sx cp`, `sx -l` and
+`sx target -- command` exit 2. Use `-t lab` to choose a tenant explicitly.
+The TUI still falls back to `global`.
+
+An empty or blank tenant, such as
 `-t ''` or `--tenant=`, is a usage error in every mode, including `sx -l`, `sx run` and `sx cp`.
 A `-t` after the target is the ssh option.
 
@@ -222,6 +228,7 @@ groups. Summaries only report counts and names.
 A run-wide preparation failure still exits 2 (3 for `policy_denied`) with empty stdout. The last
 stderr line is a JSON object containing `exit`, `error`, `error_kind` and
 `stage`. Warnings may precede it. Usage errors (64) stay in plain text.
+Tenant selection failures use `tenant_error` or `tenant_not_found`, including with `sx -l --json`.
 A command that itself exits 2 or 124 has `remote_exit` in its result.
 
 OpenSSH and remote commands share stderr and can both exit 255, so exit 255

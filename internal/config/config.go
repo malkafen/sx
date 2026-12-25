@@ -483,26 +483,61 @@ func loadGlobal() global {
 // writers must not save over it then, or the user's settings are lost.
 func readGlobal() (global, error) {
 	var g global
+	err := readGlobalInto(&g)
+	return g, err
+}
+
+func readGlobalInto(dst any) error {
 	b, err := os.ReadFile(paths.GlobalConfig())
 	if errors.Is(err, os.ErrNotExist) {
-		return g, nil
-	}
-	if err == nil {
-		err = yaml.Unmarshal(b, &g)
+		if _, statErr := os.Lstat(paths.GlobalConfig()); errors.Is(statErr, os.ErrNotExist) {
+			return nil
+		}
 	}
 	if err != nil {
-		return g, fmt.Errorf("%s: %w", paths.GlobalConfig(), err)
+		return err
 	}
-	return g, nil
+	if err := yaml.Unmarshal(b, dst); err != nil {
+		return fmt.Errorf("%s: %w", paths.GlobalConfig(), err)
+	}
+	return nil
 }
 
-// GlobalConfigError reports an unreadable or malformed global configuration.
-func GlobalConfigError() error {
-	_, err := readGlobal()
-	return err
+// RecordedTenant returns the saved tenant or global if current is absent.
+// An error with a nonempty name is a warning about other settings.
+func RecordedTenant() (string, error) {
+	var doc yaml.Node
+	if err := readGlobalInto(&doc); err != nil {
+		return "", err
+	}
+	// Decode current separately so an unrelated type error cannot hide it.
+	// An absent key keeps the default, while an explicit null clears the pointer.
+	fallback := DefaultTenant
+	choice := struct {
+		Current *string `yaml:"current"`
+	}{&fallback}
+	if err := doc.Decode(&choice); err != nil {
+		if e, ok := err.(*yaml.TypeError); ok && len(e.Errors) > 0 {
+			err = errors.New(e.Errors[0])
+		}
+		return "", fmt.Errorf("%s: current: %w", paths.GlobalConfig(), err)
+	}
+	if choice.Current == nil {
+		return "", fmt.Errorf("%s: current cannot be null", paths.GlobalConfig())
+	}
+	if ValidateTenant(*choice.Current) != nil {
+		if len(*choice.Current) > 32 {
+			return "", fmt.Errorf("%s: current exceeds 32 bytes", paths.GlobalConfig())
+		}
+		return "", fmt.Errorf("%s: invalid current tenant %q", paths.GlobalConfig(), *choice.Current)
+	}
+	if err := doc.Decode(&global{}); err != nil {
+		return *choice.Current, fmt.Errorf("%s: %w", paths.GlobalConfig(), err)
+	}
+	return *choice.Current, nil
 }
 
-// CurrentTenant resolves flag > last used tenant (config.yaml) > global.
+// CurrentTenant resolves the TUI tenant: flag > last used tenant (config.yaml) > global.
 // A last used tenant that no longer exists falls back to global.
 func CurrentTenant(flag string) string {
 	if flag != "" {
@@ -674,13 +709,18 @@ func EnsureTenant(t string) error {
 	if t == DefaultTenant {
 		return CreateTenant(t)
 	}
-	return fmt.Errorf("tenant %q: %w", t, ErrNotFound)
+	return fmt.Errorf("tenant %q %w", t, ErrNotFound)
 }
 
 // MigrateDefault renames the tenant "default" of sx <= 0.2 to "global" if
 // "global" does not exist yet. It reports whether anything was renamed.
 func MigrateDefault() (bool, error) {
 	if !TenantExists(legacyDefaultTenant) || TenantExists(DefaultTenant) {
+		return false, nil
+	}
+	// A type error in another setting prevents saving the new name. Keep
+	// the recorded tenant reachable until config.yaml can be updated.
+	if g, err := readGlobal(); err != nil && g.Current == legacyDefaultTenant {
 		return false, nil
 	}
 	if err := os.Rename(paths.TenantDir(legacyDefaultTenant), paths.TenantDir(DefaultTenant)); err != nil {
