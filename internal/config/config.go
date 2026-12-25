@@ -62,7 +62,41 @@ type HostsFile struct {
 }
 
 // Alias is the ssh_config alias for a host in tenant t.
-func Alias(t, name string) string { return t + "." + name }
+func Alias(t, name string) string {
+	alias := t + "." + name
+	if NumericAlias(alias) {
+		return "_" + alias // Tenant names cannot start with an underscore.
+	}
+	return alias
+}
+
+// NumericAlias reserves digits and dots and IPv4 addresses with hexadecimal parts.
+func NumericAlias(name string) bool {
+	if !strings.ContainsAny(name, "xX") {
+		return strings.Trim(name, "0123456789.") == ""
+	}
+	// getaddrinfo accepts inet_aton notation. The last part fills the remaining bytes.
+	parts := strings.Split(name, ".")
+	if len(parts) > 4 {
+		return false
+	}
+	for i, part := range parts {
+		bits := 8
+		if i == len(parts)-1 {
+			bits = 32 - 8*i
+		}
+		base := 10
+		if strings.HasPrefix(part, "0x") || strings.HasPrefix(part, "0X") {
+			base, part = 16, part[2:]
+		} else if strings.HasPrefix(part, "0") {
+			base = 8
+		}
+		if _, err := strconv.ParseUint(part, base, bits); err != nil {
+			return false
+		}
+	}
+	return true
+}
 
 // IsPassword reports password authentication.
 func (h *Host) IsPassword() bool { return h.Auth == "password" }

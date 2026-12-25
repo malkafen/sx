@@ -1,6 +1,6 @@
 # ~/.config/sx/tenants/<tenant>/hosts.yaml - hosts of one tenant, no
 # secrets (passwords live in the vault). sx regenerates ssh_config from it
-# at start and before every connection; aliases are <tenant>.<name>.
+# at start and before every connection. See sx -l --json for SSH aliases.
 version: 1
 defaults:
   user: user

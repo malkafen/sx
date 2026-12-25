@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net/netip"
 	"os"
 	"path/filepath"
 	"sort"
@@ -80,7 +79,7 @@ func rootedPaths(args []string) bool {
 
 // Generate renders ssh_config for all tenants. Short aliases are added only for
 // names that are unique across tenants, do not match a qualified alias and are
-// not IP addresses.
+// not numeric addresses.
 func Generate(all map[string]*config.HostsFile) []byte {
 	return generate(all, shortAliases(all))
 }
@@ -96,7 +95,7 @@ func shortAliases(all map[string]*config.HostsFile) map[string]bool {
 	short := map[string]bool{}
 	for _, f := range all {
 		for _, h := range f.Hosts {
-			if _, err := netip.ParseAddr(h.Name); err != nil && count[h.Name] == 1 {
+			if count[h.Name] == 1 && !config.NumericAlias(h.Name) {
 				short[h.Name] = true
 			}
 		}

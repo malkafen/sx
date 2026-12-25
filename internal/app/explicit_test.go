@@ -174,6 +174,49 @@ func TestExplicitAddressIgnoresOtherTenants(t *testing.T) {
 	})
 }
 
+func TestNumericAliasRoutes(t *testing.T) {
+	setup(t)
+	resolvingSSH(t)
+	if err := config.SaveHosts("10", &config.HostsFile{Hosts: []config.Host{
+		{Name: "0.2.11", Host: "192.0.2.99", User: "user", Port: 2222},
+		{Name: "gate", Host: "192.0.2.1", User: "user"},
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	for _, userConfig := range []string{"", "Include " + paths.GeneratedSSHConfig() + "\n"} {
+		writeFile(t, paths.UserSSHConfig(), userConfig)
+		for _, tc := range []struct{ target, jump, host string }{
+			{"user@10.0.2.11", "gate", "10.0.2.11"},
+			{"0.2.11", "gate", "192.0.2.99"},
+			{"user@10.0.2.11", "0.2.11", "10.0.2.11"},
+			{"0.2.11", "user@10.0.2.11", "192.0.2.99"},
+		} {
+			r := Request{Tenant: "10", Target: tc.target, Args: []string{"-J", tc.jump, "--", "hostname"}}
+			routes, err := Preview(r, Selection{}, false)
+			if err != nil {
+				t.Fatal(err)
+			}
+			route := routes[0]
+			got := resolve(t, r)
+			if route.Host != tc.host || got["hostname"] != route.Host || got["port"] != fmt.Sprint(route.Port) {
+				t.Errorf("%s -J %s: ssh resolves %s:%s, preview %+v", tc.target, tc.jump, got["hostname"], got["port"], route)
+			}
+			s, err := Prepare(r)
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, hop, _, err := config.ParseAddress(got["proxyjump"])
+			if err != nil || len(route.Jumps) != 1 {
+				t.Fatalf("ssh jump %q, preview %+v", got["proxyjump"], route)
+			}
+			jump := route.Jumps[0]
+			if addr := hopAddress(t, s, hop); addr != fmt.Sprintf("%s:%d", jump.Host, jump.Port) {
+				t.Errorf("%s -J %s: ssh jumps via %s, preview %+v", tc.target, tc.jump, addr, jump)
+			}
+		}
+	}
+}
+
 func TestExplicitJumpIgnoresShortAlias(t *testing.T) {
 	setup(t)
 	resolvingSSH(t)

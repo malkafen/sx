@@ -120,6 +120,28 @@ func TestGenerateReservesTenantAliases(t *testing.T) {
 	}
 }
 
+func TestGenerateNumericAliases(t *testing.T) {
+	out := string(Generate(map[string]*config.HostsFile{
+		"10": {Hosts: []config.Host{
+			{Name: "523", Host: "192.0.2.1"},
+			{Name: "web", Host: "192.0.2.2", Jump: "523"},
+		}},
+		"lab": {Hosts: []config.Host{
+			{Name: "_10.523", Host: "192.0.2.3"},
+			{Name: "10.523", Host: "192.0.2.4"},
+			{Name: "0xa.523", Host: "192.0.2.5"},
+		}},
+	}))
+	for _, want := range []string{
+		"Host _10.523\n", "ProxyJump _10.523\n",
+		"Host lab._10.523\n", "Host lab.10.523\n", "Host lab.0xa.523\n",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %q in\n%s", want, out)
+		}
+	}
+}
+
 func TestParse(t *testing.T) {
 	in := `Host *
   User global

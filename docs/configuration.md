@@ -59,9 +59,16 @@ the TUI also drops its aliases.
 If sx cannot update `ssh_config`, listing exits 2 without printing hosts. If the tenant
 also failed to load, sx reports the tenant error. `sx run --dry-run` leaves the generated
 file untouched.
-The generated alias `lab.web` always refers to `web` in tenant `lab` when that host
-exists. A short alias is available only if it is unique across tenants, does
-not match a qualified alias and is not an IP address. For a host named `lab.web` in
+
+The SSH alias is normally `tenant.name`. If that would contain only digits and dots
+or spell an IPv4 address with hexadecimal parts, sx adds a leading `_`. For example,
+use `ssh _10.0.2.11` for host `0.2.11` in tenant `10`. This leaves `ssh 10.0.2.11`
+free to reach the address. The same rule covers forms such as `10.523` and
+`0xa.0.2.11`. Use the saved name as usual in sx, for example `sx -t 10 0.2.11`.
+You can find the SSH alias in [`sx -l --json`](cli.md#listing-hosts).
+
+A short alias is available only if it is unique across tenants, does
+not match a qualified alias and is not numeric by the same rule. For a host named `lab.web` in
 tenant `ops`, use `ssh ops.lab.web`. For a host named `192.0.2.10` in `lab`, use
 `ssh lab.192.0.2.10`.
 An address given to sx, such as `user@db.example`, or an address after `-J` never

@@ -499,9 +499,10 @@ Use [the config validators](internal/config/config.go) for tenant and host names
   `~/.local/state/sx/default` are renamed to `global` and `current` is updated. After that
   `default` is an ordinary name. Defer the rename if an invalid setting prevents saving
   a change from `current: default`.
-- Reserve qualified SSH aliases before offering short names. A short name must
-  be unique across tenants, must not collide with a qualified alias and must not be
-  an IP address.
+- Prefix numeric `tenant.name` aliases with `_`, which cannot start a tenant name.
+  Reserve all qualified aliases before offering unique short names. Exclude
+  numeric short names too. OpenSSH can read abbreviated and hexadecimal IPv4
+  addresses as well as dotted decimal.
 
 ## Connection presets
 
