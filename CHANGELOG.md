@@ -66,6 +66,7 @@ history.
 - Clear `connection lost` from the tab bar and the host list after 3.5 seconds. The pane keeps it until closed or reconnected.
 - Abort the remaining batch when Esc or no closes a connecting `PromptConfirm`, as for other SSH prompt kinds.
 - Separate truncation diagnostics from stderr payload in `sx run -M`, including `--script` and compact modes.
+- Allow Esc to close overlays and Ctrl+Q to quit even while the host list asks to enlarge a tiny window.
 
 ## [0.49.0] - 2026-12-20
 
