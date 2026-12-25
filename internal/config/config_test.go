@@ -13,6 +13,26 @@ import (
 	"github.com/malkafen/sx/internal/paths"
 )
 
+func TestNumericAlias(t *testing.T) {
+	for _, tc := range []struct{ tenant, name, want string }{
+		{"10", "0.2.11", "_10.0.2.11"},
+		{"10", "2.11", "_10.2.11"},
+		{"10", "523", "_10.523"},
+		{"10", "001.002.003", "_10.001.002.003"},
+		{"10", "999.1.2.3", "_10.999.1.2.3"},
+		{"0xa", "0.2.11", "_0xa.0.2.11"},
+		{"10", "0X20B", "_10.0X20B"},
+		{"10", "0x1000000", "10.0x1000000"},
+		{"10", "0x1.web", "10.0x1.web"},
+		{"10", "gate", "10.gate"},
+		{"lab", "0.2.11", "lab.0.2.11"},
+	} {
+		if got := Alias(tc.tenant, tc.name); got != tc.want {
+			t.Errorf("Alias(%q, %q) = %q, want %q", tc.tenant, tc.name, got, tc.want)
+		}
+	}
+}
+
 func TestHostValidate(t *testing.T) {
 	ok := Host{Name: "web1", Host: "10.0.0.1", User: "deploy", Options: map[string]string{"ServerAliveInterval": "30"}}
 	if err := ok.Validate(); err != nil {
