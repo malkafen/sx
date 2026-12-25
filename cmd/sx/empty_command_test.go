@@ -57,6 +57,7 @@ func TestBlankCommandRejected(t *testing.T) {
 		{[]string{"run", "-t", "lab", "--hosts", "web1,web2", "--", "", " "}, empty},
 		{[]string{"run", "-t", "lab", "--regex", "web.", "--", "\t"}, empty},
 		{[]string{"run", "-t", "lab", "-g", "web", "--"}, needed},
+		{[]string{"run", "-t", "lab", "-g", "web", "--", "--", " "}, empty},
 		{[]string{"run", "-t", "lab", "--dry-run", "web1", "--", ""}, empty},
 		{[]string{"run", "-t", "lab", "--dry-run", "--json", "-g", "web", "--", " "}, empty},
 		{[]string{"-t", "lab", "web1", "--", ""}, empty},
@@ -81,6 +82,9 @@ func TestBlankCommandRejected(t *testing.T) {
 	}{
 		{[]string{"run", "-t", "lab", "web1", "--", "printf", "%s", ""}, "on lab.web1: printf %s \n"},
 		{[]string{"run", "-t", "lab", "-g", "web", "--", "echo", ""}, "web2 | on lab.web2: echo \n"},
+		{[]string{"run", "-t", "lab", "web1", "--", "--", "echo", "ok"}, "on lab.web1: -- echo ok\n"},
+		{[]string{"run", "-t", "lab", "-g", "web", "--", "--", "echo", "ok"}, "web1 | on lab.web1: -- echo ok\n"},
+		{[]string{"run", "-t", "lab", "--hosts", "web1", "--", "--", "echo", "ok"}, "web1 | on lab.web1: -- echo ok\n"},
 		{[]string{"-t", "lab", "web1", "--", "", "true"}, "on lab.web1:  true\n"},
 	} {
 		var out, errOut bytes.Buffer

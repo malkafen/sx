@@ -33,6 +33,7 @@ history.
 - Keep Enter from submitting a filter as an address when reattaching with `-f` or an unknown host name.
 - Generate a valid `LocalForward` so OpenSSH can read all aliases in the example configuration.
 - Accept `--` before a single saved host name starting with a hyphen in `sx run --script -`.
+- Keep a leading `--` in the remote command for `sx run` selections and policy checks.
 - Match OpenSSH login, port and jump selection for combined or repeated options in previews and connections.
 - Keep all bytes that fit `sx run -M` when malformed UTF-8 follows the limit.
 - Preserve the destination of `RemoteForward` in the generated SSH configuration.

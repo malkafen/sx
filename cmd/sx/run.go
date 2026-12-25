@@ -512,16 +512,17 @@ func (o *runOptions) validateCommand(sep, filtered bool) string {
 			return "-g goes without a target"
 		}
 		o.command = o.rest
-		if len(o.command) > 0 && o.command[0] == "--" {
-			o.command = o.command[1:]
-		}
 	} else if len(o.rest) > 0 && hasCommand(o.rest[1:]) {
 		o.command = o.rest[1:]
 	}
-	if len(o.command) == 0 {
+	remote := o.command
+	// A second -- alone is still a missing command, but belongs to ssh otherwise.
+	if o.sel.Active() && len(remote) > 0 && remote[0] == "--" {
+		remote = remote[1:]
+	}
+	if len(remote) == 0 {
 		return "a command is needed after --"
 	}
-	remote := o.command
 	if !o.sel.Active() {
 		var opts []string
 		opts, remote = runner.SplitSSHArgs(o.rest[1:])

@@ -98,7 +98,9 @@ with a quoted here-document delimiter.
 - The target resolves as above. An empty target (such as an empty `"$HOST"` argument)
   or a missing name stops the command with exit code 2.
 - Both `sx` and `sx run` reject a blank command or a trailing `--` with exit 64.
-  This includes selections and previews. An empty command could let a remote
+  In a selection, a second `--` needs a nonblank command after it and is passed
+  along as its first word. This also applies to policy checks and previews.
+  An empty command could let a remote
   login shell execute stdin. sx accepts empty arguments locally in a nonempty command.
   Use `sx web1` without `--` for an interactive session.
 - With a terminal ssh questions (host key, password) and the master password are asked in
