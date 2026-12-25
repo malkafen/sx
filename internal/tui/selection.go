@@ -87,6 +87,10 @@ func (m *model) dragStep(tick bool) tea.Cmd {
 		return nil
 	}
 	p.scr.selTo(row, col)
+	return m.nextDragTick(tick)
+}
+
+func (m *model) nextDragTick(tick bool) tea.Cmd {
 	if m.ticking && !tick {
 		return nil
 	}

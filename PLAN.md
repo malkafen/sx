@@ -610,7 +610,8 @@ internal/tui        tui.go for model, event loop and key dispatch
                     search.go, menus.go, passwords.go, help.go and view.go for the host list
                     tabs.go and taborder.go for tabs, tabbar.go and tabmenu.go for showing them
                     open.go and sessions.go for the life of a pane, prefix.go for prefix commands
-                    panes.go for layout and mouse
+                    panes.go, panetree.go and paneresize.go for pane layout, panerender.go for drawing
+                    mouse.go and selection.go for the mouse
                     term.go and hist.go for terminal emulation and scrollback
                     conn.go for login, guests.go for guest panes, form.go and overlay.go for windows
                     share.go, share_screen.go, restore.go and stats.go for session services
