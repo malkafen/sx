@@ -482,6 +482,11 @@ func (o *runOptions) validate(args []string) string {
 	if o.conflictingDryRun {
 		return "conflicting --dry-run values"
 	}
+	for i := range len(args) - 1 {
+		if args[i] == "--exclude" && args[i+1] == "--" {
+			return "use --exclude=-- for a literal group"
+		}
+	}
 	// flag can consume a standalone --dry-run as another option's value.
 	// Only inspect the parsed prefix, leaving SSH and remote arguments alone.
 	for _, arg := range args[:len(args)-len(o.rest)] {
