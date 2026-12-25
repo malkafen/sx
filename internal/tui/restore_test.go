@@ -293,6 +293,36 @@ func TestRestoreOpenQueueAcceptsRequestsDuringConfirmation(t *testing.T) {
 	}
 }
 
+func TestOpenRequestQueuesDuringOverlay(t *testing.T) {
+	setup(t, "lab")
+	m := New(Options{Tenant: "lab"}).(*model)
+	m.ov = &text{ttl: "help"}
+	m.openRequest(Options{Filter: "web"})
+	if len(m.opens) != 1 || m.filter.Value() != "" || m.status != "" {
+		t.Fatalf("queued %d filter %q status %q", len(m.opens), m.filter.Value(), m.status)
+	}
+	m.Update(digitKey("q"))
+	if len(m.opens) != 0 || m.filter.Value() != "web" {
+		t.Fatalf("after close queued %d filter %q", len(m.opens), m.filter.Value())
+	}
+}
+
+func TestOpenRequestQueuesDuringConnect(t *testing.T) {
+	setup(t, "lab")
+	m := New(Options{Tenant: "lab"}).(*model)
+	c := &connecting{label: "web", asked: map[string]bool{}}
+	m.conn, m.ov = c, c
+	m.openRequest(Options{Filter: "db"})
+	if len(m.opens) != 1 || m.filter.Value() != "" {
+		t.Fatalf("queued %d filter %q", len(m.opens), m.filter.Value())
+	}
+	m.endConn(c)
+	m.Update(applyMsg(func(*model) tea.Cmd { return nil }))
+	if len(m.opens) != 0 || m.filter.Value() != "db" {
+		t.Fatalf("after connect queued %d filter %q", len(m.opens), m.filter.Value())
+	}
+}
+
 func TestReconnectDeletedHost(t *testing.T) {
 	setup(t, "lab")
 	const name = "lost.example.com"
