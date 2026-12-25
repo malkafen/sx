@@ -113,9 +113,15 @@ func runCommand(t, preset, target string, args []string, timeout time.Duration, 
 // vaultPasswords returns the stored passwords of hosts of tenant t, with
 // the master password from SX_MASTER, else asked on the terminal.
 func vaultPasswords(t string, hosts []string, interactive bool) (map[string]string, error) {
+	return readPasswords(hosts, interactive, func(master string) (map[string]string, error) {
+		return app.Passwords(t, master, hosts)
+	})
+}
+
+func readPasswords(hosts []string, interactive bool, load func(string) (map[string]string, error)) (map[string]string, error) {
 	switch {
 	case masterEnv != "":
-		pw, err := app.Passwords(t, masterEnv, hosts)
+		pw, err := load(masterEnv)
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", MasterEnv, err)
 		}
@@ -123,10 +129,7 @@ func vaultPasswords(t string, hosts []string, interactive bool) (map[string]stri
 	case !interactive:
 		return nil, fmt.Errorf("%s needs the master password of the vault: run sx in a terminal or set %s", strings.Join(hosts, ", "), MasterEnv)
 	}
-	return askPasswords(t, hosts)
-}
 
-func askPasswords(t string, hosts []string) (map[string]string, error) {
 	tty, err := os.OpenFile("/dev/tty", os.O_RDWR, 0)
 	if err != nil {
 		return nil, err
@@ -139,7 +142,7 @@ func askPasswords(t string, hosts []string) (map[string]string, error) {
 		if err != nil {
 			return nil, err
 		}
-		pw, err := app.Passwords(t, string(b), hosts)
+		pw, err := load(string(b))
 		if err == nil {
 			return pw, nil
 		}

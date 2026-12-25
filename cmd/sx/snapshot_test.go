@@ -206,3 +206,122 @@ func TestSnapshotWithSpaces(t *testing.T) {
 		t.Errorf("snapshot cleanup: %v", err)
 	}
 }
+
+func setupCopy(t *testing.T, ssh, scp string) {
+	t.Helper()
+	snapshotSetup(t, ssh)
+	old := app.SCPProg
+	app.SCPProg = filepath.Join(paths.Home(), "scp")
+	t.Cleanup(func() { app.SCPProg = old })
+	if err := os.WriteFile(app.SCPProg, []byte(scp), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	saveRoute(t, "192.0.2.1", "192.0.2.12")
+}
+
+func TestCopyKeepsConfiguration(t *testing.T) {
+	if os.Getenv("SX_TEST_COPY_SYNC") == "1" {
+		saveRoute(t, "203.0.113.1", "203.0.113.99")
+		return
+	}
+	t.Setenv("SX_TEST_BIN", os.Args[0])
+	ssh, err := exec.LookPath("ssh")
+	if err != nil {
+		t.Skip("OpenSSH unavailable")
+	}
+	if out, err := exec.Command(ssh, "-G", "-F", "/dev/null", "lab.web2").CombinedOutput(); err != nil {
+		if bytes.Contains(out, []byte("No user exists for uid")) {
+			t.Skip("no local user for ssh")
+		}
+		t.Fatalf("ssh -G: %v %s", err, out)
+	}
+	t.Setenv("REAL_SSH", ssh)
+	for _, mode := range []string{"generated", "include"} {
+		t.Run(mode, func(t *testing.T) {
+			setupCopy(t, `#!/bin/sh
+[ "$1" = -G ] && [ "$2" = -F ] && echo "$3" > "$HOME/probe"
+`, `#!/bin/sh
+set -eu
+cfg="$HOME/.ssh/config"
+if [ "$1" = -F ]; then cfg=$2; fi
+route() {
+	"$REAL_SSH" -G -F "$cfg" lab.web2 | grep -E '^(hostname|proxyjump|port) '
+	"$REAL_SSH" -G -F "$cfg" lab.gateway | sed -n 's/^hostname /gateway /p'
+}
+route
+SX_TEST_COPY_SYNC=1 "$SX_TEST_BIN" -test.run=^TestCopyKeepsConfiguration$ >/dev/null
+route
+[ "$(cat "$HOME/probe")" = "$cfg" ]
+`)
+			user, port := "Host *\n  Port 2222\n", "22"
+			if mode == "include" {
+				user = "Include " + paths.GeneratedSSHConfig() + "\n" + user
+				port = "2222"
+			}
+			if err := os.MkdirAll(filepath.Dir(paths.UserSSHConfig()), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(paths.UserSSHConfig(), []byte(user), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			var out, stderr bytes.Buffer
+			code := run(strings.Fields("cp -t lab web2:/first web2:/second ."), &out, &stderr)
+			if code != 0 {
+				t.Errorf("exit %d: %s", code, stderr.String())
+			}
+			for _, want := range []string{"hostname 192.0.2.12", "proxyjump lab.gateway", "gateway 192.0.2.1", "port " + port} {
+				if strings.Count(out.String(), want+"\n") != 2 {
+					t.Errorf("want %q twice in\n%s", want, out.String())
+				}
+			}
+			if left := snapshotFiles(t); len(left) != 0 {
+				t.Errorf("snapshot left: %v", left)
+			}
+		})
+	}
+}
+
+func TestCopySnapshotCleanup(t *testing.T) {
+	setupCopy(t, `#!/bin/sh
+if [ "$STAGE" = probe ]; then
+	[ "$2" = -F ] && [ -f "$3" ] || exit 9
+	kill -TERM "$PPID"
+	exec sleep 30
+fi
+`, `#!/bin/sh
+[ "$1" = -F ] && [ -f "$2" ] && [ -S "$SX_ASKPASS_SOCK" ] || exit 9
+[ "$2" != "$LIVE" ] || exit 9
+echo started
+case "$STAGE" in
+	ok) exit 0 ;;
+	fail) exit 7 ;;
+	probe) exit 8 ;;
+	*) kill -"$STAGE" "$PPID"; exec sleep 30 ;;
+esac
+`)
+	t.Setenv("LIVE", paths.GeneratedSSHConfig())
+	for _, tc := range []struct {
+		stage string
+		want  int
+	}{
+		{"ok", 0}, {"fail", 7}, {"probe", exitNotRun}, {"INT", 130}, {"TERM", 143}, {"HUP", 129},
+	} {
+		t.Run(tc.stage, func(t *testing.T) {
+			t.Setenv("STAGE", tc.stage)
+			var out, stderr bytes.Buffer
+			code := run(strings.Fields("cp -t lab web2:/file ."), &out, &stderr)
+			if code != tc.want || (out.Len() == 0) != (tc.stage == "probe") {
+				t.Errorf("exit %d, stdout %q stderr %q", code, out.String(), stderr.String())
+			}
+			entries, err := os.ReadDir(paths.RuntimeDir())
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, e := range entries {
+				if strings.HasPrefix(e.Name(), "ssh-config-") || strings.HasPrefix(e.Name(), "askpass-") {
+					t.Errorf("left %s", e.Name())
+				}
+			}
+		})
+	}
+}

@@ -320,6 +320,11 @@ sx cp -r db1:/var/log/nginx ./logs     # download a directory
 sx cp -t lab a.conf b.conf web1:/etc/  # several sources
 ```
 
+All files in one copy use the same saved address and jump hosts, even if another
+sx process refreshes the aliases between files. As with group runs, sx takes a
+private snapshot of the aliases and, if it includes them directly, `~/.ssh/config`.
+Other included files and a custom `ProxyCommand` can still use live settings.
+
 One remote host per copy; a local path with a colon is written `./a:b`. `-r` copies
 directories, `-p` keeps times and modes. The exit code is scp's, 2 when sx could not run it,
 3 when the [command policy](configuration.md#command-policy) forbids the copy.

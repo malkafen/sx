@@ -29,6 +29,19 @@ func Passwords(t, master string, hosts []string) (map[string]string, error) {
 	if err != nil {
 		return nil, err
 	}
+	return boundPasswords(d, f, t, hosts), nil
+}
+
+// Passwords returns vault passwords bound to the copy's destination and jumps.
+func (s *CopySession) Passwords(master string) (map[string]string, error) {
+	d, err := vault.Open(master)
+	if err != nil {
+		return nil, err
+	}
+	return boundPasswords(d, s.hosts, s.req.Tenant, s.PasswordHosts()), nil
+}
+
+func boundPasswords(d *vault.Data, f *config.HostsFile, t string, hosts []string) map[string]string {
 	out := map[string]string{}
 	for _, name := range hosts {
 		raw := f.Find(name)
@@ -46,7 +59,7 @@ func Passwords(t, master string, hosts []string) (map[string]string, error) {
 			out[name] = pw
 		}
 	}
-	return out, nil
+	return out
 }
 
 // HasPassword reports whether host of tenant t has a stored password.

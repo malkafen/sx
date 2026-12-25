@@ -121,7 +121,9 @@ and [copying files](docs/cli.md#copying-files) for SCP operands.
   an untrusted hint from the first 4 KiB of unfiltered stderr. Keep run-wide
   errors off stdout for [machine readers](docs/cli.md#machine-readable-failures).
 - For SCP, resolve saved hosts through the generated aliases and put the operands
-  after `--`. Use the same askpass path as SSH.
+  after `--`. Use one loaded inventory for the route, policy and vault bindings.
+  After the master prompt, install signal handling and create the same private
+  snapshot as for group runs. Keep it for all `ssh -G` probes and until scp exits.
 
 ## TUI
 

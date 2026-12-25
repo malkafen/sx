@@ -13,6 +13,7 @@ const cpUsage = `usage: sx cp [-t tenant] [--preset name] [-r] [-p] source... ta
 
 Copies with scp between here and one saved host, written name:path.
 Use the exact saved name. Jumps, keys and vault passwords work as for ssh.
+All files use the same saved address and jump hosts throughout the copy.
 
       --preset <name>  use a connection preset of this tenant
   -t, --tenant <t>   tenant (default: last used, else global)
@@ -85,7 +86,7 @@ func cpSub(args []string, stdout, stderr io.Writer) int {
 	if host == "" {
 		return usageErr("no remote path: write it as host:path")
 	}
-	s, err := app.Prepare(app.Request{Tenant: t, Preset: preset, Target: host, SavedOnly: true})
+	s, err := app.PrepareCopy(t, preset, host)
 	if err != nil {
 		return fail(err)
 	}
@@ -95,11 +96,9 @@ func cpSub(args []string, stdout, stderr io.Writer) int {
 		}
 	}
 	interactive := stdinTerminal()
+	var pw map[string]string
 	if s.NeedsVault() {
-		pw, err := vaultPasswords(t, s.PasswordHosts(), interactive)
-		if err == nil {
-			err = s.UsePasswords(pw)
-		}
+		pw, err = readPasswords(s.PasswordHosts(), interactive, s.Passwords)
 		if err != nil {
 			return fail(err)
 		}
@@ -115,7 +114,7 @@ func cpSub(args []string, stdout, stderr io.Writer) int {
 		ops[r.i] = s.RemotePath(r.path)
 	}
 	scpArgs = append(append(scpArgs, "--"), ops...)
-	code, err = s.Copy(scpArgs, stdout, stderr, interactive)
+	code, err = s.Copy(scpArgs, pw, stdout, stderr, interactive)
 	if err != nil {
 		return fail(err)
 	}
