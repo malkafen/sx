@@ -1,9 +1,7 @@
 package tui
 
 import (
-	"encoding/base64"
 	"io"
-	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -75,109 +73,29 @@ func newScreen(w, h int) *screen {
 	s.wrapped, s.altWrap = make(map[int]int), make(map[int]int)
 	s.scan.SetParamsSize(1)
 	s.scan.SetDataSize(1)
-	s.vt.SetCallbacks(vt.Callbacks{
-		AltScreen: func(on bool) {
-			clear(s.altWrap)
-			for _, src := range s.shared {
-				src.switchScreen(on)
-			}
-		},
-		EnableMode:  func(m ansi.Mode) { s.mouse[m] = true },
-		DisableMode: func(m ansi.Mode) { delete(s.mouse, m) },
-	})
-	s.vt.SetScrollbackSize(histMax)
-	s.vt.RegisterOscHandler(52, func(data []byte) bool {
-		if !s.osc52 {
-			return true
-		}
-		parts := strings.SplitN(string(data), ";", 3)
-		if len(parts) != 3 || parts[0] != "52" || parts[2] == "" || len(parts[2]) > base64.StdEncoding.EncodedLen(1<<20) {
-			return true
-		}
-		for _, c := range parts[1] {
-			if !strings.ContainsRune("cpsq01234567", c) {
-				return true
-			}
-		}
-		payload := parts[2] + strings.Repeat("=", (4-len(parts[2])%4)%4)
-		b, err := base64.StdEncoding.Strict().DecodeString(payload)
-		if err == nil && len(b) > 0 && len(b) <= 1<<20 {
-			s.clipboard, s.clipAt = string(b), clipSeq.Add(1)
-		}
-		return true
-	})
-	s.vt.RegisterCsiHandler(ansi.Command(0, 0, 'J'), func(params ansi.Params) bool {
-		if n, _, ok := params.Param(0, 0); ok && (n == 2 || n == 3) {
-			s.clearWraps(n)
-		}
-		return false // the emulator clears the screen
-	})
-	s.vt.RegisterCsiHandler('K', func(ansi.Params) bool {
-		line := s.added + s.vt.ScrollbackLen() + s.vt.CursorPosition().Y
-		if s.vt.IsAltScreen() {
-			delete(s.altWrap, line)
-		} else {
-			delete(s.wrapped, line)
-		}
-		return false
-	})
-	s.vt.RegisterCsiHandler('r', func(params ansi.Params) bool {
-		top, _, _ := params.Param(0, 1)
-		bottom, _, _ := params.Param(1, s.vt.Height())
-		top = max(1, top)
-		if bottom < 1 || bottom > s.vt.Height() {
-			bottom = s.vt.Height()
-		}
-		if top < bottom {
-			s.activeShareMargins().vertical = top != 1 || bottom != s.vt.Height()
-		}
-		return false
-	})
-	s.vt.RegisterCsiHandler('s', func(params ansi.Params) bool {
-		if s.mouse[ansi.ModeLeftRightMargin] {
-			left, _, _ := params.Param(0, 1)
-			right, _, _ := params.Param(1, s.vt.Width())
-			left = max(1, left)
-			if right < 1 || right > s.vt.Width() {
-				right = s.vt.Width()
-			}
-			if left < right {
-				s.activeShareMargins().horizontal = left != 1 || right != s.vt.Width()
-			}
-		}
-		return false
-	})
-	s.vt.RegisterEscHandler('c', func() bool {
-		s.shareMargin = [2]shareMargins{}
-		return false
-	})
-	s.vt.RegisterCsiHandler(ansi.Command(0, ' ', 'q'), func(params ansi.Params) bool {
-		s.shape = 0
-		if n, _, ok := params.Param(0, 0); ok && n <= 6 {
-			s.shape = n
-		}
-		return false // the emulator keeps its own state too
-	})
-	go func() {
-		defer close(s.q)
-		buf := make([]byte, 4096)
-		for {
-			n, err := s.vt.Read(buf)
-			if n > 0 {
-				// never wait: the emulator writes its answers to terminal
-				// queries while holding s.mu, and a flood of them (cat of
-				// binary data) must not stop the TUI when ssh takes no input
-				select {
-				case s.q <- append([]byte(nil), buf[:n]...):
-				default:
-				}
-			}
-			if err != nil {
-				return
-			}
-		}
-	}()
+	s.registerControls()
+	go s.readInput()
 	return s
+}
+
+func (s *screen) readInput() {
+	defer close(s.q)
+	buf := make([]byte, 4096)
+	for {
+		n, err := s.vt.Read(buf)
+		if n > 0 {
+			// never wait: the emulator writes its answers to terminal
+			// queries while holding s.mu, and a flood of them (cat of
+			// binary data) must not stop the TUI when ssh takes no input
+			select {
+			case s.q <- append([]byte(nil), buf[:n]...):
+			default:
+			}
+		}
+		if err != nil {
+			return
+		}
+	}
 }
 
 // emulating lets one screen at a time parse output, as tmux does with its
