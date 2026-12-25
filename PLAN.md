@@ -606,7 +606,8 @@ internal/app        request.go and address.go for parsing a target and its ssh o
                     exec.go and copy.go for ssh and scp without the TUI, sample.go for load
                     selection.go, preview.go and policy.go for choosing hosts and command policy
                     hosts.go, tenants.go, presets.go, vault.go, lock.go and admin.go for stored data
-internal/tui        tui.go for model, event loop and key dispatch
+internal/tui        tui.go for the model, run.go for the start, update.go for the message loop
+                    listkeys.go and listactions.go for list keys, openreq.go for open requests
                     search.go, menus.go, passwords.go, help.go and view.go for the host list
                     tabs.go and taborder.go for tabs, tabbar.go and tabmenu.go for showing them
                     open.go and sessions.go for the life of a pane, prefix.go for prefix commands

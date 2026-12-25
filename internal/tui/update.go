@@ -110,25 +110,10 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.blurred = true
 		return m, nil
 	case tea.WindowSizeMsg:
-		m.w, m.h, m.sized = msg.Width, msg.Height, true
-		m.hold = nil // the held frame has the old geometry
-		m.down, m.clickAt = nil, time.Time{}
-		if m.frameTooSmall() {
-			m.prefix, m.pending = false, ""
-		}
-		w, h := m.sessionSize()
-		if m.conn != nil && m.conn.s != nil {
-			m.conn.s.Resize(h, w)
-		}
-		for _, t := range m.tabs {
-			m.resizePanes(t)
-		}
+		m.resizeWindow(msg)
 		return m, nil
 	case holdTickMsg:
-		m.holdTick = false
-		if m.hold != nil && m.hold.done(time.Now()) {
-			m.hold = nil
-		}
+		m.tickHold()
 		return m, nil
 	case openMsg:
 		return m, m.openRequest(msg.o)
@@ -137,10 +122,7 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case connEventMsg:
 		return m, m.connEvent(msg)
 	case connTickMsg:
-		if m.conn != nil && m.conn == msg.c {
-			return m, m.conn.tick()
-		}
-		return m, nil
+		return m, m.tickConnection(msg)
 	case applyMsg:
 		return m, msg(m)
 	case startMsg:
@@ -154,53 +136,106 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, m.pointer(msg)
 	case dragTickMsg:
-		if m.drag != nil && msg.gen == m.tickGen {
-			return m, m.dragStep(true)
-		}
-		return m, nil
+		return m, m.tickDrag(msg)
 	case shareReadMsg:
 		return m, tea.Batch(m.watchReads(), tea.Tick(readLit, func(time.Time) tea.Msg { return shareTickMsg{} }))
 	case shareTickMsg:
 		return m, nil
 	case copiedMsg:
-		if msg.err != nil {
-			m.setStatus("copy failed: "+msg.err.Error(), true)
-		} else {
-			status := fmt.Sprintf("copied %d characters", msg.n)
-			if msg.label != "" {
-				status += " from " + msg.label
-			}
-			m.setStatus(status, false)
-		}
+		m.copyStatus(msg)
 		return m, nil
 	case tea.KeyMsg:
-		if m.pasting != nil && (m.ov != nil || !m.prefix) && (msg.Type == tea.KeyEnter || msg.Type == tea.KeyCtrlS) {
-			return m, nil
-		}
-		m.border = nil // its release was lost
-		if m.frameTooSmall() {
-			key := qwerty(msg).String()
-			switch {
-			case m.ov != nil && (msg.Type == tea.KeyEsc || msg.Type == tea.KeyCtrlC || key == "esc" || key == "ctrl+c"):
-				return m, m.ov.update(m, msg)
-			case msg.Type == tea.KeyCtrlQ || key == "ctrl+q":
-				return m, m.quit()
-			}
-			return m, nil
-		}
-		if m.drag != nil {
-			// the release was lost, e.g. over tmux's status line
-			done := m.endDrag()
-			_, cmd := m.update(msg)
-			return m, tea.Batch(done, cmd)
+		if cmd, handled := m.guardKey(msg); handled {
+			return m, cmd
 		}
 	}
+	return m, m.routeInput(msg)
+}
+
+func (m *model) resizeWindow(msg tea.WindowSizeMsg) {
+	m.w, m.h, m.sized = msg.Width, msg.Height, true
+	m.hold = nil // the held frame has the old geometry
+	m.down, m.clickAt = nil, time.Time{}
+	if m.frameTooSmall() {
+		m.prefix, m.pending = false, ""
+	}
+	w, h := m.sessionSize()
+	if m.conn != nil && m.conn.s != nil {
+		m.conn.s.Resize(h, w)
+	}
+	for _, t := range m.tabs {
+		m.resizePanes(t)
+	}
+}
+
+func (m *model) tickHold() {
+	m.holdTick = false
+	if m.hold != nil && m.hold.done(time.Now()) {
+		m.hold = nil
+	}
+}
+
+func (m *model) tickConnection(msg connTickMsg) tea.Cmd {
+	if m.conn != nil && m.conn == msg.c {
+		return m.conn.tick()
+	}
+	return nil
+}
+
+func (m *model) tickDrag(msg dragTickMsg) tea.Cmd {
+	if m.drag != nil && msg.gen == m.tickGen {
+		return m.dragStep(true)
+	}
+	return nil
+}
+
+func (m *model) copyStatus(msg copiedMsg) {
+	if msg.err != nil {
+		m.setStatus("copy failed: "+msg.err.Error(), true)
+	} else {
+		status := fmt.Sprintf("copied %d characters", msg.n)
+		if msg.label != "" {
+			status += " from " + msg.label
+		}
+		m.setStatus(status, false)
+	}
+}
+
+func (m *model) guardKey(msg tea.KeyMsg) (tea.Cmd, bool) {
+	if m.pasting != nil && (m.ov != nil || !m.prefix) && (msg.Type == tea.KeyEnter || msg.Type == tea.KeyCtrlS) {
+		return nil, true
+	}
+	m.border = nil // its release was lost
+	if m.frameTooSmall() {
+		return m.smallFrameKey(msg), true
+	}
+	if m.drag != nil {
+		// the release was lost, e.g. over tmux's status line
+		done := m.endDrag()
+		_, cmd := m.update(msg)
+		return tea.Batch(done, cmd), true
+	}
+	return nil, false
+}
+
+func (m *model) smallFrameKey(msg tea.KeyMsg) tea.Cmd {
+	key := qwerty(msg).String()
+	switch {
+	case m.ov != nil && (msg.Type == tea.KeyEsc || msg.Type == tea.KeyCtrlC || key == "esc" || key == "ctrl+c"):
+		return m.ov.update(m, msg)
+	case msg.Type == tea.KeyCtrlQ || key == "ctrl+q":
+		return m.quit()
+	}
+	return nil
+}
+
+func (m *model) routeInput(msg tea.Msg) tea.Cmd {
 	if m.ov != nil {
-		return m, m.ov.update(m, msg)
+		return m.ov.update(m, msg)
 	}
 	k, ok := msg.(tea.KeyMsg)
 	if !ok {
-		return m, m.updateFilter(msg)
+		return m.updateFilter(msg)
 	}
-	return m, m.key(k)
+	return m.key(k)
 }
