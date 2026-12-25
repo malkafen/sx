@@ -1492,6 +1492,21 @@ func TestDoctor(t *testing.T) {
 	}
 }
 
+func TestDoctorSSHError(t *testing.T) {
+	setup(t)
+	t.Setenv("PATH", t.TempDir())
+	if c := Doctor()[0]; c.OK || !strings.HasPrefix(c.Detail, "ssh not found: ") {
+		t.Errorf("missing ssh: %+v", c)
+	}
+	t.Setenv("PATH", paths.Home())
+	if err := os.WriteFile(SSHProg, []byte("#!/bin/sh\nexit 1\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if c, want := Doctor()[0], (Check{"ssh", false, "ssh -V failed: exit status 1"}); c != want {
+		t.Errorf("failing ssh: got %+v, want %+v", c, want)
+	}
+}
+
 func TestDoctorBrokenTenant(t *testing.T) {
 	setup(t)
 	t.Setenv("PATH", t.TempDir())

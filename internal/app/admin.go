@@ -1,8 +1,10 @@
 package app
 
 import (
+	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -116,8 +118,10 @@ func Doctor() []Check {
 func checkSSHVersion() Check {
 	v, err := runner.SSHVersion()
 	switch m := sshVerRe.FindStringSubmatch(v); {
-	case err != nil:
+	case errors.Is(err, exec.ErrNotFound):
 		return Check{"ssh", false, "ssh not found: " + err.Error()}
+	case err != nil:
+		return Check{"ssh", false, "ssh -V failed: " + err.Error()}
 	case m == nil:
 		return Check{"ssh", false, "unknown ssh version: " + v}
 	default:
