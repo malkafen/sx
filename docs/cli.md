@@ -294,7 +294,8 @@ Choose one target without extra SSH options or a group, regex or host list.
 For a saved name starting with a hyphen, end the options before the target,
 for example `sx run --script - -- -edge < checks.sh`.
 
-sx reads the entire script once (1 byte to 8 MiB) before launching commands.
+sx checks the tenant before reading stdin. It reads the entire script once
+(1 byte to 8 MiB) before creating a missing `global` tenant or launching commands.
 Each host runs `sh -s` with its own copy on stdin. The shell's exit status is
 the result. ssh runs with `-T`, so no pseudo-terminal is allocated even with
 `RequestTTY force`. This prevents script echo and CRLF conversion.
