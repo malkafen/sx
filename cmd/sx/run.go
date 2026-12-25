@@ -70,8 +70,10 @@ Examples:
 
 Exit: the command's for one host, 124 timed out; in group mode 0 if all exited 0,
 else 1; 2 nothing ran; 3 denied by policy; 64 usage error. SIGINT, SIGTERM or SIGHUP stops ssh and
-starts no further hosts; a group then exits 1. Without a terminal ssh questions are refused
-and the vault master password comes from SX_MASTER.
+starts no further hosts. A group then exits 1. Blocked output gets 2 more seconds.
+If a signal cuts output after ssh succeeds, sx exits 1. Buffered results have no
+host deadline. Without a terminal ssh questions are refused and the vault master
+password comes from SX_MASTER.
 `
 
 type runResult struct {
@@ -305,12 +307,13 @@ func runSub(args []string, stdout, stderr io.Writer) int {
 	if !o.sel.Active() && !o.asJSON && !o.ndjson && !o.script && !o.compact {
 		return runCommand(t, o.preset, o.rest[0], o.rest[1:], time.Duration(o.timeout), int64(o.maxOut), stdout, stderr)
 	}
-	plan, code := runJobs(t, o.preset, o.sel, o.rest, o.command, time.Duration(o.timeout), o.script, diag)
+	plan, code := runJobs(t, o.preset, o.sel, o.rest, o.command, o.script, diag)
 	if code != 0 {
 		return code
 	}
 	ctx, stdout, stderr, stop := runContext(stdout, stderr)
 	defer stop()
+	diag.Writer = stderr
 	if plan.snapshot != nil {
 		remove, err := plan.snapshot()
 		if err != nil {
@@ -559,9 +562,7 @@ func (o *runOptions) runPrepared(ctx context.Context, jobs []app.Prepared, input
 			r.outData, r.errData = nil, nil
 		}
 	}
-	results := runAll(ctx, jobs, input, stdin, o.parallel, int64(o.maxOut), o.mode, capture, o.diff, o.sel.Active(), emit, stdout, stderr)
-	pipeErr := closedPipe(ctx)
-	interrupted := ctx.Err() != nil && pipeErr == nil
+	results := o.runAll(ctx, jobs, input, stdin, capture, emit, stdout, stderr)
 	shown := results
 	if o.mode.onlyFailed && (o.asJSON || o.diff) {
 		shown = slices.DeleteFunc(slices.Clone(results), func(r runResult) bool { return r.Exit == 0 })
@@ -573,7 +574,13 @@ func (o *runOptions) runPrepared(ctx context.Context, jobs []app.Prepared, input
 	} else if o.asJSON {
 		emitErr = writeJSONResults(stdout, shown)
 	}
+	pipeErr := closedPipe(ctx)
+	interrupted := ctx.Err() != nil && pipeErr == nil
 	for _, r := range results {
+		if p, ok := stderr.(*pipeWriter); ok && r.TimedOut && !capture {
+			// A full stderr must not restart the wait for the failure summary.
+			p.stopWaiting()
+		}
 		if emitErr == nil {
 			emitErr = r.writeErr
 		}
@@ -674,7 +681,7 @@ type runPlan struct {
 // runJobs prepares the sessions: the selected hosts, else the target
 // in rest[0] with its ssh options, and checks the policy for all of them. A
 // script runs without a pty.
-func runJobs(t, preset string, sel app.Selection, rest, command []string, timeout time.Duration, script bool, diag runDiagnostics) (*runPlan, int) {
+func runJobs(t, preset string, sel app.Selection, rest, command []string, script bool, diag runDiagnostics) (*runPlan, int) {
 	fail := func(err error) (*runPlan, int) {
 		return nil, diag.fail("prepare_failed", err)
 	}
@@ -699,7 +706,7 @@ func runJobs(t, preset string, sel app.Selection, rest, command []string, timeou
 			return fail(fmt.Errorf("%s: %w", j.Host, j.Err))
 		}
 		if j.Session != nil {
-			j.Session.Timeout, j.Session.NoTTY = timeout, script
+			j.Session.NoTTY = script
 		}
 		sessions = append(sessions, j.Session)
 		if j.Session.NeedsVault() {
@@ -726,14 +733,16 @@ func runJobs(t, preset string, sel app.Selection, rest, command []string, timeou
 
 func stdinTerminal() bool { return term.IsTerminal(int(os.Stdin.Fd())) }
 
-func runAll(ctx context.Context, jobs []app.Prepared, input []byte, stdin io.Reader, parallel int, maxOut int64, mode outputMode, capture, diff, prefix bool, emit func(*runResult), stdout, stderr io.Writer) []runResult {
+func (o *runOptions) runAll(ctx context.Context, jobs []app.Prepared, input []byte, stdin io.Reader, capture bool, emit func(*runResult), stdout, stderr io.Writer) []runResult {
+	mode, diff, prefix := o.mode, o.diff, o.sel.Active()
+	timeout, maxOut := time.Duration(o.timeout), int64(o.maxOut)
 	results := make([]runResult, len(jobs))
 	width := 0
 	for _, j := range jobs {
 		width = max(width, len(j.Host))
 	}
 	var mu sync.Mutex
-	sem := make(chan struct{}, parallel)
+	sem := make(chan struct{}, o.parallel)
 	var wg sync.WaitGroup
 	for i, j := range jobs {
 		r := &results[i]
@@ -746,6 +755,8 @@ func runAll(ctx context.Context, jobs []app.Prepared, input []byte, stdin io.Rea
 		go func() {
 			defer wg.Done()
 			defer func() { <-sem }()
+			h := hostContext(ctx, timeout, stdout, stderr)
+			defer h.stop()
 			var out, errOut io.Writer
 			var ob, eb outputChunks
 			var po, pe *lineWriter
@@ -759,10 +770,10 @@ func runAll(ctx context.Context, jobs []app.Prepared, input []byte, stdin io.Rea
 				out, errOut = &ob, &eb
 			case prefix:
 				p := r.prefix
-				po, pe = &lineWriter{mu: &mu, w: stdout, pfx: p}, &lineWriter{mu: &mu, w: stderr, pfx: p}
+				po, pe = &lineWriter{mu: &mu, w: h.stdout, pfx: p}, &lineWriter{mu: &mu, w: h.stderr, pfx: p}
 				out, errOut = po, pe
 			default:
-				out, errOut = stdout, stderr
+				out, errOut = h.stdout, h.stderr
 			}
 			cout, cerr, done := capped(maxOut, out, errOut)
 			var oh, eh hash.Hash
@@ -779,14 +790,13 @@ func runAll(ctx context.Context, jobs []app.Prepared, input []byte, stdin io.Rea
 			if input != nil {
 				in = bytes.NewReader(input)
 			}
-			code, err := j.Session.Run(ctx, in, cout, cerr, false)
+			code, err := j.Session.Run(h.ctx, in, cout, cerr, false)
 			r.DurationMs = time.Since(start).Milliseconds()
 			c := done()
 			if diff {
 				oh.Sum(r.outHash[:0])
 				eh.Sum(r.errHash[:0])
 			}
-			r.Exit = code
 			if mode.tail > 0 {
 				ob.Write(ot.buf.Bytes())
 				eb.Write(et.buf.Bytes())
@@ -805,9 +815,12 @@ func runAll(ctx context.Context, jobs []app.Prepared, input []byte, stdin io.Rea
 					fmt.Fprintln(errOut, strings.TrimPrefix(c, "\n"))
 				}
 			}
+			r.Exit, err = h.result(code, err)
 			if errors.Is(err, runner.ErrTimeout) {
 				r.ErrorKind, r.Stage = "timeout", "run"
-				r.TimedOut, r.Error = true, fmt.Sprintf("timed out after %s", j.Session.Timeout)
+				r.TimedOut, r.Error = true, fmt.Sprintf("timed out after %s", timeout)
+			} else if errors.Is(err, runner.ErrOutputInterrupted) {
+				r.ErrorKind, r.Stage, r.Error = "output_interrupted", "run", err.Error()
 			} else if err != nil {
 				r.Exit, r.Error = exitNotRun, err.Error()
 				r.ErrorKind, r.Stage = "local_error", "run"
@@ -825,6 +838,9 @@ func runAll(ctx context.Context, jobs []app.Prepared, input []byte, stdin io.Rea
 			}
 			if po != nil {
 				r.writeErr = cmp.Or(po.err, pe.err)
+				if r.Exit != 0 && errors.Is(r.writeErr, runner.ErrOutputInterrupted) {
+					r.writeErr = nil
+				}
 			}
 			if mode.onlyFailed && r.Exit == 0 {
 				r.outData, r.errData = nil, nil
@@ -885,8 +901,10 @@ func (l *lineWriter) emit(line []byte) {
 }
 
 func (l *lineWriter) emitChunk(line []byte) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
+	if _, ok := l.w.(*pipeWriter); !ok {
+		l.mu.Lock()
+		defer l.mu.Unlock()
+	}
 	_, err := fmt.Fprintf(l.w, "%s%s\n", l.pfx, line)
 	l.err = cmp.Or(l.err, err)
 }

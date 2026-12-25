@@ -76,6 +76,9 @@ Use `sx` for SSH and SCP on authorized hosts. Check `sx run -h` for supported fl
   (exit 124 for one host, 1 for a group on timeout). The remote command may keep
   running, so also limit it on the host when needed, e.g.
   `sx run -T 70 web1 -- timeout 60 ./job`.
+  Printing buffered results such as JSON can take longer. A signal gives
+  blocked output up to 2 more seconds. If output is cut after ssh succeeds,
+  sx exits 1.
   `-M 64k` keeps the first
   64 KiB of stdout and of stderr of each host, so a large log does not flood the context.
 - `sx cp [-t tenant] [-r] SRC HOST:PATH` / `sx cp HOST:PATH DST` copies files.

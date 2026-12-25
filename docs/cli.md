@@ -177,8 +177,14 @@ exits 64 before connecting. For a group literally named `--dry-run`, use
 - After SIGINT (Ctrl+C), SIGTERM or SIGHUP `sx run` starts no further hosts. Running ssh processes
   get the same signal, then SIGKILL 2 seconds later. A group exits 1 and lists the hosts that
   never started as `web2 (not run)`; in JSON they have `"exit": 2` and `"error_kind": "not_run"`.
-  One host exits with the status of ssh, or 2 if ssh did not start. A command that was already
-  running may go on running on the host.
+  One host exits with the status of ssh, or 2 if ssh did not start. If ssh succeeded but
+  the signal cut off its output, sx exits 1 and reports `output_interrupted`. A command
+  that was already running may go on running on the host.
+- If a pipe or socket on stdout or stderr stays open but full, sx waits for the reader.
+  A host timeout or signal gives blocked writes up to 2 more seconds. A timeout affects
+  only that host. Printing buffered results (JSON, NDJSON, diff and compact output)
+  has no host deadline. A signal can interrupt that step too, even after all hosts
+  finish. In that case sx exits 1 and the results may be incomplete or invalid JSON.
 - `--json` prints the results after all hosts are done, in the order of the names.
   `--ndjson` prints each result on one line as soon as its host is done, in the order they
   finish, so a slow host does not hold back the others; the exit code is the same. stdout and
@@ -217,6 +223,7 @@ groups. Summaries only report counts and names.
 |---|---|---|
 | `prepare` | `host_not_found`, `tenant_not_found`, `tenant_error`, `script_error`, `vault_locked`, `vault_error`, `policy_denied`, `prepare_failed` | sx could not prepare the run |
 | `run` | `local_error`, `timeout`, `not_run`, `remote_exit` | local execution error, sx deadline, sx interrupted before the host started, or other nonzero command status except 255 |
+| `run` | `output_interrupted` | ssh succeeded but a signal cut off its output (exit 1) |
 | `ssh` | `ssh_or_remote_exit` | SSH process exited 255: an SSH failure or a remote command that exited 255 |
 
 A run-wide preparation failure still exits 2 (3 for `policy_denied`) with empty stdout. The last

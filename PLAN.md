@@ -114,7 +114,11 @@ and [copying files](docs/cli.md#copying-files) for SCP operands.
   can still be interrupted. Pass the shared context to every host. Hosts left in the
   queue take the normal result path without starting ssh.
 - Copy output that goes to a pipe through sx, so that EPIPE cancels the same context.
-  Other write errors do not cancel it.
+  Other write errors do not cancel it. Serialize writes per descriptor and poll
+  for space in bounded intervals. Keep pipe writes within PIPE_BUF and use
+  MSG_DONTWAIT for sockets. Never change the caller's shared descriptor flags.
+  Bound waits for streaming text by the host's cancellation plus the grace period.
+  Buffered results share only the run's cancellation and grace period.
 - For comparison, hash both complete streams before truncation or
   [output filtering](docs/cli.md#compact-output).
   [Comparison](docs/cli.md#comparing-results) also needs exit, timeout, truncation
