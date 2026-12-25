@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"slices"
 	"strings"
 	"syscall"
 
@@ -117,7 +118,7 @@ func effective(ctx context.Context, base []string, alias string) (user, host str
 	return user, host, nil
 }
 
-// Creds builds askpass credentials for password hosts in chain.
+// Creds returns password credentials in login order, from the first jump to the target.
 func Creds(ctx context.Context, base []string, tenant string, chain []*config.Host, passwords map[string]string) ([]askpass.Cred, error) {
 	var out []askpass.Cred
 	for _, h := range chain {
@@ -131,6 +132,7 @@ func Creds(ctx context.Context, base []string, tenant string, chain []*config.Ho
 		}
 		out = append(out, askpass.Cred{User: u, HostName: hn, Password: pw})
 	}
+	slices.Reverse(out)
 	return out, nil
 }
 

@@ -25,6 +25,7 @@ history.
 - Preserve literal `#` in `SetEnv` values and single paths with spaces in `UserKnownHostsFile`.
 - Stop commands, copies and listings from switching to `global` when the last tenant cannot be determined. Use `-t` to choose one.
 - Limit peak memory when several sx processes open or save the vault at once.
+- Let `sx cp` download several files from the same host with stored passwords, including through a jump host.
 - Run hosts in preview order with `sx run -P 1`.
 - Correct the keyboard guide for Ctrl+Y, help during search and the tenant tab.
 - Cancel the split picker when its destination tab closes.

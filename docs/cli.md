@@ -328,7 +328,12 @@ work as for ssh; without a terminal the master password comes from `SX_MASTER`.
 sx cp ./app.tar.gz web1:/tmp/          # upload
 sx cp -r db1:/var/log/nginx ./logs     # download a directory
 sx cp -t lab a.conf b.conf web1:/etc/  # several sources
+sx cp web1:a.conf web1:b.conf ./       # download both files
 ```
+
+scp can start a separate login for each remote source. sx tries each stored
+password once per login, including on jump hosts. If the password is rejected,
+sx asks on the terminal or refuses the retry when there is no terminal.
 
 All files in one copy use the same saved address and jump hosts, even if another
 sx process refreshes the aliases between files. As with group runs, sx takes a
