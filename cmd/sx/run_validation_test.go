@@ -16,6 +16,7 @@ func TestRunValidationOrder(t *testing.T) {
 		{"--dry-run=maybe -P 0", `bad value "maybe" for -dry-run`},
 		{"--dry-run --dry-run=false --json --ndjson", "conflicting --dry-run values"},
 		{"--hosts --dry-run --json --ndjson", "use option=--dry-run for a literal value"},
+		{"--hosts db --exclude -- -- uptime", "use --exclude=-- for a literal group"},
 		{"--json --ndjson --summary --diff", "--json or --ndjson, not both"},
 		{"--summary --tail 2 -M 1k", "--summary conflicts with output filters, --diff and --ndjson"},
 		{"--tail 2 -M 1k --dry-run", "choose --tail or -M"},
