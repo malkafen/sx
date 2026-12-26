@@ -108,21 +108,23 @@ func (o *runOptions) flags() *flag.FlagSet {
 		fs.Var(&o.maxOut, n, "")
 	}
 	fs.BoolVar(&o.diff, "diff", false, "")
-	fs.BoolFunc("dry-run", "", func(v string) error {
-		enabled, err := strconv.ParseBool(v)
-		if err != nil {
-			return err
-		}
-		if o.dryRunFlags > 0 && o.dryRun != enabled {
-			o.conflictingDryRun = true
-		}
-		o.dryRunFlags++
-		o.dryRun = enabled
-		return nil
-	})
+	fs.BoolFunc("dry-run", "", o.setDryRun)
 	fs.BoolVar(&o.asJSON, "json", false, "")
 	fs.BoolVar(&o.ndjson, "ndjson", false, "")
 	return fs
+}
+
+func (o *runOptions) setDryRun(v string) error {
+	enabled, err := strconv.ParseBool(v)
+	if err != nil {
+		return err
+	}
+	if o.dryRunFlags > 0 && o.dryRun != enabled {
+		o.conflictingDryRun = true
+	}
+	o.dryRunFlags++
+	o.dryRun = enabled
+	return nil
 }
 
 func (o *runOptions) registerSelectionFlags(fs *flag.FlagSet) {
