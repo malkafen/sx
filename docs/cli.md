@@ -327,6 +327,7 @@ groups. Summaries only report counts and names.
 A run-wide preparation failure still exits 2 (3 for `policy_denied`) with empty stdout. The last
 stderr line is a JSON object containing `exit`, `error`, `error_kind` and
 `stage`. Warnings may precede it. Usage errors (64) stay in plain text.
+Invalid option values are quoted in full, including spaces and punctuation.
 Tenant selection failures use `tenant_error` or `tenant_not_found`, including with `sx -l --json`.
 A command that itself exits 2, 124 or 143 has `remote_exit` in its result.
 
