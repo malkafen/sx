@@ -57,31 +57,43 @@ func (s *Store) prune() error {
 	if err != nil || len(files) == 0 {
 		return err
 	}
-	var errs []error
-	remove := func(f snapFile) {
-		if err := os.Remove(f.path); err != nil && !errors.Is(err, os.ErrNotExist) {
-			errs = append(errs, err)
-		}
+	keep, errs := s.pruneByAge(files)
+	if s.MaxBytes > 0 {
+		errs = s.pruneBySize(keep, errs)
 	}
+	return errors.Join(errs...)
+}
+
+func (s *Store) pruneByAge(files []snapFile) ([]snapFile, []error) {
+	var errs []error
 	keep := files[:0]
 	cutoff := s.now().Add(-s.MaxAge)
 	for i, f := range files {
 		if s.MaxAge > 0 && i < len(files)-1 && f.at.Before(cutoff) {
-			remove(f)
+			errs = removeSnapshot(errs, f)
 			continue
 		}
 		keep = append(keep, f)
 	}
-	if s.MaxBytes > 0 {
-		var total int64
-		for _, f := range keep {
-			total += f.size
-		}
-		for len(keep) > 1 && total > s.MaxBytes {
-			remove(keep[0])
-			total -= keep[0].size
-			keep = keep[1:]
-		}
+	return keep, errs
+}
+
+func (s *Store) pruneBySize(keep []snapFile, errs []error) []error {
+	var total int64
+	for _, f := range keep {
+		total += f.size
 	}
-	return errors.Join(errs...)
+	for len(keep) > 1 && total > s.MaxBytes {
+		errs = removeSnapshot(errs, keep[0])
+		total -= keep[0].size
+		keep = keep[1:]
+	}
+	return errs
+}
+
+func removeSnapshot(errs []error, f snapFile) []error {
+	if err := os.Remove(f.path); err != nil && !errors.Is(err, os.ErrNotExist) {
+		errs = append(errs, err)
+	}
+	return errs
 }
