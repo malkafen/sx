@@ -86,6 +86,10 @@ func breakTenant(t *testing.T) string {
 	return path + ": unsupported version 99"
 }
 
+func syncExcept(t *testing.T, except string) error {
+	return syncHosts(t.Context(), map[string]*config.HostsFile{}, except)
+}
+
 func TestSyncWrites(t *testing.T) {
 	testHome(t)
 	saveTenants(t)
@@ -112,7 +116,7 @@ func TestSyncWrites(t *testing.T) {
 	if os.SameFile(after, checkFile(t, path, want)) {
 		t.Error("Regenerate did not replace unchanged config")
 	}
-	if err := SyncWithout("lab"); err != nil {
+	if err := syncExcept(t, "lab"); err != nil {
 		t.Fatal(err)
 	}
 	checkFile(t, path, goldenHeader+opsConfig)
@@ -125,7 +129,7 @@ func TestBrokenTenants(t *testing.T) {
 	}{
 		{"Sync", Sync},
 		{"Regenerate", Regenerate},
-		{"SyncWithout", func() error { return SyncWithout("absent") }},
+		{"excluded tenant", func() error { return syncExcept(t, "absent") }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			testHome(t)
@@ -142,7 +146,7 @@ func TestBrokenTenants(t *testing.T) {
 	testHome(t)
 	saveTenants(t)
 	breakTenant(t)
-	if err := SyncWithout("ops"); err != nil {
+	if err := syncExcept(t, "ops"); err != nil {
 		t.Fatal(err)
 	}
 	checkFile(t, paths.GeneratedSSHConfig(), goldenHeader+labConfig)
@@ -175,7 +179,7 @@ func TestSyncTenant(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			got, err := SyncTenant(tc.tenant)
+			got, err := SyncTenant(t.Context(), tc.tenant)
 			if tc.want == nil {
 				if err == nil || err.Error() != loadErr {
 					t.Errorf("got %v, want %q", err, loadErr)
@@ -207,13 +211,13 @@ func TestSyncErrorOrder(t *testing.T) {
 			t.Errorf("got %v, want write error before ErrBrokenTenants", err)
 		}
 	}
-	if f, err := SyncTenant("lab"); f != nil || !errors.Is(err, os.ErrExist) {
+	if f, err := SyncTenant(t.Context(), "lab"); f != nil || !errors.Is(err, os.ErrExist) {
 		t.Errorf("SyncTenant(lab) = %+v, %v, want nil and write error", f, err)
 	}
-	if f, err := SyncTenant("ops"); f != nil || err == nil || err.Error() != loadErr {
+	if f, err := SyncTenant(t.Context(), "ops"); f != nil || err == nil || err.Error() != loadErr {
 		t.Errorf("SyncTenant(ops) = %+v, %v, want nil and %q", f, err, loadErr)
 	}
-	p, remove, err := ExplicitConfig([]string{"absent"})
+	p, remove, err := ExplicitConfig(t.Context(), []string{"absent"})
 	if p != "" || remove != nil || !errors.Is(err, os.ErrExist) {
 		t.Errorf("ExplicitConfig = %q, remove nil: %t, %v, want write error before alias check", p, remove == nil, err)
 	}
@@ -233,7 +237,7 @@ func TestSyncLinkedTenant(t *testing.T) {
 		t.Errorf("Tenants = %v", got)
 	}
 	for _, tenant := range []string{"lab", "ops", "lab"} {
-		if _, err := SyncTenant(tenant); err != nil {
+		if _, err := SyncTenant(t.Context(), tenant); err != nil {
 			t.Fatal(err)
 		}
 		checkFile(t, paths.GeneratedSSHConfig(), goldenHeader+labConfig+"\n# --- tenant ops ---\n")

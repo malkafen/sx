@@ -99,7 +99,7 @@ func runSub(args []string, stdout, stderr io.Writer) int {
 	}
 	diag := runDiagnostics{stderr, o.asJSON || o.ndjson}
 	opts := tenantOptions{createGlobal: !o.dryRun && !o.script, syncMissing: !o.dryRun}
-	t, code := commandTenant(o.tenant, opts, diag)
+	t, code := commandTenant(ctx, o.tenant, opts, diag)
 	if code != 0 {
 		return code
 	}
@@ -111,7 +111,7 @@ func runSub(args []string, stdout, stderr io.Writer) int {
 		return code
 	}
 	stdin := o.commandStdin()
-	_ = sshconfig.Sync()
+	_ = sshconfig.SyncContext(ctx)
 	if o.plainCommand() {
 		return runCommand(ctx, t, o.preset, o.rest[0], o.rest[1:], time.Duration(o.timeout), int64(o.maxOut), stdout, stderr)
 	}

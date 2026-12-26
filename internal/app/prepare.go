@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"fmt"
 	"strings"
 
@@ -11,10 +12,22 @@ import (
 
 // Prepare resolves a request into a session without running anything.
 func Prepare(r Request) (*Session, error) {
+	return PrepareContext(context.Background(), r)
+}
+
+// PrepareContext resolves a request for use with the same context in Run.
+// After cancellation, still resolve the label and policy for the not_run result.
+func PrepareContext(ctx context.Context, r Request) (*Session, error) {
 	if r.Local {
 		return &Session{req: localRequest(r.Tenant)}, nil
 	}
-	return prepare(r, nil, runner.BaseArgs)
+	return prepare(r, nil, func(aliases ...string) ([]string, error) {
+		args, err := runner.BaseArgs(ctx, aliases...)
+		if ctx.Err() != nil && err == ctx.Err() {
+			return nil, nil
+		}
+		return args, err
+	})
 }
 
 // Prepared is a host and its session, or the error that prevented preparation.

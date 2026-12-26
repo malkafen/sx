@@ -42,7 +42,7 @@ type tenantOptions struct {
 	syncMissing  bool
 }
 
-func commandTenant(flagT string, opts tenantOptions, diag runDiagnostics) (string, int) {
+func commandTenant(ctx context.Context, flagT string, opts tenantOptions, diag runDiagnostics) (string, int) {
 	t, warning := config.RecordedTenant()
 	if flagT != "" {
 		if err := config.ValidateTenant(flagT); err != nil {
@@ -53,10 +53,10 @@ func commandTenant(flagT string, opts tenantOptions, diag runDiagnostics) (strin
 	} else if t == "" {
 		return "", diag.fail("tenant_error", fmt.Errorf("%w, use -t", warning))
 	}
-	return opts.ensure(t, flagT, warning, diag)
+	return opts.ensure(ctx, t, flagT, warning, diag)
 }
 
-func (opts tenantOptions) ensure(t, flagT string, warning error, diag runDiagnostics) (string, int) {
+func (opts tenantOptions) ensure(ctx context.Context, t, flagT string, warning error, diag runDiagnostics) (string, int) {
 	var err error
 	if t != config.DefaultTenant || opts.createGlobal {
 		err = config.EnsureTenant(t)
@@ -66,7 +66,7 @@ func (opts tenantOptions) ensure(t, flagT string, warning error, diag runDiagnos
 	}
 	if err != nil {
 		if opts.syncMissing && errors.Is(err, config.ErrNotFound) {
-			_ = sshconfig.SyncWithout(t)
+			_ = sshconfig.SyncContext(ctx)
 		}
 		if flagT == "" {
 			err = fmt.Errorf("%w, use -t", err)
@@ -86,7 +86,7 @@ type runPlan struct {
 // in rest[0] with its ssh options, and checks the policy for all of them. A
 // script runs without a pty.
 func runJobs(ctx context.Context, t, preset string, sel app.Selection, rest, command []string, script bool, diag runDiagnostics) (*runPlan, int) {
-	plan, err := prepareRun(t, preset, sel, rest, command)
+	plan, err := prepareRun(ctx, t, preset, sel, rest, command)
 	if err != nil {
 		return nil, diag.fail("prepare_failed", err)
 	}
@@ -102,10 +102,10 @@ func runJobs(ctx context.Context, t, preset string, sel app.Selection, rest, com
 	return plan, 0
 }
 
-func prepareRun(t, preset string, sel app.Selection, rest, command []string) (*runPlan, error) {
+func prepareRun(ctx context.Context, t, preset string, sel app.Selection, rest, command []string) (*runPlan, error) {
 	plan := &runPlan{}
 	if !sel.Active() {
-		s, err := app.Prepare(commandRequest(t, preset, rest[0], rest[1:]))
+		s, err := app.PrepareContext(ctx, commandRequest(t, preset, rest[0], rest[1:]))
 		if err != nil {
 			return nil, err
 		}

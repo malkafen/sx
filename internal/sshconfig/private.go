@@ -1,6 +1,7 @@
 package sshconfig
 
 import (
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
@@ -18,22 +19,22 @@ var SystemConfig = "/etc/ssh/ssh_config"
 // addresses: the one ssh would use, but without the short aliases equal to
 // them. The caller calls remove when ssh has exited. The path is "" when no
 // address matches a short alias, so the usual configuration is safe.
-func ExplicitConfig(addresses []string) (path string, remove func(), err error) {
-	return explicitConfig(addresses, HasInclude())
+func ExplicitConfig(ctx context.Context, addresses []string) (path string, remove func(), err error) {
+	return explicitConfig(ctx, addresses, HasInclude())
 }
 
 // ExplicitUserConfig is like ExplicitConfig for literals using the user's own
 // config. A conditional Include may still match the address.
-func ExplicitUserConfig(addresses []string) (path string, remove func(), err error) {
+func ExplicitUserConfig(ctx context.Context, addresses []string) (path string, remove func(), err error) {
 	if !HasAnyInclude() {
 		return "", nil, nil
 	}
-	return explicitConfig(addresses, true)
+	return explicitConfig(ctx, addresses, true)
 }
 
-func explicitConfig(addresses []string, userConfig bool) (path string, remove func(), err error) {
+func explicitConfig(ctx context.Context, addresses []string, userConfig bool) (path string, remove func(), err error) {
 	all := map[string]*config.HostsFile{}
-	if err := syncHosts(all, ""); err != nil && !errors.Is(err, ErrBrokenTenants) {
+	if err := syncHosts(ctx, all, ""); err != nil && !errors.Is(err, ErrBrokenTenants) {
 		return "", nil, err
 	}
 	short := shortAliases(all)

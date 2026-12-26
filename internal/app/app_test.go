@@ -1308,7 +1308,7 @@ func TestCopyPasswordBindings(t *testing.T) {
 	if err := SetPassword("lab", master, "gateway", "first"); err != nil {
 		t.Fatal(err)
 	}
-	s, err := PrepareCopy("lab", "", "web")
+	s, err := PrepareCopy(t.Context(), "lab", "", "web")
 	if err != nil {
 		t.Fatal(err)
 	}

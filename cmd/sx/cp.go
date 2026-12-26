@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"flag"
 	"fmt"
 	"io"
@@ -72,7 +73,7 @@ func cpSub(args []string, stdout, stderr io.Writer) int {
 		return usageErr("a source and a target are needed")
 	}
 	opts := tenantOptions{createGlobal: true, syncMissing: true}
-	t, code := commandTenant(tenant, opts, runDiagnostics{Writer: stderr})
+	t, code := commandTenant(ctx, tenant, opts, runDiagnostics{Writer: stderr})
 	if code != 0 {
 		return code
 	}
@@ -101,7 +102,10 @@ func cpSub(args []string, stdout, stderr io.Writer) int {
 	if host == "" {
 		return usageErr("no remote path: write it as host:path")
 	}
-	s, err := app.PrepareCopy(t, preset, host)
+	s, err := app.PrepareCopy(ctx, t, preset, host)
+	if err == context.Canceled {
+		return fail(runner.ErrNotRun)
+	}
 	if err != nil {
 		return fail(err)
 	}

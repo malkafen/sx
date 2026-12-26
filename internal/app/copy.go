@@ -21,8 +21,8 @@ type CopySession struct {
 }
 
 // PrepareCopy resolves one saved host without starting scp or opening the vault.
-func PrepareCopy(t, preset, host string) (*CopySession, error) {
-	f, err := sshconfig.SyncTenant(t)
+func PrepareCopy(ctx context.Context, t, preset, host string) (*CopySession, error) {
+	f, err := sshconfig.SyncTenant(ctx, t)
 	if err != nil {
 		return nil, err
 	}

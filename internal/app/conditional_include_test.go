@@ -162,7 +162,7 @@ func TestConditionalCopySnapshot(t *testing.T) {
 		t.Fatal(err)
 	}
 	writeFile(t, paths.UserSSHConfig(), "Host lab.*\n  Include "+paths.GeneratedSSHConfig()+"\nHost *\n  ConnectTimeout 33\n")
-	s, err := PrepareCopy("lab", "", "web")
+	s, err := PrepareCopy(t.Context(), "lab", "", "web")
 	if err != nil {
 		t.Fatal(err)
 	}

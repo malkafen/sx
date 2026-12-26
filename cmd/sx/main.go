@@ -140,17 +140,17 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return exitUsage
 	}
 	if list {
-		_, stdout, stderr, stop := runContext(stdout, stderr)
+		ctx, stdout, stderr, stop := runContext(stdout, stderr)
 		defer stop()
 		if name != "" || groups != "" {
 			fmt.Fprintln(stderr, "sx: -n and -g are not for -l")
 			return exitUsage
 		}
-		t, code := commandTenant(tenant, tenantOptions{syncMissing: true}, runDiagnostics{stderr, asJSON})
+		t, code := commandTenant(ctx, tenant, tenantOptions{syncMissing: true}, runDiagnostics{stderr, asJSON})
 		if code != 0 {
 			return code
 		}
-		return listHosts(t, strings.TrimSpace(filter+" "+strings.Join(rest, " ")), asJSON, stdout, stderr)
+		return listHosts(ctx, t, strings.TrimSpace(filter+" "+strings.Join(rest, " ")), asJSON, stdout, stderr)
 	}
 	command := false
 	if len(rest) > 0 {
@@ -192,7 +192,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "sx: needs a terminal; without one: sx host -- command")
 		return exitUsage
 	}
-	var ctx context.Context
+	ctx := context.Background()
 	if command {
 		var stop func()
 		ctx, stdout, stderr, stop = runContext(stdout, stderr)
@@ -207,10 +207,10 @@ func run(args []string, stdout, stderr io.Writer) int {
 	} else if moved {
 		_ = sshconfig.Regenerate()
 	} else {
-		_ = sshconfig.Sync()
+		_ = sshconfig.SyncContext(ctx)
 	}
 	if command {
-		t, code := commandTenant(tenant, tenantOptions{createGlobal: true}, runDiagnostics{Writer: stderr})
+		t, code := commandTenant(ctx, tenant, tenantOptions{createGlobal: true}, runDiagnostics{Writer: stderr})
 		if code != 0 {
 			return code
 		}

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/malkafen/sx/internal/app"
 	"github.com/malkafen/sx/internal/config"
+	"github.com/malkafen/sx/internal/runner"
 	"github.com/malkafen/sx/internal/sshconfig"
 )
 
@@ -22,8 +24,11 @@ type listedHost struct {
 	Policy   []config.ScopedRule `json:"policy,omitempty"`
 }
 
-func listHosts(t, filter string, asJSON bool, stdout, stderr io.Writer) int {
-	f, err := sshconfig.SyncTenant(t)
+func listHosts(ctx context.Context, t, filter string, asJSON bool, stdout, stderr io.Writer) int {
+	f, err := sshconfig.SyncTenant(ctx, t)
+	if err == context.Canceled {
+		err = runner.ErrNotRun
+	}
 	if err != nil {
 		fmt.Fprintln(stderr, "sx:", err)
 		return exitNotRun

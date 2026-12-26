@@ -234,7 +234,7 @@ func (m *model) reload(name string) {
 	m.tenants = app.Tenants()
 	hs, err := app.Hosts(m.tenant)
 	if err != nil {
-		_ = sshconfig.SyncWithout(m.tenant)
+		_ = sshconfig.Sync()
 		m.setStatus(err.Error(), true)
 	}
 	m.presets = nil

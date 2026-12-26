@@ -64,8 +64,8 @@ func ArgOption(a string) int {
 
 // BaseArgs selects the config: ~/.ssh/config if it includes sx's file,
 // otherwise the generated file directly via -F.
-func BaseArgs(aliases ...string) ([]string, error) {
-	if err := sshconfig.Sync(); err != nil {
+func BaseArgs(ctx context.Context, aliases ...string) ([]string, error) {
+	if err := sshconfig.SyncContext(ctx); err != nil {
 		if !errors.Is(err, sshconfig.ErrBrokenTenants) {
 			return nil, err
 		}
@@ -77,9 +77,9 @@ func BaseArgs(aliases ...string) ([]string, error) {
 }
 
 // ExplicitArgs replaces base when one of the literal addresses would match a
-// short alias in the configuration base selects. Call remove after ssh exits:
+// short alias. Call remove after ssh exits:
 // its ProxyJump child reads the configuration too.
-func ExplicitArgs(base, addresses []string) (args []string, remove func(), err error) {
+func ExplicitArgs(ctx context.Context, base, addresses []string) (args []string, remove func(), err error) {
 	if len(addresses) == 0 {
 		return base, func() {}, nil
 	}
@@ -87,7 +87,7 @@ func ExplicitArgs(base, addresses []string) (args []string, remove func(), err e
 	if len(base) == 0 {
 		makeConfig = sshconfig.ExplicitUserConfig
 	}
-	path, remove, err := makeConfig(addresses)
+	path, remove, err := makeConfig(ctx, addresses)
 	if err != nil || path == "" {
 		return base, func() {}, err
 	}

@@ -21,7 +21,7 @@ func TestBaseArgsSyncError(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(dir, "sx", "ssh_config"), 0700); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := BaseArgs(); err == nil {
+	if _, err := BaseArgs(t.Context()); err == nil {
 		t.Fatal("accepted an unwritable generated config")
 	}
 }
@@ -37,7 +37,7 @@ func TestBaseArgsWithBrokenTenant(t *testing.T) {
 	if err := os.WriteFile(broken, []byte("hosts: [\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := BaseArgs(); err != nil {
+	if _, err := BaseArgs(t.Context()); err != nil {
 		t.Fatalf("healthy tenants must remain reachable: %v", err)
 	}
 }

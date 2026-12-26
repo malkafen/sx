@@ -75,7 +75,7 @@ func resolve(t *testing.T, r Request) map[string]string {
 // same -F, resolves for a hop.
 func hopAddress(t *testing.T, s *Session, hop string) string {
 	t.Helper()
-	base, remove, err := runner.ExplicitArgs(s.base, s.literal)
+	base, remove, err := runner.ExplicitArgs(t.Context(), s.base, s.literal)
 	if err != nil {
 		t.Fatal(err)
 	}

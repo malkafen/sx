@@ -19,7 +19,7 @@ func TestExplicitConfigNoMatch(t *testing.T) {
 	saveTenants(t)
 	breakTenant(t)
 	writeFile(t, paths.GeneratedSSHConfig(), "stale\n")
-	path, remove, err := ExplicitConfig([]string{"lab.web", "192.0.2.1", "db"})
+	path, remove, err := ExplicitConfig(t.Context(), []string{"lab.web", "192.0.2.1", "db"})
 	if remove != nil {
 		t.Cleanup(remove)
 	}
@@ -45,7 +45,7 @@ Host lab.web
 	} {
 		t.Run(tc.address, func(t *testing.T) {
 			preparePrivate(t, tc.include)
-			path, remove, err := ExplicitConfig([]string{"other", tc.address})
+			path, remove, err := ExplicitConfig(t.Context(), []string{"other", tc.address})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -145,7 +145,7 @@ func TestPrivateFallback(t *testing.T) {
 	checkFile(t, path, goldenHeader+"\n# --- tenant lab ---\n")
 
 	saveTenants(t)
-	path, remove, err = ExplicitConfig([]string{"web"})
+	path, remove, err = ExplicitConfig(t.Context(), []string{"web"})
 	if err != nil {
 		t.Fatal(err)
 	}

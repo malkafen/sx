@@ -90,7 +90,7 @@ func runCommand(ctx context.Context, t, preset, target string, args []string, ti
 		fmt.Fprintln(stderr, "sx:", err)
 		return failureCode(err)
 	}
-	s, err := app.Prepare(commandRequest(t, preset, target, args))
+	s, err := app.PrepareContext(ctx, commandRequest(t, preset, target, args))
 	if err != nil {
 		return fail(err)
 	}

@@ -4,9 +4,12 @@ package sshconfig
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"os"
+
+	"golang.org/x/sys/unix"
 
 	"github.com/malkafen/sx/internal/config"
 	"github.com/malkafen/sx/internal/fsutil"
@@ -34,6 +37,11 @@ func loadAll(all map[string]*config.HostsFile, except string) []error {
 
 // Regenerate writes the generated ssh_config from all tenants.
 func Regenerate() error {
+	lock, err := publicationLock(context.Background(), unix.LOCK_EX)
+	if err != nil {
+		return err
+	}
+	defer lock.Close()
 	all := map[string]*config.HostsFile{}
 	errs := loadAll(all, "")
 	if err := fsutil.WriteAtomic(paths.GeneratedSSHConfig(), Generate(all), 0o600); err != nil {
@@ -48,37 +56,56 @@ func Regenerate() error {
 // Sync rewrites ssh_config when it no longer matches hosts.yaml, e.g. after a
 // hand edit. Broken tenants are omitted and reported as ErrBrokenTenants.
 func Sync() error {
-	return SyncWithout("")
+	return SyncContext(context.Background())
 }
 
-// SyncWithout refreshes aliases after tenant t failed to load, without retrying it.
-func SyncWithout(t string) error {
-	return syncHosts(map[string]*config.HostsFile{}, t)
+// SyncContext is Sync with a cancellable wait for other publishers.
+func SyncContext(ctx context.Context) error {
+	return syncHosts(ctx, map[string]*config.HostsFile{}, "")
 }
 
 // SyncTenant refreshes the aliases and returns the same inventory used for t.
 // If t fails to load, it refreshes the other aliases and returns t's load error.
-func SyncTenant(t string) (*config.HostsFile, error) {
-	f, err := config.LoadHosts(t)
-	if err != nil {
-		_ = SyncWithout(t)
-		return nil, err
+func SyncTenant(ctx context.Context, t string) (*config.HostsFile, error) {
+	var f *config.HostsFile
+	var loadErr error
+	err := refresh(ctx, func(write bool) error {
+		f, loadErr = config.LoadHosts(t)
+		all := map[string]*config.HostsFile{}
+		if loadErr == nil && (len(f.Hosts) > 0 || config.TenantExists(t)) {
+			all[t] = f
+		}
+		return publish(all, t, write)
+	})
+	if loadErr != nil {
+		return nil, loadErr
 	}
-	all := map[string]*config.HostsFile{}
-	if len(f.Hosts) > 0 || config.TenantExists(t) {
-		all[t] = f
-	}
-	if err := syncHosts(all, t); err != nil && !errors.Is(err, ErrBrokenTenants) {
+	if err != nil && !errors.Is(err, ErrBrokenTenants) {
+		if f == nil {
+			if _, e := config.LoadHosts(t); e != nil {
+				return nil, e
+			}
+		}
 		return nil, err
 	}
 	return f, nil
 }
 
-func syncHosts(all map[string]*config.HostsFile, except string) error {
+func syncHosts(ctx context.Context, all map[string]*config.HostsFile, except string) error {
+	return refresh(ctx, func(write bool) error {
+		clear(all)
+		return publish(all, except, write)
+	})
+}
+
+func publish(all map[string]*config.HostsFile, except string, write bool) error {
 	errs := loadAll(all, except)
 	old, err := os.ReadFile(paths.GeneratedSSHConfig())
 	data := Generate(all)
 	if err != nil || !bytes.Equal(old, data) {
+		if !write {
+			return errNeedsWrite
+		}
 		if err := fsutil.WriteAtomic(paths.GeneratedSSHConfig(), data, 0o600); err != nil {
 			return err
 		}
