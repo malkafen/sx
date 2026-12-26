@@ -1,8 +1,8 @@
 # Share a read-only SSH terminal with an AI agent
 
-Use Unison in sx when you want a local coding agent such as Claude Code or
-Codex to explain terminal output while you run the commands. The agent can
-read the shared pane's screen and scrollback through a local HTTP link.
+Use Unison in sx to let a local agent such as Claude Code, Codex or OpenCode
+explain terminal output while you run the commands. The agent can read the
+shared pane's screen and scrollback through a local HTTP link.
 The link has no operation for typing into the shell.
 
 ## Set up the optional SSH skill
@@ -22,8 +22,8 @@ authorized commands. You can share a pane without installing the skill.
    ```
 
    Without Node.js, copy the `skills/ssh-with-sx` directory from an sx
-   checkout into your project's `.agents/skills/` for Codex or Cursor,
-   or `.claude/skills/` for Claude Code.
+   checkout into your project's `.agents/skills/` for Codex, Cursor or
+   OpenCode, or `.claude/skills/` for Claude Code.
 
 3. Start a new session and try the request below with a saved group.
    If the agent does not select the skill, mention `ssh-with-sx` by name.
@@ -35,6 +35,20 @@ Expect a local [route preview](cli.md) with `sx run --dry-run`.
 If your version lacks that flag, update sx before trying the preview.
 For observation only, follow the steps below and keep SSH credentials
 out of the agent's environment.
+
+### OpenCode
+
+To select [OpenCode](https://opencode.ai/docs/skills/) directly, run these
+commands from your project directory.
+
+```sh
+npx skills add malkafen/sx --skill ssh-with-sx -a opencode
+opencode debug skill
+```
+
+Look for `ssh-with-sx` in the list. OpenCode also discovers
+`.opencode/skills/ssh-with-sx/SKILL.md` if you prefer a manual install.
+Use one location per project to avoid duplicate entries.
 
 ## Share just one pane
 
