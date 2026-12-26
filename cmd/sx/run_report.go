@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/malkafen/sx/internal/app"
 )
@@ -65,7 +66,11 @@ func finishWrites(stderr io.Writer, results []runResult, capture bool, emitErr e
 	for _, r := range results {
 		if p, ok := stderr.(*pipeWriter); ok && r.TimedOut && !capture {
 			// A full stderr must not restart the wait for the failure summary.
-			p.stopWaiting()
+			if p.tty {
+				time.AfterFunc(100*time.Millisecond, p.stopWaiting)
+			} else {
+				p.stopWaiting()
+			}
 		}
 		if emitErr == nil {
 			emitErr = r.writeErr
@@ -75,6 +80,7 @@ func finishWrites(stderr io.Writer, results []runResult, capture bool, emitErr e
 }
 
 func (o *runOptions) runExit(stderr io.Writer, results []runResult, interrupted bool, emitErr error) int {
+	stderr = terminalReport(stderr)
 	code := 0
 	if emitErr != nil {
 		fmt.Fprintln(stderr, "sx:", emitErr)

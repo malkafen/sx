@@ -128,6 +128,16 @@ and [copying files](docs/cli.md#copying-files) for SCP operands.
   MSG_DONTWAIT for sockets. Never change the caller's shared descriptor flags.
   Bound waits for streaming text by the host's cancellation plus the grace period.
   Buffered results share only the run's cancellation and grace period.
+  Route sx diagnostics through the bounded writer even when ssh inherits
+  the terminal directly. Serialize both terminal streams through one gate
+  since /dev/tty can alias a different device path. A blocked terminal write
+  keeps its own buffer and holds the gate in a goroutine until the kernel
+  returns, so cancellation can end the command without interleaving writes.
+  Killing ssh can consume the entire grace period. Allow buffered terminal
+  results up to 500 ms more across both streams, reserving the last 50 ms
+  for final diagnostics. Poll for at most 150 ms between chunks. A host timeout
+  has a separate 50 ms limit for its last writes. Each limit includes time
+  spent waiting for the terminal gate.
 - For comparison, hash both complete streams before truncation or
   [output filtering](docs/cli.md#compact-output).
   [Comparison](docs/cli.md#comparing-results) also needs exit, timeout, truncation
@@ -627,7 +637,8 @@ cmd/sx              main.go for start flags, askpass mode by env and TUI start
                     run.go, command.go, cp.go, list.go and preview.go for commands without the TUI
                     run_flags.go, run_validate.go and run_prepare.go for sx run before ssh starts
                     run_exec.go, run_writers.go and run_report.go for its hosts, output and exit code
-                    run_pipe.go, compact.go, diff.go and json_output.go for their output
+                    run_pipe.go and run_tty.go for bounded writes to pipes, sockets and terminals
+                    compact.go, diff.go and json_output.go for formatting results
                     serve.go for the detached server and attaching to it
 internal/app        request.go and address.go for parsing a target and its ssh options
                     prepare.go, session.go, start.go, prompt.go and output.go for a session in the TUI

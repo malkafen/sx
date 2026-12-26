@@ -119,6 +119,7 @@ func runCommand(ctx context.Context, t, preset, target string, args []string, ti
 }
 
 func (h *hostOutput) commandExit(ctx context.Context, label string, timeout time.Duration, code int, err error, stderr io.Writer) int {
+	stderr = h.diagnostics(stderr)
 	if err := closedPipe(ctx); err != nil {
 		fmt.Fprintln(h.stderr, "sx:", err)
 		return 1
@@ -173,7 +174,10 @@ func readPasswords(ctx context.Context, hosts []string, interactive bool, load f
 		if !errors.Is(err, vault.ErrBadPassword) || attempt == app.MaxMasterAttempts {
 			return nil, err
 		}
-		fmt.Fprintf(tty, "sx: wrong master password, attempts left: %d\n", app.MaxMasterAttempts-attempt)
+		msg := fmt.Sprintf("sx: wrong master password, attempts left: %d\n", app.MaxMasterAttempts-attempt)
+		if err := writePrompt(ctx, tty, msg); err != nil {
+			return nil, err
+		}
 	}
 }
 
@@ -192,17 +196,18 @@ func promptMaster(ctx context.Context, tty *os.File) ([]byte, error) {
 	if err := unix.IoctlSetTermios(fd, setTermios, &mode); err != nil {
 		return nil, err
 	}
-	defer fmt.Fprintln(tty)
+	defer writePrompt(ctx, tty, "\n")
 	defer func() {
 		if ctx.Err() != nil {
-			// Discard any unfinished password before returning to the shell.
-			if unix.IoctlSetTermios(fd, flushTermios, old) == nil {
-				return
+			// TCSAFLUSH would wait for paused output before discarding input.
+			for flushPromptInput(fd) == unix.EINTR {
 			}
 		}
 		unix.IoctlSetTermios(fd, setTermios, old)
 	}()
-	fmt.Fprint(tty, "sx: master password: ")
+	if err := writePrompt(ctx, tty, "sx: master password: "); err != nil {
+		return nil, err
+	}
 	fds := []unix.PollFd{{Fd: int32(fd), Events: unix.POLLIN}}
 	for ctx.Err() == nil {
 		n, err := unix.Poll(fds, 25)

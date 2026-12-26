@@ -266,11 +266,14 @@ For a group literally named `--dry-run`, use
   the signal. In either case the remote command may never have started or may
   still be running. Other exit statuses stand, including success. If ssh succeeded
   but the signal cut off its output, sx exits 1 and reports `output_interrupted`.
-- If a pipe or socket on stdout or stderr stays open but full, sx waits for the reader.
+- If a pipe or socket on stdout or stderr stays full, or terminal output is paused
+  with Ctrl+S, sx waits for output to resume.
   A host timeout or signal gives blocked writes up to 2 more seconds. A timeout affects
   only that host. Printing buffered results (JSON, NDJSON, diff and compact output)
-  has no host deadline. A signal can interrupt that step too, even after all hosts
-  finish. In that case sx exits 1 and the results may be incomplete or invalid JSON.
+  has no host deadline. After the 2 seconds, sx allows up to 500 ms more to
+  finish printing buffered results on a terminal that is still accepting data.
+  A signal can interrupt that step too, even after all hosts finish. In that
+  case sx exits 1 and the results may be incomplete or invalid JSON.
 - `--json` prints the results after all hosts are done, in the order of the names.
   `--ndjson` prints each result on one line as soon as its host is done, in the order they
   finish, so a slow host does not hold back the others; the exit code is the same. stdout and
@@ -427,7 +430,7 @@ sx cp web1:a.conf web1:b.conf ./       # download both files
 30 seconds, `90s` or `5m`). One deadline covers the `ssh -G` checks, all
 files and output, starting after preparation and any vault prompt. If it
 expires, sx [stops scp](#stopping-local-ssh-processes), prints `sx: web1: timed out after 30s` on stderr and
-exits 124. Writes to full pipes or sockets get up to 2 more seconds, so a
+exits 124. Writes to full pipes, sockets or paused terminals get up to 2 more seconds, so a
 blocked stderr can lose the timeout message. As with scp, a partially
 copied file can remain at the destination.
 

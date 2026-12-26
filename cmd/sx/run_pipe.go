@@ -23,6 +23,9 @@ import (
 type pipeWriter struct {
 	file        *os.File
 	socket      bool
+	tty         bool
+	drainStart  func() time.Time
+	finalReport bool
 	gate        chan struct{}
 	wait        context.Context
 	stopWaiting context.CancelFunc
@@ -43,15 +46,27 @@ func (w *pipeWriter) Write(p []byte) (int, error) {
 }
 
 func (w *pipeWriter) writeLocked(p []byte) (int, error) {
+	if w.tty && w.wait.Err() != nil && w.terminalRemaining() <= 0 {
+		return 0, runner.ErrOutputInterrupted
+	}
 	select {
 	case w.gate <- struct{}{}:
 	default:
 		select {
 		case w.gate <- struct{}{}:
 		case <-w.wait.Done():
-			return 0, runner.ErrOutputInterrupted
+			if !w.tty || !w.waitTerminalGate() {
+				return 0, runner.ErrOutputInterrupted
+			}
 		}
 	}
+	if w.tty {
+		return w.writeTerminal(p)
+	}
+	return w.writeFile(p)
+}
+
+func (w *pipeWriter) writeFile(p []byte) (int, error) {
 	defer func() { <-w.gate }()
 	rc, err := w.file.SyscallConn()
 	if err != nil {
@@ -67,6 +82,19 @@ func (w *pipeWriter) writeLocked(p []byte) (int, error) {
 	return n, writeErr
 }
 
+func (w *pipeWriter) pollWait() (time.Duration, bool) {
+	if w.wait.Err() == nil {
+		return 50 * time.Millisecond, false
+	}
+	if !w.tty {
+		// Still try ready descriptors after grace, e.g. to report a timeout.
+		return 0, true
+	}
+	// Killing ssh can consume all of the grace before buffered results
+	// start printing. Both terminal streams share one deadline across chunks.
+	return min(150*time.Millisecond, w.terminalRemaining()), true
+}
+
 func (w *pipeWriter) write(fd int, p []byte) (int, error) {
 	// O_NONBLOCK would change the caller's descriptor too. After POLLOUT
 	// stay within Linux PIPE_BUF or the POSIX minimum elsewhere.
@@ -77,12 +105,11 @@ func (w *pipeWriter) write(fd int, p []byte) (int, error) {
 	fds := []unix.PollFd{{Fd: int32(fd), Events: unix.POLLOUT}}
 	n := 0
 	for n < len(p) {
-		// Still try ready descriptors after grace, e.g. to report a timeout.
-		ms := 50
-		if w.wait.Err() != nil {
-			ms = 0
+		wait, final := w.pollWait()
+		if wait < 0 {
+			return n, runner.ErrOutputInterrupted
 		}
-		ready, err := unix.Poll(fds, ms)
+		ready, err := unix.Poll(fds, int(wait.Milliseconds()))
 		if err == unix.EINTR {
 			continue
 		}
@@ -90,7 +117,7 @@ func (w *pipeWriter) write(fd int, p []byte) (int, error) {
 			return n, err
 		}
 		if ready == 0 {
-			if ms == 0 {
+			if final {
 				return n, runner.ErrOutputInterrupted
 			}
 			continue
@@ -102,7 +129,7 @@ func (w *pipeWriter) write(fd int, p []byte) (int, error) {
 			k, err = unix.Write(fd, p[n:min(n+pipeBuf, len(p))])
 		}
 		if err == unix.EINTR || err == unix.EAGAIN {
-			if ms == 0 {
+			if wait == 0 {
 				return n, runner.ErrOutputInterrupted
 			}
 			continue
@@ -120,6 +147,7 @@ type hostOutput struct {
 	stdout, stderr io.Writer
 	stop           func()
 	failed         atomic.Bool
+	drainStart     func() time.Time
 	firstError     sync.Once
 	writeErr       error
 }
@@ -151,8 +179,9 @@ func (w *streamWriter) Write(p []byte) (int, error) {
 
 func (h *hostOutput) streams(limit int64) (io.Writer, io.Writer) {
 	wrap := func(w io.Writer) io.Writer {
-		if f, ok := w.(*os.File); ok && limit == 0 && term.IsTerminal(int(f.Fd())) {
-			return f
+		// Keep the real tty for ssh and scp, including their terminal detection.
+		if p, ok := w.(*pipeWriter); ok && limit == 0 && p.tty {
+			return p.file
 		}
 		return &streamWriter{dst: w, host: h}
 	}
@@ -191,6 +220,7 @@ func hostContext(ctx context.Context, timeout time.Duration, stdout, stderr io.W
 	if timeout > 0 && ctx.Err() == nil {
 		var cancel context.CancelFunc
 		h.ctx, cancel = context.WithTimeout(ctx, timeout)
+		h.drainStart = sync.OnceValue(time.Now)
 		wait, stop = runner.OutputContext(h.ctx)
 		h.stop = func() { stop(); cancel() }
 	}
@@ -238,10 +268,12 @@ func runContext(stdout, stderr io.Writer) (ctx context.Context, out, errOut io.W
 	sigpipe := make(chan os.Signal, 1)
 	signal.Notify(sigpipe, syscall.SIGPIPE)
 	wait, stopWait := runner.OutputContext(ctx)
-	wrap := func(w io.Writer, st os.FileInfo) io.Writer {
+	drainStart := sync.OnceValue(time.Now)
+	wrap := func(w io.Writer, st os.FileInfo) *pipeWriter {
 		return &pipeWriter{
-			file: w.(*os.File), socket: st.Mode()&os.ModeSocket != 0,
-			gate: make(chan struct{}, 1), wait: wait, stopWaiting: stopWait, cancel: cancel,
+			file: w.(*os.File), tty: st.Mode()&os.ModeCharDevice != 0, socket: st.Mode()&os.ModeSocket != 0,
+			gate: make(chan struct{}, 1), drainStart: drainStart,
+			wait: wait, stopWaiting: stopWait, cancel: cancel,
 		}
 	}
 	out, errOut = stdout, stderr
@@ -250,10 +282,16 @@ func runContext(stdout, stderr io.Writer) (ctx context.Context, out, errOut io.W
 		out = wrap(stdout, so)
 	}
 	if se != nil {
-		errOut = wrap(stderr, se)
 		// One writer makes exec use one pipe, which keeps the order for 2>&1.
-		if so != nil && os.SameFile(so, se) {
+		if so != nil && se.Mode()&os.ModeCharDevice == 0 && os.SameFile(so, se) {
 			errOut = out
+		} else {
+			e := wrap(stderr, se)
+			// /dev/tty and the underlying terminal can have different inodes.
+			if p, ok := out.(*pipeWriter); ok && p.tty && e.tty {
+				e.gate = p.gate
+			}
+			errOut = e
 		}
 	}
 	return ctx, out, errOut, func() {
@@ -264,14 +302,17 @@ func runContext(stdout, stderr io.Writer) (ctx context.Context, out, errOut io.W
 	}
 }
 
-// pipeInfo returns nil unless w is a pipe or a socket.
+// pipeInfo returns nil unless w is a pipe, socket or terminal.
 func pipeInfo(w io.Writer) os.FileInfo {
 	f, ok := w.(*os.File)
 	if !ok {
 		return nil
 	}
 	st, err := f.Stat()
-	if err != nil || st.Mode()&(os.ModeNamedPipe|os.ModeSocket) == 0 {
+	if err != nil {
+		return nil
+	}
+	if st.Mode()&(os.ModeNamedPipe|os.ModeSocket) == 0 && !(st.Mode()&os.ModeCharDevice != 0 && term.IsTerminal(int(f.Fd()))) {
 		return nil
 	}
 	return st

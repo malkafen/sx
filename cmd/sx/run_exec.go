@@ -155,7 +155,7 @@ func (w *hostWriters) finish(r *runResult, cut string, errOut io.Writer) {
 
 func (w *hostWriters) reportErrors(h *hostOutput, r *runResult, err error, errOut io.Writer) {
 	if err != nil && !w.capture {
-		fmt.Fprintf(errOut, "sx: %s\n", r.Error)
+		fmt.Fprintf(h.diagnostics(errOut), "sx: %s\n", r.Error)
 	}
 	if w.po != nil {
 		r.writeErr = cmp.Or(w.po.err, w.pe.err)

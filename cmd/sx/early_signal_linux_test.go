@@ -70,6 +70,8 @@ func TestEarlySignal(t *testing.T) {
 		{"prompt", "run --json a -- true", syscall.SIGINT},
 		{"prompt", "a -- true", syscall.SIGTERM},
 		{"prompt", "cp file a:path", syscall.SIGHUP},
+		{"paused-before-prompt", "cp file a:path", syscall.SIGTERM},
+		{"paused-at-prompt", "run a -- true", syscall.SIGTERM},
 	} {
 		t.Run(tc.wait+"/"+tc.args, func(t *testing.T) {
 			ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
@@ -152,7 +154,7 @@ func earlySignalInput(t *testing.T, cmd *exec.Cmd, wait, lock string) (ready fun
 			n, _ := unix.Read(fd, buf[:])
 			return n > 0
 		}
-	case "prompt":
+	case "prompt", "paused-before-prompt", "paused-at-prompt":
 		m, tty, err := pty.Open()
 		if err != nil {
 			t.Fatal(err)
@@ -161,6 +163,15 @@ func earlySignalInput(t *testing.T, cmd *exec.Cmd, wait, lock string) (ready fun
 			m.Close()
 			tty.Close()
 		})
+		pause := func() {
+			if err := unix.IoctlSetInt(int(tty.Fd()), unix.TCXONC, unix.TCOOFF); err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { unix.IoctlSetInt(int(tty.Fd()), unix.TCXONC, unix.TCOON) })
+		}
+		if wait == "paused-before-prompt" {
+			pause()
+		}
 		ptmx = m
 		cmd.Stdin = tty
 		cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true, Setctty: true}
@@ -169,7 +180,20 @@ func earlySignalInput(t *testing.T, cmd *exec.Cmd, wait, lock string) (ready fun
 			if err != nil {
 				t.Fatal(err)
 			}
-			return st.Lflag&unix.ECHO == 0
+			if st.Lflag&unix.ECHO != 0 {
+				return false
+			}
+			if wait == "paused-at-prompt" {
+				n, err := unix.IoctlGetInt(int(m.Fd()), unix.TIOCINQ)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if n == 0 {
+					return false
+				}
+				pause()
+			}
+			return true
 		}
 	}
 
