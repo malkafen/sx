@@ -29,28 +29,37 @@ func argumentList(key string) bool {
 
 func optionValue(key, value string) string {
 	if argumentList(key) {
-		comments := key != "SetEnv" && key != "UserKnownHostsFile"
-		args := configArgs(value, comments)
-		switch key {
-		case "SetEnv":
-			for _, arg := range args {
-				if !strings.Contains(arg, "=") || strings.HasPrefix(arg, "#") {
-					return q(value)
-				}
-			}
-		case "UserKnownHostsFile":
-			if len(args) > 1 && !strings.Contains(value, "'") && !rootedPaths(args) {
+		return listValue(key, value)
+	}
+	if key == "LocalForward" || key == "RemoteForward" {
+		return forwardValue(value)
+	}
+	return q(value)
+}
+
+func listValue(key, value string) string {
+	comments := key != "SetEnv" && key != "UserKnownHostsFile"
+	args := configArgs(value, comments)
+	switch key {
+	case "SetEnv":
+		for _, arg := range args {
+			if !strings.Contains(arg, "=") || strings.HasPrefix(arg, "#") {
 				return q(value)
 			}
 		}
-		return joinArgs(args, `"`, false)
-	}
-	if key == "LocalForward" || key == "RemoteForward" {
-		// OpenSSH expects the listener and destination as separate arguments.
-		value = strings.Trim(value, " \t")
-		if i := strings.IndexAny(value, " \t"); i >= 0 {
-			return value[:i] + " " + q(strings.TrimLeft(value[i:], " \t"))
+	case "UserKnownHostsFile":
+		if len(args) > 1 && !strings.Contains(value, "'") && !rootedPaths(args) {
+			return q(value)
 		}
+	}
+	return joinArgs(args, `"`, false)
+}
+
+func forwardValue(value string) string {
+	// OpenSSH expects the listener and destination as separate arguments.
+	value = strings.Trim(value, " \t")
+	if i := strings.IndexAny(value, " \t"); i >= 0 {
+		return value[:i] + " " + q(strings.TrimLeft(value[i:], " \t"))
 	}
 	return q(value)
 }
