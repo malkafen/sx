@@ -1,4 +1,6 @@
-# sx - SSH connection manager and TUI for AI agents and humans on Linux and macOS
+# sx — SSH for the AI era
+
+**Let AI see your terminal. Keep control of your servers.**
 
 **sx** is an open-source SSH connection manager for Linux and macOS. Find a host in
 the terminal UI, open a shell in a tab or split pane, and use the same saved name
@@ -6,12 +8,13 @@ in a script or an AI coding agent. One Go binary uses your system OpenSSH client
 
 [Install](#install) · [SSH guides](docs/index.md#guides) · [CLI reference](docs/cli.md) · [Keyboard shortcuts](docs/tui.md)
 
+- **Read-only sharing** — Share one pane through [Unison](docs/ssh-agents.md)
+  so your AI agent can explain an error or suggest the next command. You decide
+  what to run and can pause or stop sharing at any time.
 - **SSH TUI** — Search hosts by name, group or note. Open several servers side by
   side, detach and reconnect. Keep projects in separate tenants.
 - **Parallel SSH** — Run a command on a group, compare results or stream JSON
   as each host finishes. Copy files with `sx cp`. The CLI works without a TTY.
-- **Read-only sharing** — Let an agent watch one pane through [Unison](#unison-you-type-the-agent-watches).
-  You type the commands and can pause or stop sharing at any time.
 
 ![Select three hosts, type in all panes, share a read-only Unison link with a scripted agent, then approve local sx run and sx cp commands](docs/demo.gif)
 

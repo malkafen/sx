@@ -1,8 +1,14 @@
-# SSH connection manager for Linux and macOS
+# SSH for the AI era
 
-**sx** is an open-source terminal UI and command-line tool built on OpenSSH.
-Find a saved host, open several servers side by side, or use the same host names
-in a script. You can also let an AI agent read a single pane while you type.
+**Let AI see your terminal. Keep control of your servers.**
+
+**sx** is an open-source SSH connection manager for Linux and macOS built on
+OpenSSH. Open servers side by side in the terminal or use the same saved host
+names in scripts.
+
+With [Unison](ssh-agents.md), you can share a read-only view of one SSH pane
+with an AI agent. Ask it to explain an error or suggest the next command.
+You choose what to run and when to stop sharing.
 
 [Install sx](#install) · [Guides](#guides) · [Command reference](cli.md)
 
