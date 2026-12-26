@@ -53,6 +53,7 @@ history.
 - Stop local `Match exec` children when a signal or timeout cancels an SSH configuration probe.
 - Keep remote stderr in compact text and diff output when writing to stdout fails.
 - Pass `--exclude --` through in remote commands and SSH arguments.
+- Avoid a prefix-only line before the group output limit notice.
 - Answer the ANSI operating status query in a pane with the standard `CSI 0 n` response.
 - Count double and triple clicks only within the same tab and pane.
 - Keep wrapped text together when copying after full-screen scrolling, inserting or deleting lines.

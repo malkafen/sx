@@ -75,8 +75,7 @@ func partial(b []byte) int {
 }
 
 // capped wraps stdout and stderr in capWriters of limit bytes (none for 0).
-// done passes on what they hold and tells what was cut, with a newline in
-// front when stderr did not end with one.
+// lineWriter already terminates partial lines when flushed.
 func capped(limit int64, stdout, stderr io.Writer) (out, errOut io.Writer, done func() string) {
 	if limit <= 0 {
 		return stdout, stderr, func() string { return "" }
@@ -96,7 +95,7 @@ func capped(limit int64, stdout, stderr io.Writer) (out, errOut io.Writer, done 
 			return ""
 		}
 		nl := ""
-		if e.last != 0 && e.last != '\n' {
+		if _, prefixed := stderr.(*lineWriter); !prefixed && e.last != 0 && e.last != '\n' {
 			nl = "\n"
 		}
 		return fmt.Sprintf("%ssx: %s cut at %s", nl, strings.Join(which, " and "), sizeText(limit))

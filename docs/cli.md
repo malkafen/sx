@@ -298,6 +298,7 @@ For a group literally named `--dry-run`, use
   UTF-8 character. The command runs to completion. A cut is reported as
   `sx: web1: stdout cut at 64 KiB` on stderr (`web1 | sx: …` for a
   group) and as `"truncated": true` in JSON.
+  In streaming group output the notice adds no empty prefixed line.
 - Options of `sx run` go before the target or `--`. A `--json`, `--ndjson` or `--dry-run` after `--`
   (`sx run -g prod -- cat /etc/passwd --json`) is a usage error instead of text output; to pass
   it to the remote command, quote the command: `sx run -g prod -- 'lsblk --json'`.
