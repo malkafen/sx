@@ -2,6 +2,8 @@
 
 **Let AI see your terminal. Keep control of your servers.**
 
+![sx — AI watches. You type. Or work side by side. SSH TUI for you. Native CLI for AI agents.](sx-banner.png)
+
 **sx** is an open-source SSH connection manager for Linux and macOS. It's built
 for people who work in the terminal, **with or without an AI agent**. Search
 saved hosts, open SSH sessions side by side, and reuse the same host names in
@@ -12,8 +14,6 @@ with an AI agent. Ask it to explain an error or suggest the next command.
 You choose what to run and when to stop sharing.
 
 [Install sx](#install) · [Guides](#guides) · [Command reference](cli.md)
-
-![Selecting three hosts, opening split panes and sharing one SSH session read-only with an agent](demo.gif)
 
 ## Install
 
@@ -45,6 +45,8 @@ In another terminal, list matching hosts and preview the route without connectin
 sx -l web
 sx run --dry-run web1 -- uptime
 ```
+
+![Selecting three hosts, opening split panes and sharing one SSH session read-only with an agent](demo.gif)
 
 ## Guides
 
