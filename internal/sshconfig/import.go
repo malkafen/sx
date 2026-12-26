@@ -1,0 +1,126 @@
+package sshconfig
+
+import (
+	"bufio"
+	"fmt"
+	"io"
+	"strconv"
+	"strings"
+
+	"github.com/malkafen/sx/internal/config"
+)
+
+// Imported is a host parsed from an ssh_config file.
+type Imported struct {
+	Host     config.Host
+	Warnings []string
+}
+
+// Parse reads concrete Host blocks (no wildcards) from an ssh_config.
+// Match blocks, Include and command-executing options are skipped with a warning.
+func Parse(r io.Reader) ([]Imported, []string) {
+	var out []Imported
+	var global []string
+	var cur []int
+	seen := make(map[string]bool)
+	inMatch := false
+	sc := bufio.NewScanner(r)
+	sc.Buffer(nil, maxLine)
+	ln := 0
+	for sc.Scan() {
+		ln++
+		line := strings.TrimSpace(sc.Text())
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		key, raw := splitKV(line)
+		args := configArgs(raw, true)
+		lk := strings.ToLower(key)
+		switch lk {
+		case "host":
+			inMatch = false
+			clear(seen)
+			cur = nil
+			for _, pat := range args {
+				if strings.ContainsAny(pat, "*?!") {
+					continue
+				}
+				out = append(out, Imported{Host: config.Host{Name: pat, Host: pat}})
+				cur = append(cur, len(out)-1)
+			}
+			continue
+		case "match":
+			inMatch = true
+			cur = nil
+			global = append(global, fmt.Sprintf("line %d: Match block skipped", ln))
+			continue
+		case "include":
+			global = append(global, fmt.Sprintf("line %d: Include %s not followed", ln, strings.Join(args, " ")))
+			continue
+		}
+		if inMatch || len(cur) == 0 {
+			continue
+		}
+		switch lk {
+		case "hostname", "user", "port":
+			if seen[lk] {
+				continue
+			}
+			seen[lk] = true
+		}
+		val := strings.Join(args, " ")
+		for _, idx := range cur {
+			im := &out[idx]
+			h := &im.Host
+			switch lk {
+			case "hostname":
+				h.Host = val
+			case "user":
+				h.User = val
+			case "port":
+				if p, err := strconv.Atoi(val); err == nil {
+					h.Port = p
+				}
+			case "identityfile":
+				if h.Identity == "" {
+					h.Identity = val
+				} else {
+					im.Warnings = append(im.Warnings, "extra IdentityFile "+val+" ignored")
+				}
+			case "proxyjump":
+				if h.Jump == "" && !h.Direct {
+					if strings.EqualFold(val, "none") {
+						h.Direct = true
+					} else {
+						h.Jump = val
+					}
+				}
+			default:
+				c, ok := config.CanonicalOption(key)
+				if !ok {
+					im.Warnings = append(im.Warnings, "option "+key+" skipped")
+					continue
+				}
+				if h.Options == nil {
+					h.Options = map[string]string{}
+				}
+				if _, set := h.Options[c]; !set { // first value wins, like ssh
+					if argumentList(c) {
+						// An unquoted list of relative paths looks like one path with spaces in YAML.
+						quoteAll := c == "UserKnownHostsFile" && len(args) > 1 && !rootedPaths(args)
+						h.Options[c] = joinArgs(args, "'", quoteAll)
+					} else {
+						h.Options[c] = val
+					}
+				}
+			}
+		}
+	}
+	if err := sc.Err(); err != nil {
+		global = append(global, fmt.Sprintf("line %d: %v; the rest of the file was not read", ln+1, err))
+	}
+	return out, global
+}
+
+// maxLine is the longest ssh_config line Parse reads.
+const maxLine = 1 << 20
