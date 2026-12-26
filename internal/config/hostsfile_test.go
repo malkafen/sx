@@ -317,3 +317,34 @@ func TestSaveInvalidHosts(t *testing.T) {
 		t.Errorf("invalid file changed in memory: %+v", f)
 	}
 }
+
+func TestLoadHostsRejectsFractionalNumbers(t *testing.T) {
+	configHome(t)
+	for _, data := range []string{
+		"version: 1.9",
+		"hosts: [{name: web, host: example.com, port: 22.9}]",
+		"hosts: [{name: web, host: example.com, port: -0.5}]",
+		"defaults: {port: 2.5}",
+		"presets: {proxy: {port: 22.99}}",
+		"number: &n 1.9\nversion: *n",
+		"values: &v {port: 22.5}\nhosts: [{name: web, host: example.com, <<: *v}]",
+	} {
+		writeFile(t, paths.HostsFile("lab"), data+"\n")
+		if f, err := LoadHosts("lab"); err == nil || f != nil {
+			t.Errorf("accepted %q: %+v, %v", data, f, err)
+		}
+	}
+}
+
+func TestLoadHostsIntegerAliases(t *testing.T) {
+	configHome(t)
+	data := "version: 1\nnumber: &n 2222\ndefaults: {port: *n}\nhosts: [{name: web, host: example.com, port: *n, options: {ConnectTimeout: 1.5}}]\n"
+	writeFile(t, paths.HostsFile("lab"), data)
+	f, err := LoadHosts("lab")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f.Defaults.Port != 2222 || f.Hosts[0].Port != 2222 || f.Hosts[0].Options["ConnectTimeout"] != "1.5" {
+		t.Errorf("loaded %+v", f)
+	}
+}

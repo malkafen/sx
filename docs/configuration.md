@@ -42,6 +42,8 @@ When saving the current tenant, sx may expand YAML aliases in restore settings.
 Commented examples: [config.example.yaml](config.example.yaml) (every key with
 its default) and [hosts.example.yaml](hosts.example.yaml).
 
+In `hosts.yaml`, use integers for `version` and for `port` in hosts, defaults and presets.
+
 Under a host's `options`, set `LocalForward: "8080 127.0.0.1:80"` to forward local
 port 8080 to port 80 on the remote loopback interface. sx passes the listener and
 destination to OpenSSH as separate arguments.
