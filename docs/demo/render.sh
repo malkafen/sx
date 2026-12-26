@@ -22,42 +22,54 @@ SVG
   for n in 1 2 3 4; do
     color='#486071'
     [ "$n" -ne "$step" ] || color='#99dfcd'
-    echo "<rect x='$((868 + n*44))' y='51' width='36' height='6' rx='3' fill='$color'/>"
+    echo "<rect x='$((432 + n*44))' y='522' width='36' height='6' rx='3' fill='$color'/>"
   done
-  case $step:$pointer in
-    1:*) keys 'Space' '× 3' 'Enter' ;;
-    2:open) ;;
-    2:*) keys 'Ctrl+B' 'then' 'a' ;;
-    3:share) keys 'Ctrl+B' 'then' 'A' ;;
-  esac
   case $pointer in
     marked)  note 565 195 '3 selected' 'M700 187 Q757 183 804 158 m-5 14 l5 -14 -14 -3' ;;
     version) note 400 393 'web3 is one release behind' 'M380 385 Q268 370 137 386 m12 9 l-12 -9 10 -11' ;;
     link)    note 811 229 'Enter to copy' 'M793 221 Q723 212 652 259 m15 3 l-15 -3 3 -15' ;;
-    send)    note 817 306 'Paste the link' 'M791 297 Q778 360 718 386 m14 5 l-14 -5 5 -14' ;;
+    send)    note 817 306 'Read-only link' 'M791 297 Q778 360 718 386 m14 5 l-14 -5 5 -14' ;;
     read)    note 561 253 'The agent sees this pane' 'M880 244 Q952 229 939 172 m-8 13 l8 -13 11 11' ;;
     group)   note 539 349 'One result per version' 'M514 340 Q438 340 330 306 m7 14 l-7 -14 14 -5' ;;
-    -|open|share) ;;
+    -) ;;
     *) exit 1 ;;
   esac
   echo '</svg>'
 }
 
 keys() {
-  cat <<SVG
-<g font-size="20" font-weight="700" fill="#cde4e6" text-anchor="middle">
-  <rect x="638" y="35" width="85" height="36" rx="8" fill="#324857"/>
-  <text x="680" y="60">$1</text>
-  <text x="760" y="60">$2</text>
-  <rect x="797" y="35" width="74" height="36" rx="8" fill="#324857"/>
-  <text x="834" y="60">$3</text>
-</g>
+  right=380
+  bg='#99dfcd'
+  fg='#102636'
+  echo '<svg xmlns="http://www.w3.org/2000/svg" width="380" height="58" font-family="JetBrains Mono" font-size="26" font-weight="700" text-anchor="middle">'
+  while [ -n "$sequence" ]; do
+    key=${sequence##*|}
+    width=$((${#key} * 16 + 32))
+    left=$((right - width))
+    [ "$left" -ge 0 ] || exit 1
+    cat <<SVG
+  <rect x="$left" y="5" width="$width" height="50" rx="10" fill="#0b1621"/>
+  <rect x="$left" y="2" width="$width" height="48" rx="10" fill="$bg"/>
+  <text x="$((left + width / 2))" y="35" fill="$fg">$key</text>
 SVG
+    [ "$sequence" != "$key" ] || break
+    sequence=${sequence%|*}
+    right=$((left - 10))
+    bg='#394f60'
+    fg='#e2edf4'
+  done
+  echo '</svg>'
 }
 
 note() {
   echo "<path d='$4' stroke='#99dfcd' stroke-width='3' stroke-linejoin='round' stroke-linecap='round' fill='none'/>"
   echo "<text x='$1' y='$2' font-size='26' font-weight='700' fill='#99dfcd'>$3</text>"
+}
+
+overlay() {
+  j=$((i+1))
+  graph="$graph[v$i][$j:v]overlay=$1:format=rgb:enable='gte(t,$start)*lt(t,$end)'[v$j];"
+  i=$j
 }
 
 set -- -i console.mp4 -i unison.mp4
@@ -67,8 +79,12 @@ while read -r start end step pointer title; do
   case $start in '#'*|'') continue ;; esac
   frame > "$tmp/$i.svg"
   set -- "$@" -i "$tmp/$i.svg"
-  j=$((i+1))
-  graph="$graph[v$i][$j:v]overlay=format=rgb:enable='gte(t,$start)*lt(t,$end)'[v$j];"
-  i=$j
+  overlay 'x=0:y=0'
 done < /demo/captions
+while read -r start end sequence; do
+  case $start in '#'*|'') continue ;; esac
+  keys > "$tmp/$i.svg"
+  set -- "$@" -i "$tmp/$i.svg"
+  overlay 'x=700:y=24'
+done < /demo/keys
 ffmpeg -v error -y "$@" -filter_complex "${graph}[v$i]split[x][y];[x]palettegen[p];[y][p]paletteuse=dither=none" demo.gif

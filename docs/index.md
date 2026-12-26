@@ -2,7 +2,7 @@
 
 **Let AI see your terminal. Keep control of your servers.**
 
-![sx — AI watches. You type. Or work side by side. SSH TUI for you. Native CLI for AI agents.](sx-banner.png)
+![sx — AI watches. You type. Or work side by side. SSH TUI for you. Native CLI for AI agents.](sx-wide.png)
 
 **sx** is an open-source SSH connection manager for Linux and macOS. It's built
 for people who work in the terminal, **with or without an AI agent**. Search
@@ -46,8 +46,6 @@ sx -l web
 sx run --dry-run web1 -- uptime
 ```
 
-![Selecting three hosts, opening split panes and sharing one SSH session read-only with an agent](demo.gif)
-
 ## Guides
 
 - [Open multiple SSH sessions in tabs and split panes](ssh-tabs.md)
@@ -55,6 +53,8 @@ sx run --dry-run web1 -- uptime
 - [Import SSH config and copy files through a bastion](ssh-config.md)
 - [Share a read-only terminal with an AI coding agent](ssh-agents.md)
 - [Handle SSH failures in shell scripts and CI](ssh-scripts.md)
+
+![Demo with keystrokes showing how to select three hosts, open split panes and share one SSH session read-only with an agent](demo.gif?v=keys)
 
 ## Reference
 

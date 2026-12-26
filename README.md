@@ -2,7 +2,7 @@
 
 **Let AI see your terminal. Keep control of your servers.**
 
-![sx — AI watches. You type. Or work side by side. SSH TUI for you. Native CLI for AI agents.](docs/sx-banner.png)
+![sx — AI watches. You type. Or work side by side. SSH TUI for you. Native CLI for AI agents.](docs/sx-wide.png)
 
 **sx** is an open-source SSH connection manager for Linux and macOS. It's built
 for people who work in the terminal, **with or without an AI agent**. Search
@@ -19,8 +19,6 @@ names in scripts. One Go binary uses your system OpenSSH client.
 - **Parallel SSH** — Run a command on a group, compare results or stream JSON
   as each host finishes. Copy files with `sx cp`. The CLI works without a TTY.
 
-![Select three hosts, type in all panes, share a read-only Unison link with a scripted agent, then approve local sx run and sx cp commands](docs/demo.gif)
-
 ## One host list for people and agents
 
 sx saves a new host after your first successful login. SSH keys, jump hosts and the encrypted
@@ -35,6 +33,8 @@ sx run -g web --ndjson -- df -h # stream one result per host
 ```
 
 [Agent instructions](#for-ai-agents) · [Documentation index for agents](llms.txt)
+
+![Demo with keystrokes showing how to select three hosts, type in all panes, share one pane read-only and approve local sx run and sx cp commands](docs/demo.gif?v=keys)
 
 ## Install
 

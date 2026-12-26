@@ -28,6 +28,7 @@ Sleep 400ms
 Show
 Sleep 500ms
 Ctrl+B
+Sleep 300ms
 Type "A"
 Sleep 1.5s
 Enter
@@ -35,30 +36,32 @@ Sleep 2.55s
 Enter
 Sleep 350ms
 Ctrl+B
+Sleep 300ms
 Type "o"
 Sleep 1.95s
 Enter
 Sleep 650ms
 Ctrl+B
+Sleep 300ms
 Type "o"
 Sleep 1.45s
 Type@65ms "cat deploy.log"
 Enter
 Sleep 2.55s
 
-Hide
 Ctrl+B
+Sleep 300ms
 Type "A"
-Sleep 450ms
+Sleep 1.3s
 Type "s"
-Sleep 400ms
+Sleep 1.2s
 Ctrl+B
+Sleep 300ms
 Type "o"
-Sleep 350ms
+Sleep 900ms
 Ctrl+B
+Sleep 300ms
 Type "z"
-Sleep 350ms
-Show
 Sleep 950ms
 Type "y"
 Sleep 650ms
