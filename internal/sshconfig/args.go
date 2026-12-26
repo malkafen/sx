@@ -35,30 +35,44 @@ func configArgs(s string, comments bool) []string {
 		if s == "" || comments && s[0] == '#' {
 			return args
 		}
-		var arg strings.Builder
-		var quote byte
-		for len(s) > 0 {
-			c := s[0]
-			s = s[1:]
-			if quote == 0 && (c == ' ' || c == '\t') {
-				break
-			}
-			switch {
-			case c == '\\' && len(s) > 0:
-				next := s[0]
-				if strings.IndexByte(`\'"`, next) >= 0 || quote == 0 && (next == ' ' || next == '\t') {
-					c = next
-					s = s[1:]
-				}
-				arg.WriteByte(c)
-			case quote == 0 && (c == '\'' || c == '"'):
-				quote = c
-			case quote != 0 && c == quote:
-				quote = 0
-			default:
-				arg.WriteByte(c)
-			}
-		}
-		args = append(args, arg.String())
+		arg, rest := configArg(s)
+		args = append(args, arg)
+		s = rest
 	}
+}
+
+func configArg(s string) (string, string) {
+	var arg strings.Builder
+	var quote byte
+	for len(s) > 0 {
+		c := s[0]
+		s = s[1:]
+		if argSeparator(c, quote) {
+			break
+		}
+		switch {
+		case c == '\\' && len(s) > 0:
+			c, s = argEscape(s, quote)
+			arg.WriteByte(c)
+		case quote == 0 && (c == '\'' || c == '"'):
+			quote = c
+		case quote != 0 && c == quote:
+			quote = 0
+		default:
+			arg.WriteByte(c)
+		}
+	}
+	return arg.String(), s
+}
+
+func argSeparator(c, quote byte) bool {
+	return quote == 0 && (c == ' ' || c == '\t')
+}
+
+func argEscape(s string, quote byte) (byte, string) {
+	next := s[0]
+	if strings.IndexByte(`\'"`, next) >= 0 || argSeparator(next, quote) {
+		return next, s[1:]
+	}
+	return '\\', s
 }
