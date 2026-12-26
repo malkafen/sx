@@ -60,34 +60,10 @@ func (o *runOptions) runAll(ctx context.Context, jobs []app.Prepared, input []by
 			defer func() { <-sem }()
 			h := hostContext(ctx, timeout, stdout, stderr)
 			defer h.stop()
-			var out, errOut io.Writer
-			var ob, eb outputChunks
-			var po, pe *lineWriter
-			ot, et := tailWriter{limit: mode.tail}, tailWriter{limit: mode.tail}
-			switch {
-			case mode.summary:
-				out, errOut = io.Discard, io.Discard
-			case mode.tail > 0:
-				out, errOut = &ot, &et
-			case capture:
-				out, errOut = &ob, &eb
-			case prefix:
-				p := r.prefix
-				po, pe = &lineWriter{mu: &mu, w: h.stdout, pfx: p}, &lineWriter{mu: &mu, w: h.stderr, pfx: p}
-				out, errOut = po, pe
-			default:
-				out, errOut = h.streams(maxOut)
-			}
+			w := hostWriters{mode: mode, capture: capture, diff: diff, prefix: prefix}
+			out, errOut := w.streams(h, &mu, r, maxOut)
 			cout, cerr, done := capped(maxOut, out, errOut)
-			var oh, eh hash.Hash
-			if diff {
-				oh, eh = sha256.New(), sha256.New()
-				cout, cerr = io.MultiWriter(oh, cout), io.MultiWriter(eh, cerr)
-			}
-			var diagnostic bytes.Buffer
-			if capture && !mode.summary {
-				cerr = io.MultiWriter(&capWriter{w: &diagnostic, left: 4096}, cerr)
-			}
+			cout, cerr = w.wrap(cout, cerr)
 			start := time.Now()
 			in := stdin
 			if input != nil {
@@ -95,42 +71,10 @@ func (o *runOptions) runAll(ctx context.Context, jobs []app.Prepared, input []by
 			}
 			code, err := j.Session.Run(h.ctx, in, cout, cerr, false)
 			r.DurationMs = time.Since(start).Milliseconds()
-			c := done()
-			if diff {
-				oh.Sum(r.outHash[:0])
-				eh.Sum(r.errHash[:0])
-			}
-			if mode.tail > 0 {
-				ob.Write(ot.buf.Bytes())
-				eb.Write(et.buf.Bytes())
-				r.Truncated = ot.cut || et.cut
-			}
-			if capture && !mode.summary {
-				r.outData, r.errData = &ob, &eb
-			}
-			if po != nil {
-				po.flush()
-				pe.flush()
-			}
-			if c != "" {
-				r.Truncated = true
-				if !capture {
-					fmt.Fprintln(errOut, c)
-				}
-			}
+			w.finish(r, done(), errOut)
 			r.Exit, err = h.result(code, err)
-			r.classify(code, err, timeout, &diagnostic)
-			if err != nil && !capture {
-				fmt.Fprintf(errOut, "sx: %s\n", r.Error)
-			}
-			if po != nil {
-				r.writeErr = cmp.Or(po.err, pe.err)
-				if r.Exit != 0 && errors.Is(r.writeErr, runner.ErrOutputInterrupted) {
-					r.writeErr = nil
-				}
-			} else {
-				r.writeErr = h.writeErr
-			}
+			r.classify(code, err, timeout, w.diagnostic)
+			w.reportErrors(h, r, err, errOut)
 			if mode.onlyFailed && r.Exit == 0 {
 				r.outData, r.errData = nil, nil
 			} else if emit != nil {
@@ -140,6 +84,87 @@ func (o *runOptions) runAll(ctx context.Context, jobs []app.Prepared, input []by
 	}
 	wg.Wait()
 	return results
+}
+
+type hostWriters struct {
+	mode                  outputMode
+	capture, diff, prefix bool
+	ob, eb                *outputChunks
+	ot, et                *tailWriter
+	po, pe                *lineWriter
+	oh, eh                hash.Hash
+	diagnostic            *bytes.Buffer
+}
+
+func (w *hostWriters) streams(h *hostOutput, mu *sync.Mutex, r *runResult, maxOut int64) (out, errOut io.Writer) {
+	w.ob, w.eb = new(outputChunks), new(outputChunks)
+	w.ot, w.et = &tailWriter{limit: w.mode.tail}, &tailWriter{limit: w.mode.tail}
+	switch {
+	case w.mode.summary:
+		out, errOut = io.Discard, io.Discard
+	case w.mode.tail > 0:
+		out, errOut = w.ot, w.et
+	case w.capture:
+		out, errOut = w.ob, w.eb
+	case w.prefix:
+		p := r.prefix
+		w.po, w.pe = &lineWriter{mu: mu, w: h.stdout, pfx: p}, &lineWriter{mu: mu, w: h.stderr, pfx: p}
+		out, errOut = w.po, w.pe
+	default:
+		out, errOut = h.streams(maxOut)
+	}
+	return out, errOut
+}
+
+func (w *hostWriters) wrap(cout, cerr io.Writer) (io.Writer, io.Writer) {
+	if w.diff {
+		w.oh, w.eh = sha256.New(), sha256.New()
+		cout, cerr = io.MultiWriter(w.oh, cout), io.MultiWriter(w.eh, cerr)
+	}
+	w.diagnostic = new(bytes.Buffer)
+	if w.capture && !w.mode.summary {
+		cerr = io.MultiWriter(&capWriter{w: w.diagnostic, left: 4096}, cerr)
+	}
+	return cout, cerr
+}
+
+func (w *hostWriters) finish(r *runResult, cut string, errOut io.Writer) {
+	if w.diff {
+		w.oh.Sum(r.outHash[:0])
+		w.eh.Sum(r.errHash[:0])
+	}
+	if w.mode.tail > 0 {
+		w.ob.Write(w.ot.buf.Bytes())
+		w.eb.Write(w.et.buf.Bytes())
+		r.Truncated = w.ot.cut || w.et.cut
+	}
+	if w.capture && !w.mode.summary {
+		r.outData, r.errData = w.ob, w.eb
+	}
+	if w.po != nil {
+		w.po.flush()
+		w.pe.flush()
+	}
+	if cut != "" {
+		r.Truncated = true
+		if !w.capture {
+			fmt.Fprintln(errOut, cut)
+		}
+	}
+}
+
+func (w *hostWriters) reportErrors(h *hostOutput, r *runResult, err error, errOut io.Writer) {
+	if err != nil && !w.capture {
+		fmt.Fprintf(errOut, "sx: %s\n", r.Error)
+	}
+	if w.po != nil {
+		r.writeErr = cmp.Or(w.po.err, w.pe.err)
+		if r.Exit != 0 && errors.Is(r.writeErr, runner.ErrOutputInterrupted) {
+			r.writeErr = nil
+		}
+	} else {
+		r.writeErr = h.writeErr
+	}
 }
 
 func (r *runResult) classify(code int, err error, timeout time.Duration, diagnostic *bytes.Buffer) {
