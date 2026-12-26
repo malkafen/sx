@@ -625,7 +625,9 @@ internal/resurrect  resurrect.go for saving and loading encrypted snapshots of t
 internal/config     host.go, hostsfile.go and presets.go for the host model and its validation
                     policy.go for command policy, tenants.go for tenants
                     settings.go and prefix.go for config.yaml
-internal/sshconfig  ssh_config generation, Include, import
+internal/sshconfig  sshconfig.go for keeping the generated ssh_config in sync, generate.go for its text
+                    private.go for private configs, include.go for ~/.ssh/config
+                    import.go for importing hosts, args.go for quoting
 internal/vault      age storage
 internal/askpass    askpass server and client
 internal/runner     ssh on a pty, ssh option parsing, log watch (Authenticated to)
