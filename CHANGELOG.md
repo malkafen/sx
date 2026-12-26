@@ -17,6 +17,7 @@ history.
 
 ### Documentation
 
+- Highlight Unison's read-only sharing in the README and on the documentation home page.
 - Document tenant and host name limits and how sx names new connections.
 
 ### Fixed
