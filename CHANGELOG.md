@@ -27,6 +27,7 @@ history.
 - Keep saved tabs when deleting a tenant named `resurrect`.
 - Preserve hosts saved by another sx during the first start.
 - Reject extra YAML documents in `config.yaml` and `hosts.yaml` so a save cannot discard them.
+- Keep `config.yaml` readable when restore settings refer to YAML anchors in other settings.
 - Keep concurrent history entries during host renames and deletions.
 - Leave incomplete history intact when renaming or deleting a host.
 - Protect recovered layouts from future-dated damaged snapshots during cleanup.

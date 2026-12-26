@@ -43,7 +43,30 @@ type global struct {
 type rawValue struct{ node *yaml.Node }
 
 func (r *rawValue) UnmarshalYAML(n *yaml.Node) error { r.node = n; return nil }
-func (r rawValue) MarshalYAML() (any, error)         { return r.node, nil }
+
+func (r rawValue) MarshalYAML() (any, error) {
+	return standaloneValue(r.node, make(map[*yaml.Node]bool)), nil
+}
+
+// An anchor on another setting may disappear or move after this value.
+// Emit it at its first use. Keep later references, including cycles, as aliases.
+func standaloneValue(n *yaml.Node, anchors map[*yaml.Node]bool) *yaml.Node {
+	if n.Kind == yaml.AliasNode && !anchors[n.Alias] {
+		n = n.Alias
+	}
+	if n.Anchor != "" {
+		anchors[n] = true
+	}
+	if len(n.Content) == 0 {
+		return n
+	}
+	out := *n
+	out.Content = make([]*yaml.Node, len(n.Content))
+	for i, child := range n.Content {
+		out.Content[i] = standaloneValue(child, anchors)
+	}
+	return &out
+}
 
 // decode stores the value in p (a pointer to a pointer); false if absent or
 // of another type. A non-empty tag (e.g. "!!int": yaml.v3 truncates 1.5 into
@@ -59,7 +82,10 @@ func (r *rawValue) decode(tag string, p any) bool {
 }
 
 func saveGlobal(g global) error {
-	b, _ := yaml.Marshal(g)
+	b, err := yaml.Marshal(g)
+	if err != nil {
+		return fmt.Errorf("%s: %w", paths.GlobalConfig(), err)
+	}
 	return fsutil.WriteAtomic(paths.GlobalConfig(), b, 0o600)
 }
 

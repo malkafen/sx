@@ -37,6 +37,8 @@ file untouched and cannot save a new last tenant until you fix it.
 Use one YAML document per file. A second document in `config.yaml` or
 `hosts.yaml` is an error, even if it is empty.
 
+When saving the current tenant, sx may expand YAML aliases in restore settings.
+
 Commented examples: [config.example.yaml](config.example.yaml) (every key with
 its default) and [hosts.example.yaml](hosts.example.yaml).
 

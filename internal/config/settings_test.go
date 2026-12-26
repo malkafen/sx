@@ -179,3 +179,40 @@ func TestRecordedTenant(t *testing.T) {
 		})
 	}
 }
+
+func TestSetCurrentTenantWithAlias(t *testing.T) {
+	configHome(t)
+	for _, data := range []string{
+		"stats: &a false\nrestore_lines: [*a]\n",
+		"settings: &a [false]\nrestore_lines: {item: *a}\n",
+		"stats: &a false\nrestore: *a\n",
+		"stats: &a false\nrestore_lines: {<<: *a}\n",
+		"restore_lines: &a [*a]\n",
+		"stats: &a false\nrestore_lines: [*a, *a]\n",
+	} {
+		writeFile(t, paths.GlobalConfig(), data)
+		before := RestoreSettings()
+		if err := SetCurrentTenant("lab"); err != nil {
+			t.Fatalf("save %q: %v", data, err)
+		}
+		if got, err := RecordedTenant(); got != "lab" || err != nil {
+			t.Errorf("read %q after save: got %q, %v", data, got, err)
+		}
+		if got := RestoreSettings(); got != before {
+			t.Errorf("restore settings for %q changed from %+v to %+v", data, before, got)
+		}
+	}
+}
+
+func TestMigrateDefaultWithRecursiveAlias(t *testing.T) {
+	configHome(t)
+	writeFile(t, paths.HostsFile("default"), "hosts: []\n")
+	writeFile(t, paths.GlobalConfig(), "current: default\nrestore_lines: &a [*a]\n")
+	if moved, err := MigrateDefault(); !moved || err != nil {
+		t.Fatalf("migrate: %v, %v", moved, err)
+	}
+	checkFile(t, paths.GlobalConfig(), "current: global\nrestore_lines: &a [*a]\n")
+	if got, err := RecordedTenant(); got != "global" || err != nil {
+		t.Fatalf("got %q, %v", got, err)
+	}
+}
