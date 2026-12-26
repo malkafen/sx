@@ -100,7 +100,7 @@ func CurrentTenant(flag string) string {
 	if flag != "" {
 		return flag
 	}
-	if g := loadGlobal(); g.Current != "" && TenantExists(g.Current) {
+	if g := loadGlobal(); ValidateTenant(g.Current) == nil && TenantExists(g.Current) {
 		return g.Current
 	}
 	return DefaultTenant

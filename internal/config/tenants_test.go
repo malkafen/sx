@@ -326,3 +326,20 @@ func TestMigrateDefaultRollbackConflict(t *testing.T) {
 	checkFile(t, paths.HostsFile("default"), "new tenant\n")
 	checkFile(t, paths.HostsFile("global"), "hosts: []\n")
 }
+
+func TestCurrentTenantInvalidDirectory(t *testing.T) {
+	configHome(t)
+	writeFile(t, paths.HostsFile("Invalid"), "hosts: []\n")
+	for _, name := range []string{".", "..", "Invalid"} {
+		writeFile(t, paths.GlobalConfig(), "current: "+name+"\n")
+		if got := CurrentTenant(""); got != DefaultTenant {
+			t.Errorf("current %q: got %q", name, got)
+		}
+		if got := CurrentTenant(name); got != name {
+			t.Errorf("explicit %q changed to %q", name, got)
+		}
+		if got, err := RecordedTenant(); err == nil || got != "" {
+			t.Errorf("command accepted %q: %q, %v", name, got, err)
+		}
+	}
+}

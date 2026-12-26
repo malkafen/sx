@@ -35,7 +35,8 @@ sx remembers the last tenant in `current`. If `config.yaml` or `current` is abse
 or the tenant is missing, [commands, copies and listings](cli.md) require `-t` and otherwise
 exit 2. A type error in another setting can produce a warning without changing the tenant.
 
-The TUI falls back to `global` when the last tenant is unavailable. Both the TUI and
+The TUI falls back to `global` when the last tenant is missing or its name is invalid.
+An invalid explicit `-t` remains an error. Both the TUI and
 commands with `-t` warn on stderr if `config.yaml` cannot be parsed. sx leaves the broken
 file untouched and cannot save a new last tenant until you fix it.
 Use one YAML document per file. A second document in `config.yaml` or
