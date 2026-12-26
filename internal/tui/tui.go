@@ -262,6 +262,7 @@ func (m *model) reload(name string) {
 }
 
 func (m *model) apply() {
+	m.clickAt = time.Time{}
 	q := strings.TrimSpace(m.filter.Value())
 	m.shown = app.Filter(q, m.all)
 	m.nameMax, m.addrMax = 0, 0
