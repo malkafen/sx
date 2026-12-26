@@ -17,6 +17,7 @@ with `restore_text: true` (below).
   If sx has to skip a damaged snapshot, the next save writes a fresh copy of the
   recovered layout before deleting old snapshots.
   Pruning protects the recovered layout even if a damaged file is dated in the future.
+  If the latest snapshot or key disappears, sx saves even an unchanged layout again.
 - At start sx opens the saved tabs (`restored 2 tabs`) with every pane as
   `web1: not connected · r reconnect · enter close`, then logs into them one after another
   through the usual connecting window (`connecting to web2 (2/5)`; host key questions and

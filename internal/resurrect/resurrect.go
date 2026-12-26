@@ -53,6 +53,7 @@ type Store struct {
 	current string
 	id      *age.X25519Identity
 	idStat  os.FileInfo // KeyFile when id was read or created
+	file    os.FileInfo
 }
 
 // NewStore returns a store at the default paths with r's limits.
@@ -106,7 +107,7 @@ func (s *Store) Save(snap *Snapshot) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	if s.has && h == s.last {
+	if s.has && h == s.last && s.intact() {
 		return false, s.prune()
 	}
 	b, err := json.Marshal(snap)
@@ -132,8 +133,8 @@ func (s *Store) Save(snap *Snapshot) (bool, error) {
 	if err := fsutil.WriteAtomic(name, buf.Bytes(), 0o600); err != nil {
 		return false, err
 	}
-	s.last, s.has = h, true
-	s.current = name
+	s.last = h
+	s.remember(name)
 	return true, s.prune()
 }
 
@@ -167,7 +168,9 @@ func (s *Store) Load() (*Snapshot, error) {
 		// A fallback needs a fresh copy even if its content has not changed.
 		if i == len(files)-1 {
 			s.last, err = contentHash(snap)
-			s.has = err == nil
+			if err == nil {
+				s.remember(files[i].path)
+			}
 		}
 		return snap, nil
 	}
@@ -195,4 +198,20 @@ func (s *Store) read(path string, id age.Identity) (*Snapshot, error) {
 		return nil, err
 	}
 	return &snap, nil
+}
+
+func (s *Store) remember(path string) {
+	s.current = path
+	s.file, _ = os.Stat(path)
+	s.has = s.file != nil
+}
+
+func (s *Store) intact() bool {
+	st, err := os.Stat(s.current)
+	if err != nil || !sameFile(st, s.file) {
+		return false
+	}
+	id := s.id
+	current, err := s.key(false)
+	return err == nil && id == current
 }

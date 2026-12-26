@@ -19,11 +19,12 @@ import (
 func (s *Store) key(create bool) (*age.X25519Identity, error) {
 	if s.id != nil {
 		if fsutil.CheckPerm(s.KeyFile) == nil {
-			if st, err := os.Stat(s.KeyFile); err == nil && sameKeyFile(st, s.idStat) {
+			if st, err := os.Stat(s.KeyFile); err == nil && sameFile(st, s.idStat) {
 				return s.id, nil
 			}
 		}
 		s.id, s.idStat = nil, nil
+		s.has = false
 	}
 	id, st, err := s.readKey()
 	if errors.Is(err, os.ErrNotExist) && create {
@@ -36,7 +37,7 @@ func (s *Store) key(create bool) (*age.X25519Identity, error) {
 	return id, nil
 }
 
-func sameKeyFile(a, b os.FileInfo) bool {
+func sameFile(a, b os.FileInfo) bool {
 	return os.SameFile(a, b) && a.Size() == b.Size() && a.ModTime().Equal(b.ModTime()) && a.Mode() == b.Mode()
 }
 
