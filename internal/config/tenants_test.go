@@ -268,3 +268,61 @@ func TestRemoveTenantPreservesSharedSnapshots(t *testing.T) {
 	checkMissing(t, paths.HistoryFile(tenant))
 	checkFile(t, snapshot, "saved tabs")
 }
+
+func TestMigrateDefaultStateErrorUpdatesCurrent(t *testing.T) {
+	configHome(t)
+	writeFile(t, paths.HostsFile("default"), "hosts: []\n")
+	writeFile(t, paths.HistoryFile("default"), "history")
+	writeFile(t, paths.GlobalConfig(), "current: default\nstats: false\n")
+	readOnlyDir(t, paths.StateRoot())
+	if moved, err := MigrateDefault(); !moved || !errors.Is(err, os.ErrPermission) {
+		t.Fatalf("MigrateDefault = %v, %v, want true, permission denied", moved, err)
+	}
+	checkFile(t, paths.HostsFile("global"), "hosts: []\n")
+	checkFile(t, paths.HistoryFile("default"), "history")
+	checkFile(t, paths.GlobalConfig(), "current: global\nstats: false\n")
+	if err := os.Chmod(paths.StateRoot(), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := MigrateDefault(); err != nil {
+		t.Fatal(err)
+	}
+	if tenant, err := RecordedTenant(); tenant != "global" || err != nil {
+		t.Errorf("RecordedTenant = %q, %v, want global", tenant, err)
+	}
+}
+
+func TestMigrateDefaultSaveErrorRetries(t *testing.T) {
+	configHome(t)
+	writeFile(t, paths.HostsFile("default"), "hosts: []\n")
+	writeFile(t, paths.HistoryFile("default"), "history")
+	writeFile(t, paths.GlobalConfig(), "current: default\n")
+	moved, err := migrateDefault(func(global) error { return syscall.ENOSPC })
+	if moved || !errors.Is(err, syscall.ENOSPC) {
+		t.Errorf("migration = %v, %v", moved, err)
+	}
+	checkFile(t, paths.GlobalConfig(), "current: default\n")
+	checkFile(t, paths.HostsFile("default"), "hosts: []\n")
+	checkFile(t, paths.HistoryFile("default"), "history")
+	if moved, err = MigrateDefault(); !moved || err != nil {
+		t.Fatalf("retry = %v, %v", moved, err)
+	}
+	checkFile(t, paths.GlobalConfig(), "current: global\n")
+	checkFile(t, paths.HostsFile("global"), "hosts: []\n")
+	checkFile(t, paths.HistoryFile("global"), "history")
+}
+
+func TestMigrateDefaultRollbackConflict(t *testing.T) {
+	configHome(t)
+	writeFile(t, paths.HostsFile("default"), "hosts: []\n")
+	writeFile(t, paths.GlobalConfig(), "current: default\n")
+	moved, err := migrateDefault(func(global) error {
+		writeFile(t, paths.HostsFile("default"), "new tenant\n")
+		return syscall.ENOSPC
+	})
+	if !moved || !errors.Is(err, syscall.ENOSPC) || !strings.Contains(err.Error(), "undo rename") || strings.Contains(err.Error(), "\n") {
+		t.Fatalf("migration = %v, %v", moved, err)
+	}
+	checkFile(t, paths.HostsFile("default"), "new tenant\n")
+	checkFile(t, paths.HostsFile("global"), "hosts: []\n")
+}

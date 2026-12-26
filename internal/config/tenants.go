@@ -188,6 +188,10 @@ func EnsureTenant(t string) error {
 // MigrateDefault renames the tenant "default" of sx <= 0.2 to "global" if
 // "global" does not exist yet. It reports whether anything was renamed.
 func MigrateDefault() (bool, error) {
+	return migrateDefault(saveGlobal)
+}
+
+func migrateDefault(save func(global) error) (bool, error) {
 	if !TenantExists(legacyDefaultTenant) || TenantExists(DefaultTenant) {
 		return false, nil
 	}
@@ -196,17 +200,20 @@ func MigrateDefault() (bool, error) {
 	if g, err := readGlobal(); err != nil && g.Current == legacyDefaultTenant {
 		return false, nil
 	}
-	if err := os.Rename(paths.TenantDir(legacyDefaultTenant), paths.TenantDir(DefaultTenant)); err != nil {
+	old, next := paths.TenantDir(legacyDefaultTenant), paths.TenantDir(DefaultTenant)
+	if err := os.Rename(old, next); err != nil {
 		return false, err
-	}
-	if err := migrateDefaultState(); err != nil {
-		return true, err
 	}
 	if g, err := readGlobal(); err == nil && g.Current == legacyDefaultTenant {
 		g.Current = DefaultTenant
-		return true, saveGlobal(g)
+		if err := save(g); err != nil {
+			if undoErr := os.Rename(next, old); undoErr != nil {
+				return true, fmt.Errorf("%w, undo rename: %w", err, undoErr)
+			}
+			return false, err
+		}
 	}
-	return true, nil
+	return true, migrateDefaultState()
 }
 
 func migrateDefaultState() error {

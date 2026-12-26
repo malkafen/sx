@@ -26,6 +26,10 @@ not its neighbour), `restore: false`,
 except h, i and m, or with `\` `]` `^` `_` `@` or space. `share_listen: 127.0.0.1:0` sets
 the address the agent's read-only link listens on (see [Unison](tui.md#unison-you-type-the-agent-watches)).
 
+When sx renames the legacy `default` tenant to `global`, `current` follows the new name
+before sx moves the history. If the history cannot move, it remains in the old state
+directory. If saving `current` fails, sx tries to undo the rename so the next start can retry.
+
 sx remembers the last tenant in `current`. If `config.yaml` or `current` is absent, sx uses
 `global`, even on first start. If the file is unreadable or malformed, the name is invalid
 or the tenant is missing, [commands, copies and listings](cli.md) require `-t` and otherwise

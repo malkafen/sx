@@ -28,6 +28,7 @@ history.
 - Preserve hosts saved by another sx during the first start.
 - Reject extra YAML documents in `config.yaml` and `hosts.yaml` so a save cannot discard them.
 - Keep `config.yaml` readable when restore settings refer to YAML anchors in other settings.
+- Update `current` after renaming the legacy `default` tenant to `global` even if moving its history fails.
 - Reject fractional `version` and `port` values in `hosts.yaml` instead of truncating them.
 - Keep concurrent history entries during host renames and deletions.
 - Leave incomplete history intact when renaming or deleting a host.
