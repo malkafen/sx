@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 func writeScreen(t testing.TB, s *screen, text string) {
@@ -155,6 +156,23 @@ func TestScreenShareMargins(t *testing.T) {
 		writeScreen(t, s, tc.seq)
 		if want := [2]shareMargins{tc.main, tc.alt}; s.shareMargin != want {
 			t.Fatalf("after %q: margins = %+v, want %+v", tc.seq, s.shareMargin, want)
+		}
+	}
+}
+
+func TestScreenStatusReply(t *testing.T) {
+	s := newScreen(5, 3)
+	defer s.close()
+	writeScreen(t, s, "ab\x1b[5")
+	writeScreen(t, s, "n\x1b[6n")
+	for _, want := range []string{"\x1b[0n", "\x1b[1;3R"} {
+		select {
+		case got := <-s.q:
+			if string(got) != want {
+				t.Fatalf("reply %q, want %q", got, want)
+			}
+		case <-time.After(waitLimit):
+			t.Fatal("missing reply")
 		}
 	}
 }

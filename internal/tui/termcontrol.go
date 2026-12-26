@@ -27,12 +27,22 @@ func (s *screen) registerControls() {
 
 	s.vt.RegisterCsiHandler(ansi.Command(0, 0, 'J'), s.handleEraseDisplay)
 	s.vt.RegisterCsiHandler('K', s.handleEraseLine)
+	s.vt.RegisterCsiHandler('n', s.handleStatusReport)
 
 	s.vt.RegisterCsiHandler('r', s.handleVerticalMargins)
 	s.vt.RegisterCsiHandler('s', s.handleHorizontalMargins)
 	s.vt.RegisterEscHandler('c', s.handleReset)
 
 	s.vt.RegisterCsiHandler(ansi.Command(0, ' ', 'q'), s.handleCursorShape)
+}
+
+// x/vt answers the ANSI operating status query with a private DEC report.
+func (s *screen) handleStatusReport(params ansi.Params) bool {
+	if n, _, _ := params.Param(0, 0); n != 5 {
+		return false
+	}
+	s.vt.SendText(ansi.DeviceStatusReport(ansi.ANSIStatusReport(0)))
+	return true
 }
 
 func (s *screen) handleClipboard(data []byte) bool {
