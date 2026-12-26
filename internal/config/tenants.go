@@ -121,7 +121,7 @@ func Tenants() []string {
 	ents, _ := os.ReadDir(paths.TenantsDir())
 	var out []string
 	for _, e := range ents {
-		if e.IsDir() && tenantRe.MatchString(e.Name()) {
+		if tenantRe.MatchString(e.Name()) && TenantExists(e.Name()) {
 			out = append(out, e.Name())
 		}
 	}

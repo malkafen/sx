@@ -68,7 +68,8 @@ paths or spaces in a name, quote each path inside the YAML string, as in
 
 After you edit `hosts.yaml`, sx refreshes `ssh_config` when the TUI starts, before each
 connection and when you list hosts with `sx -l` or `sx -l --json`. Even a filtered list
-refreshes all aliases. A tenant with an invalid or unreadable `hosts.yaml` is omitted
+refreshes all aliases, including those in symlinked tenant directories.
+A tenant with an invalid or unreadable `hosts.yaml` is omitted
 until fixed. If the requested tenant is missing or broken, `sx -l`, `sx cp` and `sx run` still
 refresh the other tenants' aliases before exiting 2. Switching to a broken tenant in
 the TUI also drops its aliases.

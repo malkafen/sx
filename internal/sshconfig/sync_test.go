@@ -218,3 +218,24 @@ func TestSyncErrorOrder(t *testing.T) {
 		t.Errorf("ExplicitConfig = %q, remove nil: %t, %v, want write error before alias check", p, remove == nil, err)
 	}
 }
+
+func TestSyncLinkedTenant(t *testing.T) {
+	testHome(t)
+	writeFile(t, paths.HostsFile("ops"), "hosts: []\n")
+	linked := filepath.Join(paths.Home(), "linked")
+	writeFile(t, filepath.Join(linked, "hosts.yaml"), "hosts: [{name: web, host: 192.0.2.1}]\n")
+	for name, target := range map[string]string{"lab": linked, "file": filepath.Join(linked, "hosts.yaml"), "missing": "absent"} {
+		if err := os.Symlink(target, paths.TenantDir(name)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := config.Tenants(); !reflect.DeepEqual(got, []string{"lab", "ops"}) {
+		t.Errorf("Tenants = %v", got)
+	}
+	for _, tenant := range []string{"lab", "ops", "lab"} {
+		if _, err := SyncTenant(tenant); err != nil {
+			t.Fatal(err)
+		}
+		checkFile(t, paths.GeneratedSSHConfig(), goldenHeader+labConfig+"\n# --- tenant ops ---\n")
+	}
+}
