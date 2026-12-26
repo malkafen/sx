@@ -215,6 +215,10 @@ func LoadHosts(t string) (*HostsFile, error) {
 
 // SaveHosts validates and atomically writes hosts.yaml.
 func SaveHosts(t string, f *HostsFile) error {
+	return writeHosts(t, f, fsutil.WriteAtomic)
+}
+
+func writeHosts(t string, f *HostsFile, write func(string, []byte, os.FileMode) error) error {
 	if err := f.Validate(); err != nil {
 		return err
 	}
@@ -225,7 +229,7 @@ func SaveHosts(t string, f *HostsFile) error {
 		return err
 	}
 	hdr := "# sx hosts for tenant " + t + ". Secrets are never stored here.\n"
-	return fsutil.WriteAtomic(paths.HostsFile(t), append([]byte(hdr), b...), 0o600)
+	return write(paths.HostsFile(t), append([]byte(hdr), b...), 0o600)
 }
 
 var nameBadRe = regexp.MustCompile(`[^A-Za-z0-9._-]+`)

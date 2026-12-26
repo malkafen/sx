@@ -100,6 +100,9 @@ when the socket path is too long.
 
 ## Tenant and host names
 
+Creating a tenant never replaces an inventory saved by a concurrent sx.
+The filesystem must support exclusive rename or hard links.
+
 A tenant name has 1 to 32 characters. Start with a lowercase ASCII letter or a digit.
 The remaining characters can also include hyphens.
 

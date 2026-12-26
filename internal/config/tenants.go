@@ -143,10 +143,15 @@ func CreateTenant(t string) error {
 	if err := fsutil.EnsureDir(paths.TenantDir(t)); err != nil {
 		return err
 	}
-	if _, err := os.Stat(paths.HostsFile(t)); os.IsNotExist(err) {
-		return SaveHosts(t, &HostsFile{Version: 1})
+	path := paths.HostsFile(t)
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		return err
 	}
-	return nil
+	err := writeHosts(t, &HostsFile{Version: 1}, fsutil.Create)
+	if os.IsExist(err) {
+		_, err = os.Stat(path)
+	}
+	return err
 }
 
 // RemoveTenant deletes tenant config and state.

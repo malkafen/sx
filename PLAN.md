@@ -508,7 +508,9 @@ for saved routes. The TUI saves new addresses on login. Non-TUI commands never a
    (on loopback by default) only while a share exists.
 5. Never interpolate SSH arguments into a local shell command. Launch ssh
    directly, keeping explicit local shell sessions separate.
-6. Atomic writes (temp + fsync + rename), files 0600, directories 0700. Every
+6. Atomic writes (temp + fsync + rename), files 0600, directories 0700. Publish a new
+   tenant's initial inventory by exclusive rename (or a hard link on older systems)
+   so it cannot replace a concurrent save. Every
    read-modify-write of a hosts.yaml or the vault holds an exclusive `flock` on
    `~/.config/sx/.lock`, so several sx processes (a TUI, `sx run`, `sx cp`) never lose
    each other's changes.

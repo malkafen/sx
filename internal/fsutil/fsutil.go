@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+
+	"golang.org/x/sys/unix"
 )
 
 // EnsureDir creates dir (and parents) with 0700 and tightens an existing leaf dir.
@@ -28,6 +30,30 @@ func WriteAtomic(path string, data []byte, perm os.FileMode) error {
 // Replace is WriteAtomic for a file in a directory that is not sx's own:
 // the directory must exist and keeps its mode.
 func Replace(path string, data []byte, perm os.FileMode) error {
+	return writeAtomic(path, data, perm, os.Rename)
+}
+
+// Create writes a new file atomically in an existing directory, failing if path exists.
+func Create(path string, data []byte, perm os.FileMode) error {
+	return writeAtomic(path, data, perm, publishNew)
+}
+
+func publishNew(tmp, dst string) error {
+	switch err := renameExclusive(tmp, dst); err {
+	case nil:
+		return nil
+	case unix.ENOSYS, unix.EINVAL, unix.ENOTSUP, unix.EPERM:
+		// Older kernels and some filesystems lack exclusive rename.
+		if err := os.Link(tmp, dst); err != nil {
+			return err
+		}
+		return os.Remove(tmp)
+	default:
+		return &os.LinkError{Op: "rename", Old: tmp, New: dst, Err: err}
+	}
+}
+
+func writeAtomic(path string, data []byte, perm os.FileMode, publish func(string, string) error) error {
 	dir := filepath.Dir(path)
 	f, err := os.CreateTemp(dir, "."+filepath.Base(path)+".tmp-*")
 	if err != nil {
@@ -55,7 +81,7 @@ func Replace(path string, data []byte, perm os.FileMode) error {
 	if err := f.Close(); err != nil {
 		return err
 	}
-	if err := os.Rename(tmp, path); err != nil {
+	if err := publish(tmp, path); err != nil {
 		return err
 	}
 	ok = true
