@@ -658,6 +658,7 @@ internal/askpass    askpass server and client
 internal/runner     ssh on a pty, ssh option parsing, log watch (Authenticated to)
 internal/sysstat    load of the local machine and of a host through the ControlMaster
 internal/history    connection log
+internal/termstartup mask TERM before Bubble Tea initializes, independent of UI imports
 internal/paths, fsutil, secure, ttyio
 ```
 

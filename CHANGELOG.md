@@ -41,6 +41,7 @@ history.
 - Check whether SSH config includes apply to saved hosts and jumps before relying on their aliases.
 - Recognise relative paths to the generated SSH config when checking or removing an Include.
 - Keep aliases from symlinked tenant directories when refreshing another tenant.
+- Leave echo and line editing intact when interrupted at startup, even on a terminal that ignores color queries.
 - Keep concurrent history entries during host renames and deletions.
 - Leave incomplete history intact when renaming or deleting a host.
 - Protect recovered layouts from future-dated damaged snapshots during cleanup.

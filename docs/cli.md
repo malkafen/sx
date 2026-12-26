@@ -10,6 +10,7 @@ sx cp [-t tenant] [--preset name] [-T time] [-r] [-p] source... target
 
 `sx -h`, `sx run -h` and `sx cp -h` give a short help with examples. A usage error
 exits 64 and prints a message, sometimes followed by the `usage:` lines.
+Startup leaves the terminal in its original mode until sx needs interactive input.
 
 ```
 sx                                   open the TUI (last tenant, first start: global)
