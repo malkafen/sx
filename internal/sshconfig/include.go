@@ -86,16 +86,19 @@ func AddInclude() (string, error) {
 	b.WriteString("# Added by sx: hosts from all sx tenants. Must stay above Host/Match blocks.\n")
 	b.WriteString(IncludeLine() + "\n\n")
 	b.Write(old)
-	return backup, fsutil.Replace(resolved(cfg), b.Bytes(), perm)
+	return backup, replaceConfig(cfg, b.Bytes(), perm)
 }
 
-// resolved follows a symlinked ~/.ssh/config (e.g. into a dotfiles repo), so
-// that the file it points to is updated and the link stays.
-func resolved(path string) string {
-	if p, err := filepath.EvalSymlinks(path); err == nil {
-		return p
+func replaceConfig(path string, data []byte, perm os.FileMode) error {
+	target, err := filepath.EvalSymlinks(path)
+	if err != nil {
+		// A dangling symlink also yields ENOENT. Only create a missing entry.
+		if _, statErr := os.Lstat(path); !os.IsNotExist(statErr) {
+			return err
+		}
+		target = path
 	}
-	return path
+	return fsutil.Replace(target, data, perm)
 }
 
 // RemoveInclude removes sx's Include line and its comment.
@@ -128,5 +131,5 @@ func RemoveInclude() error {
 		}
 		out = append(out, l)
 	}
-	return fsutil.Replace(resolved(cfg), []byte(strings.Join(out, "\n")), perm)
+	return replaceConfig(cfg, []byte(strings.Join(out, "\n")), perm)
 }

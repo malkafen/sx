@@ -148,6 +148,22 @@ func TestRemoveInclude(t *testing.T) {
 	}
 }
 
+func TestAddIncludeDanglingSymlink(t *testing.T) {
+	testHome(t)
+	path := paths.UserSSHConfig()
+	if err := os.Mkdir(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	const target = "../dotfiles-config"
+	if err := os.Symlink(target, path); err != nil {
+		t.Fatal(err)
+	}
+	if backup, err := AddInclude(); !os.IsNotExist(err) || backup != "" {
+		t.Errorf("AddInclude = %q, %v, want no backup and a missing target error", backup, err)
+	}
+	checkLink(t, path, target)
+}
+
 func TestAddIncludeErrors(t *testing.T) {
 	testHome(t)
 	path := paths.UserSSHConfig()

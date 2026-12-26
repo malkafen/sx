@@ -97,6 +97,7 @@ When importing `~/.ssh/config` with ctrl+x, sx ignores trailing comments such as
 `# custom` in `Port 2222 # custom`. A `#` inside a word or quoted path stays part of the value.
 Adding the `Include` (ctrl+x) backs up `~/.ssh/config` first; when it is a symlink (e.g.
 into a dotfiles repository) the file it points to is changed and the link stays.
+If the link points to a missing file, sx reports an error and leaves the link intact.
 
 The vault has one master password for all tenants (at least 12 characters). It is asked once
 and kept in memory until sx exits; ctrl+t → "lock vault" forgets it and the decrypted
