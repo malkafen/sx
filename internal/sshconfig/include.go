@@ -23,6 +23,29 @@ func isOurInclude(line string) bool {
 	return ok
 }
 
+func isGeneratedPath(path string) bool {
+	if strings.HasPrefix(path, "~/") {
+		path = paths.Home() + path[1:]
+	} else if !filepath.IsAbs(path) {
+		path = filepath.Dir(paths.UserSSHConfig()) + "/" + path
+	}
+	// Cleaning link/.. can change its destination. Compare the directories
+	// before cleaning, even if the generated file does not exist yet.
+	dir, base := filepath.Split(path)
+	if base != filepath.Base(paths.GeneratedSSHConfig()) {
+		return false
+	}
+	if !strings.Contains(dir, "/../") && filepath.Clean(path) == paths.GeneratedSSHConfig() {
+		return true
+	}
+	actual, err := os.Stat(dir)
+	if err != nil {
+		return false
+	}
+	expected, err := os.Stat(paths.ConfigRoot())
+	return err == nil && os.SameFile(actual, expected)
+}
+
 // replaceInclude puts path in place of sx's file in an Include line, or drops
 // the file if path is "". ok is false if the line does not include sx's file.
 func replaceInclude(line, path string) (out string, ok bool) {
@@ -32,7 +55,7 @@ func replaceInclude(line, path string) (out string, ok bool) {
 	}
 	var args []string
 	for _, arg := range configArgs(raw, true) {
-		if paths.Expand(arg) != paths.GeneratedSSHConfig() {
+		if !isGeneratedPath(arg) {
 			args = append(args, arg)
 			continue
 		}

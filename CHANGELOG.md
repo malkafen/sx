@@ -38,6 +38,7 @@ history.
 - Escape double quotes in other paths when rewriting an SSH Include.
 - Preserve each SSH config backup when adding the Include several times in one second.
 - Quote the Include path when the sx configuration directory contains spaces.
+- Recognise relative paths to the generated SSH config when checking or removing an Include.
 - Keep concurrent history entries during host renames and deletions.
 - Leave incomplete history intact when renaming or deleting a host.
 - Protect recovered layouts from future-dated damaged snapshots during cleanup.

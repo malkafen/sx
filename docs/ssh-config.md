@@ -48,6 +48,9 @@ A preset named `vpn` can be used with both `sx --preset vpn web1` and
 
 ## Use a saved host with plain OpenSSH
 
+sx resolves relative `Include` paths in `~/.ssh/config` from `~/.ssh`,
+so it also recognises `Include ../.config/sx/ssh_config`.
+
 The Ctrl+X tools menu has a separate action to include the generated
 `~/.config/sx/ssh_config` in your OpenSSH config. If `XDG_CONFIG_HOME` contains
 spaces, sx quotes the path. It backs up the existing config before editing it.
