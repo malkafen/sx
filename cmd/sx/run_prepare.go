@@ -144,7 +144,14 @@ func (plan *runPlan) setupSessions(script bool) ([]string, error) {
 func (plan *runPlan) loadPasswords(ctx context.Context, t string, need []string, diag runDiagnostics) int {
 	slices.Sort(need)
 	interactive := stdinTerminal()
-	pw, err := vaultPasswords(ctx, t, slices.Compact(need), interactive)
+	need = slices.Compact(need)
+	load := func(ctx context.Context, master string) (map[string]string, error) {
+		return app.PasswordsContext(ctx, t, master, need)
+	}
+	if plan.snapshot == nil {
+		load = plan.jobs[0].Session.Passwords
+	}
+	pw, err := readPasswords(ctx, need, interactive, load)
 	if err != nil && ctx.Err() == nil {
 		if masterEnv == "" && !interactive {
 			return diag.fail("vault_locked", err)

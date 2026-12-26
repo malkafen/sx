@@ -220,22 +220,6 @@ func CopyName(t, name string) string {
 	return f.FreeName(name)
 }
 
-// SetAuth sets the auth method of a host.
-func SetAuth(t, name, auth string) error {
-	return editHosts(t, func(f *config.HostsFile) error {
-		h := f.Find(name)
-		if h == nil {
-			return fmt.Errorf("host %q: %w", name, config.ErrNotFound)
-		}
-		if h.Auth == auth && !h.RequireBinding {
-			return errNoChange
-		}
-		h.Auth = auth
-		h.RequireBinding = false
-		return nil
-	})
-}
-
 // ExplicitAddress reports an IP literal or a target with a login or port.
 func ExplicitAddress(q string) bool {
 	return strings.ContainsAny(q, "@:") || net.ParseIP(q) != nil

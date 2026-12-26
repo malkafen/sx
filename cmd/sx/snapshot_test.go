@@ -325,3 +325,43 @@ esac
 		})
 	}
 }
+
+func TestMatchedAddressVaultBindings(t *testing.T) {
+	snapshotSetup(t, "#!/bin/sh\nexit 1\n")
+	const master = "test master phrase"
+	old := masterEnv
+	masterEnv = master
+	t.Cleanup(func() { masterEnv = old })
+	f := config.HostsFile{Hosts: []config.Host{
+		{Name: "gateway", Host: "192.0.2.1", Auth: "password"},
+		{Name: "web", Host: "192.0.2.2", Auth: "password", Jump: "gateway"},
+	}}
+	if err := config.SaveHosts("lab", &f); err != nil {
+		t.Fatal(err)
+	}
+	if err := app.SetPassword("lab", master, "gateway", "first"); err != nil {
+		t.Fatal(err)
+	}
+	plan, err := prepareRun(t.Context(), "lab", "", app.Selection{}, []string{"192.0.2.2", "--", "true"}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	need, err := plan.setupSessions(false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.Hosts[0].Host, f.Hosts[1].Host = "203.0.113.1", "203.0.113.2"
+	if err := config.SaveHosts("lab", &f); err != nil {
+		t.Fatal(err)
+	}
+	if err := app.SetPassword("lab", master, "web", "second"); err != nil {
+		t.Fatal(err)
+	}
+	var stderr bytes.Buffer
+	if code := plan.loadPasswords(t.Context(), "lab", need, runDiagnostics{Writer: &stderr}); code != 0 {
+		t.Fatalf("exit %d: %s", code, stderr.String())
+	}
+	if len(plan.passwords) != 1 || plan.passwords["gateway"] != "first" {
+		t.Fatal("expected only the original gateway password")
+	}
+}

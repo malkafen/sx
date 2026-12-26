@@ -50,6 +50,9 @@ func (s *Session) saveLocked() (string, error) {
 	if err != nil {
 		return "", err
 	}
+	if err := s.checkMatchedJump(f); err != nil {
+		return "", err
+	}
 	a := s.addr
 	if c := findCompatible(f, a); c != nil {
 		s.Host = c.Name
@@ -84,6 +87,23 @@ func (s *Session) saveLocked() (string, error) {
 		return h.Name, err
 	}
 	return h.Name, warn
+}
+
+func (s *Session) checkMatchedJump(f *config.HostsFile) error {
+	a := s.addr
+	if !a.jumpMatch || a.jump == "" {
+		return nil
+	}
+	chain, err := f.Chain(a.jump)
+	if err != nil {
+		return err
+	}
+	if !slices.EqualFunc(s.chain, chain, func(before, now *config.Host) bool {
+		return before.HasAddress(now.User, now.Host, now.Port)
+	}) {
+		return fmt.Errorf("jump %q changed", a.jump)
+	}
+	return nil
 }
 
 // applyGroups adds the requested groups to the saved host s.Host, once.

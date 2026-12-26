@@ -99,7 +99,7 @@ func runCommand(ctx context.Context, t, preset, target string, args []string, ti
 	}
 	interactive := stdinTerminal()
 	if s.NeedsVault() {
-		pw, err := vaultPasswords(ctx, t, s.PasswordHosts(), interactive)
+		pw, err := readPasswords(ctx, s.PasswordHosts(), interactive, s.Passwords)
 		if err == nil {
 			err = s.UsePasswordsContext(ctx, pw)
 		}
@@ -138,14 +138,6 @@ func (h *hostOutput) commandExit(ctx context.Context, label string, timeout time
 		return 1
 	}
 	return code
-}
-
-// vaultPasswords returns the stored passwords of hosts of tenant t, with
-// the master password from SX_MASTER, else asked on the terminal.
-func vaultPasswords(ctx context.Context, t string, hosts []string, interactive bool) (map[string]string, error) {
-	return readPasswords(ctx, hosts, interactive, func(ctx context.Context, master string) (map[string]string, error) {
-		return app.PasswordsContext(ctx, t, master, hosts)
-	})
 }
 
 func readPasswords(ctx context.Context, hosts []string, interactive bool, load func(context.Context, string) (map[string]string, error)) (map[string]string, error) {

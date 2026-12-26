@@ -29,7 +29,7 @@ func (s *Session) Run(ctx context.Context, stdin io.Reader, stdout, stderr io.Wr
 		dest = append(dest, "-T")
 	}
 	dest = append(dest, "--", s.dest())
-	base, removeConfig, err := runner.ExplicitArgs(ctx, s.base, s.literal)
+	base, removeConfig, err := s.connectionConfig(ctx)
 	if err != nil {
 		switch ctx.Err() {
 		case context.DeadlineExceeded:

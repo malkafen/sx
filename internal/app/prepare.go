@@ -78,7 +78,8 @@ func prepare(r Request, f *config.HostsFile, baseArgs func(...string) ([]string,
 		return nil, fmt.Errorf("nothing to connect to")
 	}
 	var err error
-	if f == nil {
+	standalone := f == nil
+	if standalone {
 		f, err = config.LoadHosts(r.Tenant)
 		if err != nil {
 			return nil, err
@@ -95,6 +96,9 @@ func prepare(r Request, f *config.HostsFile, baseArgs func(...string) ([]string,
 	var jump string
 	saved := f.Find(r.Target)
 	if saved != nil {
+		if standalone && strings.EqualFold(r.Target, saved.Host) {
+			s.matched = f
+		}
 		extra, jump, err = s.prepareSaved(f, saved, preset, opts)
 	} else {
 		extra, jump, err = s.prepareAddress(f, preset, opts)
@@ -119,6 +123,9 @@ func (s *Session) prepareSaved(f *config.HostsFile, saved *config.Host, preset c
 	opts, err := flags.parseOptions(f, s.req.Tenant, opts)
 	if err != nil {
 		return config.Preset{}, "", err
+	}
+	if flags.jumpMatch {
+		s.matched = f
 	}
 	s.literal, s.aliases = flags.literal, flags.aliases
 	extra := flags.missing(preset)
@@ -154,6 +161,7 @@ func (s *Session) prepareAddress(f *config.HostsFile, preset config.Preset, opts
 	}
 	s.opts = rest
 	if c := findCompatible(f, a); c != nil {
+		s.matched = f
 		s.Host = c.Name
 		if r.Name != "" && r.Name != c.Name {
 			s.Existing = c.Name
@@ -161,7 +169,11 @@ func (s *Session) prepareAddress(f *config.HostsFile, preset config.Preset, opts
 		s.chain = []*config.Host{c}
 		return config.Preset{}, c.Jump, nil
 	}
-	s.addr, s.aliases = a, a.aliases
+	if a.jumpMatch {
+		s.matched = f
+	}
+	s.addr = a
+	s.aliases = a.aliases
 	s.chain, s.literal = a.jumps, append(a.literal, a.host)
 	h := f.ResolveHost(a.rawHost())
 	return a.missing(h.Settings()), h.Jump, nil

@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"slices"
@@ -11,7 +12,6 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/malkafen/sx/internal/app"
-	"github.com/malkafen/sx/internal/config"
 )
 
 // ssh runs in the background on its own pty while the TUI shows progress
@@ -113,7 +113,7 @@ func (m *model) connect(r app.Request) tea.Cmd {
 		m.ov = c
 	}
 	return tea.Batch(c.tick(), m.askMaster("connect "+s.Label(), func(master string) error {
-		pw, err := app.Passwords(r.Tenant, master, s.PasswordHosts())
+		pw, err := s.Passwords(context.Background(), master)
 		if err != nil {
 			return err
 		}
@@ -345,6 +345,15 @@ func (m *model) connDone(s *app.Session) tea.Cmd {
 	if !r.Authed {
 		m.restoreFilter()
 	}
+	m.connStatus(s)
+	if r.ManualPassword && r.Host != "" {
+		m.offerPassword(s)
+	}
+	return nil
+}
+
+func (m *model) connStatus(s *app.Session) {
+	r := s.Result
 	label := s.Label()
 	switch {
 	case r.Err != nil && !app.IsWarning(r.Err) && !r.Authed:
@@ -382,41 +391,6 @@ func (m *model) connDone(s *app.Session) tea.Cmd {
 	if r.Err != nil && app.IsWarning(r.Err) {
 		m.setStatus(m.status+"; "+r.Err.Error(), true)
 	}
-	if r.ManualPassword && r.Host != "" {
-		host, typed := r.Host, r.Typed
-		addr := passwordAddress(t, host)
-		m.offers = append(m.offers, &confirm{ttl: "password",
-			text: []string{
-				fmt.Sprintf("You typed the password for %s by hand.", host),
-				"Store it in the vault? [y/N]",
-			},
-			yes: func(m *model) tea.Cmd {
-				if addr == "" || passwordAddress(t, host) != addr {
-					m.setStatus(host+" changed: password not stored", true)
-					return nil
-				}
-				if typed != "" {
-					return m.storePassword(t, host, typed)
-				}
-				return m.askPassword(t, host)
-			},
-			no: func(m *model) tea.Cmd {
-				m.setStatus("password not stored · ctrl+p stores it", false)
-				return nil
-			}})
-	}
-	return nil
-}
-
-func passwordAddress(tenant, name string) string {
-	f, err := config.LoadHosts(tenant)
-	if err == nil {
-		if h := f.Find(name); h != nil {
-			resolved := f.ResolveHost(*h)
-			return app.Addr(&resolved)
-		}
-	}
-	return ""
 }
 
 // yesNo normalises an answer to ssh's "(yes/no/[fingerprint])" question.

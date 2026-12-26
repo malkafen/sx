@@ -17,14 +17,13 @@ var SystemConfig = "/etc/ssh/ssh_config"
 
 // ExplicitConfig writes a private configuration for connecting to literal
 // addresses: the one ssh would use, but without the short aliases equal to
-// them. The caller calls remove when ssh has exited. The path is "" when no
-// address matches a short alias, so the usual configuration is safe.
+// them.
+// The caller calls remove when ssh has exited.
 func ExplicitConfig(ctx context.Context, addresses []string) (path string, remove func(), err error) {
 	return explicitConfig(ctx, addresses, HasInclude())
 }
 
-// ExplicitUserConfig is like ExplicitConfig for literals using the user's own
-// config. A conditional Include may still match the address.
+// ExplicitUserConfig applies literal addresses when using the user's SSH config.
 func ExplicitUserConfig(ctx context.Context, addresses []string) (path string, remove func(), err error) {
 	if !HasAnyInclude() {
 		return "", nil, nil
@@ -37,6 +36,14 @@ func explicitConfig(ctx context.Context, addresses []string, userConfig bool) (p
 	if err := syncHosts(ctx, all, ""); err != nil && !errors.Is(err, ErrBrokenTenants) {
 		return "", nil, err
 	}
+	short, changed := filteredAliases(all, addresses)
+	if !changed {
+		return "", nil, nil
+	}
+	return privateConfig(generate(all, short), userConfig)
+}
+
+func filteredAliases(all map[string]*config.HostsFile, addresses []string) (map[string]bool, bool) {
 	short := shortAliases(all)
 	n := len(short)
 	for _, a := range addresses {
@@ -44,18 +51,22 @@ func explicitConfig(ctx context.Context, addresses []string, userConfig bool) (p
 		// With CanonicalizeHostname or Match final ssh matches again in lower case.
 		delete(short, strings.ToLower(a))
 	}
-	if len(short) == n {
-		return "", nil, nil
-	}
-	return privateConfig(generate(all, short), userConfig)
+	return short, len(short) != n
 }
 
 // Snapshot writes the selected tenant's loaded hosts and the other tenants'
-// aliases to a private configuration. Call remove after the last ssh exits.
+// aliases to a private configuration, omitting short aliases that match
+// literal addresses. Call remove after the last ssh exits.
 func Snapshot(t string, f *config.HostsFile, aliases ...string) (path string, remove func(), err error) {
+	return SessionConfig(t, f, nil, aliases)
+}
+
+// SessionConfig snapshots inventory for a single connection.
+func SessionConfig(t string, f *config.HostsFile, addresses, aliases []string) (path string, remove func(), err error) {
 	all := map[string]*config.HostsFile{t: f}
 	loadAll(all, t)
-	return privateConfig(Generate(all), HasInclude(aliases...))
+	short, _ := filteredAliases(all, addresses)
+	return privateConfig(generate(all, short), HasInclude(aliases...))
 }
 
 func privateConfig(aliases []byte, userConfig bool) (path string, remove func(), err error) {

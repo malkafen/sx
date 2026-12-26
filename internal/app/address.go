@@ -19,6 +19,7 @@ type adhoc struct {
 	dest       string // ssh destination: [user@]host, no port or brackets
 	identities []string
 	jump       string         // tenant host name
+	jumpMatch  bool           // a jump address was rewritten to a tenant alias
 	foreignJmp string         // raw -J value that is not a tenant host
 	jumps      []*config.Host // resolved foreignJmp, nearest to the target first
 	aliases    []string       // qualified names used in the jump chain
@@ -155,6 +156,9 @@ func (a *adhoc) parseHop(f *config.HostsFile, t string, hops []string, i int) (j
 	if !base.HasAddress(h.User, h.Host, h.Port) {
 		h.Auth = "key"
 	} else {
+		if tenant == t && strings.EqualFold(host, base.Host) {
+			a.jumpMatch = true
+		}
 		hops[i] = config.Alias(tenant, h.Name)
 		if len(hops) == 1 && tenant == t {
 			return h.Name, nil

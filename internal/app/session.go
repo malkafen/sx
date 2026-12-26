@@ -11,6 +11,7 @@ import (
 	"github.com/malkafen/sx/internal/askpass"
 	"github.com/malkafen/sx/internal/config"
 	"github.com/malkafen/sx/internal/runner"
+	"github.com/malkafen/sx/internal/sshconfig"
 	"github.com/malkafen/sx/internal/vault"
 )
 
@@ -32,9 +33,10 @@ type Session struct {
 	Host         string // saved host name, "" for a new address
 	NoTTY        bool   // Run: ssh -T, which wins over RequestTTY in ssh_config
 	addr         *adhoc
+	matched      *config.HostsFile
 	chain        []*config.Host
-	aliases      []string
 	groupTarget  []*config.Host
+	aliases      []string
 	literal      []string // hosts ssh gets as addresses, not aliases
 	base         []string
 	opts         []string
@@ -147,7 +149,16 @@ func (s *Session) UsePasswords(pw map[string]string) error {
 
 // UsePasswordsContext binds passwords with cancellable SSH configuration probes.
 func (s *Session) UsePasswordsContext(ctx context.Context, pw map[string]string) error {
-	creds, err := runner.Creds(ctx, s.base, s.req.Tenant, s.chain, pw)
+	base := s.base
+	if s.matched != nil {
+		args, remove, err := s.connectionConfig(ctx)
+		if err != nil {
+			return err
+		}
+		defer remove()
+		base = args
+	}
+	creds, err := runner.Creds(ctx, base, s.req.Tenant, s.chain, pw)
 	if err != nil {
 		return err
 	}
@@ -196,4 +207,15 @@ func (s *Session) dest() string {
 		return config.Alias(s.req.Tenant, s.Host)
 	}
 	return s.addr.dest
+}
+
+func (s *Session) connectionConfig(ctx context.Context) ([]string, func(), error) {
+	if s.matched == nil {
+		return runner.ExplicitArgs(ctx, s.base, s.literal)
+	}
+	path, remove, err := sshconfig.SessionConfig(s.req.Tenant, s.matched, s.literal, s.aliases)
+	if err != nil {
+		return nil, nil, err
+	}
+	return []string{"-F", path}, remove, nil
 }

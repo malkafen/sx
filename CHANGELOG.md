@@ -47,6 +47,7 @@ history.
 - Restore the last saved layout even after the clock moves backwards.
 - Save an unchanged layout again if its snapshot or key disappears.
 - Serialize SSH alias refreshes so an older inventory cannot overwrite a newer one.
+- Keep explicit target and jump addresses and their passwords together when saved hosts change during login.
 - Skip group changes if a saved name was reassigned during login.
 - Stop reporting a new address as saved when another sx saved it during the login, and a jump host as saved when the save failed.
 - Keep the first `HostName`, `User` and `Port` in each imported SSH host block, as OpenSSH does.

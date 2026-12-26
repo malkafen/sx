@@ -250,3 +250,41 @@ func TestLoginReusesHostWithWarning(t *testing.T) {
 		t.Fatalf("selected %+v", h)
 	}
 }
+
+func TestMatchedAddressSkipsStalePasswordOffer(t *testing.T) {
+	setup(t, "lab")
+	h := config.Host{Name: "web", Host: "192.0.2.1", User: "deploy"}
+	if err := app.AddHost("lab", h); err != nil {
+		t.Fatal(err)
+	}
+	m := New(Options{Tenant: "lab"}).(*model)
+	t.Cleanup(m.shutdown)
+	s, err := app.Prepare(app.Request{Tenant: "lab", Target: "deploy@192.0.2.1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.Result = app.Result{Host: "web", Authed: true, ManualPassword: true, Typed: "typed-pw"}
+	m.master = "test master phrase"
+	if err := app.CreateVault(m.master); err != nil {
+		t.Fatal(err)
+	}
+	m.connDone(s)
+	if len(m.offers) != 1 {
+		t.Fatal("missing offer for the original address")
+	}
+	store := m.offers[0].yes(m)
+	m.offers = nil
+	prev := h
+	h.Host = "192.0.2.2"
+	if err := app.UpdateHost("lab", prev, h); err != nil {
+		t.Fatal(err)
+	}
+	m.Update(store())
+	if has, err := app.HasPassword("lab", m.master, "web"); err != nil || has {
+		t.Errorf("password stored after the host changed during unlock: %v", err)
+	}
+	m.connDone(s)
+	if len(m.offers) != 0 {
+		t.Fatal("offered to store the typed password for a changed host")
+	}
+}

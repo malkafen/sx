@@ -27,24 +27,31 @@ func Passwords(t, master string, hosts []string) (map[string]string, error) {
 
 // PasswordsContext is like Passwords with a cancellable vault unlock.
 func PasswordsContext(ctx context.Context, t, master string, hosts []string) (map[string]string, error) {
-	d, err := vault.OpenContext(ctx, master)
-	if err != nil {
-		return nil, err
-	}
-	f, err := config.LoadHosts(t)
-	if err != nil {
-		return nil, err
-	}
-	return boundPasswords(d, f, t, hosts), nil
+	return passwords(ctx, t, master, hosts, nil)
+}
+
+// Passwords checks vault bindings against the inventory used for this connection.
+func (s *Session) Passwords(ctx context.Context, master string) (map[string]string, error) {
+	return passwords(ctx, s.req.Tenant, master, s.PasswordHosts(), s.matched)
 }
 
 // Passwords returns vault passwords bound to the copy's destination and jumps.
 func (s *CopySession) Passwords(ctx context.Context, master string) (map[string]string, error) {
+	return passwords(ctx, s.req.Tenant, master, s.PasswordHosts(), s.hosts)
+}
+
+func passwords(ctx context.Context, t, master string, hosts []string, f *config.HostsFile) (map[string]string, error) {
 	d, err := vault.OpenContext(ctx, master)
 	if err != nil {
 		return nil, err
 	}
-	return boundPasswords(d, s.hosts, s.req.Tenant, s.PasswordHosts()), nil
+	if f == nil {
+		f, err = config.LoadHosts(t)
+		if err != nil {
+			return nil, err
+		}
+	}
+	return boundPasswords(d, f, t, hosts), nil
 }
 
 func boundPasswords(d *vault.Data, f *config.HostsFile, t string, hosts []string) map[string]string {
@@ -66,6 +73,19 @@ func boundPasswords(d *vault.Data, f *config.HostsFile, t string, hosts []string
 		}
 	}
 	return out
+}
+
+// PreparedAddress is the destination resolved from the saved inventory,
+// or empty when no such destination is available.
+func (s *Session) PreparedAddress() string {
+	if s.addr == nil && len(s.chain) != 0 {
+		return Addr(s.chain[0])
+	}
+	if s.addr != nil && s.matched != nil {
+		h := s.matched.ResolveHost(s.addr.rawHost())
+		return Addr(&h)
+	}
+	return ""
 }
 
 // HasPassword reports whether host of tenant t has a stored password.
@@ -136,26 +156,38 @@ func PruneVault(master string) error {
 // SetPassword stores the password of host (creating the vault if needed)
 // and switches the host to password authentication.
 func SetPassword(t, master, host, pw string) error {
+	return SetPasswordAt(t, master, host, pw, "")
+}
+
+// SetPasswordAt is like SetPassword but requires the resolved address to match
+// expected when it is nonempty.
+func SetPasswordAt(t, master, host, pw, expected string) error {
 	if pw == "" {
 		return fmt.Errorf("empty password")
 	}
-	f, err := config.LoadHosts(t)
-	if err != nil {
-		return err
-	}
-	raw := f.Find(host)
-	if raw == nil {
-		return fmt.Errorf("host %q: %w", host, config.ErrNotFound)
-	}
-	if err := update(master, true, func(d *vault.Data) error {
+	return editHosts(t, func(f *config.HostsFile) error {
+		raw := f.Find(host)
+		if raw == nil {
+			return fmt.Errorf("host %q: %w", host, config.ErrNotFound)
+		}
 		h := f.ResolveHost(*raw)
-		d.Set(t, host, pw)
-		d.Bind(t, host, Addr(&h))
+		addr := Addr(&h)
+		if expected != "" && addr != expected {
+			return fmt.Errorf("%s changed", host)
+		}
+		if err := updateLocked(master, true, func(d *vault.Data) error {
+			d.Set(t, host, pw)
+			d.Bind(t, host, addr)
+			return nil
+		}); err != nil {
+			return err
+		}
+		if raw.Auth == "password" && !raw.RequireBinding {
+			return errNoChange
+		}
+		raw.Auth, raw.RequireBinding = "password", false
 		return nil
-	}); err != nil {
-		return err
-	}
-	return SetAuth(t, host, "password")
+	})
 }
 
 // DeletePassword removes the stored password of host.

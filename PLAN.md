@@ -524,6 +524,10 @@ for saved routes. The TUI saves new addresses on login. Non-TUI commands never a
    Alias refreshes share a lock on the configuration directory.
    When a write is needed, reload under an exclusive lock and hold it through
    publication of `ssh_config`.
+   If a target or jump address matches a saved host, use one
+   inventory for private SSH aliases and vault bindings. Under the lock, recheck the
+   matched jump route before saving a new host and the target address before
+   storing a password typed during login.
 7. The master password is typed in the TUI or, for `run`, `cp` and `-- command`, on the
    terminal; without one only `SX_MASTER`, removed from sx's environment at start. Never
    from arguments or stdin.

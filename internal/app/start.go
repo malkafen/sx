@@ -24,7 +24,7 @@ func (s *Session) Start(rows, cols int) error {
 		return s.startLocal(rows, cols)
 	}
 
-	base, removeConfig, err := runner.ExplicitArgs(context.Background(), s.base, s.literal)
+	base, removeConfig, err := s.connectionConfig(context.Background())
 	if err != nil {
 		return err
 	}

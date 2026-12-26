@@ -58,6 +58,12 @@ the user or port skips that host's stored password. Aliases of other tenants
 use their own routes without loading passwords from those tenants.
 Preview the route with `sx run --dry-run db1 -J gate,inner -- uptime`.
 
+When an explicit target or jump address matches a saved host, sx uses the same
+inventory for the connection and its vault password checks. Later edits cannot
+redirect the login, even when the host name is the address. The TUI skips storing
+a typed password if the host has moved. It does not save a new host if the
+matched jump route changed during login.
+
 Without `-t`, sx uses the last tenant saved in `config.yaml`. If the file or its `current`
 key is absent, sx uses `global`. If sx cannot read the file, parse it or find a valid
 tenant named by `current`, `sx run` (including `--dry-run`), `sx cp`, `sx -l` and
