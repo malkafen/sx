@@ -119,25 +119,7 @@ func (o *runOptions) runAll(ctx context.Context, jobs []app.Prepared, input []by
 				}
 			}
 			r.Exit, err = h.result(code, err)
-			if errors.Is(err, runner.ErrTimeout) {
-				r.ErrorKind, r.Stage = "timeout", "run"
-				r.TimedOut, r.Error = true, fmt.Sprintf("timed out after %s", timeout)
-			} else if errors.Is(err, runner.ErrInterrupted) {
-				r.ErrorKind, r.Stage, r.Error = "interrupted", "run", err.Error()
-			} else if errors.Is(err, runner.ErrOutputInterrupted) {
-				r.ErrorKind, r.Stage, r.Error = "output_interrupted", "run", err.Error()
-			} else if err != nil {
-				r.Exit, r.Error = exitNotRun, err.Error()
-				r.ErrorKind, r.Stage = "local_error", "run"
-				if errors.Is(err, runner.ErrNotRun) {
-					r.ErrorKind = errKindNotRun
-				}
-			} else if code == 255 {
-				r.ErrorKind, r.Stage = "ssh_or_remote_exit", "ssh"
-				r.SSHHint = sshHint(diagnostic.String())
-			} else if code != 0 {
-				r.ErrorKind, r.Stage = "remote_exit", "run"
-			}
+			r.classify(code, err, timeout, &diagnostic)
 			if err != nil && !capture {
 				fmt.Fprintf(errOut, "sx: %s\n", r.Error)
 			}
@@ -158,4 +140,26 @@ func (o *runOptions) runAll(ctx context.Context, jobs []app.Prepared, input []by
 	}
 	wg.Wait()
 	return results
+}
+
+func (r *runResult) classify(code int, err error, timeout time.Duration, diagnostic *bytes.Buffer) {
+	if errors.Is(err, runner.ErrTimeout) {
+		r.ErrorKind, r.Stage = "timeout", "run"
+		r.TimedOut, r.Error = true, fmt.Sprintf("timed out after %s", timeout)
+	} else if errors.Is(err, runner.ErrInterrupted) {
+		r.ErrorKind, r.Stage, r.Error = "interrupted", "run", err.Error()
+	} else if errors.Is(err, runner.ErrOutputInterrupted) {
+		r.ErrorKind, r.Stage, r.Error = "output_interrupted", "run", err.Error()
+	} else if err != nil {
+		r.Exit, r.Error = exitNotRun, err.Error()
+		r.ErrorKind, r.Stage = "local_error", "run"
+		if errors.Is(err, runner.ErrNotRun) {
+			r.ErrorKind = errKindNotRun
+		}
+	} else if code == 255 {
+		r.ErrorKind, r.Stage = "ssh_or_remote_exit", "ssh"
+		r.SSHHint = sshHint(diagnostic.String())
+	} else if code != 0 {
+		r.ErrorKind, r.Stage = "remote_exit", "run"
+	}
 }
