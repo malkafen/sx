@@ -24,6 +24,7 @@ history.
 
 ### Fixed
 
+- Quote the whole invalid option value in usage errors, even if it contains ` for `.
 - Keep saved tabs when deleting a tenant named `resurrect`.
 - Preserve hosts saved by another sx during the first start.
 - Reject extra YAML documents in `config.yaml` and `hosts.yaml` so a save cannot discard them.

@@ -8,6 +8,22 @@ import (
 	"testing"
 )
 
+func TestRunInvalidFlagValue(t *testing.T) {
+	for _, tc := range []struct{ flag, value, want string }{
+		{"-M", "1 for 2: bytes", `"1 for 2: bytes" for -M`},
+		{"--json", "a for flag b", `"a for flag b" for -json`},
+		{"--dry-run", "a for flag b", `"a for flag b" for -dry-run`},
+		{"--regex", "[ for flag x", `"[ for flag x" for -regex`},
+		{"-T", `"a" for b`, `"\"a\" for b" for -T`},
+	} {
+		var stderr bytes.Buffer
+		_, code := parseRun([]string{tc.flag + "=" + tc.value}, io.Discard, &stderr)
+		if got, _, _ := strings.Cut(stderr.String(), "\n"); code != exitUsage || got != "sx run: bad value "+tc.want {
+			t.Errorf("%s: exit %d, stderr %q", tc.flag, code, got)
+		}
+	}
+}
+
 func TestRunValidationOrder(t *testing.T) {
 	marker := emptyTenantSetup(t)
 	for _, tc := range []struct{ args, message string }{
