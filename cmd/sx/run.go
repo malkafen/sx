@@ -1,15 +1,10 @@
 package main
 
 import (
-	"cmp"
-	"context"
 	"flag"
 	"fmt"
 	"io"
 	"os"
-	"slices"
-	"strings"
-	"sync"
 	"time"
 
 	"golang.org/x/term"
@@ -180,85 +175,6 @@ func runSub(args []string, stdout, stderr io.Writer) int {
 		}
 	}
 	return o.runPrepared(ctx, plan.jobs, input, stdin, stdout, stderr)
-}
-
-func (o *runOptions) runPrepared(ctx context.Context, jobs []app.Prepared, input []byte, stdin io.Reader, stdout, stderr io.Writer) int {
-	var emit func(*runResult)
-	var emitErr error
-	capture := o.asJSON || o.ndjson || o.diff || o.compact
-	if o.ndjson || (o.compact && !o.asJSON && !o.diff && !o.mode.summary) {
-		var mu sync.Mutex
-		emit = func(r *runResult) {
-			mu.Lock()
-			defer mu.Unlock()
-			if emitErr == nil && !o.ndjson {
-				emitErr = writeCaptured(stdout, stderr, r, o.mode.tail == 0)
-			} else if emitErr == nil {
-				emitErr = writeJSONResult(stdout, r, false)
-				if emitErr == nil {
-					_, emitErr = io.WriteString(stdout, "\n")
-				}
-			}
-			r.outData, r.errData = nil, nil
-		}
-	}
-	results := o.runAll(ctx, jobs, input, stdin, capture, emit, stdout, stderr)
-	shown := results
-	if o.mode.onlyFailed && (o.asJSON || o.diff) {
-		shown = slices.DeleteFunc(slices.Clone(results), func(r runResult) bool { return r.Exit == 0 })
-	}
-	if o.mode.summary {
-		emitErr = writeSummary(stdout, results, o.asJSON)
-	} else if o.diff {
-		emitErr = writeDiff(stdout, shown, o.asJSON)
-	} else if o.asJSON {
-		emitErr = writeJSONResults(stdout, shown)
-	}
-	pipeErr := closedPipe(ctx)
-	interrupted := ctx.Err() != nil && pipeErr == nil
-	for _, r := range results {
-		if p, ok := stderr.(*pipeWriter); ok && r.TimedOut && !capture {
-			// A full stderr must not restart the wait for the failure summary.
-			p.stopWaiting()
-		}
-		if emitErr == nil {
-			emitErr = r.writeErr
-		}
-	}
-	emitErr = cmp.Or(emitErr, pipeErr)
-	code := 0
-	if emitErr != nil {
-		fmt.Fprintln(stderr, "sx:", emitErr)
-		code = 1
-	}
-	if !o.sel.Active() {
-		if code != 0 {
-			return code
-		}
-		return results[0].Exit
-	}
-	var failed []string
-	for _, r := range results {
-		switch {
-		case r.TimedOut:
-			failed = append(failed, r.Host+" (timed out)")
-		case r.ErrorKind == errKindNotRun:
-			failed = append(failed, r.Host+" (not run)")
-		case r.Exit != 0:
-			failed = append(failed, fmt.Sprintf("%s (exit %d)", r.Host, r.Exit))
-		}
-	}
-	if len(failed) == 0 {
-		if interrupted {
-			fmt.Fprintln(stderr, "sx: interrupted")
-			return 1
-		}
-		return code
-	}
-	if !o.asJSON && !o.ndjson && !o.diff && !o.mode.summary {
-		fmt.Fprintf(stderr, "sx: %d of %d hosts failed: %s\n", len(failed), len(results), strings.Join(failed, ", "))
-	}
-	return 1
 }
 
 func stdinTerminal() bool { return term.IsTerminal(int(os.Stdin.Fd())) }
