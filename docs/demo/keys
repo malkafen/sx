@@ -1,0 +1,32 @@
+# From, until (seconds), keys in order, separated by |
+0.58   0.75   /
+0.75   1.16   /|web
+1.16   1.58   /|web|Enter
+1.58   2.00   Space
+2.00   2.41   Space|Space
+2.41   3.83   Space|Space|Space
+3.83   4.83   Enter
+5.33   5.58   Ctrl+B
+5.58   6.25   Ctrl+B|a
+6.25   7.58   cat VERSION
+7.58   8.58   cat VERSION|Enter
+10.25  10.58  Ctrl+B
+10.58  12.08  Ctrl+B|Shift+A
+12.08  13.17  Enter
+14.75  15.08  Enter
+15.08  15.33  Ctrl+B
+15.33  16.67  Ctrl+B|o
+17.33  18.08  Enter
+18.08  18.33  Ctrl+B
+18.33  19.58  Ctrl+B|o
+19.83  20.91  cat deploy.log
+20.91  21.83  cat deploy.log|Enter
+23.41  23.75  Ctrl+B
+23.75  25.00  Ctrl+B|Shift+A
+25.00  26.00  Ctrl+B|Shift+A|s
+26.33  26.66  Ctrl+B
+26.66  27.58  Ctrl+B|o
+27.58  27.91  Ctrl+B
+27.91  28.91  Ctrl+B|z
+28.91  29.58  y
+29.58  30.33  y|Enter

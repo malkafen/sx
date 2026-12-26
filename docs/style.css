@@ -37,7 +37,7 @@ pre, img { border-radius: .4rem; border: 1px solid var(--line); }
 pre { overflow-x: auto; background: #080e10; padding: 1rem; }
 pre code { color: #dceae2; }
 img { display: block; width: 100%; box-sizing: border-box; height: auto; aspect-ratio: auto 1120 / 544; }
-img[src$="sx-banner.png"] { aspect-ratio: auto 3 / 1; }
+img[src$="sx-wide.png"] { aspect-ratio: auto 3 / 1; }
 table { width: 100%; border-collapse: collapse; font-size: .94em; }
 th, td { padding: .6em; text-align: left; vertical-align: top; border-bottom: 1px solid var(--line); }
 th { color: var(--copper); }

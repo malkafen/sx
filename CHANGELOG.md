@@ -18,6 +18,7 @@ history.
 ### Documentation
 
 - Show how to use sx with or without an AI agent in the README and on the documentation home page.
+- Show keystrokes in the terminal demo, including how to stop sharing a pane.
 - Document tenant and host name limits and how sx names new connections.
 
 ### Fixed

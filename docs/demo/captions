@@ -1,17 +1,21 @@
 # From, until (seconds), step, pointer, heading
-0     2.8   1  -        Select multiple hosts
-2.8   3.8   1  marked   Select multiple hosts
-3.8   5.3   2  open     Open three SSH panes
-5.3   7.3   2  -        Type in all three panes
-7.3   9.4   2  version  Type in all three panes
-9.4   11.7  3  share    Unison · Share one pane
-11.7  14.1  3  link     Unison · Create a read-only link
-14.1  14.4  3  -        Unison · Send the link to the agent
-14.4  16.5  3  send     Unison · Send the link to the agent
-16.5  17.4  3  -        Unison · The agent can only read
-17.4  19.3  3  read     Unison · The agent can only read
-19.3  22.2  3  -        Unison · You type, the agent follows
-22.2  23.9  4  -        Approve the agent’s next steps
-23.9  25.8  4  -        The agent checks all three hosts
-25.8  27.5  4  group    The agent checks all three hosts
-27.5  33    4  -        The agent copies the log from web3
+0      1.58   1  -        Find the web servers
+1.58   2.50   1  -        Select multiple hosts
+2.50   3.83   1  marked   Select multiple hosts
+3.83   5.33   2  -        Open three SSH panes
+5.33   7.83   2  -        Type in all three panes
+7.83   9.75   2  version  Type in all three panes
+9.75   12.08  3  -        Unison · Share one pane
+12.08  14.75  3  link     Unison · Create a read-only link
+14.75  15.33  3  -        Unison · Copy the link
+15.33  17.33  3  send     Unison · Send the link to the agent
+17.33  18.33  3  -        Unison · The agent can only read
+18.33  19.83  3  read     Unison · The agent can only read
+19.83  23.41  3  -        Unison · Show the agent the log
+23.41  26.33  3  -        Unison · Stop sharing
+26.33  27.58  4  -        Switch to the agent’s pane
+27.58  28.91  4  -        Zoom in on the agent’s pane
+28.91  29.58  4  -        Approve the agent’s next steps
+29.58  31.58  4  -        The agent checks all three hosts
+31.58  33.08  4  group    The agent checks all three hosts
+33.08  39     4  -        The agent copies the log from web3
