@@ -7,7 +7,8 @@
 // snapshots in paths.ResurrectDir: snap-<UTC time>.age, written atomically,
 // 0600. Load returns the newest one that decrypts and is valid; Prune drops
 // snapshots older than MaxAge, then the oldest while all together exceed
-// MaxBytes, never the newest. Only the holder of the flock on Dir/lock
+// MaxBytes, protecting the last saved or recovered layout (the newest file
+// before the first Save or Load). Only the holder of the flock on Dir/lock
 // restores and saves, so a second sx does neither.
 package resurrect
 
@@ -46,11 +47,12 @@ type Store struct {
 	MaxAge   time.Duration    // 0: no age limit
 	Now      func() time.Time // nil: time.Now (tests)
 
-	mu     sync.Mutex
-	last   [sha256.Size]byte // content (without Saved) of the last saved or loaded snapshot
-	has    bool
-	id     *age.X25519Identity
-	idStat os.FileInfo // KeyFile when id was read or created
+	mu      sync.Mutex
+	last    [sha256.Size]byte // content (without Saved) of the last saved or loaded snapshot
+	has     bool
+	current string
+	id      *age.X25519Identity
+	idStat  os.FileInfo // KeyFile when id was read or created
 }
 
 // NewStore returns a store at the default paths with r's limits.
@@ -131,6 +133,7 @@ func (s *Store) Save(snap *Snapshot) (bool, error) {
 		return false, err
 	}
 	s.last, s.has = h, true
+	s.current = name
 	return true, s.prune()
 }
 
@@ -140,6 +143,7 @@ func (s *Store) Load() (*Snapshot, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.has = false
+	s.current = ""
 	files, err := s.list()
 	if err != nil || len(files) == 0 {
 		if err == nil || errors.Is(err, os.ErrNotExist) {
@@ -159,8 +163,8 @@ func (s *Store) Load() (*Snapshot, error) {
 		if err != nil {
 			continue
 		}
-		// Pruning protects only the newest file. A fallback needs a fresh
-		// copy on the next save even if its content has not changed.
+		s.current = files[i].path
+		// A fallback needs a fresh copy even if its content has not changed.
 		if i == len(files)-1 {
 			s.last, err = contentHash(snap)
 			s.has = err == nil

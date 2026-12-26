@@ -225,7 +225,8 @@ saved text. Keep the following constraints in `internal/resurrect` and the TUI.
   Restore takes the newest snapshot that decrypts and is valid. If it skips a broken file,
   the next save writes a fresh snapshot even when the layout is unchanged. After every save,
   including one that wrote nothing, sx deletes snapshots older than `restore_days` and then
-  the oldest beyond `restore_max_mb` in total. It always keeps the newest file.
+  the oldest beyond `restore_max_mb` in total. It keeps the last saved or recovered layout,
+  or the newest file before the first save or restore.
 - With restore enabled, take the non-blocking flock on `resurrect/lock` just
   before `tui.Run`. Only the interactive process (the `SX_ROLE=tui` child when
   detached) owns the store. Hold the lock for its lifetime and exclude the store

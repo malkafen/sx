@@ -42,7 +42,7 @@ func (s *Store) list() ([]snapFile, error) {
 }
 
 // Prune deletes snapshots older than MaxAge, then the oldest while all
-// together exceed MaxBytes; the newest is kept.
+// together exceed MaxBytes; the current layout is kept, or the newest file before Load or Save.
 func (s *Store) Prune() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -56,6 +56,14 @@ func (s *Store) prune() error {
 	}
 	if err != nil || len(files) == 0 {
 		return err
+	}
+	// A damaged file can sort after the layout we just saved or recovered.
+	for i, f := range files {
+		if f.path == s.current {
+			copy(files[i:], files[i+1:])
+			files[len(files)-1] = f
+			break
+		}
 	}
 	keep, errs := s.pruneByAge(files)
 	if s.MaxBytes > 0 {
