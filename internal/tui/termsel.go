@@ -142,15 +142,19 @@ func (s *screen) selText() string {
 	for l := a.line; l <= b.line; l++ {
 		c0, c1, _ := s.selCols(l)
 		cells := s.cells(l)
-		wrap, validWrap := s.selectionWrap(l)
+		wrap, validWrap := s.selectionWrap(l, cells)
 		if validWrap && l < b.line {
 			c1 = wrap - 1
 		}
 		text := selectedText(cells, c0, c1)
 		if l < b.line && validWrap {
 			out.WriteString(text)
-			// vt trims blank cells when a row moves into scrollback.
-			if n := wrap - max(c0, len(cells)); n > 0 {
+			// vt trims blank cells, including the trailing half of a wide cell.
+			cols := len(cells)
+			if cols > 0 && cells[cols-1].Width == 2 {
+				cols++
+			}
+			if n := wrap - max(c0, cols); n > 0 {
 				out.WriteString(strings.Repeat(" ", n))
 			}
 			continue
@@ -164,10 +168,15 @@ func (s *screen) selText() string {
 }
 
 // selectionWrap checks the stored wrap against the grid width with s.mu held.
-func (s *screen) selectionWrap(l int) (int, bool) {
+func (s *screen) selectionWrap(l int, cells uv.Line) (int, bool) {
 	wrap := s.wrapped[l]
 	if s.vt.IsAltScreen() && l >= s.added {
 		wrap = s.altWrap[l]
+	}
+	// A moved row can inherit an early wrap, but the skipped column
+	// of a genuine early wrap is always blank.
+	if wrap > 0 && wrap < len(cells) && !blank(cells, wrap) {
+		return 0, false
 	}
 	return wrap, wrap > 0 && wrap <= s.vt.Width()
 }

@@ -162,6 +162,8 @@ Binary output (`cat /dev/urandom`, a wrong file in `less`) cannot break the scre
 characters in cells are shown as `�` and never reach your terminal, and sx turns the terminal's
 autowrap off while it runs, so a character your terminal draws wider than sx expects cuts the
 line at the edge instead of scrolling the tab bar away.
+With wrapping enabled in a pane, a double-width character that needs more room moves
+to the next row. One that fits exactly stays on the current row.
 
 ## Tabs and panes
 
