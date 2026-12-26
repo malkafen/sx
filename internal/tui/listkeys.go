@@ -7,6 +7,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/malkafen/sx/internal/app"
+	"github.com/malkafen/sx/internal/config"
 )
 
 func (m *model) key(k tea.KeyMsg) tea.Cmd {
@@ -189,8 +190,7 @@ func (m *model) listAction(key string, h *app.HostView) tea.Cmd {
 		if h == nil {
 			return nil
 		}
-		m.ov = newHostForm("edit "+h.Name, m.tenant, h.Name, h.Stored)
-		return textinput.Blink
+		return m.editHost(h.Name)
 	case "ctrl+y":
 		if h == nil {
 			return nil
@@ -221,4 +221,20 @@ func (m *model) listAction(key string, h *app.HostView) tea.Cmd {
 		return nil
 	}
 	return nil
+}
+
+func (m *model) editHost(name string) tea.Cmd {
+	cfg, err := config.LoadHosts(m.tenant)
+	if err != nil {
+		m.setErr(err)
+		return nil
+	}
+	h := cfg.Find(name)
+	if h == nil {
+		m.reload("")
+		m.setStatus("host "+name+" no longer exists", true)
+		return nil
+	}
+	m.ov = hostFormWithConfig("edit "+name, m.tenant, name, *h, cfg)
+	return textinput.Blink
 }

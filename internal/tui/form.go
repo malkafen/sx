@@ -67,8 +67,12 @@ type hostForm struct {
 }
 
 func newHostForm(title, tenant, old string, h config.Host) *hostForm {
-	f := &hostForm{ttl: title, old: old, orig: h, tenant: tenant}
-	f.cfg, _ = config.LoadHosts(tenant)
+	cfg, _ := config.LoadHosts(tenant)
+	return hostFormWithConfig(title, tenant, old, h, cfg)
+}
+
+func hostFormWithConfig(title, tenant, old string, h config.Host, cfg *config.HostsFile) *hostForm {
+	f := &hostForm{ttl: title, old: old, orig: h, tenant: tenant, cfg: cfg}
 	f.last = fOptions
 	if f.cfg != nil && (h.Preset != "" || len(f.cfg.Presets) > 0) {
 		f.last = fPreset
@@ -350,6 +354,17 @@ func fieldForError(msg string) int {
 	}
 }
 
+func (f *hostForm) writeHost(m *model, h config.Host) error {
+	if f.old == "" {
+		return app.AddHost(f.tenant, h)
+	}
+	err := app.UpdateHost(f.tenant, f.orig, h)
+	if err != nil && !app.IsWarning(err) {
+		m.reload(f.old)
+	}
+	return err
+}
+
 func (f *hostForm) save(m *model) tea.Cmd {
 	if f.settings {
 		return f.saveSettings(m)
@@ -364,11 +379,7 @@ func (f *hostForm) save(m *model) tea.Cmd {
 	}
 	pw := f.in[fPassword].Value()
 	t := f.tenant
-	if f.old == "" {
-		err = app.AddHost(t, h)
-	} else {
-		err = app.UpdateHost(t, f.old, h)
-	}
+	err = f.writeHost(m, h)
 	if err != nil && !app.IsWarning(err) {
 		f.err = err.Error()
 		if field := fieldForError(err.Error()); field >= 0 {

@@ -2,8 +2,11 @@ package app
 
 import (
 	"errors"
+	"maps"
 	"os"
 	"path/filepath"
+	"reflect"
+	"slices"
 
 	"golang.org/x/sys/unix"
 
@@ -51,4 +54,13 @@ func editHosts(t string, fn func(f *config.HostsFile) error) error {
 		}
 		return saveHosts(t, f)
 	})
+}
+
+func sameHost(a, b config.Host) bool {
+	if !slices.Equal(a.Groups, b.Groups) || !maps.Equal(a.Options, b.Options) {
+		return false
+	}
+	// UpdateHost merges RequireBinding from the locked record.
+	a.Groups, a.Options, a.RequireBinding = b.Groups, b.Options, b.RequireBinding
+	return reflect.DeepEqual(a, b)
 }

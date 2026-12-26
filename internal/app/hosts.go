@@ -173,11 +173,16 @@ func AddHost(t string, h config.Host) error {
 	})
 }
 
-// UpdateHost replaces host old with h. A rename also renames jump references
-// and history; a stored password is moved separately (vault.go).
-func UpdateHost(t, old string, h config.Host) error {
+// UpdateHost replaces the stored host original with h if it is unchanged.
+// A rename also renames jump references and history. A stored password
+// is moved separately (vault.go).
+func UpdateHost(t string, original, h config.Host) error {
+	old := original.Name
 	err := editHosts(t, func(f *config.HostsFile) error {
 		if prev := f.Find(old); prev != nil {
+			if !sameHost(*prev, original) {
+				return fmt.Errorf("host %q changed, reopen the form", old)
+			}
 			h.RequireBinding = prev.RequireBinding || (prev.IsPassword() && Addr(prev) != Addr(&h))
 		}
 		return f.Replace(old, h)

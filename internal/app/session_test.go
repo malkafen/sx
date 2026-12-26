@@ -237,7 +237,7 @@ func TestFinishGroupsOnce(t *testing.T) {
 		if got := hosts(t).Find("web"); got == nil || !slices.Equal(got.Groups, []string{"web", "ops"}) {
 			t.Fatalf("after login: %+v", got)
 		}
-		if err := UpdateHost("lab", "web", h); err != nil {
+		if err := UpdateHost("lab", *hosts(t).Find("web"), h); err != nil {
 			t.Fatal(err)
 		}
 	}

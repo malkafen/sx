@@ -774,7 +774,7 @@ func TestHostsRenameRemove(t *testing.T) {
 	if RemoveHost("lab", "b") == nil {
 		t.Fatal("removed a jump host in use")
 	}
-	must(UpdateHost("lab", "b", config.Host{Name: "bastion", Host: "b.lan", Groups: []string{"infra"}}))
+	must(UpdateHost("lab", *hosts(t).Find("b"), config.Host{Name: "bastion", Host: "b.lan", Groups: []string{"infra"}}))
 	f := hosts(t)
 	if f.Find("w").Jump != "bastion" || f.Find("bastion") == nil {
 		t.Fatalf("%+v", f.Hosts)
@@ -814,7 +814,7 @@ func TestVaultOps(t *testing.T) {
 	if _, err := Passwords("lab", "wrong master pw", []string{"db"}); err != vault.ErrBadPassword {
 		t.Fatalf("wrong master: %v", err)
 	}
-	if err := UpdateHost("lab", "db", config.Host{Name: "db1", Host: "db.lan", Auth: "password"}); err != nil {
+	if err := UpdateHost("lab", *hosts(t).Find("db"), config.Host{Name: "db1", Host: "db.lan", Auth: "password"}); err != nil {
 		t.Fatal(err)
 	}
 	if err := MovePassword("lab", m1, "db", "db1"); err != nil {
@@ -1399,7 +1399,7 @@ func TestLegacyPasswordAfterEdit(t *testing.T) {
 		t.Fatal("legacy password unavailable")
 	}
 	h.User = "deploy"
-	if err := UpdateHost("lab", "web", h); err != nil {
+	if err := UpdateHost("lab", *hosts(t).Find("web"), h); err != nil {
 		t.Fatal(err)
 	}
 	if pw, err := Passwords("lab", master, []string{"web"}); err != nil || len(pw) != 0 {

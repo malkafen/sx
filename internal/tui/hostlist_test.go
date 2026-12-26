@@ -39,7 +39,7 @@ func TestHostColumnWidths(t *testing.T) {
 	check(130, 8, 12)
 	m.Update(tea.KeyMsg{Type: tea.KeyEsc})
 	check(130, name, addr)
-	if err := app.UpdateHost("lab", long.Name, config.Host{Name: "web", Host: "192.0.2.2"}); err != nil {
+	if err := app.UpdateHost("lab", long, config.Host{Name: "web", Host: "192.0.2.2"}); err != nil {
 		t.Fatal(err)
 	}
 	m.reload("web")

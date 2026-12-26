@@ -30,6 +30,7 @@ history.
 - Keep `config.yaml` readable when restore settings refer to YAML anchors in other settings.
 - Update `current` after renaming the legacy `default` tenant to `global` even if moving its history fails.
 - Reject fractional `version` and `port` values in `hosts.yaml` instead of truncating them.
+- Reject stale host edits when another sx has changed the same host.
 - Keep concurrent history entries during host renames and deletions.
 - Leave incomplete history intact when renaming or deleting a host.
 - Protect recovered layouts from future-dated damaged snapshots during cleanup.
