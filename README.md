@@ -10,7 +10,7 @@ Use sx on your own, let an AI agent run commands, or work side by side.
 hosts, open SSH sessions in tabs or split panes, and reuse the same host names
 in scripts. One Go binary uses your system OpenSSH client.
 
-[Install](#install) · [SSH guides](docs/index.md#guides) · [CLI reference](docs/cli.md) · [Keyboard shortcuts](docs/tui.md)
+[Install](#install) · [Try the interactive demo](https://try-sx-ssh.merechinchilla17.chatgpt.site) · [SSH guides](docs/index.md#guides) · [CLI reference](docs/cli.md) · [Keyboard shortcuts](docs/tui.md)
 
 - **Read-only sharing** — Share one pane through [Unison](docs/ssh-agents.md)
   so your AI agent can explain an error or suggest the next command. You decide
