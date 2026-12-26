@@ -33,6 +33,7 @@ history.
 - Fall back to `global` in the TUI for an invalid `current` even when the directory exists.
 - Report validation errors in SSH options, presets and policy rules in a stable order.
 - Reject stale host edits when another sx has changed the same host.
+- Preserve semicolons in SSH option values when saving a host in the TUI.
 - Leave a dangling `~/.ssh/config` symlink intact when adding the Include.
 - Keep unrelated `# Added by sx:` comments when removing the SSH Include.
 - Escape double quotes in other paths when rewriting an SSH Include.

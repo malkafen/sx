@@ -434,9 +434,45 @@ func formatOptions(o map[string]string) string {
 	sort.Strings(keys)
 	parts := make([]string, 0, len(keys))
 	for _, k := range keys {
-		parts = append(parts, k+"="+o[k])
+		v := o[k]
+		if strings.Contains(v, ";") || strings.TrimSpace(v) != v {
+			v = `"` + v + `"`
+		}
+		parts = append(parts, k+"="+v)
 	}
 	return strings.Join(parts, "; ")
+}
+
+// Stored values never contain double quotes, so the form can use them
+// around values without changing the meaning of backslashes.
+func splitOptions(s string) []string {
+	var parts []string
+	start := 0
+	quoted := false
+	for i, c := range s {
+		switch c {
+		case '"':
+			quoted = !quoted
+		case ';':
+			if !quoted {
+				parts = append(parts, s[start:i])
+				start = i + 1
+			}
+		}
+	}
+	return append(parts, s[start:])
+}
+
+func parseOption(p string) (k, v string, ok bool) {
+	k, v, ok = strings.Cut(p, "=")
+	if !ok {
+		k, v, ok = strings.Cut(p, " ")
+	}
+	k, v = strings.TrimSpace(k), strings.TrimSpace(v)
+	if len(v) >= 2 && v[0] == '"' && v[len(v)-1] == '"' {
+		v = v[1 : len(v)-1]
+	}
+	return k, v, ok
 }
 
 func parseOptions(s string) (map[string]string, error) {
@@ -444,17 +480,13 @@ func parseOptions(s string) (map[string]string, error) {
 		return nil, nil
 	}
 	out := map[string]string{}
-	for _, p := range strings.Split(s, ";") {
+	for _, p := range splitOptions(s) {
 		p = strings.TrimSpace(p)
 		if p == "" {
 			continue
 		}
-		k, v, ok := strings.Cut(p, "=")
-		if !ok {
-			k, v, ok = strings.Cut(p, " ")
-		}
-		k, v = strings.TrimSpace(k), strings.TrimSpace(v)
-		if !ok || v == "" {
+		k, v, ok := parseOption(p)
+		if !ok || v == "" || strings.Contains(v, `"`) {
 			return nil, fmt.Errorf("option %q: use Key=Value", p)
 		}
 		c, allowed := config.CanonicalOption(k)
