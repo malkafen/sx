@@ -528,6 +528,10 @@ for saved routes. The TUI saves new addresses on login. Non-TUI commands never a
    inventory for private SSH aliases and vault bindings. Under the lock, recheck the
    matched jump route before saving a new host and the target address before
    storing a password typed during login.
+   To replace an inventory, `writeInventory` then locks the
+   tenant directory exclusively. History recording takes only a nonblocking shared
+   tenant lock to check the original login and jump chain and append the record.
+   It skips the entry if an inventory write is in progress.
 7. The master password is typed in the TUI or, for `run`, `cp` and `-- command`, on the
    terminal; without one only `SX_MASTER`, removed from sx's environment at start. Never
    from arguments or stdin.
@@ -621,7 +625,7 @@ cmd/sx              main.go for start flags, askpass mode by env and TUI start
                     serve.go for the detached server and attaching to it
 internal/app        request.go and address.go for parsing a target and its ssh options
                     prepare.go, session.go, start.go, prompt.go and output.go for a session in the TUI
-                    result.go and save.go for its end and auto-save
+                    result.go, save.go and record.go for its end, auto-save and history
                     exec.go and copy.go for ssh and scp without the TUI, sample.go for load
                     selection.go, preview.go and policy.go for choosing hosts and command policy
                     hosts.go, tenants.go, presets.go, vault.go, lock.go and admin.go for stored data

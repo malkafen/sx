@@ -130,6 +130,7 @@ func (s *Session) prepareSaved(f *config.HostsFile, saved *config.Host, preset c
 	s.literal, s.aliases = flags.literal, flags.aliases
 	extra := flags.missing(preset)
 	base := f.ResolveHost(*saved)
+	s.recorded, _ = f.Chain(saved.Name)
 	h := flags.rawHost().Settings().Apply(extra.Apply(base))
 	if !base.HasAddress(h.User, h.Host, h.Port) {
 		if _, ok := base.Options["PreferredAuthentications"]; base.IsPassword() && !ok {
@@ -162,6 +163,7 @@ func (s *Session) prepareAddress(f *config.HostsFile, preset config.Preset, opts
 	s.opts = rest
 	if c := findCompatible(f, a); c != nil {
 		s.matched = f
+		s.recorded, _ = f.Chain(c.Name)
 		s.Host = c.Name
 		if r.Name != "" && r.Name != c.Name {
 			s.Existing = c.Name

@@ -458,7 +458,9 @@ Hosts are sorted by name, with the best matches first when filtering.
 The table has `NAME ADDRESS JUMP GROUPS NOTE`. `--json` gives an array
 of objects with `tenant`, `alias` (the `ssh_config` alias, so `ssh lab.web1` works too),
 `address`, `name`, `host`, `port`, `user`, `identity`, `jump`, `auth`, `groups`, `note`,
-`options` and `last_used`. When [rules](configuration.md#command-policy) apply by host name,
+`options` and `last_used`. When a session ends, sx skips its history entry if the
+saved name, login, address or jump chain changed, or if sx is writing that inventory.
+When [rules](configuration.md#command-policy) apply by host name,
 group or tenant, `policy` lists them. Passwords are never printed. A failed write exits 1.
 
 To list only hosts in the group named exactly `prod`, check the `groups` array with `jq`.

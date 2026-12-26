@@ -29,6 +29,7 @@ func (s *Session) Retry() Request {
 // Exited event Finish ends the session.
 type Session struct {
 	changedLogin bool
+	recorded     []*config.Host
 	req          Request
 	Host         string // saved host name, "" for a new address
 	NoTTY        bool   // Run: ssh -T, which wins over RequestTTY in ssh_config

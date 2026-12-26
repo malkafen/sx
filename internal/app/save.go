@@ -55,6 +55,7 @@ func (s *Session) saveLocked() (string, error) {
 	}
 	a := s.addr
 	if c := findCompatible(f, a); c != nil {
+		s.recorded, _ = f.Chain(c.Name)
 		s.Host = c.Name
 		if s.req.Name != "" && s.req.Name != c.Name {
 			s.Existing = c.Name
@@ -82,6 +83,7 @@ func (s *Session) saveLocked() (string, error) {
 	if !ok(err) {
 		return "", err
 	}
+	s.recorded, _ = f.Chain(h.Name)
 	s.saved, s.grouped, s.Result.JumpSaved = true, true, jumpSaved
 	if err != nil {
 		return h.Name, err

@@ -83,7 +83,7 @@ func (s *Session) Finish() Result {
 		s.judgeLogin(answered, typed)
 		s.saveLogin()
 		if res.Host != "" && !res.Cancelled {
-			_ = history.Append(s.req.Tenant, history.Record{
+			s.record(history.Record{
 				Host: res.Host, Op: "ssh", DurationMs: time.Since(s.started).Milliseconds(), Exit: code,
 			})
 		}

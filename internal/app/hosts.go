@@ -146,7 +146,7 @@ func Addr(h *config.Host) string {
 
 // saveHosts writes hosts.yaml and regenerates ssh_config.
 func saveHosts(t string, f *config.HostsFile) error {
-	if err := config.SaveHosts(t, f); err != nil {
+	if err := writeInventory(t, f); err != nil {
 		return err
 	}
 	if err := sshconfig.Regenerate(); err != nil {

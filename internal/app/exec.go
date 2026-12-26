@@ -81,7 +81,7 @@ func (s *Session) exec(ctx context.Context, cmd execSpec) (int, error) {
 	s.clearCredentials()
 	if s.Host != "" && (err == nil || errors.Is(err, runner.ErrTimeout) ||
 		errors.Is(err, runner.ErrInterrupted) || errors.Is(err, runner.ErrOutputInterrupted)) {
-		_ = history.Append(s.req.Tenant, history.Record{
+		s.record(history.Record{
 			Host: s.Host, Op: cmd.op, DurationMs: time.Since(started).Milliseconds(), Exit: code,
 		})
 	}
