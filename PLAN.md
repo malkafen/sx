@@ -601,8 +601,24 @@ See [Configuration](docs/configuration.md#command-policy) for the rules. `intern
 validates and evaluates them, `prepare` attaches the rules of the destination to the session,
 and `run`, `cp`, `-- command` and `--dry-run` check them for all hosts before the vault or
 ssh is used. The TUI does not check them. A new way to run a command without the TUI must
-call `app.CheckRun` or `Session.CheckCopy`. Issue 81 also covers future work on agent keys,
-signed policies, TUI confirmation and an audit log.
+call `app.CheckRun` or `Session.CheckCopy`. Hosts without an applicable rule remain
+unrestricted. Existing scripts must keep working without waiting for input.
+
+[Issue 81](https://github.com/malkafen/sx/issues/81) leaves these questions open.
+
+- Should a new agent mode require an explicit grant for each destination?
+- Should a separate vault key let the agent decrypt only selected passwords? How would
+  the owner sign grants, revoke the key and recover access?
+- Should the TUI support opt-in approval of CLI requests? How would it identify the exact
+  command and destination, and handle a timeout or an absent TUI?
+- Should sx log requests and denials? How would it identify the caller, protect sensitive
+  arguments and limit access and retention?
+
+Any extension needs a plan for mixed versions. Current sx rejects unknown keys under
+`policy`. Versions predating policy support discard the rules when saving `hosts.yaml`.
+These proposals only cover actions through sx. The same OS user could still use other
+credentials with ssh directly or alter a user-owned log. Enforce access limits on the
+server or isolate the agent under a separate account.
 
 ## Passwords (vault + askpass)
 
