@@ -30,6 +30,9 @@ for amd64 or arm64, or use `go install github.com/malkafen/sx/cmd/sx@latest`.
 Use OpenSSH 8.4 or newer. These docs follow the main branch.
 Check `sx run -h` for the options in your installed version.
 
+[Try an offline SSH preview](ssh-preview.md) with three sample servers and a
+jump host. You can follow along without credentials or a server.
+
 ## Save your first host
 
 Replace the example address with a server you can access. Check the host key

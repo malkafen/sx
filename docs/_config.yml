@@ -23,6 +23,7 @@ defaults:
 
 descriptions:
   index.md: Manage SSH connections on Linux and macOS with sx. Search hosts, open split panes, run commands in parallel and share a read-only terminal with an AI agent.
+  ssh-preview.md: Try sx without a server. Preview SSH targets and jump hosts with a temporary inventory, exclude a host under maintenance and inspect JSON with an AI agent.
   ssh-tabs.md: Open several SSH sessions in one terminal, broadcast input to selected panes and return to a running session after closing the terminal.
   parallel-ssh.md: Run a command on multiple servers with sx run. Preview the host list, compare output, limit concurrency and stream one JSON result per host.
   ssh-config.md: Import OpenSSH hosts into sx, connect through a ProxyJump bastion and reuse the same route for SSH commands and SCP file transfers.

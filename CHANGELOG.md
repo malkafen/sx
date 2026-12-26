@@ -18,6 +18,7 @@ history.
 
 ### Documentation
 
+- Add an offline SSH preview with sample hosts and a JSON exercise for coding agents.
 - Show how to use sx with or without an AI agent in the README and on the documentation home page.
 - Show keystrokes in the terminal demo, including how to stop sharing a pane.
 - Document tenant and host name limits and how sx names new connections.

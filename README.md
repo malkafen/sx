@@ -33,7 +33,7 @@ sx run web1 -- uptime           # return the remote exit code
 sx run -g web --ndjson -- df -h # stream one result per host
 ```
 
-[Agent instructions](#for-ai-agents) · [Documentation index for agents](llms.txt)
+[Try an offline SSH preview](docs/ssh-preview.md) · [Agent instructions](#for-ai-agents) · [Documentation index for agents](llms.txt)
 
 ![Demo with keystrokes showing how to select three hosts, type in all panes, share one pane read-only and approve local sx run and sx cp commands](docs/demo.gif?v=keys)
 
@@ -65,7 +65,7 @@ follow `main`, which can include [unreleased features](CHANGELOG.md#unreleased).
 
 After [installing sx](#install), add the [SSH skill](skills/ssh-with-sx/SKILL.md)
 to the project where you use Codex, Claude Code, Cursor or OpenCode. With Node.js and
-the [skills CLI](https://skills.sh/docs/cli), run
+the [skills CLI](https://skills.sh/docs/cli), install [ssh-with-sx from skills.sh](https://skills.sh/malkafen/sx/ssh-with-sx).
 
 ```sh
 npx skills add malkafen/sx --skill ssh-with-sx
