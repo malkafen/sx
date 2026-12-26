@@ -53,6 +53,10 @@ func commandTenant(flagT string, opts tenantOptions, diag runDiagnostics) (strin
 	} else if t == "" {
 		return "", diag.fail("tenant_error", fmt.Errorf("%w, use -t", warning))
 	}
+	return opts.ensure(t, flagT, warning, diag)
+}
+
+func (opts tenantOptions) ensure(t, flagT string, warning error, diag runDiagnostics) (string, int) {
 	var err error
 	if t != config.DefaultTenant || opts.createGlobal {
 		err = config.EnsureTenant(t)
@@ -82,28 +86,46 @@ type runPlan struct {
 // in rest[0] with its ssh options, and checks the policy for all of them. A
 // script runs without a pty.
 func runJobs(ctx context.Context, t, preset string, sel app.Selection, rest, command []string, script bool, diag runDiagnostics) (*runPlan, int) {
-	fail := func(err error) (*runPlan, int) {
+	plan, err := prepareRun(t, preset, sel, rest, command)
+	if err != nil {
 		return nil, diag.fail("prepare_failed", err)
 	}
+	need, err := plan.setupSessions(script)
+	if err != nil {
+		return nil, diag.fail("prepare_failed", err)
+	}
+	if len(need) > 0 && ctx.Err() == nil {
+		if code := plan.loadPasswords(ctx, t, need, diag); code != 0 {
+			return nil, code
+		}
+	}
+	return plan, 0
+}
+
+func prepareRun(t, preset string, sel app.Selection, rest, command []string) (*runPlan, error) {
 	plan := &runPlan{}
 	if !sel.Active() {
 		s, err := app.Prepare(commandRequest(t, preset, rest[0], rest[1:]))
 		if err != nil {
-			return fail(err)
+			return nil, err
 		}
 		plan.jobs = []app.Prepared{{Host: s.Label(), Session: s}}
 	} else {
 		var err error
 		plan.jobs, plan.snapshot, err = app.PrepareGroup(t, preset, sel, command)
 		if err != nil {
-			return fail(err)
+			return nil, err
 		}
 	}
+	return plan, nil
+}
+
+func (plan *runPlan) setupSessions(script bool) ([]string, error) {
 	var need []string
 	sessions := make([]*app.Session, 0, len(plan.jobs))
 	for _, j := range plan.jobs {
 		if j.Err != nil {
-			return fail(fmt.Errorf("%s: %w", j.Host, j.Err))
+			return nil, fmt.Errorf("%s: %w", j.Host, j.Err)
 		}
 		if j.Session != nil {
 			j.Session.NoTTY = script
@@ -114,19 +136,21 @@ func runJobs(ctx context.Context, t, preset string, sel app.Selection, rest, com
 		}
 	}
 	if err := app.CheckRun(sessions, script); err != nil {
-		return fail(err)
+		return nil, err
 	}
-	if len(need) > 0 && ctx.Err() == nil {
-		slices.Sort(need)
-		interactive := stdinTerminal()
-		pw, err := vaultPasswords(ctx, t, slices.Compact(need), interactive)
-		if err != nil && ctx.Err() == nil {
-			if masterEnv == "" && !interactive {
-				return nil, diag.fail("vault_locked", err)
-			}
-			return nil, diag.fail("vault_error", err)
+	return need, nil
+}
+
+func (plan *runPlan) loadPasswords(ctx context.Context, t string, need []string, diag runDiagnostics) int {
+	slices.Sort(need)
+	interactive := stdinTerminal()
+	pw, err := vaultPasswords(ctx, t, slices.Compact(need), interactive)
+	if err != nil && ctx.Err() == nil {
+		if masterEnv == "" && !interactive {
+			return diag.fail("vault_locked", err)
 		}
-		plan.passwords = pw
+		return diag.fail("vault_error", err)
 	}
-	return plan, 0
+	plan.passwords = pw
+	return 0
 }
