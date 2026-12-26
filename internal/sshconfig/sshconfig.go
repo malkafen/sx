@@ -12,7 +12,6 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/malkafen/sx/internal/config"
 	"github.com/malkafen/sx/internal/fsutil"
@@ -168,126 +167,6 @@ func writePrivate(dir string, aliases []byte) (string, error) {
 	lines = append(lines, "Host *", "Include "+q(SystemConfig), "")
 	path := filepath.Join(dir, "config")
 	return path, os.WriteFile(path, []byte(strings.Join(lines, "\n")), 0o600)
-}
-
-// IncludeLine is the line added to ~/.ssh/config.
-func IncludeLine() string { return "Include " + paths.Tilde(paths.GeneratedSSHConfig()) }
-
-func isOurInclude(line string) bool {
-	_, ok := replaceInclude(line, "")
-	return ok
-}
-
-// replaceInclude puts path in place of sx's file in an Include line, or drops
-// the file if path is "". ok is false if the line does not include sx's file.
-func replaceInclude(line, path string) (out string, ok bool) {
-	key, raw := splitKV(strings.TrimSpace(line))
-	if !strings.EqualFold(key, "include") {
-		return line, false
-	}
-	var args []string
-	for _, arg := range configArgs(raw, true) {
-		if paths.Expand(arg) != paths.GeneratedSSHConfig() {
-			args = append(args, arg)
-			continue
-		}
-		ok = true
-		if path != "" {
-			args = append(args, path)
-		}
-	}
-	if !ok {
-		return line, false
-	}
-	if len(args) == 0 {
-		return "", true
-	}
-	return "Include " + joinArgs(args, `"`, false), true
-}
-
-// HasInclude reports whether ~/.ssh/config includes sx's file.
-func HasInclude() bool {
-	b, err := os.ReadFile(paths.UserSSHConfig())
-	if err != nil {
-		return false
-	}
-	for _, l := range strings.Split(string(b), "\n") {
-		if isOurInclude(l) {
-			return true
-		}
-	}
-	return false
-}
-
-// AddInclude prepends the Include line, backing up the existing file.
-// Returns the backup path ("" if there was no file).
-func AddInclude() (string, error) {
-	cfg := paths.UserSSHConfig()
-	if err := fsutil.EnsureDir(filepath.Dir(cfg)); err != nil {
-		return "", err
-	}
-	old, err := os.ReadFile(cfg)
-	if err != nil && !os.IsNotExist(err) {
-		return "", err
-	}
-	perm := os.FileMode(0o600)
-	backup := ""
-	if err == nil {
-		if st, e := os.Stat(cfg); e == nil {
-			perm = st.Mode().Perm() &^ 0o077
-		}
-		backup = cfg + ".sx-backup-" + time.Now().Format("20060102-150405")
-		if err := fsutil.WriteAtomic(backup, old, 0o600); err != nil {
-			return "", err
-		}
-	}
-	var b bytes.Buffer
-	b.WriteString("# Added by sx: hosts from all sx tenants. Must stay above Host/Match blocks.\n")
-	b.WriteString(IncludeLine() + "\n\n")
-	b.Write(old)
-	return backup, fsutil.Replace(resolved(cfg), b.Bytes(), perm)
-}
-
-// resolved follows a symlinked ~/.ssh/config (e.g. into a dotfiles repo), so
-// that the file it points to is updated and the link stays.
-func resolved(path string) string {
-	if p, err := filepath.EvalSymlinks(path); err == nil {
-		return p
-	}
-	return path
-}
-
-// RemoveInclude removes sx's Include line and its comment.
-func RemoveInclude() error {
-	cfg := paths.UserSSHConfig()
-	old, err := os.ReadFile(cfg)
-	if err != nil {
-		return err
-	}
-	perm := os.FileMode(0o600)
-	if st, err := os.Stat(cfg); err == nil {
-		perm = st.Mode().Perm() &^ 0o077
-	}
-	var out []string
-	lines := strings.Split(string(old), "\n")
-	for i := 0; i < len(lines); i++ {
-		l := lines[i]
-		if strings.HasPrefix(l, "# Added by sx:") {
-			continue
-		}
-		if rest, ok := replaceInclude(l, ""); ok {
-			if rest != "" {
-				out = append(out, rest)
-				continue
-			}
-			if i+1 < len(lines) && strings.TrimSpace(lines[i+1]) == "" {
-				i++
-			}
-			continue
-		}
-		out = append(out, l)
-	}
-	return fsutil.Replace(resolved(cfg), []byte(strings.Join(out, "\n")), perm)
 }
 
 // Imported is a host parsed from an ssh_config file.
