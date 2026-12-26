@@ -5,6 +5,37 @@ Codex to explain terminal output while you run the commands. The agent can
 read the shared pane's screen and scrollback through a local HTTP link.
 The link has no operation for typing into the shell.
 
+## Set up the optional SSH skill
+
+The [ssh-with-sx skill](https://github.com/malkafen/sx/blob/main/skills/ssh-with-sx/SKILL.md)
+helps agents choose between observing a pane, previewing targets and running
+authorized commands. You can share a pane without installing the skill.
+
+1. [Install sx](index.md#install) where the agent runs and check `sx -v`.
+   The preview and comparison examples require sx 0.48.0 or newer.
+2. In the project where you use the agent, run the following command with
+   [the skills CLI](https://github.com/vercel-labs/skills). Select your
+   agent when prompted. Add `-g` for a user-wide installation.
+
+   ```sh
+   npx skills add malkafen/sx --skill ssh-with-sx
+   ```
+
+   Without Node.js, copy the `skills/ssh-with-sx` directory from an sx
+   checkout into your project's `.agents/skills/` for Codex or Cursor,
+   or `.claude/skills/` for Claude Code.
+
+3. Start a new session and try the request below with a saved group.
+   If the agent does not select the skill, mention `ssh-with-sx` by name.
+
+> Show me which servers in the web group would run `df -h /`.
+> Preview only. Do not connect to any host.
+
+Expect a local [route preview](cli.md) with `sx run --dry-run`.
+If your version lacks that flag, update sx before trying the preview.
+For observation only, follow the steps below and keep SSH credentials
+out of the agent's environment.
+
 ## Share just one pane
 
 1. Open a fresh SSH pane in [sx](index.md#install). Check the screen and

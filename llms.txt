@@ -12,6 +12,7 @@ The examples use a tenant called lab and a group called web. Tenants organize ho
 
 ## Guides
 
+- [SSH agent skill](https://raw.githubusercontent.com/malkafen/sx/main/skills/ssh-with-sx/SKILL.md) — Choose read-only observation, offline preview or authorized execution.
 - [Multiple SSH sessions](https://raw.githubusercontent.com/malkafen/sx/main/docs/ssh-tabs.md) — Split panes, broadcast input and detach.
 - [Parallel SSH](https://raw.githubusercontent.com/malkafen/sx/main/docs/parallel-ssh.md) — Preview targets, compare results and stream NDJSON.
 - [OpenSSH config](https://raw.githubusercontent.com/malkafen/sx/main/docs/ssh-config.md) — Import ProxyJump routes and copy files through a bastion.
