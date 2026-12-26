@@ -22,8 +22,9 @@ type adhoc struct {
 	jumpMatch  bool           // a jump address was rewritten to a tenant alias
 	foreignJmp string         // raw -J value that is not a tenant host
 	jumps      []*config.Host // resolved foreignJmp, nearest to the target first
-	aliases    []string       // qualified names used in the jump chain
-	literal    []string       // hosts of foreignJmp that ssh gets as addresses
+	keyHops    []string
+	aliases    []string // qualified names used in the jump chain
+	literal    []string // hosts of foreignJmp that ssh gets as addresses
 }
 
 // parseAdhoc parses an address and the -l/-p/-i/-J options. A -J naming a
@@ -155,6 +156,7 @@ func (a *adhoc) parseHop(f *config.HostsFile, t string, hops []string, i int) (j
 	h := config.Preset{User: user, Port: port}.Apply(base)
 	if !base.HasAddress(h.User, h.Host, h.Port) {
 		h.Auth = "key"
+		a.jumpLogin(tenant, user, base)
 	} else {
 		if tenant == t && strings.EqualFold(host, base.Host) {
 			a.jumpMatch = true
@@ -165,6 +167,16 @@ func (a *adhoc) parseHop(f *config.HostsFile, t string, hops []string, i int) (j
 		}
 	}
 	return "", a.appendHopChain(hosts, t, tenant, &h, i)
+}
+
+func (a *adhoc) jumpLogin(tenant, user string, base config.Host) {
+	if _, explicit := base.Options["PreferredAuthentications"]; base.IsPassword() && !explicit {
+		alias := config.Alias(tenant, base.Name)
+		if user != "" && user != base.User {
+			alias = user + "@" + alias
+		}
+		a.keyHops = append(a.keyHops, alias)
+	}
 }
 
 func (a *adhoc) appendHopChain(hosts *config.HostsFile, t, tenant string, h *config.Host, i int) error {

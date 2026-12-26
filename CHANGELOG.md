@@ -50,6 +50,7 @@ history.
 - Keep explicit target and jump addresses and their passwords together when saved hosts change during login.
 - Skip group changes if a saved name was reassigned during login.
 - Avoid recording a finished session against a reassigned host name.
+- Allow key authentication when overriding a password jump host login.
 - Stop reporting a new address as saved when another sx saved it during the login, and a jump host as saved when the save failed.
 - Keep the first `HostName`, `User` and `Port` in each imported SSH host block, as OpenSSH does.
 - Reject empty policy lists and invalid entries such as `cp_paths: [null]` that could lift a restriction.

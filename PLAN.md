@@ -503,6 +503,9 @@ for saved routes. The TUI saves new addresses on login. Non-TUI commands never a
   configuration minus that alias (`sshconfig.ExplicitConfig`), so the route matches the
   preview. The files are private to the session and removed when ssh exits. Includes of
   the generated file through a glob or another file are not covered.
+- A changed login or port on a password jump also uses a private configuration.
+  A Match block enables public keys for that alias and login before the generated
+  password default. A port-only override applies to the alias throughout the route.
 
 ## Principles
 

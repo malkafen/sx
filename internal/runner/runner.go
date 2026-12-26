@@ -77,17 +77,17 @@ func BaseArgs(ctx context.Context, aliases ...string) ([]string, error) {
 }
 
 // ExplicitArgs replaces base when one of the literal addresses would match a
-// short alias. Call remove after ssh exits:
+// short alias or a jump needs key authentication for an overridden login. Call remove after ssh exits:
 // its ProxyJump child reads the configuration too.
-func ExplicitArgs(ctx context.Context, base, addresses []string) (args []string, remove func(), err error) {
-	if len(addresses) == 0 {
+func ExplicitArgs(ctx context.Context, base, addresses []string, keyHops ...string) (args []string, remove func(), err error) {
+	if len(addresses) == 0 && len(keyHops) == 0 {
 		return base, func() {}, nil
 	}
 	makeConfig := sshconfig.ExplicitConfig
 	if len(base) == 0 {
 		makeConfig = sshconfig.ExplicitUserConfig
 	}
-	path, remove, err := makeConfig(ctx, addresses)
+	path, remove, err := makeConfig(ctx, addresses, keyHops...)
 	if err != nil || path == "" {
 		return base, func() {}, err
 	}

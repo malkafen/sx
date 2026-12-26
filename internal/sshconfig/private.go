@@ -1,10 +1,12 @@
 package sshconfig
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 
 	"github.com/malkafen/sx/internal/config"
@@ -17,30 +19,30 @@ var SystemConfig = "/etc/ssh/ssh_config"
 
 // ExplicitConfig writes a private configuration for connecting to literal
 // addresses: the one ssh would use, but without the short aliases equal to
-// them.
+// them or the password-only default on the qualified aliases in keyHops.
 // The caller calls remove when ssh has exited.
-func ExplicitConfig(ctx context.Context, addresses []string) (path string, remove func(), err error) {
-	return explicitConfig(ctx, addresses, HasInclude())
+func ExplicitConfig(ctx context.Context, addresses []string, keyHops ...string) (path string, remove func(), err error) {
+	return explicitConfig(ctx, addresses, HasInclude(), keyHops)
 }
 
-// ExplicitUserConfig applies literal addresses when using the user's SSH config.
-func ExplicitUserConfig(ctx context.Context, addresses []string) (path string, remove func(), err error) {
+// ExplicitUserConfig applies literal addresses and jump overrides when using the user's SSH config.
+func ExplicitUserConfig(ctx context.Context, addresses []string, keyHops ...string) (path string, remove func(), err error) {
 	if !HasAnyInclude() {
 		return "", nil, nil
 	}
-	return explicitConfig(ctx, addresses, true)
+	return explicitConfig(ctx, addresses, true, keyHops)
 }
 
-func explicitConfig(ctx context.Context, addresses []string, userConfig bool) (path string, remove func(), err error) {
+func explicitConfig(ctx context.Context, addresses []string, userConfig bool, keyHops []string) (path string, remove func(), err error) {
 	all := map[string]*config.HostsFile{}
 	if err := syncHosts(ctx, all, ""); err != nil && !errors.Is(err, ErrBrokenTenants) {
 		return "", nil, err
 	}
 	short, changed := filteredAliases(all, addresses)
-	if !changed {
+	if !changed && len(keyHops) == 0 {
 		return "", nil, nil
 	}
-	return privateConfig(generate(all, short), userConfig)
+	return privateConfig(jumpConfig(all, short, keyHops), userConfig)
 }
 
 func filteredAliases(all map[string]*config.HostsFile, addresses []string) (map[string]bool, bool) {
@@ -58,15 +60,15 @@ func filteredAliases(all map[string]*config.HostsFile, addresses []string) (map[
 // aliases to a private configuration, omitting short aliases that match
 // literal addresses. Call remove after the last ssh exits.
 func Snapshot(t string, f *config.HostsFile, aliases ...string) (path string, remove func(), err error) {
-	return SessionConfig(t, f, nil, aliases)
+	return SessionConfig(t, f, nil, nil, aliases)
 }
 
-// SessionConfig snapshots inventory for a single connection.
-func SessionConfig(t string, f *config.HostsFile, addresses, aliases []string) (path string, remove func(), err error) {
+// SessionConfig snapshots inventory and jump overrides for a single connection.
+func SessionConfig(t string, f *config.HostsFile, addresses, keyHops, aliases []string) (path string, remove func(), err error) {
 	all := map[string]*config.HostsFile{t: f}
 	loadAll(all, t)
 	short, _ := filteredAliases(all, addresses)
-	return privateConfig(generate(all, short), HasInclude(aliases...))
+	return privateConfig(jumpConfig(all, short, keyHops), HasInclude(aliases...))
 }
 
 func privateConfig(aliases []byte, userConfig bool) (path string, remove func(), err error) {
@@ -109,4 +111,52 @@ func writePrivate(dir string, aliases []byte, userConfig bool) (string, error) {
 	lines = append(lines, "Host *", "Include "+q(SystemConfig), "")
 	path := filepath.Join(dir, "config")
 	return path, os.WriteFile(path, []byte(strings.Join(lines, "\n")), 0o600)
+}
+
+var literalLogin = regexp.MustCompile(`^[A-Za-z0-9_.-]+$`)
+
+// ProxyJump starts a separate ssh with the same -F. Match only the
+// overridden login when it can be expressed as a literal SSH pattern.
+func jumpConfig(all map[string]*config.HostsFile, short map[string]bool, hops []string) []byte {
+	aliases := generate(all, short)
+	if len(hops) == 0 {
+		return aliases
+	}
+	var b bytes.Buffer
+	for _, hop := range hops {
+		user, alias, ok := strings.Cut(hop, "@")
+		if !ok {
+			alias = hop
+		}
+		h, usesPassword := passwordJump(all, alias)
+		if !usesPassword {
+			continue
+		}
+		// Match user defaults to the local login until User is set.
+		if h.User != "" {
+			b.WriteString("Host " + alias + "\n  User " + h.User + "\n")
+		}
+		b.WriteString("Match originalhost " + alias)
+		if ok && literalLogin.MatchString(user) {
+			b.WriteString(" user " + user)
+		}
+		b.WriteString("\n  PreferredAuthentications publickey,keyboard-interactive,password\n")
+	}
+	b.Write(aliases)
+	return b.Bytes()
+}
+
+func passwordJump(all map[string]*config.HostsFile, alias string) (config.Host, bool) {
+	tenant, name, _ := strings.Cut(strings.TrimPrefix(alias, "_"), ".")
+	f := all[tenant]
+	if f == nil {
+		return config.Host{}, false
+	}
+	raw := f.Find(name)
+	if raw == nil {
+		return config.Host{}, false
+	}
+	h := f.ResolveHost(*raw)
+	_, explicit := h.Options["PreferredAuthentications"]
+	return h, h.IsPassword() && !explicit
 }

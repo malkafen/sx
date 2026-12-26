@@ -54,7 +54,10 @@ In `-J gate,inner`, the first hop keeps its own jump chain. Each later hop
 uses the preceding hops in place of its configured jump. Use a saved name,
 a generated SSH alias such as `lab.gate`, or an address. sx checks the vault
 for password hosts in the selected tenant throughout the route. Changing
-the user or port skips that host's stored password. Aliases of other tenants
+the user or port skips that host's stored password and allows public keys on
+the hop unless you set `PreferredAuthentications` explicitly.
+For a port-only change or a login outside `[A-Za-z0-9_.-]`, the setting applies to
+every use of that alias on this route. Aliases of other tenants
 use their own routes without loading passwords from those tenants.
 Preview the route with `sx run --dry-run db1 -J gate,inner -- uptime`.
 

@@ -127,7 +127,7 @@ func (s *Session) prepareSaved(f *config.HostsFile, saved *config.Host, preset c
 	if flags.jumpMatch {
 		s.matched = f
 	}
-	s.literal, s.aliases = flags.literal, flags.aliases
+	s.literal, s.keyHops, s.aliases = flags.literal, flags.keyHops, flags.aliases
 	extra := flags.missing(preset)
 	base := f.ResolveHost(*saved)
 	s.recorded, _ = f.Chain(saved.Name)
@@ -175,6 +175,7 @@ func (s *Session) prepareAddress(f *config.HostsFile, preset config.Preset, opts
 		s.matched = f
 	}
 	s.addr = a
+	s.keyHops = a.keyHops
 	s.aliases = a.aliases
 	s.chain, s.literal = a.jumps, append(a.literal, a.host)
 	h := f.ResolveHost(a.rawHost())

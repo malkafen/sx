@@ -37,6 +37,7 @@ type Session struct {
 	matched      *config.HostsFile
 	chain        []*config.Host
 	groupTarget  []*config.Host
+	keyHops      []string
 	aliases      []string
 	literal      []string // hosts ssh gets as addresses, not aliases
 	base         []string
@@ -212,9 +213,9 @@ func (s *Session) dest() string {
 
 func (s *Session) connectionConfig(ctx context.Context) ([]string, func(), error) {
 	if s.matched == nil {
-		return runner.ExplicitArgs(ctx, s.base, s.literal)
+		return runner.ExplicitArgs(ctx, s.base, s.literal, s.keyHops...)
 	}
-	path, remove, err := sshconfig.SessionConfig(s.req.Tenant, s.matched, s.literal, s.aliases)
+	path, remove, err := sshconfig.SessionConfig(s.req.Tenant, s.matched, s.literal, s.keyHops, s.aliases)
 	if err != nil {
 		return nil, nil, err
 	}
