@@ -22,8 +22,7 @@ func Parse(r io.Reader) ([]Imported, []string) {
 	var out []Imported
 	var global []string
 	var cur []int
-	seen := make(map[string]bool)
-	inMatch := false
+	block := hostBlock{seen: make(map[string]bool)}
 	sc := bufio.NewScanner(r)
 	sc.Buffer(nil, maxLine)
 	ln := 0
@@ -38,8 +37,8 @@ func Parse(r io.Reader) ([]Imported, []string) {
 		lk := strings.ToLower(key)
 		switch lk {
 		case "host":
-			inMatch = false
-			clear(seen)
+			block.inMatch = false
+			clear(block.seen)
 			cur = nil
 			for _, pat := range args {
 				if strings.ContainsAny(pat, "*?!") {
@@ -50,7 +49,7 @@ func Parse(r io.Reader) ([]Imported, []string) {
 			}
 			continue
 		case "match":
-			inMatch = true
+			block.inMatch = true
 			cur = nil
 			global = append(global, fmt.Sprintf("line %d: Match block skipped", ln))
 			continue
@@ -58,68 +57,89 @@ func Parse(r io.Reader) ([]Imported, []string) {
 			global = append(global, fmt.Sprintf("line %d: Include %s not followed", ln, strings.Join(args, " ")))
 			continue
 		}
-		if inMatch || len(cur) == 0 {
-			continue
-		}
-		switch lk {
-		case "hostname", "user", "port":
-			if seen[lk] {
-				continue
-			}
-			seen[lk] = true
-		}
-		val := strings.Join(args, " ")
-		for _, idx := range cur {
-			im := &out[idx]
-			h := &im.Host
-			switch lk {
-			case "hostname":
-				h.Host = val
-			case "user":
-				h.User = val
-			case "port":
-				if p, err := strconv.Atoi(val); err == nil {
-					h.Port = p
-				}
-			case "identityfile":
-				if h.Identity == "" {
-					h.Identity = val
-				} else {
-					im.Warnings = append(im.Warnings, "extra IdentityFile "+val+" ignored")
-				}
-			case "proxyjump":
-				if h.Jump == "" && !h.Direct {
-					if strings.EqualFold(val, "none") {
-						h.Direct = true
-					} else {
-						h.Jump = val
-					}
-				}
-			default:
-				c, ok := config.CanonicalOption(key)
-				if !ok {
-					im.Warnings = append(im.Warnings, "option "+key+" skipped")
-					continue
-				}
-				if h.Options == nil {
-					h.Options = map[string]string{}
-				}
-				if _, set := h.Options[c]; !set { // first value wins, like ssh
-					if argumentList(c) {
-						// An unquoted list of relative paths looks like one path with spaces in YAML.
-						quoteAll := c == "UserKnownHostsFile" && len(args) > 1 && !rootedPaths(args)
-						h.Options[c] = joinArgs(args, "'", quoteAll)
-					} else {
-						h.Options[c] = val
-					}
-				}
-			}
-		}
+		block.apply(out, cur, key, lk, args)
 	}
 	if err := sc.Err(); err != nil {
 		global = append(global, fmt.Sprintf("line %d: %v; the rest of the file was not read", ln+1, err))
 	}
 	return out, global
+}
+
+type hostBlock struct {
+	seen    map[string]bool
+	inMatch bool
+}
+
+func (b *hostBlock) apply(out []Imported, cur []int, key, lk string, args []string) {
+	if b.inMatch || len(cur) == 0 {
+		return
+	}
+	switch lk {
+	case "hostname", "user", "port":
+		if b.seen[lk] {
+			return
+		}
+		b.seen[lk] = true
+	}
+	val := strings.Join(args, " ")
+	for _, idx := range cur {
+		out[idx].apply(key, lk, val, args)
+	}
+}
+
+func (im *Imported) apply(key, lk, val string, args []string) {
+	h := &im.Host
+	switch lk {
+	case "hostname":
+		h.Host = val
+	case "user":
+		h.User = val
+	case "port":
+		if p, err := strconv.Atoi(val); err == nil {
+			h.Port = p
+		}
+	case "identityfile":
+		if h.Identity == "" {
+			h.Identity = val
+		} else {
+			im.Warnings = append(im.Warnings, "extra IdentityFile "+val+" ignored")
+		}
+	case "proxyjump":
+		setJump(h, val)
+	default:
+		im.setOption(key, val, args)
+	}
+}
+
+func setJump(h *config.Host, val string) {
+	if h.Jump == "" && !h.Direct {
+		if strings.EqualFold(val, "none") {
+			h.Direct = true
+		} else {
+			h.Jump = val
+		}
+	}
+}
+
+func (im *Imported) setOption(key, val string, args []string) {
+	c, ok := config.CanonicalOption(key)
+	if !ok {
+		im.Warnings = append(im.Warnings, "option "+key+" skipped")
+		return
+	}
+	h := &im.Host
+	if h.Options == nil {
+		h.Options = map[string]string{}
+	}
+	if _, set := h.Options[c]; !set { // first value wins, like ssh
+		if argumentList(c) {
+			// An unquoted list of relative paths looks like one path with spaces in YAML.
+			quoteAll := c == "UserKnownHostsFile" && len(args) > 1 && !rootedPaths(args)
+			h.Options[c] = joinArgs(args, "'", quoteAll)
+		} else {
+			h.Options[c] = val
+		}
+	}
 }
 
 // maxLine is the longest ssh_config line Parse reads.
