@@ -284,7 +284,15 @@ func flagMsg(err error) string {
 	}
 	for _, p := range []string{"invalid value ", "invalid boolean value "} {
 		if rest, ok := strings.CutPrefix(s, p); ok {
-			v, f, _ := strings.Cut(rest, " for ")
+			i := strings.LastIndex(rest, " for flag ")
+			if i < 0 {
+				i = strings.LastIndex(rest, " for ")
+			}
+			if i < 0 {
+				return s
+			}
+			v := rest[:i]
+			f := rest[i+len(" for "):]
 			f, _, _ = strings.Cut(strings.TrimPrefix(f, "flag "), ":")
 			return fmt.Sprintf("bad value %s for %s", v, f)
 		}

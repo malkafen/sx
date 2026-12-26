@@ -58,6 +58,7 @@ history.
 - Keep all bytes that fit `sx run -M` when malformed UTF-8 follows the limit.
 - Keep draining ssh and scp output after a failed write in `sx run`, `sx target -- command` and `sx cp`, report the error once and exit 1.
 - Preserve the destination of `RemoteForward` in the generated SSH configuration.
+- Keep the full bad flag value in usage errors when the value contains ` for `.
 - Apply the per-host `sx run -T` deadline to the SSH configuration probe and command startup.
 - Stop local ProxyJump processes on timeouts and signals in noninteractive `sx run`, `sx target -- command` and `sx cp`.
 - Report failed writes of `sx run -g` and `sx -l` text output and exit 1.
