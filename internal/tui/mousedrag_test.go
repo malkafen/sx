@@ -178,3 +178,40 @@ func TestDragStepTicks(t *testing.T) {
 		}
 	})
 }
+
+func TestPointerClicksAcrossTabs(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		m, first, _ := mousePanes(t)
+		second := mkPane("next.example.com", true, 0)
+		t.Cleanup(second.scr.close)
+		second.t = &tab{num: 2, root: &node{p: second}, focus: second}
+		m.tabs = append(m.tabs, second.t)
+		writeScreen(t, first.scr, "alpha")
+		writeScreen(t, second.scr, "clean")
+		m.selectAt(first, 1, 1)
+		m.endDrag()
+		m.active = 2
+		if cmd := m.selectAt(second, 1, 1); cmd != nil || second.scr.hasSel() || m.clicks != 1 {
+			t.Fatal("a single click in the second tab copied a word")
+		}
+		m.endDrag()
+		if cmd := m.selectAt(second, 1, 1); cmd == nil || second.scr.selText() != "clean" {
+			t.Fatal("a double click in the same tab did not copy a word")
+		}
+	})
+}
+
+func TestPointerClicksAcrossPanes(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		m, first, second := mousePanes(t)
+		writeScreen(t, first.scr, "alpha")
+		writeScreen(t, second.scr, "clean")
+		m.selectAt(first, 1, 1)
+		m.endDrag()
+		m.tab().remove(first)
+		m.tab().focus = second
+		if cmd := m.selectAt(second, 1, 1); cmd != nil || second.scr.hasSel() || m.clicks != 1 {
+			t.Fatal("a click in the remaining pane copied a word")
+		}
+	})
+}

@@ -3,6 +3,7 @@ package tui
 import (
 	"time"
 	"unicode/utf8"
+	"weak"
 
 	tea "github.com/charmbracelet/bubbletea"
 )
@@ -33,11 +34,13 @@ func (m *model) selectAt(p *pane, x, y int) tea.Cmd {
 		return nil
 	}
 	pt := point{x, y}
-	if m.clicks > 0 && m.clicks < 3 && pt == m.pressPt && time.Since(m.pressAt) < doubleClick {
+	samePane := m.pressTab.Value() == t && m.pressScr.Value() == p.scr
+	if samePane && m.clicks > 0 && m.clicks < 3 && pt == m.pressPt && time.Since(m.pressAt) < doubleClick {
 		m.clicks++
 	} else {
 		m.clicks = 1
 	}
+	m.pressTab, m.pressScr = weak.Make(t), weak.Make(p.scr)
 	m.pressPt, m.pressAt = pt, time.Now()
 	switch m.clicks {
 	case 2:

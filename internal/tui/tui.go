@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"weak"
 
 	"github.com/charmbracelet/bubbles/textinput"
 	tea "github.com/charmbracelet/bubbletea"
@@ -130,8 +131,10 @@ type model struct {
 	ticking  bool          // the drag scrolls its pane on ticks
 	tickGen  int           // the ticks of the current scrolling, older ones stop
 	clicks   int           // quick presses on the same pane cell: 2 word, 3 line
-	pressPt  point         // the cell of the last of them
-	pressAt  time.Time     // and its time
+	pressTab weak.Pointer[tab]
+	pressScr weak.Pointer[screen]
+	pressPt  point     // the cell of the last of them
+	pressAt  time.Time // and its time
 	// statusGen counts setStatus calls; statusTimed is the one whose expiry
 	// is scheduled
 	statusGen, statusTimed int

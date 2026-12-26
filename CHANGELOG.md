@@ -51,6 +51,7 @@ history.
 - Leave echo and line editing intact when interrupted at startup, even on a terminal that ignores color queries.
 - Stop local `Match exec` children when a signal or timeout cancels an SSH configuration probe.
 - Keep remote stderr in compact text and diff output when writing to stdout fails.
+- Count double and triple clicks only within the same tab and pane.
 - Keep concurrent history entries during host renames and deletions.
 - Leave incomplete history intact when renaming or deleting a host.
 - Protect recovered layouts from future-dated damaged snapshots during cleanup.
