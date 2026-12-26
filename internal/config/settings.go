@@ -86,7 +86,7 @@ func readGlobalInto(dst any) error {
 	if err != nil {
 		return err
 	}
-	if err := yaml.Unmarshal(b, dst); err != nil {
+	if err := decodeDocument(b, dst); err != nil {
 		return fmt.Errorf("%s: %w", paths.GlobalConfig(), err)
 	}
 	return nil

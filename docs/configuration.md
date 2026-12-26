@@ -34,6 +34,8 @@ exit 2. A type error in another setting can produce a warning without changing t
 The TUI falls back to `global` when the last tenant is unavailable. Both the TUI and
 commands with `-t` warn on stderr if `config.yaml` cannot be parsed. sx leaves the broken
 file untouched and cannot save a new last tenant until you fix it.
+Use one YAML document per file. A second document in `config.yaml` or
+`hosts.yaml` is an error, even if it is empty.
 
 Commented examples: [config.example.yaml](config.example.yaml) (every key with
 its default) and [hosts.example.yaml](hosts.example.yaml).

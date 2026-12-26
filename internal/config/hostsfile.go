@@ -198,7 +198,7 @@ func LoadHosts(t string) (*HostsFile, error) {
 		return nil, err
 	}
 	var f HostsFile
-	if err := yaml.Unmarshal(b, &f); err != nil {
+	if err := decodeDocument(b, &f); err != nil {
 		return nil, fmt.Errorf("%s: %w", paths.HostsFile(t), err)
 	}
 	if f.Version == 0 {
