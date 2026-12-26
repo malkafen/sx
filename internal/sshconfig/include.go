@@ -60,6 +60,8 @@ func HasInclude() bool {
 	return false
 }
 
+const includeComment = "# Added by sx: hosts from all sx tenants. Must stay above Host/Match blocks."
+
 // AddInclude prepends the Include line, backing up the existing file.
 // Returns the backup path ("" if there was no file).
 func AddInclude() (string, error) {
@@ -83,7 +85,7 @@ func AddInclude() (string, error) {
 		}
 	}
 	var b bytes.Buffer
-	b.WriteString("# Added by sx: hosts from all sx tenants. Must stay above Host/Match blocks.\n")
+	b.WriteString(includeComment + "\n")
 	b.WriteString(IncludeLine() + "\n\n")
 	b.Write(old)
 	return backup, replaceConfig(cfg, b.Bytes(), perm)
@@ -116,7 +118,7 @@ func RemoveInclude() error {
 	lines := strings.Split(string(old), "\n")
 	for i := 0; i < len(lines); i++ {
 		l := lines[i]
-		if strings.HasPrefix(l, "# Added by sx:") {
+		if strings.TrimRight(l, " \t\r") == includeComment && i+1 < len(lines) && isOurInclude(lines[i+1]) {
 			continue
 		}
 		if rest, ok := replaceInclude(l, ""); ok {

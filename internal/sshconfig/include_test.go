@@ -113,6 +113,21 @@ func checkLink(t *testing.T, path, target string) {
 	}
 }
 
+func TestRemoveIncludeKeepsComments(t *testing.T) {
+	testHome(t)
+	const original = "# Added by sx: my note\nHost web\n" +
+		"# Added by sx: hosts from all sx tenants. Must stay above Host/Match blocks.\n"
+	path := paths.UserSSHConfig()
+	writeFile(t, path, original)
+	if _, err := AddInclude(); err != nil {
+		t.Fatal(err)
+	}
+	if err := RemoveInclude(); err != nil {
+		t.Fatal(err)
+	}
+	checkFile(t, path, original)
+}
+
 func TestRemoveInclude(t *testing.T) {
 	testHome(t)
 	path := paths.UserSSHConfig()
@@ -123,6 +138,7 @@ func TestRemoveInclude(t *testing.T) {
 		found         bool
 	}{
 		{other, other, false},
+		{strings.ReplaceAll(includePrefix, "\n", "\r\n") + "Host web\r\n", "Host web\r\n", true},
 		{"Include " + ours + ".old\n", "Include " + ours + ".old\n", false},
 		{"  iNcLuDe='" + ours + "' # local\n \t\n" + other, other, true},
 		{"Include \"" + paths.GeneratedSSHConfig() + "\"\n" + other, other, true},

@@ -34,6 +34,7 @@ history.
 - Report validation errors in SSH options, presets and policy rules in a stable order.
 - Reject stale host edits when another sx has changed the same host.
 - Leave a dangling `~/.ssh/config` symlink intact when adding the Include.
+- Keep unrelated `# Added by sx:` comments when removing the SSH Include.
 - Keep concurrent history entries during host renames and deletions.
 - Leave incomplete history intact when renaming or deleting a host.
 - Protect recovered layouts from future-dated damaged snapshots during cleanup.
