@@ -8,6 +8,26 @@ import (
 )
 
 func (o *runOptions) validate(args []string) string {
+	if msg := o.validateArgs(args); msg != "" {
+		return msg
+	}
+	// flag takes the -- that ends its arguments out of rest, so rest is a
+	// tail of args and the token before it is that --; a -- left in rest was
+	// written after a target or inside the command.
+	sep := len(o.rest) < len(args) && args[len(args)-len(o.rest)-1] == "--"
+	if msg := o.validateOutput(); msg != "" {
+		return msg
+	}
+	if o.parallel < 1 {
+		return "-P needs a number from 1"
+	}
+	if msg := o.validateGroups(); msg != "" {
+		return msg
+	}
+	return o.validateSelection(sep)
+}
+
+func (o *runOptions) validateArgs(args []string) string {
 	if o.conflictingDryRun {
 		return "conflicting --dry-run values"
 	}
@@ -27,14 +47,14 @@ func (o *runOptions) validate(args []string) string {
 	if o.dryRunFlags != 0 {
 		return "use option=--dry-run for a literal value"
 	}
-	// flag takes the -- that ends its arguments out of rest, so rest is a
-	// tail of args and the token before it is that --; a -- left in rest was
-	// written after a target or inside the command.
-	sep := len(o.rest) < len(args) && args[len(args)-len(o.rest)-1] == "--"
+	return ""
+}
+
+func (o *runOptions) validateOutput() string {
 	if o.asJSON && o.ndjson {
 		return "--json or --ndjson, not both"
 	}
-	if o.mode.summary && (o.ndjson || o.diff || o.mode.onlyFailed || o.mode.tail > 0 || o.maxOut > 0) {
+	if o.mode.summary && o.summaryConflict() {
 		return "--summary conflicts with output filters, --diff and --ndjson"
 	}
 	if o.mode.tail > 0 && o.maxOut > 0 {
@@ -44,9 +64,14 @@ func (o *runOptions) validate(args []string) string {
 	if o.compact && o.dryRun {
 		return "--dry-run has no results to filter"
 	}
-	if o.parallel < 1 {
-		return "-P needs a number from 1"
-	}
+	return ""
+}
+
+func (o *runOptions) summaryConflict() bool {
+	return o.ndjson || o.diff || o.mode.onlyFailed || o.mode.tail > 0 || o.maxOut > 0
+}
+
+func (o *runOptions) validateGroups() string {
 	for _, list := range o.groupLists {
 		gs, err := config.ParseGroups(list)
 		if err != nil {
@@ -66,28 +91,41 @@ func (o *runOptions) validate(args []string) string {
 	if o.sel.Pattern != nil && len(o.sel.Groups) > 0 {
 		return "choose -g or --regex"
 	}
+	return ""
+}
+
+func (o *runOptions) validateSelection(sep bool) string {
 	filtered := len(o.sel.Require)+len(o.sel.Exclude) > 0
 	if filtered && !o.sel.Active() {
 		return "--and and --exclude need -g, --hosts or --regex"
 	}
-	return o.validateSelection(sep, filtered)
-}
-
-func (o *runOptions) validateSelection(sep, filtered bool) string {
 	if o.script {
-		selection := o.sel.Active()
-		if selection && (sep || len(o.rest) != 0) || !selection && len(o.rest) != 1 {
-			return "--script - needs one target or selection and no command"
-		}
-		if selection {
-			o.rest, sep = []string{"sh", "-s"}, true
-		} else {
-			o.rest = append(o.rest, "--", "sh", "-s")
+		var msg string
+		sep, msg = o.scriptCommand(sep)
+		if msg != "" {
+			return msg
 		}
 	}
 	if (filtered || len(o.sel.Hosts) > 0 || o.sel.Pattern != nil) && !sep {
 		return "selection needs -- before the command"
 	}
+	return o.selectionCommand(sep)
+}
+
+func (o *runOptions) scriptCommand(sep bool) (bool, string) {
+	selection := o.sel.Active()
+	if selection && (sep || len(o.rest) != 0) || !selection && len(o.rest) != 1 {
+		return sep, "--script - needs one target or selection and no command"
+	}
+	if selection {
+		o.rest, sep = []string{"sh", "-s"}, true
+	} else {
+		o.rest = append(o.rest, "--", "sh", "-s")
+	}
+	return sep, ""
+}
+
+func (o *runOptions) selectionCommand(sep bool) string {
 	if o.diff && !o.sel.Active() {
 		return "--diff needs -g, --hosts or --regex"
 	}
