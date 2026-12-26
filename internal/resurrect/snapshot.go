@@ -84,13 +84,7 @@ func (n *Node) valid() error {
 	case n == nil:
 		return errors.New("missing node")
 	case n.Pane != nil:
-		if n.A != nil || n.B != nil {
-			return errors.New("pane with children")
-		}
-		if n.Pane.Target == "" && !n.Pane.Local {
-			return errors.New("pane without target")
-		}
-		return nil
+		return n.validLeaf()
 	case n.A == nil || n.B == nil:
 		return errors.New("split without both children")
 	case !(n.Ratio > 0 && n.Ratio < 1):
@@ -100,6 +94,16 @@ func (n *Node) valid() error {
 		return err
 	}
 	return n.B.valid()
+}
+
+func (n *Node) validLeaf() error {
+	if n.A != nil || n.B != nil {
+		return errors.New("pane with children")
+	}
+	if n.Pane.Target == "" && !n.Pane.Local {
+		return errors.New("pane without target")
+	}
+	return nil
 }
 
 // Valid checks the version and every tab's tree.
