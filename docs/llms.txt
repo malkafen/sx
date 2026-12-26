@@ -6,6 +6,8 @@ layout: null
 > sx uses system OpenSSH for interactive sessions and command-line automation. Unison provides read-only access to shared terminal output.
 
 ## Documentation
+
+- [SSH agent skill](https://raw.githubusercontent.com/malkafen/sx/main/skills/ssh-with-sx/SKILL.md) — Choose read-only observation, offline preview or authorized execution.
 {% assign pages = site.pages | sort: "name" -%}
 {% for doc in pages -%}
 {% if site.descriptions[doc.name] -%}

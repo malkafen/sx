@@ -63,8 +63,20 @@ follow `main`, which can include [unreleased features](CHANGELOG.md#unreleased).
 
 ## For AI agents
 
-For Codex, Claude Code, Cursor, GitHub Copilot CLI or Aider, add the relevant
-lines to your project instructions or prompt.
+After [installing sx](#install), add the [SSH skill](skills/ssh-with-sx/SKILL.md)
+to the project where you use Codex, Claude Code or Cursor. With Node.js and
+the [skills CLI](https://skills.sh/docs/cli), run
+
+```sh
+npx skills add malkafen/sx --skill ssh-with-sx
+```
+
+Choose your agent, then try “Preview which hosts in the web group would run
+`df -h /`. Do not connect.” Replace `web` with a saved group.
+The skill grants no server access. See [setup and read-only sharing](docs/ssh-agents.md).
+
+For agents without skill support, add the relevant lines below to your
+project instructions or prompt.
 
 ```md
 Use `sx` for SSH and SCP on authorized hosts. Check `sx run -h` and `sx cp -h` for supported flags.
