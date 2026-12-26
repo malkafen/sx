@@ -136,6 +136,8 @@ func (im *Imported) setOption(key, val string, args []string) {
 			// An unquoted list of relative paths looks like one path with spaces in YAML.
 			quoteAll := c == "UserKnownHostsFile" && len(args) > 1 && !rootedPaths(args)
 			h.Options[c] = joinArgs(args, "'", quoteAll)
+		} else if (c == "LocalForward" || c == "RemoteForward") && joinArgs(args, "'", false) != val {
+			h.Options[c] = joinArgs(args, "'", true)
 		} else {
 			h.Options[c] = val
 		}

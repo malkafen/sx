@@ -107,3 +107,35 @@ func TestParseGolden(t *testing.T) {
 		t.Errorf("warnings = %q, want %q", warnings, wantWarnings)
 	}
 }
+
+func TestImportForwardPaths(t *testing.T) {
+	for _, key := range []string{"LocalForward", "RemoteForward"} {
+		for _, value := range []string{
+			`"/tmp/my socket" 127.0.0.1:80`,
+			`"/tmp/my socket" "/tmp/other path"`,
+			`8080 "/tmp/other path"`,
+			`"/tmp/O'Brien socket" "/tmp/test socket"`,
+		} {
+			source := "Host web\n  " + key + " " + value + "\n"
+			hosts, warnings := Parse(strings.NewReader(source))
+			if len(hosts) != 1 || len(warnings) != 0 || len(hosts[0].Warnings) != 0 {
+				t.Fatalf("hosts %+v, warnings %v", hosts, warnings)
+			}
+			h := hosts[0].Host
+			if err := h.Validate(); err != nil {
+				t.Fatal(err)
+			}
+			generated := Generate(map[string]*config.HostsFile{"lab": {Hosts: []config.Host{h}}})
+			before := effectiveConfig(t, []byte(source), "web")
+			after := effectiveConfig(t, generated, "lab.web")
+			if !strings.Contains(before, "\n"+strings.ToLower(key)+" ") {
+				t.Fatalf("missing %s in ssh -G before import", key)
+			}
+			for _, line := range strings.Split(before, "\n") {
+				if strings.HasPrefix(line, strings.ToLower(key)+" ") && !strings.Contains(after, "\n"+line+"\n") {
+					t.Errorf("lost %q after import\n%s", line, generated)
+				}
+			}
+		}
+	}
+}

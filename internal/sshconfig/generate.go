@@ -58,6 +58,9 @@ func listValue(key, value string) string {
 func forwardValue(value string) string {
 	// OpenSSH expects the listener and destination as separate arguments.
 	value = strings.Trim(value, " \t")
+	if strings.HasPrefix(value, "'") {
+		return joinArgs(configArgs(value, false), `"`, false)
+	}
 	if i := strings.IndexAny(value, " \t"); i >= 0 {
 		return value[:i] + " " + q(strings.TrimLeft(value[i:], " \t"))
 	}

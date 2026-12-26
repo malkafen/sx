@@ -51,7 +51,9 @@ In `hosts.yaml`, use integers for `version` and for `port` in hosts, defaults an
 
 Under a host's `options`, set `LocalForward: "8080 127.0.0.1:80"` to forward local
 port 8080 to port 80 on the remote loopback interface. sx passes the listener and
-destination to OpenSSH as separate arguments.
+destination to OpenSSH as separate arguments. For socket paths with spaces, quote
+both arguments inside the YAML string, as in `LocalForward: "'/tmp/my socket' '127.0.0.1:80'"`.
+The SSH importer preserves these argument boundaries.
 Use `RemoteForward: "8080 127.0.0.1:80"` to forward remote port 8080 to port 80
 on the local loopback interface. With only a listener, `RemoteForward: "8080"`
 opens a SOCKS proxy on the remote host.
