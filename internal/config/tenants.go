@@ -157,6 +157,12 @@ func RemoveTenant(t string) error {
 	if err := os.RemoveAll(paths.TenantDir(t)); err != nil {
 		return err
 	}
+	if paths.TenantState(t) == paths.ResurrectDir() {
+		if err := os.Remove(paths.HistoryFile(t)); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+		return nil
+	}
 	return os.RemoveAll(filepath.Clean(paths.TenantState(t)))
 }
 

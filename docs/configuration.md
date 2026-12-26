@@ -10,6 +10,9 @@
 ~/.local/state/sx/resurrect/         saved tabs and panes (encrypted)
 ```
 
+Deleting a tenant removes its history. Saved tabs and panes are shared across
+tenants and survive deletion of a tenant named `resurrect`.
+
 `config.yaml` takes `detach: false` (see [Detach](tui.md#closing-reconnecting-and-detach)), `stats: false` (see
 [Load](tui.md#load)), `osc52: false` (disable remote clipboard writes, on by default), `renumber_tabs: true`
 (closing tab 4 of 1-5 makes tab 5 the tab 4; off by default, so that a number always reaches

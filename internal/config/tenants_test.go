@@ -253,3 +253,18 @@ func TestMigrateDefaultRenameError(t *testing.T) {
 		})
 	}
 }
+
+func TestRemoveTenantPreservesSharedSnapshots(t *testing.T) {
+	configHome(t)
+	const tenant = "resurrect"
+	writeFile(t, paths.HostsFile(tenant), "hosts: []\n")
+	writeFile(t, paths.HistoryFile(tenant), "history")
+	snapshot := paths.ResurrectDir() + "/snap-20260101T000000.000000000Z.age"
+	writeFile(t, snapshot, "saved tabs")
+	if err := RemoveTenant(tenant); err != nil {
+		t.Fatal(err)
+	}
+	checkMissing(t, paths.TenantDir(tenant))
+	checkMissing(t, paths.HistoryFile(tenant))
+	checkFile(t, snapshot, "saved tabs")
+}
