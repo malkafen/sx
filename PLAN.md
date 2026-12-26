@@ -461,7 +461,7 @@ for saved routes. The TUI saves new addresses on login. Non-TUI commands never a
   So a host is saved even if the session drops after login (`reboot`, exit 255), but not on
   access denied or an unreachable host. If the user set `-v/-q/-E/-y/LogLevel`, the criterion
   is an ssh exit code other than 255.
-- Keep the naming and collision rules in [HostsFile.FreeName](internal/config/config.go).
+- Keep the naming and collision rules in [HostsFile.FreeName](internal/config/hostsfile.go).
   Derive the name from the requested name or host and nonstandard port.
   Persist the login, port, identity and supported jump settings.
 - Pass each `-i` argument unchanged to ssh. Apply stored key path restrictions
@@ -521,7 +521,8 @@ for saved routes. The TUI saves new addresses on login. Non-TUI commands never a
 See [Configuration](docs/configuration.md) for paths, tenant settings and alias
 resolution. Keep hosts and history separate per tenant. The vault and master
 password span all tenants. Runtime sockets and logs need a private directory.
-Use [the config validators](internal/config/config.go) for tenant and host names.
+Use [ValidateTenant](internal/config/tenants.go) and [Host.Validate](internal/config/host.go) for
+tenant and host names.
 
 - `-t` overrides `current` in `config.yaml`. An absent file or key selects `global`.
   Only the TUI falls back to `global` if the saved tenant cannot be resolved.
@@ -620,7 +621,9 @@ internal/tui        tui.go for the model, run.go for the start, update.go for th
 internal/server     detach: the background server and the attaching client
 internal/share      read-only HTTP access of an agent to shared panes
 internal/resurrect  encrypted snapshots of tabs and panes
-internal/config     tenants, host model, validation, atomic writes, locking
+internal/config     host.go, hostsfile.go and presets.go for the host model and its validation
+                    policy.go for command policy, tenants.go for tenants
+                    settings.go and prefix.go for config.yaml
 internal/sshconfig  ssh_config generation, Include, import
 internal/vault      age storage
 internal/askpass    askpass server and client

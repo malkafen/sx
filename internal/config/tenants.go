@@ -188,17 +188,22 @@ func MigrateDefault() (bool, error) {
 	if err := os.Rename(paths.TenantDir(legacyDefaultTenant), paths.TenantDir(DefaultTenant)); err != nil {
 		return false, err
 	}
-	oldState, newState := paths.TenantState(legacyDefaultTenant), paths.TenantState(DefaultTenant)
-	if _, err := os.Stat(oldState); err == nil {
-		if _, err := os.Stat(newState); os.IsNotExist(err) {
-			if err := os.Rename(oldState, newState); err != nil {
-				return true, err
-			}
-		}
+	if err := migrateDefaultState(); err != nil {
+		return true, err
 	}
 	if g, err := readGlobal(); err == nil && g.Current == legacyDefaultTenant {
 		g.Current = DefaultTenant
 		return true, saveGlobal(g)
 	}
 	return true, nil
+}
+
+func migrateDefaultState() error {
+	oldState, newState := paths.TenantState(legacyDefaultTenant), paths.TenantState(DefaultTenant)
+	if _, err := os.Stat(oldState); err == nil {
+		if _, err := os.Stat(newState); os.IsNotExist(err) {
+			return os.Rename(oldState, newState)
+		}
+	}
+	return nil
 }
