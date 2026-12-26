@@ -24,26 +24,13 @@ type HostsFile struct {
 
 // Validate checks all hosts, uniqueness and jump references.
 func (f *HostsFile) Validate() error {
-	if err := f.validatePreset("defaults", f.Defaults); err != nil {
+	if err := f.validatePresets(); err != nil {
 		return err
-	}
-	for name, p := range f.Presets {
-		if err := ValidatePresetName(name); err != nil {
-			return err
-		}
-		if err := f.validatePreset(name, p); err != nil {
-			return err
-		}
 	}
 	seen := map[string]bool{}
 	for i := range f.Hosts {
-		if name := f.Hosts[i].Preset; name != "" {
-			if _, ok := f.Presets[name]; !ok {
-				return fmt.Errorf("host %s: unknown preset %q", f.Hosts[i].Name, name)
-			}
-		}
 		h := &f.Hosts[i]
-		if err := h.Validate(); err != nil {
+		if err := f.validateHost(h); err != nil {
 			return err
 		}
 		if seen[h.Name] {
@@ -57,6 +44,30 @@ func (f *HostsFile) Validate() error {
 		}
 	}
 	return f.validatePolicy()
+}
+
+func (f *HostsFile) validatePresets() error {
+	if err := f.validatePreset("defaults", f.Defaults); err != nil {
+		return err
+	}
+	for name, p := range f.Presets {
+		if err := ValidatePresetName(name); err != nil {
+			return err
+		}
+		if err := f.validatePreset(name, p); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (f *HostsFile) validateHost(h *Host) error {
+	if name := h.Preset; name != "" {
+		if _, ok := f.Presets[name]; !ok {
+			return fmt.Errorf("host %s: unknown preset %q", h.Name, name)
+		}
+	}
+	return h.Validate()
 }
 
 // Find returns a host by name.
@@ -126,32 +137,36 @@ func (f *HostsFile) Replace(old string, h Host) error {
 		if f.Find(h.Name) != nil {
 			return fmt.Errorf("host %q already exists", h.Name)
 		}
-		for i := range f.Hosts {
-			if f.Hosts[i].Jump == old {
-				f.Hosts[i].Jump = h.Name
-			}
-		}
-		if f.Defaults.Jump == old {
-			f.Defaults.Jump = h.Name
-		}
-		for name, p := range f.Presets {
-			if p.Jump == old {
-				p.Jump = h.Name
-				f.Presets[name] = p
-			}
-		}
-		if h.Jump == old {
-			h.Jump = h.Name
-		}
-		if f.Policy != nil {
-			if r, ok := f.Policy.Hosts[old]; ok {
-				delete(f.Policy.Hosts, old)
-				f.Policy.Hosts[h.Name] = r
-			}
-		}
+		f.renameReferences(old, &h)
 	}
 	*p = h
 	return nil
+}
+
+func (f *HostsFile) renameReferences(old string, h *Host) {
+	for i := range f.Hosts {
+		if f.Hosts[i].Jump == old {
+			f.Hosts[i].Jump = h.Name
+		}
+	}
+	if f.Defaults.Jump == old {
+		f.Defaults.Jump = h.Name
+	}
+	for name, p := range f.Presets {
+		if p.Jump == old {
+			p.Jump = h.Name
+			f.Presets[name] = p
+		}
+	}
+	if h.Jump == old {
+		h.Jump = h.Name
+	}
+	if f.Policy != nil {
+		if r, ok := f.Policy.Hosts[old]; ok {
+			delete(f.Policy.Hosts, old)
+			f.Policy.Hosts[h.Name] = r
+		}
+	}
 }
 
 // UsedAsJump lists hosts that jump via name.
