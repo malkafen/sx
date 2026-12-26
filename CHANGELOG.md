@@ -54,6 +54,7 @@ history.
 - Keep remote stderr in compact text and diff output when writing to stdout fails.
 - Pass `--exclude --` through in remote commands and SSH arguments.
 - Avoid a prefix-only line before the group output limit notice.
+- Avoid an extra blank line before the `--only-failed -M` truncation notice.
 - Answer the ANSI operating status query in a pane with the standard `CSI 0 n` response.
 - Count double and triple clicks only within the same tab and pane.
 - Keep wrapped text together when copying after full-screen scrolling, inserting or deleting lines.

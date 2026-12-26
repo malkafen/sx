@@ -350,6 +350,7 @@ sx run --tail 50 web1 -- journalctl -u nginx
 - `--only-failed` keeps results with nonzero exit status. A successful run
   prints an empty JSON array or no text or NDJSON records. Output is
   buffered until each host finishes. Use `-M` or `--tail` for large logs.
+  With `-M`, the truncation notice starts on its own line in stderr without an extra blank line.
 - `--summary` discards both streams and reports totals and failed names.
   With `--json` the result is one object, for example
   `{"total":3,"success":2,"failed":1,"failed_hosts":["web2"]}`.

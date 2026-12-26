@@ -100,7 +100,7 @@ func writeCaptured(stdout, stderr io.Writer, r *runResult, reportCut bool) error
 	}
 	if reportCut && r.Truncated {
 		sep := ""
-		if !endsWithNewline(r.errData, r.Stderr) {
+		if prefix == "" && partialLine(r.errData) {
 			sep = "\n"
 		}
 		if _, err := fmt.Fprintf(stderr, "%s%ssx: output truncated\n", sep, prefix); err != nil {
@@ -114,16 +114,10 @@ func writeCaptured(stdout, stderr io.Writer, r *runResult, reportCut bool) error
 	return outErr
 }
 
-func endsWithNewline(c *outputChunks, fallback string) bool {
-	if c == nil {
-		return strings.HasSuffix(fallback, "\n")
-	}
-	if len(c.parts) == 0 {
+func partialLine(c *outputChunks) bool {
+	if c == nil || len(c.parts) == 0 {
 		return false
 	}
 	last := c.parts[len(c.parts)-1]
-	if len(last) == 0 {
-		return false
-	}
-	return last[len(last)-1] == '\n'
+	return len(last) > 0 && last[len(last)-1] != '\n'
 }
