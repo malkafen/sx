@@ -69,6 +69,7 @@ func TestJoinArgs(t *testing.T) {
 		{[]string{"one two", "a\tb"}, false, "'one two' 'a\tb'", "\"one two\" \"a\tb\""},
 		{[]string{`a'b`, `a "b"`, `end\`}, false, `'a\'b' 'a "b"' 'end\\'`, `"a'b" "a \"b\"" "end\\"`},
 		{[]string{"one", "two words", ""}, true, `'one' 'two words' ''`, `"one" "two words" ""`},
+		{[]string{`a"b`}, false, `'a"b'`, `"a\"b"`},
 		{[]string{`a"b`, `a'b`}, true, `'a"b' 'a\'b'`, `"a\"b" "a'b"`},
 	} {
 		for _, q := range []struct{ quote, want string }{{"'", tc.single}, {`"`, tc.double}} {
@@ -94,10 +95,7 @@ func TestArgsRoundTrip(t *testing.T) {
 	testHome(t)
 	rng := rand.New(rand.NewSource(42))
 	for _, all := range []bool{false, true} {
-		alphabet := "ab09= #\t'\\"
-		if all {
-			alphabet += `"`
-		}
+		const alphabet = "ab09= #\t\"'\\"
 		for range 500 {
 			args := make([]string, 1+rng.Intn(6))
 			for i := range args {

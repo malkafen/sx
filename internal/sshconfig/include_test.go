@@ -216,6 +216,16 @@ func TestAddIncludeErrors(t *testing.T) {
 	checkFile(t, dir, "occupied")
 }
 
+func TestRemoveIncludeEscapedQuote(t *testing.T) {
+	testHome(t)
+	path := paths.UserSSHConfig()
+	writeFile(t, path, "Include a\\\"b ~/.config/sx/ssh_config\n")
+	if err := RemoveInclude(); err != nil {
+		t.Fatal(err)
+	}
+	checkFile(t, path, "Include \"a\\\"b\"\n")
+}
+
 func TestIncludeDirectory(t *testing.T) {
 	testHome(t)
 	path := paths.UserSSHConfig()

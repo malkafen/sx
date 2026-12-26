@@ -35,6 +35,7 @@ history.
 - Reject stale host edits when another sx has changed the same host.
 - Leave a dangling `~/.ssh/config` symlink intact when adding the Include.
 - Keep unrelated `# Added by sx:` comments when removing the SSH Include.
+- Escape double quotes in other paths when rewriting an SSH Include.
 - Preserve each SSH config backup when adding the Include several times in one second.
 - Keep concurrent history entries during host renames and deletions.
 - Leave incomplete history intact when renaming or deleting a host.

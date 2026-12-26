@@ -56,3 +56,5 @@ Removing the include keeps unrelated comment lines, including notes beginning
 with `# Added by sx:`. For a host saved in the `lab` tenant, use
 `ssh lab.web1` after adding the include. Make changes in
 [sx host settings](configuration.md) because sx regenerates the aliases.
+When you remove the include, sx preserves other paths on the same line,
+including escaped double quotes.

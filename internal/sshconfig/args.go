@@ -18,7 +18,7 @@ func splitKV(line string) (string, string) {
 func joinArgs(args []string, quote string, quoteAll bool) string {
 	parts := make([]string, len(args))
 	for i, arg := range args {
-		if quoteAll || arg == "" || strings.HasPrefix(arg, "#") || strings.ContainsAny(arg, " \t'\\") {
+		if quoteAll || arg == "" || strings.HasPrefix(arg, "#") || strings.ContainsAny(arg, " \t'\"\\") {
 			arg = strings.ReplaceAll(arg, `\`, `\\`)
 			arg = quote + strings.ReplaceAll(arg, quote, `\`+quote) + quote
 		}
