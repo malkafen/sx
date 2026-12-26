@@ -26,6 +26,7 @@ history.
 
 - Keep saved tabs when deleting a tenant named `resurrect`.
 - Preserve hosts saved by another sx during the first start.
+- Keep concurrent history entries during host renames and deletions.
 - Leave incomplete history intact when renaming or deleting a host.
 - Stop reporting a new address as saved when another sx saved it during the login, and a jump host as saved when the save failed.
 - Keep the first `HostName`, `User` and `Port` in each imported SSH host block, as OpenSSH does.

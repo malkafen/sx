@@ -513,7 +513,8 @@ for saved routes. The TUI saves new addresses on login. Non-TUI commands never a
    so it cannot replace a concurrent save. Every
    read-modify-write of a hosts.yaml or the vault holds an exclusive `flock` on
    `~/.config/sx/.lock`, so several sx processes (a TUI, `sx run`, `sx cp`) never lose
-   each other's changes.
+   each other's changes. History writers hold an exclusive `flock` on the tenant state
+   directory across appends and rewrites because the history file can be replaced.
 7. The master password is typed in the TUI or, for `run`, `cp` and `-- command`, on the
    terminal; without one only `SX_MASTER`, removed from sx's environment at start. Never
    from arguments or stdin.

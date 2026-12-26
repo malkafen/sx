@@ -7,6 +7,8 @@ import (
 	"os"
 	"time"
 
+	"golang.org/x/sys/unix"
+
 	"github.com/malkafen/sx/internal/fsutil"
 	"github.com/malkafen/sx/internal/paths"
 )
@@ -20,8 +22,30 @@ type Record struct {
 	Exit       int       `json:"exit"`
 }
 
+// Lock the directory because a rewrite replaces or unlinks the history inode.
+func lock(tenant string) (*os.File, error) {
+	dir := paths.TenantState(tenant)
+	if err := fsutil.EnsureDir(dir); err != nil {
+		return nil, err
+	}
+	f, err := os.Open(dir)
+	if err != nil {
+		return nil, err
+	}
+	if err := unix.Flock(int(f.Fd()), unix.LOCK_EX); err != nil {
+		f.Close()
+		return nil, err
+	}
+	return f, nil
+}
+
 // Append adds a record to the tenant history (errors are ignored by callers).
 func Append(tenant string, r Record) error {
+	dir, err := lock(tenant)
+	if err != nil {
+		return err
+	}
+	defer dir.Close()
 	if r.Time.IsZero() {
 		r.Time = time.Now()
 	}
@@ -62,11 +86,16 @@ func Forget(tenant, name string) error {
 }
 
 func rewrite(tenant, old, new string) error {
+	dir, err := lock(tenant)
+	if err != nil {
+		return err
+	}
+	defer dir.Close()
 	path := paths.HistoryFile(tenant)
 	var b bytes.Buffer
 	var encodeErr error
 	changed := false
-	err := fsutil.ReadJSONL(path, func(line []byte) {
+	err = fsutil.ReadJSONL(path, func(line []byte) {
 		var r Record
 		if json.Unmarshal(line, &r) == nil && r.Host == old {
 			changed = true
