@@ -64,7 +64,7 @@ follow `main`, which can include [unreleased features](CHANGELOG.md#unreleased).
 ## For AI agents
 
 After [installing sx](#install), add the [SSH skill](skills/ssh-with-sx/SKILL.md)
-to the project where you use Codex, Claude Code or Cursor. With Node.js and
+to the project where you use Codex, Claude Code, Cursor or OpenCode. With Node.js and
 the [skills CLI](https://skills.sh/docs/cli), run
 
 ```sh
