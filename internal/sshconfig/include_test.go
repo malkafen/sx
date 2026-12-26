@@ -15,6 +15,21 @@ Include ~/.config/sx/ssh_config
 
 `
 
+func TestIncludePathWithSpaces(t *testing.T) {
+	testHome(t)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(paths.Home(), "my config"))
+	if _, err := AddInclude(); err != nil {
+		t.Fatal(err)
+	}
+	if got := IncludeLine(); got != `Include "~/my config/sx/ssh_config"` || !HasInclude() {
+		t.Errorf("unrecognized Include %q", got)
+	}
+	if err := RemoveInclude(); err != nil {
+		t.Fatal(err)
+	}
+	checkFile(t, paths.UserSSHConfig(), "")
+}
+
 func TestIncludeNewConfig(t *testing.T) {
 	for _, name := range []string{"no-directory", "no-file"} {
 		t.Run(name, func(t *testing.T) {

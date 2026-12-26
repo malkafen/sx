@@ -13,7 +13,10 @@ import (
 )
 
 // IncludeLine is the line added to ~/.ssh/config.
-func IncludeLine() string { return "Include " + paths.Tilde(paths.GeneratedSSHConfig()) }
+func IncludeLine() string {
+	path := paths.Tilde(paths.GeneratedSSHConfig())
+	return "Include " + joinArgs([]string{path}, `"`, false)
+}
 
 func isOurInclude(line string) bool {
 	_, ok := replaceInclude(line, "")
