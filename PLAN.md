@@ -620,7 +620,8 @@ internal/tui        tui.go for the model, run.go for the start, update.go for th
                     share.go, share_screen.go, restore.go and stats.go for session services
 internal/server     detach: the background server and the attaching client
 internal/share      read-only HTTP access of an agent to shared panes
-internal/resurrect  encrypted snapshots of tabs and panes
+internal/resurrect  resurrect.go for saving and loading encrypted snapshots of tabs and panes
+                    snapshot.go for their content, key.go for the key file, prune.go for limits
 internal/config     host.go, hostsfile.go and presets.go for the host model and its validation
                     policy.go for command policy, tenants.go for tenants
                     settings.go and prefix.go for config.yaml
