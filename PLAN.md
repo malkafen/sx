@@ -458,6 +458,8 @@ for gestures, key bindings and clipboard configuration.
   at hard breaks and the selection end.
   Move wrap marks with full-width row shifts, including alternate-screen scrolling.
   Discard affected marks when only part of each row moves.
+  Keep a wrap across edits to the start of the row. Drop it if either column of
+  a wide character at the wrap boundary is erased or overwritten.
 - Clear selection on input to the pane, screen changes, resize or close. Scrolling
   alone preserves it. For clicks outside panes use release coordinates and reject
   drags, allowing one cell of horizontal movement.

@@ -286,6 +286,8 @@ itself: drag with the left button; dragging past the top or bottom edge of the p
 history, so lines that scrolled off can be selected too. Copying joins wrapped rows,
 including spaces at the wrap, and keeps explicit line breaks even at the right edge.
 Wrapped rows stay joined when a program scrolls the alternate screen or moves whole lines.
+Editing text at the start of a wrapped row keeps the join. Erasing or overwriting
+the last column removes it unless text wraps there again.
 The release copies the selection to the
 clipboard (through tmux's buffer, which tmux 3.2+ passes on to the terminal, or OSC 52 outside
 tmux, and `pbcopy` / `wl-copy` / `xclip` / `xsel` when present) and drops the highlight. A

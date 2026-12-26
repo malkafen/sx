@@ -177,3 +177,112 @@ func compareOutput(t *testing.T, got, want *screen) {
 	got.selClear()
 	want.selClear()
 }
+
+func TestSelectionOverwrittenWrap(t *testing.T) {
+	for _, prefix := range []string{"", "\x1b[?1049h"} {
+		for _, chunk := range []string{"whole", "byte"} {
+			s := newScreen(5, 2)
+			defer s.close()
+			writeChunks(t, s, prefix+"01234TAIL\x1b[HXX", chunk)
+			s.selStart(0, 2)
+			s.selTo(1, 3)
+			if got := s.selText(); got != "234TAIL" {
+				t.Errorf("prefix %q, %s: %q", prefix, chunk, got)
+			}
+		}
+	}
+}
+
+func TestSelectionRedrawnWrap(t *testing.T) {
+	for _, tc := range []struct {
+		name, text, want string
+		width            int
+	}{
+		{"full row and explicit break", "\x1b[HABCDE\r\nnew", "ABCDE\nnewL", 5},
+		{"erase start of line", "\x1b[1;2H\x1b[1K\x1b[HXX", "XX234TAIL", 5},
+		{"full row", "\x1b[HABCDE", "ABCDE\nTAIL", 5},
+		{"redraw both rows", "\x1b[1;1HABCDE\x1b[2;1Hfghij", "ABCDE\nfghij", 5},
+		{"partial", "\x1b[HABCD", "ABCD4TAIL", 5},
+		{"partial and line feed", "\x1b[HXX\n", "XX234TAIL", 5},
+		{"cursor down", "\x1b[H\n", "01234TAIL", 5},
+		{"wide edge", "\x1b[HABC界", "ABC界\nTAIL", 5},
+		{"narrow edge", "\x1b[HABCDÀ", "ABCDÀ\nTAIL", 5},
+		{"wide before edge", "\x1b[HAB界", "AB界4TAIL", 5},
+		{"pending wrap", "\x1b[HABCDEfg", "ABCDEfgIL", 5},
+		{"erase below", "\x1b[H\x1b[Jone\r\ntwo", "one\ntwo", 5},
+		{"erase above", "\x1b[2;5H\x1b[1J\x1b[Hone\r\ntwo", "one\ntwo", 5},
+		{"erase characters", "\x1b[H\x1b[5Xone\r\ntwo", "one\ntwoL", 5},
+		{"erase prefix", "\x1b[H\x1b[2XXX", "XX234TAIL", 5},
+		{"reset", "\x1bcone\r\ntwo", "one\ntwo", 5},
+		{"delete characters", "\x1b[H\x1b[5Phi", "hi\nTAIL", 5},
+		{"insert character", "\x1b[H\x1b[@", " 0123\nTAIL", 5},
+		{"repeat to edge", "\x1b[HA\x1b[4b\r\nnew", "AAAAA\nnewL", 5},
+		{"repeat before edge", "\x1b[HA\x1b[3b", "AAAA4TAIL", 5},
+		{"widen then erase characters", "\x1b[H\x1b[8Xhi", "hi\nTAIL", 10},
+		{"widen then erase line", "\x1b[1;6H\x1b[1K\x1b[Hhi", "hi\nTAIL", 10},
+		{"widen", "\x1b[HABCDEFGH", "ABCDEFGH\nTAIL", 10},
+		{"widen and edit prefix", "\x1b[HXX", "XX234TAIL", 10},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			for _, prefix := range []string{"", "\x1b[?1049h"} {
+				for _, chunk := range []string{"whole", "byte", "random"} {
+					s := newScreen(5, 2)
+					defer s.close()
+					writeChunks(t, s, prefix+"01234TAIL", chunk)
+					s.resize(tc.width, 2)
+					writeChunks(t, s, tc.text, chunk)
+					s.selStart(0, 0)
+					s.selTo(1, tc.width-1)
+					if got := s.selText(); got != tc.want {
+						t.Errorf("%q %s: got %q, want %q", prefix, chunk, got, tc.want)
+					}
+				}
+			}
+		})
+	}
+}
+
+func TestSelectionRewriteAcrossWrap(t *testing.T) {
+	for _, tc := range []struct{ text, want string }{
+		{"ABCDE\x1b[31mfghij", "fghij\nnewL"},
+		{"ABCD\x1b[31mEfghij", "fghij\nnewL"},
+		{"ABCDE\x1b[5b", "EEEEE\nnewL"},
+		{"ABCDE\x1b[4b", "EEEE9newL"},
+		{"ABCD\x1b[5b", "DDDD9newL"},
+		{"A\x1b[9b", "AAAAA\nnewL"},
+		{"ABCDE\x1b[31mfghi", "fghi9newL"},
+	} {
+		for _, chunk := range []string{"whole", "byte", "random"} {
+			s := newScreen(5, 3)
+			defer s.close()
+			writeChunks(t, s, "0123456789TAIL\x1b[H"+tc.text+"\r\nnew", chunk)
+			s.selStart(1, 0)
+			s.selTo(2, 4)
+			if got := s.selText(); got != tc.want {
+				t.Errorf("%q %s: got %q, want %q", tc.text, chunk, got, tc.want)
+			}
+		}
+	}
+}
+
+func TestSelectionClippedWrap(t *testing.T) {
+	for _, tc := range []struct {
+		name, before, after string
+	}{
+		{"main", "", "a\r\nb\r\n"},
+		{"alternate", "\x1b[?1049h", "\x1b[?1049la\r\nb\r\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := newScreen(5, 4)
+			defer s.close()
+			writeScreen(t, s, "\r\n\r\n01234TAIL\x1b[H"+tc.before)
+			s.resize(5, 2)
+			writeScreen(t, s, tc.after+"new\r\nend")
+			s.selStart(0, 0)
+			s.selTo(1, 4)
+			if got := s.selText(); got != "new\nend" {
+				t.Fatalf("selected %q", got)
+			}
+		})
+	}
+}

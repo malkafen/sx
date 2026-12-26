@@ -24,6 +24,7 @@ history.
 
 ### Fixed
 
+- Keep wrapped rows joined when copying text after an edit at the start of a row.
 - Keep saved tabs when deleting a tenant named `resurrect`.
 - Preserve hosts saved by another sx during the first start.
 - Reject extra YAML documents in `config.yaml` and `hosts.yaml` so a save cannot discard them.

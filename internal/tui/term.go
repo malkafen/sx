@@ -57,11 +57,13 @@ type screen struct {
 	outAt     time.Time     // when output last arrived
 	closed    bool
 
-	shared      []*sharedScreen
-	shareMargin [2]shareMargins
-	regions     [2]rowRange
-	repeat      int
-	regionWrap  int // last history row joins the first row below a fixed header
+	shared       []*sharedScreen
+	shareMargin  [2]shareMargins
+	edgeRepeat   int
+	repeatedWrap bool
+	regions      [2]rowRange
+	repeat       int
+	regionWrap   int // last history row joins the first row below a fixed header
 }
 
 // seqGen numbers the changes of all screens, so a reconnected pane's new
@@ -183,6 +185,13 @@ func (s *screen) writeRun(p []byte, text bool, op shareOp, ground bool) {
 	if len(p) == 0 {
 		return
 	}
+	if text && s.mouse[ansi.ModeAutoWrap] {
+		p = s.splitEdge(p, op)
+	}
+	s.writeSpan(p, text, op, ground)
+}
+
+func (s *screen) writeSpan(p []byte, text bool, op shareOp, ground bool) {
 	if len(s.shared) > 0 || s.vt.ScrollbackLen() == histMax {
 		s.keep()
 	}
@@ -194,17 +203,24 @@ func (s *screen) writeRun(p []byte, text bool, op shareOp, ground bool) {
 	}
 	prints := text || op == shareRepeat
 	first := top + pos.Y
+	var buf [4]int
+	edges := buf[:0]
 	if prints {
+		edges = s.wrapEdges(edges, pos, len(p), op)
 		first = s.writeRows(p, top, pos.Y, op)
 	} else {
 		_, _ = s.vt.Write(p)
+	}
+	if s.repeatedWrap {
+		pos.X++
+		s.repeatedWrap = false
 	}
 	if len(s.shared) > 0 {
 		op = s.shareOpAfterWrite(pos, op)
 		s.updateShared(top, pos.Y, alt, text, op, ground)
 	}
 	if prints {
-		s.recordWraps(first, alt)
+		s.recordWraps(first, pos.X, edges, p, op)
 	}
 }
 
@@ -226,19 +242,6 @@ func (s *screen) shareOpAfterWrite(pos uv.Position, op shareOp) shareOp {
 		return shareMove
 	}
 	return op
-}
-
-// recordWraps starts at the absolute line before vt.Write with s.mu held.
-func (s *screen) recordWraps(first int, alt bool) {
-	wrapped := s.wrapped
-	if alt {
-		wrapped = s.altWrap
-	}
-	last := s.added + s.vt.ScrollbackLen() + s.vt.CursorPosition().Y
-	for l := first; l < last; l++ {
-		wrapped[l] = s.vt.Width()
-	}
-	delete(wrapped, last)
 }
 
 // connect forwards keys and answers to terminal queries to w (ssh's pty).

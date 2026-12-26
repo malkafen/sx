@@ -107,6 +107,9 @@ func (s *screen) fitGrid() {
 	if s.cols < s.vt.Width() {
 		s.clearClippedWideCells()
 	}
+	if s.rows < s.vt.Height() || s.cols < s.vt.Width() {
+		s.clipWraps()
+	}
 	s.vt.Resize(s.cols, s.rows)
 	s.shareMargin = [2]shareMargins{}
 	s.regions = [2]rowRange{}

@@ -179,6 +179,7 @@ func (s *screen) writeRows(p []byte, top, y int, op shareOp) int {
 		return top + max(r.top, y-moved)
 	}
 	_, _ = s.vt.Write(p)
+	s.repeatAtEdge()
 	moved := s.added + s.vt.ScrollbackLen() - top
 	if !s.activeShareMargins().vertical || moved <= 0 {
 		return top + y
@@ -230,6 +231,7 @@ func (s *screen) writeChunk(p []byte, r rowRange, partial bool) bool {
 	}
 	last := s.vt.CellAt(0, r.end-1)
 	_, _ = s.vt.Write(p)
+	s.repeatAtEdge()
 	return last != s.vt.CellAt(0, r.end-1)
 }
 
@@ -239,12 +241,14 @@ func (s *screen) writeBottom(p []byte, first int) bool {
 	rows := s.vt.Touched()
 	if first >= len(rows) || rows[first] == nil {
 		_, _ = s.vt.Write(p)
+		s.repeatAtEdge()
 		rows = s.vt.Touched()
 		return first < len(rows) && rows[first] != nil
 	}
 	prev := rows[first]
 	rows[first] = nil
 	_, _ = s.vt.Write(p)
+	s.repeatAtEdge()
 	rows = s.vt.Touched()
 	if first >= len(rows) {
 		return false
