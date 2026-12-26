@@ -2,9 +2,10 @@
 
 **Let AI see your terminal. Keep control of your servers.**
 
-**sx** is an open-source SSH connection manager for Linux and macOS. Find a host in
-the terminal UI, open a shell in a tab or split pane, and use the same saved name
-in a script or an AI coding agent. One Go binary uses your system OpenSSH client.
+**sx** is an open-source SSH connection manager for Linux and macOS. It's built
+for people who work in the terminal, **with or without an AI agent**. Search
+saved hosts, open SSH sessions in tabs or split panes, and reuse the same host
+names in scripts. One Go binary uses your system OpenSSH client.
 
 [Install](#install) · [SSH guides](docs/index.md#guides) · [CLI reference](docs/cli.md) · [Keyboard shortcuts](docs/tui.md)
 
