@@ -22,6 +22,7 @@ func (s *screen) registerControls() {
 		DisableMode: func(m ansi.Mode) { delete(s.mouse, m) },
 	})
 	s.vt.SetScrollbackSize(histMax)
+	s.registerRowMoves()
 
 	s.vt.RegisterOscHandler(52, s.handleClipboard)
 
@@ -74,10 +75,25 @@ func validClipboardSelection(selection string) bool {
 }
 
 func (s *screen) handleEraseDisplay(params ansi.Params) bool {
-	if n, _, ok := params.Param(0, 0); ok && (n == 2 || n == 3) {
+	n, _, _ := params.Param(0, 0)
+	if !s.vt.IsAltScreen() && s.erasesRegionStart(n) {
+		s.regionWrap = 0
+	}
+	if n == 2 || n == 3 {
 		s.clearWraps(n)
 	}
 	return false // the emulator clears the screen
+}
+
+func (s *screen) erasesRegionStart(mode int) bool {
+	pos, top := s.vt.CursorPosition(), s.scrollRows().top
+	switch mode {
+	case 0:
+		return pos.Y < top || pos.Y == top && pos.X == 0
+	case 1:
+		return pos.Y >= top
+	}
+	return mode == 2 || mode == 3
 }
 
 func (s *screen) handleEraseLine(ansi.Params) bool {
@@ -98,7 +114,12 @@ func (s *screen) handleVerticalMargins(params ansi.Params) bool {
 		bottom = s.vt.Height()
 	}
 	if top < bottom {
+		if !s.vt.IsAltScreen() && top-1 != s.scrollRows().top {
+			s.regionWrap = 0
+		}
 		s.activeShareMargins().vertical = top != 1 || bottom != s.vt.Height()
+		r := s.wrapRegion()
+		r.top, r.end = top-1, bottom
 	}
 	return false
 }
@@ -112,6 +133,8 @@ func (s *screen) handleHorizontalMargins(params ansi.Params) bool {
 			right = s.vt.Width()
 		}
 		if left < right {
+			r := s.wrapRegion()
+			r.left, r.right = left-1, right
 			s.activeShareMargins().horizontal = left != 1 || right != s.vt.Width()
 		}
 	}
@@ -120,6 +143,8 @@ func (s *screen) handleHorizontalMargins(params ansi.Params) bool {
 
 func (s *screen) handleReset() bool {
 	s.shareMargin = [2]shareMargins{}
+	s.regions = [2]rowRange{}
+	s.regionWrap = 0
 	return false
 }
 

@@ -59,6 +59,9 @@ type screen struct {
 
 	shared      []*sharedScreen
 	shareMargin [2]shareMargins
+	regions     [2]rowRange
+	repeat      int
+	regionWrap  int // last history row joins the first row below a fixed header
 }
 
 // seqGen numbers the changes of all screens, so a reconnected pane's new
@@ -147,7 +150,7 @@ func (s *screen) writeOutput(p []byte) {
 		ground = s.scan.State() == parser.GroundState
 		if action == parser.DispatchAction || action == parser.ExecuteAction {
 			op := s.shareControl(prev, action, c)
-			if len(s.shared) > 0 && op != shareStable {
+			if op != shareStable {
 				s.writeSharedControl(p[start:i+1], text, op, prev, ground)
 				start = i + 1
 			}
@@ -159,10 +162,15 @@ func (s *screen) writeOutput(p []byte) {
 // writeSharedControl writes a run that ends with a control character or
 // sequence a shared screen has to know of. The caller holds emulating and s.mu.
 func (s *screen) writeSharedControl(p []byte, text bool, op shareOp, prev parser.State, ground bool) {
-	if op == shareIndex {
+	if op == shareRepeat || indexControl(p[len(p)-1]) {
 		last := len(p) - 1
 		s.writeRun(p[:last], false, shareStable, prev == parser.GroundState)
 		p = p[last:]
+		if op != shareRepeat {
+			s.indexWraps(p[0] == ansi.RI)
+		}
+	}
+	if op == shareIndex {
 		op = shareBoundary
 		if s.vt.CursorPosition().Y >= s.vt.Height()-1 {
 			op = shareMove
@@ -181,18 +189,23 @@ func (s *screen) writeRun(p []byte, text bool, op shareOp, ground bool) {
 	top := s.added + s.vt.ScrollbackLen()
 	pos, alt := s.vt.CursorPosition(), s.vt.IsAltScreen()
 	margins := s.activeShareMargins()
-	if text && len(s.shared) > 0 && s.textMayMoveRows(len(p), pos, alt, margins) {
+	if text && s.textMayMoveRows(len(p), pos, alt, margins) {
 		op = shareMove
 	}
-	_, _ = s.vt.Write(p)
+	prints := text || op == shareRepeat
+	first := top + pos.Y
+	if prints {
+		first = s.writeRows(p, top, pos.Y, op)
+	} else {
+		_, _ = s.vt.Write(p)
+	}
 	if len(s.shared) > 0 {
 		op = s.shareOpAfterWrite(pos, op)
 		s.updateShared(top, pos.Y, alt, text, op, ground)
 	}
-	if !text {
-		return
+	if prints {
+		s.recordWraps(first, alt)
 	}
-	s.recordWraps(top+pos.Y, alt)
 }
 
 // textMayMoveRows uses the grid before vt.Write with s.mu held.

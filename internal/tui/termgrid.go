@@ -109,6 +109,8 @@ func (s *screen) fitGrid() {
 	}
 	s.vt.Resize(s.cols, s.rows)
 	s.shareMargin = [2]shareMargins{}
+	s.regions = [2]rowRange{}
+	s.regionWrap = 0
 	if len(s.shared) > 0 {
 		s.updateShared(top, 0, alt, false, shareMove, false)
 	}

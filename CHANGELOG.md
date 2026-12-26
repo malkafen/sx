@@ -54,6 +54,7 @@ history.
 - Keep remote stderr in compact text and diff output when writing to stdout fails.
 - Answer the ANSI operating status query in a pane with the standard `CSI 0 n` response.
 - Count double and triple clicks only within the same tab and pane.
+- Keep wrapped text together when copying after full-screen scrolling, inserting or deleting lines.
 - Keep concurrent history entries during host renames and deletions.
 - Leave incomplete history intact when renaming or deleting a host.
 - Protect recovered layouts from future-dated damaged snapshots during cleanup.

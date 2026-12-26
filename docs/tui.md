@@ -285,6 +285,7 @@ less) gets ↑ ↓ instead, and the host list and help windows scroll. sx select
 itself: drag with the left button; dragging past the top or bottom edge of the pane scrolls its
 history, so lines that scrolled off can be selected too. Copying joins wrapped rows,
 including spaces at the wrap, and keeps explicit line breaks even at the right edge.
+Wrapped rows stay joined when a program scrolls the alternate screen or moves whole lines.
 The release copies the selection to the
 clipboard (through tmux's buffer, which tmux 3.2+ passes on to the terminal, or OSC 52 outside
 tmux, and `pbcopy` / `wl-copy` / `xclip` / `xsel` when present) and drops the highlight. A
