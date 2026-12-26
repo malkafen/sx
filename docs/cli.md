@@ -272,7 +272,10 @@ For a group literally named `--dry-run`, use
   but the signal cut off its output, sx exits 1 and reports `output_interrupted`.
 - If a pipe or socket on stdout or stderr stays full, or terminal output is paused
   with Ctrl+S, sx waits for output to resume.
-  A host timeout or signal gives blocked writes up to 2 more seconds. A timeout affects
+  A host timeout or signal gives blocked writes up to 2 more seconds.
+  On Linux, sx reopens output pipes via `/proc/self/fd` for nonblocking writes.
+  On macOS or when reopening fails, a competing writer filling the pipe between
+  the readiness check and the write can delay cancellation. A timeout affects
   only that host. Printing buffered results (JSON, NDJSON, diff and compact output)
   has no host deadline. After the 2 seconds, sx allows up to 500 ms more to
   finish printing buffered results on a terminal that is still accepting data.
