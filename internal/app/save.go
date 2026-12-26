@@ -104,6 +104,9 @@ func (s *Session) applyGroupsLocked() error {
 	if h == nil {
 		return nil
 	}
+	if !s.sameGroupTarget(f) {
+		return &Warning{fmt.Errorf("groups not added: host %s changed", s.Host)}
+	}
 	var added []string
 	if h.Groups, added = addGroups(h.Groups, s.req.Groups); len(added) == 0 {
 		return nil
@@ -140,4 +143,15 @@ func defaultHostName(host string, port int) string {
 		return host
 	}
 	return host + "-" + strconv.Itoa(port)
+}
+
+// A private address can identify different machines behind different jumps.
+func (s *Session) sameGroupTarget(f *config.HostsFile) bool {
+	if s.addr != nil {
+		return true
+	}
+	current, err := f.Chain(s.Host)
+	return err == nil && slices.EqualFunc(s.groupTarget, current, func(a, b *config.Host) bool {
+		return a.HasAddress(b.User, b.Host, b.Port)
+	})
 }

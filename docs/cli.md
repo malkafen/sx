@@ -72,7 +72,8 @@ Groups are set when the host is saved: `-g prod,web` on the command line, or `+p
 (also `+prod,web`) after the address in the search line, e.g.
 `deploy@10.0.1.16 -p 2222 +prod +web`; the `+` words are not passed to ssh. They apply only
 after a successful login. If the target is a saved host (by name, or the same address) the
-missing groups are added to it. `-g` cannot be used with a command (`--`).
+missing groups are added to it. sx skips the update and warns if the
+matched name now points to another login, address or jump route. `-g` cannot be used with a command (`--`).
 
 Select a [connection preset](configuration.md#connection-defaults-and-presets) before
 the target or group. For a saved host the choice applies to this invocation only.

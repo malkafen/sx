@@ -106,6 +106,9 @@ func prepare(r Request, f *config.HostsFile, baseArgs func(...string) ([]string,
 		return nil, err
 	}
 	s.opts = append(s.opts, connectionOptions(r.Tenant, extra)...)
+	if len(r.Groups) > 0 && s.Host != "" {
+		s.groupTarget, _ = f.Chain(s.Host)
+	}
 	s.rules = policyRules(f, s)
 	return s, nil
 }

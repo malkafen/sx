@@ -34,6 +34,7 @@ type Session struct {
 	addr         *adhoc
 	chain        []*config.Host
 	aliases      []string
+	groupTarget  []*config.Host
 	literal      []string // hosts ssh gets as addresses, not aliases
 	base         []string
 	opts         []string

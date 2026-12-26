@@ -26,7 +26,11 @@ func (m *model) saveAtLogin(s *app.Session) {
 		m.setStatus(existingMsg(s.Existing), false)
 	}
 	if err != nil {
-		m.setStatus(m.status+"; "+err.Error(), true)
+		message := err.Error()
+		if m.status != "" {
+			message = m.status + "; " + message
+		}
+		m.setStatus(message, true)
 	}
 }
 
