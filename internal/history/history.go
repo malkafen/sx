@@ -53,48 +53,52 @@ func Last(recs []Record) map[string]time.Time {
 
 // Rename moves the records of host old to host new.
 func Rename(tenant, old, new string) error {
-	recs := Read(tenant)
-	changed := false
-	var b bytes.Buffer
-	for _, r := range recs {
-		if r.Host == old {
-			r.Host = new
-			changed = true
-		}
-		line, err := json.Marshal(r)
-		if err != nil {
-			return err
-		}
-		b.Write(append(line, '\n'))
-	}
-	if !changed {
-		return nil
-	}
-	return fsutil.WriteAtomic(paths.HistoryFile(tenant), b.Bytes(), 0o600)
+	return rewrite(tenant, old, new)
 }
 
 // Forget removes the records of host name.
 func Forget(tenant, name string) error {
-	recs := Read(tenant)
+	return rewrite(tenant, name, "")
+}
+
+func rewrite(tenant, old, new string) error {
+	path := paths.HistoryFile(tenant)
 	var b bytes.Buffer
-	n := 0
-	for _, r := range recs {
-		if r.Host == name {
-			n++
-			continue
+	var encodeErr error
+	changed := false
+	err := fsutil.ReadJSONL(path, func(line []byte) {
+		var r Record
+		if json.Unmarshal(line, &r) == nil && r.Host == old {
+			changed = true
+			if new == "" {
+				return
+			}
+			r.Host = new
+			data, err := json.Marshal(r)
+			if err != nil {
+				encodeErr = err
+				return
+			}
+			line = data
 		}
-		line, _ := json.Marshal(r)
-		b.Write(append(line, '\n'))
+		b.Write(line)
+		b.WriteByte('\n')
+	})
+	if err != nil {
+		return err
 	}
-	if n == 0 {
+	if encodeErr != nil {
+		return encodeErr
+	}
+	if !changed {
 		return nil
 	}
 	if b.Len() == 0 {
-		err := os.Remove(paths.HistoryFile(tenant))
+		err := os.Remove(path)
 		if os.IsNotExist(err) {
 			return nil
 		}
 		return err
 	}
-	return fsutil.WriteAtomic(paths.HistoryFile(tenant), b.Bytes(), 0o600)
+	return fsutil.WriteAtomic(path, b.Bytes(), 0600)
 }

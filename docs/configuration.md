@@ -10,6 +10,7 @@
 ~/.local/state/sx/resurrect/         saved tabs and panes (encrypted)
 ```
 
+If sx cannot read the entire history, renaming or deleting a host leaves the history file intact and reports a warning.
 Deleting a tenant removes its history. Saved tabs and panes are shared across
 tenants and survive deletion of a tenant named `resurrect`.
 

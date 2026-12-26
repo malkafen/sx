@@ -183,7 +183,7 @@ func UpdateHost(t, old string, h config.Host) error {
 		return f.Replace(old, h)
 	})
 	if ok(err) && h.Name != old {
-		_ = history.Rename(t, old, h.Name)
+		return historyResult(t, err, history.Rename(t, old, h.Name))
 	}
 	return err
 }
@@ -201,7 +201,7 @@ func RemoveHost(t, name string) error {
 		return nil
 	})
 	if ok(err) {
-		_ = history.Forget(t, name)
+		return historyResult(t, err, history.Forget(t, name))
 	}
 	return err
 }

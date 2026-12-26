@@ -27,11 +27,22 @@ func (m *model) askPassword(t, host string) tea.Cmd {
 
 // storePassword saves a host password, creating the vault if needed.
 func (m *model) storePassword(t, host, pw string) tea.Cmd {
+	return m.storePasswordAfterEdit(t, host, pw, nil)
+}
+
+func (m *model) showEditWarning(warning error) {
+	if warning != nil {
+		m.setStatus(warning.Error()+" · "+m.status, true)
+	}
+}
+
+func (m *model) storePasswordAfterEdit(t, host, pw string, warning error) tea.Cmd {
 	return m.withMaster("store password of "+host,
 		func(master string) error { return app.SetPassword(t, master, host, pw) },
 		func(m *model, err error) tea.Cmd {
 			if err != nil && !app.IsWarning(err) {
 				m.setStatus("password not stored: "+err.Error(), true)
+				m.showEditWarning(warning)
 				return nil
 			}
 			m.reload(host)
@@ -39,6 +50,7 @@ func (m *model) storePassword(t, host, pw string) tea.Cmd {
 			if err != nil {
 				m.setErr(err)
 			}
+			m.showEditWarning(warning)
 			return nil
 		})
 }
