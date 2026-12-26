@@ -3,6 +3,7 @@ package config
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"path"
 	"slices"
 	"strings"
@@ -147,7 +148,8 @@ func (f *HostsFile) validatePolicy() error {
 			return fmt.Errorf("policy of the tenant: %w", err)
 		}
 	}
-	for g, r := range p.Groups {
+	for _, g := range slices.Sorted(maps.Keys(p.Groups)) {
+		r := p.Groups[g]
 		if !groupRe.MatchString(g) {
 			return fmt.Errorf("policy: invalid group %q", g)
 		}
@@ -155,7 +157,8 @@ func (f *HostsFile) validatePolicy() error {
 			return fmt.Errorf("policy of group %s: %w", g, err)
 		}
 	}
-	for h, r := range p.Hosts {
+	for _, h := range slices.Sorted(maps.Keys(p.Hosts)) {
+		r := p.Hosts[h]
 		if f.Find(h) == nil {
 			return fmt.Errorf("policy: host %q not found in tenant", h)
 		}

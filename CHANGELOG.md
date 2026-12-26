@@ -31,6 +31,7 @@ history.
 - Update `current` after renaming the legacy `default` tenant to `global` even if moving its history fails.
 - Reject fractional `version` and `port` values in `hosts.yaml` instead of truncating them.
 - Fall back to `global` in the TUI for an invalid `current` even when the directory exists.
+- Report validation errors in SSH options, presets and policy rules in a stable order.
 - Reject stale host edits when another sx has changed the same host.
 - Keep concurrent history entries during host renames and deletions.
 - Leave incomplete history intact when renaming or deleting a host.

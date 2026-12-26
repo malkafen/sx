@@ -129,6 +129,9 @@ unsupported characters with a hyphen, trims leading and trailing dots and hyphen
 and falls back to `host` if nothing remains. It keeps the first 56 characters of
 this base. If the name is taken in the tenant, sx adds `-2`, `-3` and so on until it finds a free name.
 
+sx validates presets, SSH options and named policy rules in name order within each
+mapping, so repeated checks report the same first error.
+
 ## Importing jump hosts
 
 When importing `~/.ssh/config` with ctrl+x, a `ProxyJump` can name a host already

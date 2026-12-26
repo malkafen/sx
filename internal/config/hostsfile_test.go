@@ -348,3 +348,22 @@ func TestLoadHostsIntegerAliases(t *testing.T) {
 		t.Errorf("loaded %+v", f)
 	}
 }
+
+func TestHostsFileMapValidationOrder(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		file HostsFile
+		want string
+	}{
+		{"options", HostsFile{Hosts: []Host{{Name: "web", Host: "example.com", Options: map[string]string{"BadZ": "yes", "BadA": "no"}}}}, `host web: ssh option "BadA" is not allowed`},
+		{"presets", HostsFile{Presets: map[string]Preset{"z": {Port: -1}, "a": {Port: -1}}}, "preset a: invalid port -1"},
+		{"groups", HostsFile{Policy: &Policy{Groups: map[string]Rule{"z!": {}, "a!": {}}}}, `policy: invalid group "a!"`},
+		{"hosts", HostsFile{Policy: &Policy{Hosts: map[string]Rule{"z": {}, "a": {}}}}, `policy: host "a" not found in tenant`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			for range 50 {
+				checkError(t, tc.file.Validate(), tc.want)
+			}
+		})
+	}
+}

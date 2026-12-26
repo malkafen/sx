@@ -2,6 +2,7 @@ package config
 
 import (
 	"fmt"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -106,7 +107,8 @@ func (h *Host) Validate() error {
 }
 
 func (h *Host) validateOptions() error {
-	for k, v := range h.Options {
+	for _, k := range slices.Sorted(maps.Keys(h.Options)) {
+		v := h.Options[k]
 		c, ok := CanonicalOption(k)
 		if !ok {
 			return fmt.Errorf("host %s: ssh option %q is not allowed", h.Name, k)

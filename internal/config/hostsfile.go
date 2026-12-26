@@ -2,8 +2,10 @@ package config
 
 import (
 	"fmt"
+	"maps"
 	"os"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 
@@ -50,7 +52,8 @@ func (f *HostsFile) validatePresets() error {
 	if err := f.validatePreset("defaults", f.Defaults); err != nil {
 		return err
 	}
-	for name, p := range f.Presets {
+	for _, name := range slices.Sorted(maps.Keys(f.Presets)) {
+		p := f.Presets[name]
 		if err := ValidatePresetName(name); err != nil {
 			return err
 		}
