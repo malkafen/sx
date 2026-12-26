@@ -4,7 +4,7 @@
 //
 // A snapshot is JSON encrypted with age to an X25519 identity kept in
 // paths.SessionKey (0600, created on the first Save), apart from the
-// snapshots in paths.ResurrectDir: snap-<UTC time>.age, written atomically,
+// snapshots in paths.ResurrectDir: snap-<ordered UTC timestamp>.age, written atomically,
 // 0600. Load returns the newest one that decrypts and is valid; Prune drops
 // snapshots older than MaxAge, then the oldest while all together exceed
 // MaxBytes, protecting the last saved or recovered layout (the newest file
@@ -53,6 +53,7 @@ type Store struct {
 	current string
 	id      *age.X25519Identity
 	idStat  os.FileInfo // KeyFile when id was read or created
+	loaded  bool
 	file    os.FileInfo
 }
 
@@ -129,7 +130,10 @@ func (s *Store) Save(snap *Snapshot) (bool, error) {
 	if err := w.Close(); err != nil {
 		return false, err
 	}
-	name := filepath.Join(s.Dir, prefix+snap.Saved.Format(timeLayout)+suffix)
+	name, err := s.nextPath(snap.Saved)
+	if err != nil {
+		return false, err
+	}
 	if err := fsutil.WriteAtomic(name, buf.Bytes(), 0o600); err != nil {
 		return false, err
 	}
@@ -145,6 +149,7 @@ func (s *Store) Load() (*Snapshot, error) {
 	defer s.mu.Unlock()
 	s.has = false
 	s.current = ""
+	s.loaded = true
 	files, err := s.list()
 	if err != nil || len(files) == 0 {
 		if err == nil || errors.Is(err, os.ErrNotExist) {
@@ -198,6 +203,24 @@ func (s *Store) read(path string, id age.Identity) (*Snapshot, error) {
 		return nil, err
 	}
 	return &snap, nil
+}
+
+// Keep filenames ordered across clock corrections without changing the
+// actual save time in the encrypted layout.
+func (s *Store) nextPath(at time.Time) (string, error) {
+	if s.loaded || s.has {
+		files, err := s.list()
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			return "", err
+		}
+		if len(files) > 0 && !at.After(files[len(files)-1].at) {
+			at = files[len(files)-1].at.Add(time.Nanosecond)
+			if at.Year() > 9999 {
+				return "", errors.New("snapshot timestamp out of range")
+			}
+		}
+	}
+	return filepath.Join(s.Dir, prefix+at.Format(timeLayout)+suffix), nil
 }
 
 func (s *Store) remember(path string) {

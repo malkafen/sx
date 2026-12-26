@@ -29,6 +29,7 @@ history.
 - Keep concurrent history entries during host renames and deletions.
 - Leave incomplete history intact when renaming or deleting a host.
 - Protect recovered layouts from future-dated damaged snapshots during cleanup.
+- Restore the last saved layout even after the clock moves backwards.
 - Save an unchanged layout again if its snapshot or key disappears.
 - Stop reporting a new address as saved when another sx saved it during the login, and a jump host as saved when the save failed.
 - Keep the first `HostName`, `User` and `Port` in each imported SSH host block, as OpenSSH does.

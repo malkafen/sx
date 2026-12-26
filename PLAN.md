@@ -217,7 +217,9 @@ See [Restoring tabs and panes](docs/restore.md) for settings, reconnect order an
 saved text. Keep the following constraints in `internal/resurrect` and the TUI.
 
 - Storage: `~/.local/state/sx/resurrect/snap-<UTC 20060102T150405.000000000Z>.age` (0600, dir
-  0700, atomic writes; sorting by name = by time). JSON, `version: 1`, encrypted with age to an
+  0700, atomic writes; sorting by name = save order). If the clock moves backwards,
+  advance the filename past the latest timestamp and keep the actual time in the layout.
+  Age uses the earlier of the filename timestamp and mtime. JSON, `version: 1`, encrypted with age to an
   X25519 identity in `~/.config/sx/session.key` (0600, created on the first save, never
   overwritten by a concurrent sx), kept apart so a copy of the state directory alone cannot be
   read. A key with group/other access is refused; without a key nothing is restored.

@@ -10,9 +10,10 @@ import (
 )
 
 type snapFile struct {
-	path string
-	at   time.Time
-	size int64
+	path     string
+	at       time.Time
+	modified time.Time
+	size     int64
 }
 
 // list returns the snapshot files, oldest first.
@@ -35,7 +36,7 @@ func (s *Store) list() ([]snapFile, error) {
 		if err != nil {
 			continue
 		}
-		out = append(out, snapFile{filepath.Join(s.Dir, n), at, info.Size()})
+		out = append(out, snapFile{filepath.Join(s.Dir, n), at, info.ModTime(), info.Size()})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].at.Before(out[j].at) })
 	return out, nil
@@ -77,7 +78,7 @@ func (s *Store) pruneByAge(files []snapFile) ([]snapFile, []error) {
 	keep := files[:0]
 	cutoff := s.now().Add(-s.MaxAge)
 	for i, f := range files {
-		if s.MaxAge > 0 && i < len(files)-1 && f.at.Before(cutoff) {
+		if s.MaxAge > 0 && i < len(files)-1 && (f.at.Before(cutoff) || f.modified.Before(cutoff)) {
 			errs = removeSnapshot(errs, f)
 			continue
 		}
