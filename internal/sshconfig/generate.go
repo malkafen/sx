@@ -106,43 +106,51 @@ func generate(all map[string]*config.HostsFile, short map[string]bool) []byte {
 		fmt.Fprintf(&b, "\n# --- tenant %s ---\n", t)
 		for _, raw := range hosts {
 			h := f.ResolveHost(raw)
-			names := config.Alias(t, h.Name)
-			if short[h.Name] {
-				names += " " + h.Name
-			}
-			fmt.Fprintf(&b, "\nHost %s\n", names)
-			fmt.Fprintf(&b, "  HostName %s\n", h.Host)
-			if h.User != "" {
-				fmt.Fprintf(&b, "  User %s\n", h.User)
-			}
-			if h.Port != 0 {
-				fmt.Fprintf(&b, "  Port %d\n", h.Port)
-			}
-			if h.Identity != "" {
-				fmt.Fprintf(&b, "  IdentityFile %s\n", q(h.Identity))
-				if _, ok := h.Options["IdentitiesOnly"]; !ok {
-					b.WriteString("  IdentitiesOnly yes\n")
-				}
-			}
-			if h.Direct {
-				b.WriteString("  ProxyJump none\n")
-			} else if h.Jump != "" {
-				fmt.Fprintf(&b, "  ProxyJump %s\n", config.Alias(t, h.Jump))
-			}
-			if h.IsPassword() {
-				if _, ok := h.Options["PreferredAuthentications"]; !ok {
-					b.WriteString("  PreferredAuthentications keyboard-interactive,password\n")
-				}
-			}
-			keys := make([]string, 0, len(h.Options))
-			for k := range h.Options {
-				keys = append(keys, k)
-			}
-			sort.Strings(keys)
-			for _, k := range keys {
-				fmt.Fprintf(&b, "  %s %s\n", k, optionValue(k, h.Options[k]))
-			}
+			writeHost(&b, t, &h, short)
 		}
 	}
 	return b.Bytes()
+}
+
+func writeHost(b *bytes.Buffer, t string, h *config.Host, short map[string]bool) {
+	names := config.Alias(t, h.Name)
+	if short[h.Name] {
+		names += " " + h.Name
+	}
+	fmt.Fprintf(b, "\nHost %s\n", names)
+	fmt.Fprintf(b, "  HostName %s\n", h.Host)
+	if h.User != "" {
+		fmt.Fprintf(b, "  User %s\n", h.User)
+	}
+	if h.Port != 0 {
+		fmt.Fprintf(b, "  Port %d\n", h.Port)
+	}
+	if h.Identity != "" {
+		fmt.Fprintf(b, "  IdentityFile %s\n", q(h.Identity))
+		if _, ok := h.Options["IdentitiesOnly"]; !ok {
+			b.WriteString("  IdentitiesOnly yes\n")
+		}
+	}
+	if h.Direct {
+		b.WriteString("  ProxyJump none\n")
+	} else if h.Jump != "" {
+		fmt.Fprintf(b, "  ProxyJump %s\n", config.Alias(t, h.Jump))
+	}
+	if h.IsPassword() {
+		if _, ok := h.Options["PreferredAuthentications"]; !ok {
+			b.WriteString("  PreferredAuthentications keyboard-interactive,password\n")
+		}
+	}
+	writeOptions(b, h.Options)
+}
+
+func writeOptions(b *bytes.Buffer, options map[string]string) {
+	keys := make([]string, 0, len(options))
+	for k := range options {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	for _, k := range keys {
+		fmt.Fprintf(b, "  %s %s\n", k, optionValue(k, options[k]))
+	}
 }
