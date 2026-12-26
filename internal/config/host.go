@@ -102,6 +102,10 @@ func (h *Host) Validate() error {
 	if strings.ContainsAny(h.Note, "\n\r") {
 		return fmt.Errorf("host %s: note must be one line", h.Name)
 	}
+	return h.validateOptions()
+}
+
+func (h *Host) validateOptions() error {
 	for k, v := range h.Options {
 		c, ok := CanonicalOption(k)
 		if !ok {
@@ -119,30 +123,13 @@ func (h *Host) Validate() error {
 
 // ParseAddress parses [user@]host[:port]; IPv6 as [addr]:port.
 func ParseAddress(s string) (user, host string, port int, err error) {
-	if i := strings.LastIndex(s, "@"); i >= 0 {
-		user, s = s[:i], s[i+1:]
-		if user == "" {
-			return "", "", 0, fmt.Errorf("empty user in address")
-		}
-		if strings.Contains(user, "@") {
-			return "", "", 0, fmt.Errorf("invalid user %q: unexpected @", user)
-		}
+	user, s, err = splitUser(s)
+	if err != nil {
+		return "", "", 0, err
 	}
-	host = s
-	var suffix string
-	if strings.HasPrefix(s, "[") {
-		end := strings.Index(s, "]")
-		if end < 0 {
-			return "", "", 0, fmt.Errorf("invalid address %q", s)
-		}
-		host = s[1:end]
-		suffix = s[end+1:]
-		if suffix != "" && !strings.HasPrefix(suffix, ":") {
-			return "", "", 0, fmt.Errorf("invalid address %q", s)
-		}
-	} else if strings.Count(s, ":") == 1 {
-		i := strings.Index(s, ":")
-		host, suffix = s[:i], s[i:]
+	host, suffix, err := splitPortSuffix(s)
+	if err != nil {
+		return "", "", 0, err
 	}
 	if suffix != "" {
 		port, err = strconv.Atoi(suffix[1:])
@@ -154,6 +141,40 @@ func ParseAddress(s string) (user, host string, port int, err error) {
 		return "", "", 0, fmt.Errorf("empty host in %q", s)
 	}
 	return user, host, port, nil
+}
+
+func splitUser(s string) (user, address string, err error) {
+	i := strings.LastIndex(s, "@")
+	if i < 0 {
+		return "", s, nil
+	}
+	user, address = s[:i], s[i+1:]
+	if user == "" {
+		return "", "", fmt.Errorf("empty user in address")
+	}
+	if strings.Contains(user, "@") {
+		return "", "", fmt.Errorf("invalid user %q: unexpected @", user)
+	}
+	return user, address, nil
+}
+
+func splitPortSuffix(s string) (host, suffix string, err error) {
+	host = s
+	if strings.HasPrefix(s, "[") {
+		end := strings.Index(s, "]")
+		if end < 0 {
+			return "", "", fmt.Errorf("invalid address %q", s)
+		}
+		host = s[1:end]
+		suffix = s[end+1:]
+		if suffix != "" && !strings.HasPrefix(suffix, ":") {
+			return "", "", fmt.Errorf("invalid address %q", s)
+		}
+	} else if strings.Count(s, ":") == 1 {
+		i := strings.Index(s, ":")
+		host, suffix = s[:i], s[i:]
+	}
+	return host, suffix, nil
 }
 
 // HasAddress reports whether h points at user@host:port (port 0 = 22).
