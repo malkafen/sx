@@ -132,6 +132,10 @@ func (im *Imported) setOption(key, val string, args []string) {
 		h.Options = map[string]string{}
 	}
 	if _, set := h.Options[c]; set {
+		switch c {
+		case "CertificateFile", "DynamicForward", "LocalForward", "RemoteForward", "SendEnv", "SetEnv":
+			im.Warnings = append(im.Warnings, h.Name+": extra "+c+" ignored")
+		}
 		return
 	}
 	if argumentList(c) {

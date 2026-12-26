@@ -2,6 +2,8 @@
 
 Use Ctrl+X in the sx host list to import hosts from `~/.ssh/config`.
 If a block repeats `HostName`, `User` or `Port`, the first value of each directive wins.
+sx stores one line per option and warns when it skips additional `LocalForward`,
+`RemoteForward`, `DynamicForward`, `SendEnv`, `SetEnv` or `CertificateFile` lines.
 A target can refer to a jump host defined later in the file. For example,
 these two OpenSSH entries describe one route through a bastion.
 

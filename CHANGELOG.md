@@ -44,6 +44,7 @@ history.
 - Preserve apostrophes inside file names and variable values in SSH option lists.
 - Quote a leading `#` or unmatched apostrophe in single-argument SSH options and preserve literal apostrophes on import.
 - Keep quoted socket paths intact when importing `LocalForward` and `RemoteForward`.
+- Warn when importing a host skips extra SSH forwards, environment settings or certificates.
 - Bound waits for paused terminal output after a signal or host timeout without changing SSH terminal detection.
 - Leave echo and line editing intact when interrupted at startup, even on a terminal that ignores color queries.
 - Stop local `Match exec` children when a signal or timeout cancels an SSH configuration probe.

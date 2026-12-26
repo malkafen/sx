@@ -58,6 +58,29 @@ Host db
   ProxyJump web
 `
 
+func TestImportExtraOptions(t *testing.T) {
+	for _, tc := range []struct{ key, first, extra string }{
+		{"LocalForward", "8080 example.com:80", "8081 example.com:80"},
+		{"RemoteForward", "9080", "9081"},
+		{"DynamicForward", "1080", "1081"},
+		{"SendEnv", "LANG", "LC_*"},
+		{"SetEnv", "A=1", "B=2"},
+		{"CertificateFile", "~/.ssh/one", "~/.ssh/two"},
+	} {
+		source := "Host web db\n " + tc.key + " " + tc.first + "\n " + strings.ToLower(tc.key) + " " + tc.extra + "\n"
+		hosts, warnings := Parse(strings.NewReader(source))
+		if len(hosts) != 2 || len(warnings) != 0 {
+			t.Fatalf("hosts %+v, warnings %v", hosts, warnings)
+		}
+		for _, im := range hosts {
+			want := []string{im.Host.Name + ": extra " + tc.key + " ignored"}
+			if im.Host.Options[tc.key] != tc.first || !reflect.DeepEqual(im.Warnings, want) {
+				t.Errorf("%s: %+v, want first value and warning %q", tc.key, im, want)
+			}
+		}
+	}
+}
+
 func TestParseGolden(t *testing.T) {
 	testHome(t)
 	input := importConfig + strings.Repeat("x", (1<<20)+1) + "\nHost unread\n"
