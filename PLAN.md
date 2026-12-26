@@ -140,6 +140,9 @@ and [copying files](docs/cli.md#copying-files) for SCP operands.
   After the master prompt, create the same private snapshot as for group runs.
   Keep it for all `ssh -G` probes and until scp exits.
   Use one hostContext after the prompt for all probes, files and output.
+- Cancel `ssh -G` probes with the same process-group and terminal rules as commands.
+  The TUI cancels outstanding probes on shutdown and waits for active password
+  probes to release their children before exiting.
 - Give each command or copy a private process group unless stdin is a
   terminal. Forward cancellation to the group. Observe leader exit
   without reaping (Linux waitid, macOS NOTE_EXIT) to reserve the group ID

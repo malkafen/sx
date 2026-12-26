@@ -183,9 +183,15 @@ func (m *model) shutdown() {
 		p.s.Close()
 		ss = append(ss, p.s)
 	}
-	if c := m.conn; c != nil && c.s != nil && m.paneOf(c) == nil {
-		c.s.Cancel()
-		ss = append(ss, c.s)
+	if c := m.conn; c != nil && m.paneOf(c) == nil {
+		c.abort()
+		if c.s != nil {
+			ss = append(ss, c.s)
+		} else {
+			// Wait for a background password probe to reap its children before sx exits.
+			c.probe.Lock()
+			c.probe.Unlock()
+		}
 	}
 	deadline := time.After(3 * time.Second)
 	for _, s := range ss {

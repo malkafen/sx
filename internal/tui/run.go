@@ -2,6 +2,7 @@ package tui
 
 import (
 	"bufio"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -94,7 +95,10 @@ func New(o Options) tea.Model {
 
 // Run starts the TUI.
 func Run(o Options) error {
-	m := New(o)
+	m := New(o).(*model)
+	probes, stopProbes := context.WithCancel(context.Background())
+	defer stopProbes()
+	m.probes = probes
 	// Without mouse reports the terminal turns the wheel into arrow keys on
 	// the alternate screen (tmux into its copy mode), which would reach ssh.
 	out := newCursorOut(os.Stdout)
@@ -110,6 +114,7 @@ func Run(o Options) error {
 	go func() {
 		select {
 		case <-hup:
+			stopProbes()
 			p.Quit()
 		case <-done:
 		}

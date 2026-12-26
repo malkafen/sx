@@ -11,7 +11,10 @@ import (
 	"os/exec"
 	"slices"
 	"strings"
+	"sync"
 	"syscall"
+
+	"golang.org/x/term"
 
 	"github.com/malkafen/sx/internal/askpass"
 	"github.com/malkafen/sx/internal/config"
@@ -94,6 +97,50 @@ func ExplicitArgs(ctx context.Context, base, addresses []string, keyHops ...stri
 	return []string{"-F", path}, remove, nil
 }
 
+// Match exec can read /dev/tty, so follow the same job-control rules as Exec.
+// Keep the group leader waitable until no cancellation can signal its group.
+func probeOutput(ctx context.Context, prog string, args []string) ([]byte, error) {
+	cmd := exec.CommandContext(ctx, prog, args...)
+	if ctx.Done() == nil {
+		return cmd.Output()
+	}
+	killGroup := !term.IsTerminal(int(os.Stdin.Fd()))
+	if killGroup {
+		cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	}
+	cmd.WaitDelay = timeoutGrace
+	var mu sync.Mutex
+	var reaping bool
+	cmd.Cancel = func() error {
+		mu.Lock()
+		defer mu.Unlock()
+		if reaping {
+			return cmd.Process.Kill()
+		}
+		if killGroup {
+			return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+		}
+		if cleanup := terminalCleanup(cmd.Process.Pid); cleanup != nil {
+			defer cleanup()
+		}
+		return cmd.Process.Kill()
+	}
+	var out bytes.Buffer
+	cmd.Stdout = &out
+	if err := cmd.Start(); err != nil {
+		return nil, err
+	}
+	waitErr := waitForExit(cmd.Process.Pid)
+	mu.Lock()
+	reaping = true
+	if killGroup && waitErr == nil && ctx.Err() != nil {
+		_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+	}
+	mu.Unlock()
+	err := cmd.Wait()
+	return out.Bytes(), err
+}
+
 // Effective returns user and hostname ssh will use for alias (ssh -G).
 func Effective(base []string, alias string) (user, host string, err error) {
 	return effective(context.Background(), base, alias)
@@ -101,11 +148,7 @@ func Effective(base []string, alias string) (user, host string, err error) {
 
 func effective(ctx context.Context, base []string, alias string) (user, host string, err error) {
 	args := append(append([]string{}, base...), "-G", alias)
-	cmd := exec.CommandContext(ctx, "ssh", args...)
-	if ctx.Done() != nil {
-		cmd.WaitDelay = timeoutGrace
-	}
-	out, err := cmd.Output()
+	out, err := probeOutput(ctx, "ssh", args)
 	if err != nil {
 		return "", "", fmt.Errorf("ssh -G %s: %w", alias, err)
 	}
@@ -165,12 +208,7 @@ type GInfo struct {
 // (e.g. a very old ssh); callers must then add nothing and assume no live
 // ControlMaster.
 func ProbeG(ctx context.Context, prog string, args []string) (info GInfo, ok bool) {
-	cmd := exec.CommandContext(ctx, prog, append([]string{"-G"}, args...)...)
-	if ctx.Done() != nil {
-		// A Match exec child can keep the probe's output pipes open.
-		cmd.WaitDelay = timeoutGrace
-	}
-	out, err := cmd.Output()
+	out, err := probeOutput(ctx, prog, append([]string{"-G"}, args...))
 	if err != nil {
 		return GInfo{}, false
 	}

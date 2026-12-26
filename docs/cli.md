@@ -110,6 +110,9 @@ ControlMaster keeps its own connection settings.
 
 ## Stopping local SSH processes
 
+The rules below also apply to `ssh -G` probes and their `Match exec` children.
+A canceled probe receives SIGKILL immediately.
+
 When stdin is not a terminal, `sx run`, `sx target -- command` and `sx cp` stop the
 local SSH jump chain on a timeout, SIGINT, SIGTERM, SIGHUP or a broken output
 pipe. sx gives ssh or scp up to 2 seconds to exit, then sends SIGKILL.

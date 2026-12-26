@@ -4,6 +4,7 @@
 package tui
 
 import (
+	"context"
 	"io"
 	"maps"
 	"slices"
@@ -72,6 +73,7 @@ func (m *model) prefixHint() string {
 }
 
 type model struct {
+	probes   context.Context
 	presets  []string
 	groups   []string
 	tenant   string

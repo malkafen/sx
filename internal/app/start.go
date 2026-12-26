@@ -14,6 +14,11 @@ import (
 
 // Start launches ssh in the background on a pty of the given size.
 func (s *Session) Start(rows, cols int) error {
+	return s.StartContext(context.Background(), rows, cols)
+}
+
+// StartContext is Start with cancellable pre-launch SSH configuration probes.
+func (s *Session) StartContext(ctx context.Context, rows, cols int) error {
 	s.events = make(chan Event, 64)
 	s.stop = make(chan struct{})
 	s.exited = make(chan struct{})
@@ -24,7 +29,7 @@ func (s *Session) Start(rows, cols int) error {
 		return s.startLocal(rows, cols)
 	}
 
-	base, removeConfig, err := s.connectionConfig(context.Background())
+	base, removeConfig, err := s.connectionConfig(ctx)
 	if err != nil {
 		return err
 	}
@@ -33,7 +38,7 @@ func (s *Session) Start(rows, cols int) error {
 			removeConfig()
 		}
 	}()
-	args, logPath, err := s.sshArgs(base)
+	args, logPath, err := s.sshArgs(ctx, base)
 	if err != nil {
 		return err
 	}
@@ -60,9 +65,12 @@ func (s *Session) Start(rows, cols int) error {
 // sshArgs builds the arguments of ssh, creates its log file and sets how the
 // login is observed. It must run before launchSSH, whose log watcher reads
 // s.immediate from another goroutine.
-func (s *Session) sshArgs(base []string) (args []string, logPath string, err error) {
+func (s *Session) sshArgs(ctx context.Context, base []string) (args []string, logPath string, err error) {
 	dest := append(append([]string{}, s.opts...), "--", s.dest())
-	args, info, ok := connectionArgs(context.Background(), base, dest)
+	args, info, ok := connectionArgs(ctx, base, dest)
+	if err := ctx.Err(); err != nil {
+		return nil, "", err
+	}
 	if s.watch {
 		if logPath, err = newLogFile(); err != nil {
 			return nil, "", err

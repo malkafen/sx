@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/charmbracelet/bubbles/textinput"
@@ -28,6 +29,9 @@ type connTickMsg struct{ c *connecting }
 var spinner = []string{"⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"}
 
 type connecting struct {
+	ctx     context.Context
+	stop    context.CancelFunc
+	probe   sync.Mutex
 	s       *app.Session // nil while the vault is being opened
 	label   string
 	since   time.Time
@@ -65,6 +69,9 @@ func (c *connecting) update(m *model, msg tea.Msg) tea.Cmd {
 
 func (c *connecting) abort() {
 	c.aborted = true
+	if c.stop != nil {
+		c.stop()
+	}
 	if c.s != nil {
 		c.s.Cancel()
 	}
@@ -105,6 +112,11 @@ func (m *model) connect(r app.Request) tea.Cmd {
 		return m.connEnded(&connecting{})
 	}
 	c := &connecting{label: s.Label(), since: time.Now(), of: m.batchLabel(), asked: map[string]bool{}}
+	parent := m.probes
+	if parent == nil {
+		parent = context.Background()
+	}
+	c.ctx, c.stop = context.WithCancel(parent)
 	m.conn = c
 	if !s.NeedsVault() {
 		return m.startConn(c, s)
@@ -113,11 +125,13 @@ func (m *model) connect(r app.Request) tea.Cmd {
 		m.ov = c
 	}
 	return tea.Batch(c.tick(), m.askMaster("connect "+s.Label(), func(master string) error {
-		pw, err := s.Passwords(context.Background(), master)
+		pw, err := s.Passwords(parent, master)
 		if err != nil {
 			return err
 		}
-		return s.UsePasswords(pw)
+		c.probe.Lock()
+		defer c.probe.Unlock()
+		return s.UsePasswordsContext(c.ctx, pw)
 	}, func(m *model, err error) tea.Cmd {
 		if errors.Is(err, errCancelled) {
 			c.aborted = true // esc at the master password stops a batch too
@@ -143,7 +157,7 @@ func (m *model) connect(r app.Request) tea.Cmd {
 func (m *model) startConn(c *connecting, s *app.Session) tea.Cmd {
 	m.ov = c
 	w, h := m.sessionSize()
-	if err := s.Start(h, w); err != nil {
+	if err := s.StartContext(c.ctx, h, w); err != nil {
 		m.endConn(c)
 		m.failed(c.label + ": ssh: " + err.Error())
 		m.restoreFilter()
@@ -155,6 +169,9 @@ func (m *model) startConn(c *connecting, s *app.Session) tea.Cmd {
 }
 
 func (m *model) endConn(c *connecting) {
+	if c.stop != nil {
+		c.stop()
+	}
 	if m.conn == c {
 		m.conn = nil
 		m.ov = nil
