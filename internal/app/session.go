@@ -33,6 +33,7 @@ type Session struct {
 	NoTTY        bool   // Run: ssh -T, which wins over RequestTTY in ssh_config
 	addr         *adhoc
 	chain        []*config.Host
+	aliases      []string
 	literal      []string // hosts ssh gets as addresses, not aliases
 	base         []string
 	opts         []string

@@ -73,21 +73,87 @@ func replaceInclude(line, path string) (out string, ok bool) {
 	return "Include " + joinArgs(args, `"`, false), true
 }
 
-// HasInclude reports whether ~/.ssh/config includes sx's file.
-func HasInclude() bool {
+// HasInclude reports whether ~/.ssh/config includes sx's file for every
+// requested alias. Without aliases it checks for an unconditional include.
+func HasInclude(aliases ...string) bool {
+	return hasInclude(false, aliases...)
+}
+
+// HasAnyInclude also counts an Include limited to a Host or Match block.
+func HasAnyInclude() bool { return hasInclude(true) }
+
+func hasInclude(conditional bool, aliases ...string) bool {
 	b, err := os.ReadFile(paths.UserSSHConfig())
 	if err != nil {
 		return false
 	}
+	if len(aliases) == 0 {
+		aliases = []string{""}
+	}
+	missing := make(map[string]bool, len(aliases))
+	for _, alias := range aliases {
+		missing[alias] = true
+	}
+	scope := hostScope{"*"}
 	for _, l := range strings.Split(string(b), "\n") {
-		if isOurInclude(l) {
+		scope = scope.next(l)
+		if !isOurInclude(l) {
+			continue
+		}
+		for alias := range missing {
+			if conditional || scope.matches(alias) {
+				delete(missing, alias)
+			}
+		}
+		if len(missing) == 0 {
 			return true
 		}
 	}
 	return false
 }
 
-const includeComment = "# Added by sx: hosts from all sx tenants. Must stay above Host/Match blocks."
+type hostScope []string
+
+func (scope hostScope) next(line string) hostScope {
+	key, raw := splitKV(strings.TrimSpace(line))
+	switch strings.ToLower(key) {
+	case "host":
+		return configArgs(raw, true)
+	case "match":
+		args := configArgs(raw, true)
+		if len(args) == 1 && strings.EqualFold(args[0], "all") {
+			return hostScope{"*"}
+		}
+		return nil
+	}
+	return scope
+}
+
+func (scope hostScope) matches(alias string) bool {
+	matched := false
+	for _, pat := range scope {
+		pat, exclude := strings.CutPrefix(pat, "!")
+		if alias == "" {
+			if exclude {
+				return false
+			}
+			matched = matched || pat == "*"
+			continue
+		}
+		// OpenSSH supports * and ? only. Neither [ nor a backslash
+		// can occur in an sx alias.
+		if strings.ContainsAny(pat, `[\`) {
+			continue
+		}
+		if ok, _ := filepath.Match(pat, alias); ok {
+			if exclude {
+				return false
+			}
+			matched = true
+		}
+	}
+	return matched
+}
 
 func backupConfig(cfg string, data []byte) (string, error) {
 	base := cfg + ".sx-backup-" + time.Now().Format("20060102-150405")
@@ -127,6 +193,8 @@ func writeBackup(f *os.File, data []byte) error {
 	}
 	return nil
 }
+
+const includeComment = "# Added by sx: hosts from all sx tenants. Must stay above Host/Match blocks."
 
 // AddInclude prepends the Include line, backing up the existing file.
 // Returns the backup path ("" if there was no file).
@@ -180,10 +248,20 @@ func RemoveInclude() error {
 	if st, err := os.Stat(cfg); err == nil {
 		perm = st.Mode().Perm() &^ 0o077
 	}
+	out := withoutIncludes(strings.Split(string(old), "\n"))
+	return replaceConfig(cfg, []byte(strings.Join(out, "\n")), perm)
+}
+
+func withoutIncludes(lines []string) []string {
 	var out []string
-	lines := strings.Split(string(old), "\n")
+	scope := hostScope{"*"}
 	for i := 0; i < len(lines); i++ {
 		l := lines[i]
+		scope = scope.next(l)
+		if !scope.matches("") {
+			out = append(out, l)
+			continue
+		}
 		if strings.TrimRight(l, " \t\r") == includeComment && i+1 < len(lines) && isOurInclude(lines[i+1]) {
 			continue
 		}
@@ -199,5 +277,5 @@ func RemoveInclude() error {
 		}
 		out = append(out, l)
 	}
-	return replaceConfig(cfg, []byte(strings.Join(out, "\n")), perm)
+	return out
 }

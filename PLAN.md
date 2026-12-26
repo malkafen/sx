@@ -496,6 +496,9 @@ for saved routes. The TUI saves new addresses on login. Non-TUI commands never a
   effective hops in the session chain for preview and password lookup. Only
   the first hop inherits its own gateways. Pass the explicit list to OpenSSH
   with saved names replaced by aliases. Only the selected tenant supplies passwords.
+- Check direct includes against the qualified aliases used by each route or
+  shared snapshot. Evaluate `Host` patterns locally and only accept `Match all`
+  among match blocks. Use the generated config if coverage is incomplete.
 - A literal destination or `-J` address equal to a short alias gets `-F` with the same
   configuration minus that alias (`sshconfig.ExplicitConfig`), so the route matches the
   preview. The files are private to the session and removed when ssh exits. Includes of

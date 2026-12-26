@@ -50,7 +50,7 @@ func Preview(r Request, sel Selection, script bool) ([]Route, error) {
 	sessions := make([]*Session, 0, len(names))
 	for _, name := range names {
 		r.Target = name
-		s, err := prepare(r, f, func() ([]string, error) { return nil, nil })
+		s, err := prepare(r, f, nil)
 		if err != nil {
 			if sel.Active() {
 				err = fmt.Errorf("%s: %w", name, err)

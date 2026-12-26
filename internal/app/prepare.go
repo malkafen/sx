@@ -2,7 +2,6 @@ package app
 
 import (
 	"fmt"
-	"slices"
 	"strings"
 
 	"github.com/malkafen/sx/internal/config"
@@ -36,15 +35,18 @@ func PrepareGroup(t, preset string, sel Selection, command []string) (jobs []Pre
 	if err != nil {
 		return nil, nil, err
 	}
-	baseArgs := func() ([]string, error) { return nil, nil }
+	var aliases []string
 	args := append([]string{"--"}, command...)
 	jobs = make([]Prepared, 0, len(names))
 	for _, name := range names {
-		s, err := prepare(Request{Tenant: t, Target: name, Preset: preset, Args: args}, f, baseArgs)
+		s, err := prepare(Request{Tenant: t, Target: name, Preset: preset, Args: args}, f, nil)
+		if s != nil {
+			aliases = append(aliases, s.aliases...)
+		}
 		jobs = append(jobs, Prepared{Host: name, Session: s, Err: err})
 	}
 	snapshot = func() (func(), error) {
-		path, remove, err := sshconfig.Snapshot(t, f)
+		path, remove, err := sshconfig.Snapshot(t, f, aliases...)
 		if err != nil {
 			return nil, err
 		}
@@ -58,7 +60,7 @@ func PrepareGroup(t, preset string, sel Selection, command []string) (jobs []Pre
 	return jobs, snapshot, nil
 }
 
-func prepare(r Request, f *config.HostsFile, baseArgs func() ([]string, error)) (*Session, error) {
+func prepare(r Request, f *config.HostsFile, baseArgs func(...string) ([]string, error)) (*Session, error) {
 	if r.Target == "" {
 		return nil, fmt.Errorf("nothing to connect to")
 	}
@@ -102,7 +104,7 @@ func (s *Session) prepareSaved(f *config.HostsFile, saved *config.Host, preset c
 	if err != nil {
 		return config.Preset{}, "", err
 	}
-	s.literal = flags.literal
+	s.literal, s.aliases = flags.literal, flags.aliases
 	extra := flags.missing(preset)
 	base := f.ResolveHost(*saved)
 	h := flags.rawHost().Settings().Apply(extra.Apply(base))
@@ -143,7 +145,7 @@ func (s *Session) prepareAddress(f *config.HostsFile, preset config.Preset, opts
 		s.chain = []*config.Host{c}
 		return config.Preset{}, c.Jump, nil
 	}
-	s.addr = a
+	s.addr, s.aliases = a, a.aliases
 	s.chain, s.literal = a.jumps, append(a.literal, a.host)
 	h := f.ResolveHost(a.rawHost())
 	return a.missing(h.Settings()), h.Jump, nil
@@ -154,22 +156,26 @@ func (a *adhoc) shouldBypassGateway(f *config.HostsFile, preset config.Preset) b
 	return gw != nil && strings.EqualFold(gw.Host, a.host) && a.jump == "" && a.foreignJmp == "" && preset.Jump == ""
 }
 
-func (s *Session) prepareChain(f *config.HostsFile, jump string, baseArgs func() ([]string, error)) error {
+func (s *Session) prepareChain(f *config.HostsFile, jump string, baseArgs func(...string) ([]string, error)) error {
 	if jump != "" {
 		chain, err := f.Chain(jump)
 		if err != nil {
 			return err
 		}
 		for _, hop := range chain {
+			s.aliases = append(s.aliases, config.Alias(s.req.Tenant, hop.Name))
 			if hop.Name == s.Host {
 				return fmt.Errorf("host %s: jump loop via %s", s.Host, jump)
 			}
 		}
 		s.chain = append(s.chain, chain...)
 	}
-	if slices.ContainsFunc(s.chain, func(h *config.Host) bool { return h.Name != "" }) {
+	if s.Host != "" {
+		s.aliases = append(s.aliases, s.dest())
+	}
+	if baseArgs != nil && len(s.aliases) > 0 {
 		var err error
-		s.base, err = baseArgs()
+		s.base, err = baseArgs(s.aliases...)
 		return err
 	}
 	return nil

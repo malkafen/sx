@@ -140,6 +140,9 @@ func checkInclude() Check {
 	if HasInclude() {
 		return Check{"include", true, "~/.ssh/config includes " + paths.Tilde(paths.GeneratedSSHConfig())}
 	}
+	if sshconfig.HasAnyInclude() {
+		return Check{"include", false, "conditional sx Include, sx uses ssh -F for uncovered aliases"}
+	}
 	return Check{"include", false, "~/.ssh/config does not include sx hosts (ctrl+x); sx uses ssh -F"}
 }
 

@@ -27,7 +27,7 @@ func PrepareCopy(t, preset, host string) (*CopySession, error) {
 		return nil, err
 	}
 	r := Request{Tenant: t, Preset: preset, Target: host, SavedOnly: true}
-	s, err := prepare(r, f, func() ([]string, error) { return nil, nil })
+	s, err := prepare(r, f, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -42,7 +42,7 @@ func (s *CopySession) Copy(ctx context.Context, args []string, pw map[string]str
 	if ctx.Err() == context.Canceled {
 		return 1, runner.ErrNotRun
 	}
-	path, remove, err := sshconfig.Snapshot(s.req.Tenant, s.hosts)
+	path, remove, err := sshconfig.Snapshot(s.req.Tenant, s.hosts, s.aliases...)
 	if err != nil {
 		return 1, err
 	}

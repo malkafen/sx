@@ -51,6 +51,14 @@ A preset named `vpn` can be used with both `sx --preset vpn web1` and
 sx resolves relative `Include` paths in `~/.ssh/config` from `~/.ssh`,
 so it also recognises `Include ../.config/sx/ssh_config`.
 
+Put the include above any `Host` or `Match` blocks so it works for all aliases.
+For saved hosts, sx also checks `Host` patterns and exclusions against the target
+and jump aliases. For example, `Host lab.*` covers both `lab.web` and `lab.gate`.
+Only `Match all` counts as unconditional. If an alias is missing, sx uses
+`ssh -F` with the generated file, skipping other user and system settings.
+A group shares one configuration, so the check covers every selected route.
+Removing a global include leaves conditional includes in place.
+
 The Ctrl+X tools menu has a separate action to include the generated
 `~/.config/sx/ssh_config` in your OpenSSH config. If `XDG_CONFIG_HOME` contains
 spaces, sx quotes the path. It backs up the existing config before editing it.

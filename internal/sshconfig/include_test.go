@@ -302,6 +302,59 @@ func TestIncludeParentAfterSymlink(t *testing.T) {
 	}
 }
 
+func TestIncludeScope(t *testing.T) {
+	testHome(t)
+	for _, tc := range []struct {
+		block  string
+		active bool
+	}{
+		{"Host web", false}, {"  mATch host web", false}, {"Host=* !skip", false},
+		{"Host * # defaults", true}, {"Match host db\nMATCH all", true},
+		{"Host web *", true}, {"Host * web !db", false},
+		{"Match all\nHost web", false}, {"# Host web", true},
+	} {
+		path := paths.UserSSHConfig()
+		original := tc.block + "\n  " + IncludeLine() + "\n"
+		writeFile(t, path, original)
+		if got := HasInclude(); got != tc.active {
+			t.Errorf("HasInclude after %q = %t", tc.block, got)
+		}
+		if !tc.active {
+			if _, err := AddInclude(); err != nil {
+				t.Fatal(err)
+			}
+			if !HasInclude() {
+				t.Fatal("missing global Include")
+			}
+			if err := RemoveInclude(); err != nil {
+				t.Fatal(err)
+			}
+			checkFile(t, path, original)
+		}
+	}
+}
+
+func TestIncludeForAlias(t *testing.T) {
+	testHome(t)
+	for _, tc := range []struct {
+		block  string
+		active bool
+	}{
+		{"Host=lab.* !lab.gate", true},
+		{"Host !lab.web *", false},
+		{"Host !lab.gate", false},
+		{"Host lab.[w]eb", false},
+		{"Match all", true},
+		{"Match host lab.web", false},
+		{"Match exec \"true\"", false},
+	} {
+		writeFile(t, paths.UserSSHConfig(), tc.block+"\n  "+IncludeLine()+"\n")
+		if got := HasInclude("lab.web"); got != tc.active {
+			t.Errorf("HasInclude after %q = %t", tc.block, got)
+		}
+	}
+}
+
 func TestRelativeIncludeFromSymlinkedSSHDir(t *testing.T) {
 	testHome(t)
 	dir := filepath.Join(paths.Home(), "dotfiles", "ssh")

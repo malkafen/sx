@@ -64,13 +64,13 @@ func ArgOption(a string) int {
 
 // BaseArgs selects the config: ~/.ssh/config if it includes sx's file,
 // otherwise the generated file directly via -F.
-func BaseArgs() ([]string, error) {
+func BaseArgs(aliases ...string) ([]string, error) {
 	if err := sshconfig.Sync(); err != nil {
 		if !errors.Is(err, sshconfig.ErrBrokenTenants) {
 			return nil, err
 		}
 	}
-	if sshconfig.HasInclude() {
+	if sshconfig.HasInclude(aliases...) {
 		return nil, nil
 	}
 	return []string{"-F", paths.GeneratedSSHConfig()}, nil
@@ -80,10 +80,14 @@ func BaseArgs() ([]string, error) {
 // short alias in the configuration base selects. Call remove after ssh exits:
 // its ProxyJump child reads the configuration too.
 func ExplicitArgs(base, addresses []string) (args []string, remove func(), err error) {
-	if len(addresses) == 0 || len(base) == 0 && !sshconfig.HasInclude() {
+	if len(addresses) == 0 {
 		return base, func() {}, nil
 	}
-	path, remove, err := sshconfig.ExplicitConfig(addresses)
+	makeConfig := sshconfig.ExplicitConfig
+	if len(base) == 0 {
+		makeConfig = sshconfig.ExplicitUserConfig
+	}
+	path, remove, err := makeConfig(addresses)
 	if err != nil || path == "" {
 		return base, func() {}, err
 	}

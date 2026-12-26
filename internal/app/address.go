@@ -21,6 +21,7 @@ type adhoc struct {
 	jump       string         // tenant host name
 	foreignJmp string         // raw -J value that is not a tenant host
 	jumps      []*config.Host // resolved foreignJmp, nearest to the target first
+	aliases    []string       // qualified names used in the jump chain
 	literal    []string       // hosts of foreignJmp that ssh gets as addresses
 }
 
@@ -172,10 +173,12 @@ func (a *adhoc) appendHopChain(hosts *config.HostsFile, t, tenant string, h *con
 		}
 		chain = append(chain, inherited...)
 	}
-	if tenant != t {
+	for _, hop := range chain {
+		alias := config.Alias(tenant, hop.Name)
+		a.aliases = append(a.aliases, alias)
 		// Vault lookups use names in the selected tenant only.
-		for _, hop := range chain {
-			hop.Name = config.Alias(tenant, hop.Name)
+		if tenant != t {
+			hop.Name = alias
 			hop.Auth = "key"
 		}
 	}
