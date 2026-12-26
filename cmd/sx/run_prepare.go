@@ -1,0 +1,132 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"slices"
+
+	"github.com/malkafen/sx/internal/app"
+	"github.com/malkafen/sx/internal/config"
+	"github.com/malkafen/sx/internal/sshconfig"
+)
+
+// A redirected stdin can block until the process exits. On cancellation
+// resolve the targets without a script so each gets its normal not_run result.
+func readScript(ctx context.Context, stdin io.Reader) ([]byte, error) {
+	const limit = 8 << 20
+	var input []byte
+	var err error
+	done := make(chan struct{})
+	go func() {
+		input, err = io.ReadAll(io.LimitReader(stdin, limit+1))
+		close(done)
+	}()
+	select {
+	case <-ctx.Done():
+		return nil, nil
+	case <-done:
+		if err != nil {
+			return nil, fmt.Errorf("read script: %w", err)
+		}
+		if len(input) == 0 || len(input) > limit {
+			return nil, errors.New("script must be 1 byte to 8 MiB")
+		}
+		return input, nil
+	}
+}
+
+type tenantOptions struct {
+	createGlobal bool
+	syncMissing  bool
+}
+
+func commandTenant(flagT string, opts tenantOptions, diag runDiagnostics) (string, int) {
+	t, warning := config.RecordedTenant()
+	if flagT != "" {
+		if err := config.ValidateTenant(flagT); err != nil {
+			fmt.Fprintln(diag, "sx:", err)
+			return "", exitUsage
+		}
+		t = flagT
+	} else if t == "" {
+		return "", diag.fail("tenant_error", fmt.Errorf("%w, use -t", warning))
+	}
+	var err error
+	if t != config.DefaultTenant || opts.createGlobal {
+		err = config.EnsureTenant(t)
+	}
+	if warning != nil && (flagT != "" || err == nil) {
+		fmt.Fprintln(diag, "sx:", warning)
+	}
+	if err != nil {
+		if opts.syncMissing && errors.Is(err, config.ErrNotFound) {
+			_ = sshconfig.SyncWithout(t)
+		}
+		if flagT == "" {
+			err = fmt.Errorf("%w, use -t", err)
+		}
+		return "", diag.fail("tenant_error", err)
+	}
+	return t, 0
+}
+
+type runPlan struct {
+	jobs      []app.Prepared
+	passwords map[string]string
+	snapshot  func() (func(), error)
+}
+
+// runJobs prepares the sessions: the selected hosts, else the target
+// in rest[0] with its ssh options, and checks the policy for all of them. A
+// script runs without a pty.
+func runJobs(ctx context.Context, t, preset string, sel app.Selection, rest, command []string, script bool, diag runDiagnostics) (*runPlan, int) {
+	fail := func(err error) (*runPlan, int) {
+		return nil, diag.fail("prepare_failed", err)
+	}
+	plan := &runPlan{}
+	if !sel.Active() {
+		s, err := app.Prepare(commandRequest(t, preset, rest[0], rest[1:]))
+		if err != nil {
+			return fail(err)
+		}
+		plan.jobs = []app.Prepared{{Host: s.Label(), Session: s}}
+	} else {
+		var err error
+		plan.jobs, plan.snapshot, err = app.PrepareGroup(t, preset, sel, command)
+		if err != nil {
+			return fail(err)
+		}
+	}
+	var need []string
+	sessions := make([]*app.Session, 0, len(plan.jobs))
+	for _, j := range plan.jobs {
+		if j.Err != nil {
+			return fail(fmt.Errorf("%s: %w", j.Host, j.Err))
+		}
+		if j.Session != nil {
+			j.Session.NoTTY = script
+		}
+		sessions = append(sessions, j.Session)
+		if j.Session.NeedsVault() {
+			need = append(need, j.Session.PasswordHosts()...)
+		}
+	}
+	if err := app.CheckRun(sessions, script); err != nil {
+		return fail(err)
+	}
+	if len(need) > 0 && ctx.Err() == nil {
+		slices.Sort(need)
+		interactive := stdinTerminal()
+		pw, err := vaultPasswords(ctx, t, slices.Compact(need), interactive)
+		if err != nil && ctx.Err() == nil {
+			if masterEnv == "" && !interactive {
+				return nil, diag.fail("vault_locked", err)
+			}
+			return nil, diag.fail("vault_error", err)
+		}
+		plan.passwords = pw
+	}
+	return plan, 0
+}
