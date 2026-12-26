@@ -10,7 +10,7 @@ import (
 	"strings"
 )
 
-func writeDiff(w io.Writer, results []runResult, asJSON bool) error {
+func groupDiffResults(results []runResult) []runResult {
 	// Hash both complete byte streams before -M discards any output.
 	type key struct {
 		stdout, stderr      [sha256.Size]byte
@@ -34,6 +34,11 @@ func writeDiff(w io.Writer, results []runResult, asJSON bool) error {
 		r.outData, r.errData = nil, nil
 	}
 	slices.SortStableFunc(groups, func(a, b runResult) int { return cmp.Compare(len(b.hosts), len(a.hosts)) })
+	return groups
+}
+
+func writeDiff(w, stderr io.Writer, results []runResult, asJSON bool) error {
+	groups := groupDiffResults(results)
 	if asJSON {
 		return writeJSONResults(w, groups)
 	}
@@ -54,7 +59,13 @@ func writeDiff(w io.Writer, results []runResult, asJSON bool) error {
 		writeStream(out, "stdout", r.outData)
 		writeStream(out, "stderr", r.errData)
 	}
-	return out.Flush()
+	if err := out.Flush(); err != nil {
+		for _, r := range groups {
+			writeStream(stderr, strings.Join(r.hosts, ", ")+" stderr", r.errData)
+		}
+		return err
+	}
+	return nil
 }
 
 func writeStream(w io.Writer, name string, c *outputChunks) {

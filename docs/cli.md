@@ -244,7 +244,9 @@ For a group literally named `--dry-run`, use
   A policy denial exits 3. Other failures before launch exit 2.
 - If `sx run` or `sx target -- command` cannot write output, for example on a full disk,
   sx keeps draining ssh output so the commands can finish. This includes the last
-  bytes buffered by `-M`. sx reports the write error once on stderr if possible and
+  bytes buffered by `-M`. If writing stdout fails, compact text output still
+  forwards remote stderr, and a text `--diff` reports each group’s stderr on stderr.
+  sx reports the write error once on stderr if possible and
   exits 1 even if a command failed or timed out. Host results keep their own status.
 - When the reader of a pipe goes away, as in `sx run … | head -1`, the next write to it stops the
   run: ssh gets SIGTERM, then SIGKILL 2 seconds later, no further hosts start, and sx prints

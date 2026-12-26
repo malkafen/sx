@@ -3,6 +3,7 @@ package main
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -93,11 +94,9 @@ func writeCaptured(stdout, stderr io.Writer, r *runResult, reportCut bool) error
 		}
 		return buf.Flush()
 	}
-	if err := write(stdout, r.outData); err != nil {
-		return err
-	}
+	outErr := write(stdout, r.outData)
 	if err := write(stderr, r.errData); err != nil {
-		return err
+		return cmp.Or(outErr, err)
 	}
 	if reportCut && r.Truncated {
 		sep := ""
@@ -105,14 +104,14 @@ func writeCaptured(stdout, stderr io.Writer, r *runResult, reportCut bool) error
 			sep = "\n"
 		}
 		if _, err := fmt.Fprintf(stderr, "%s%ssx: output truncated\n", sep, prefix); err != nil {
-			return err
+			return cmp.Or(outErr, err)
 		}
 	}
 	if r.Error != "" {
 		_, err := fmt.Fprintf(stderr, "%ssx: %s\n", prefix, r.Error)
-		return err
+		return cmp.Or(outErr, err)
 	}
-	return nil
+	return outErr
 }
 
 func endsWithNewline(c *outputChunks, fallback string) bool {

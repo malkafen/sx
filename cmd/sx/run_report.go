@@ -21,7 +21,7 @@ func (o *runOptions) runPrepared(ctx context.Context, jobs []app.Prepared, input
 		emit = o.emitter(stdout, stderr, &emitErr)
 	}
 	results := o.runAll(ctx, jobs, input, stdin, capture, emit, stdout, stderr)
-	emitErr = o.writeResults(stdout, results, emitErr)
+	emitErr = o.writeResults(stdout, stderr, results, emitErr)
 	pipeErr := closedPipe(ctx)
 	interrupted := ctx.Err() != nil && pipeErr == nil
 	emitErr = finishWrites(stderr, results, capture, emitErr)
@@ -33,8 +33,8 @@ func (o *runOptions) emitter(stdout, stderr io.Writer, emitErr *error) func(*run
 	return func(r *runResult) {
 		mu.Lock()
 		defer mu.Unlock()
-		if *emitErr == nil && !o.ndjson {
-			*emitErr = writeCaptured(stdout, stderr, r, o.mode.tail == 0)
+		if !o.ndjson && (*emitErr == nil || r.ErrorKind != errKindNotRun) {
+			*emitErr = cmp.Or(*emitErr, writeCaptured(stdout, stderr, r, o.mode.tail == 0))
 		} else if *emitErr == nil {
 			*emitErr = writeJSONResult(stdout, r, false)
 			if *emitErr == nil {
@@ -45,7 +45,7 @@ func (o *runOptions) emitter(stdout, stderr io.Writer, emitErr *error) func(*run
 	}
 }
 
-func (o *runOptions) writeResults(stdout io.Writer, results []runResult, emitErr error) error {
+func (o *runOptions) writeResults(stdout, stderr io.Writer, results []runResult, emitErr error) error {
 	shown := results
 	if o.mode.onlyFailed && (o.asJSON || o.diff) {
 		shown = slices.DeleteFunc(slices.Clone(results), func(r runResult) bool { return r.Exit == 0 })
@@ -54,7 +54,7 @@ func (o *runOptions) writeResults(stdout io.Writer, results []runResult, emitErr
 		return writeSummary(stdout, results, o.asJSON)
 	}
 	if o.diff {
-		return writeDiff(stdout, shown, o.asJSON)
+		return writeDiff(stdout, stderr, shown, o.asJSON)
 	}
 	if o.asJSON {
 		return writeJSONResults(stdout, shown)

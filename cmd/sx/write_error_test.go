@@ -154,3 +154,38 @@ dd if=/dev/zero bs=65536 count=64 >&2 2>/dev/null && echo finished
 		t.Fatalf("exit %d, stdout %q", code, stdout.String())
 	}
 }
+
+func TestCapturedStderrAfterStdoutError(t *testing.T) {
+	snapshotSetup(t, `#!/bin/sh
+for arg in "$@"; do [ "$arg" = -G ] && exit 0; done
+echo problem >&2
+echo data
+exit 3
+`)
+	saveRoute(t, "192.0.2.1", "192.0.2.12")
+	for _, args := range []string{"--tail 5 web1", "--only-failed web1", "--tail 1 -g web -P 1", "--diff --hosts web1"} {
+		var stderr bytes.Buffer
+		code := run(strings.Fields("run -t lab "+args+" -- x"), failingOutput{}, &stderr)
+		got := stderr.String()
+		if code != 1 || strings.Count(got, "sx: write failed\n") != 1 || !strings.Contains(got, "problem\n") || strings.Contains(args, "-g") && !strings.Contains(got, "web2 | problem\n") {
+			t.Errorf("%s: exit %d, stderr %q", args, code, got)
+		}
+	}
+}
+
+func TestDiffStderrAfterStdoutError(t *testing.T) {
+	snapshotSetup(t, `#!/bin/sh
+for arg in "$@"; do [ "$arg" = -G ] && exit 0; done
+case "$*" in
+  *lab.web2*) echo second >&2 ;;
+  *) echo first >&2 ;;
+esac
+`)
+	saveRoute(t, "192.0.2.1", "192.0.2.12")
+	var stderr bytes.Buffer
+	code := run(strings.Fields("run -t lab --diff -g web -- x"), failingOutput{}, &stderr)
+	want := "  web1 stderr: first\n  web2 stderr: second\nsx: write failed\n"
+	if code != 1 || stderr.String() != want {
+		t.Fatalf("exit %d, stderr %q", code, stderr.String())
+	}
+}
