@@ -48,6 +48,12 @@ Commented examples: [config.example.yaml](config.example.yaml) (every key with
 its default) and [hosts.example.yaml](hosts.example.yaml).
 
 In `hosts.yaml`, use integers for `version` and for `port` in hosts, defaults and presets.
+For single-argument options such as `CertificateFile: "#key"` and
+`ControlPath: "/tmp/O'Brien"`, sx quotes a leading `#` or an unmatched apostrophe.
+In a word without spaces, balanced single quotes keep their OpenSSH meaning,
+as in `CertificateFile: "~/.ssh/'#key'"`. The SSH importer escapes literal
+apostrophes and backslashes in single arguments. List and forwarding options
+have separate rules below.
 
 Under a host's `options`, set `LocalForward: "8080 127.0.0.1:80"` to forward local
 port 8080 to port 80 on the remote loopback interface. sx passes the listener and
@@ -56,7 +62,11 @@ both arguments inside the YAML string, as in `LocalForward: "'/tmp/my socket' '1
 The SSH importer preserves these argument boundaries.
 Use `RemoteForward: "8080 127.0.0.1:80"` to forward remote port 8080 to port 80
 on the local loopback interface. With only a listener, `RemoteForward: "8080"`
-opens a SOCKS proxy on the remote host.
+opens a SOCKS proxy on the remote host. In `LocalForward` and `RemoteForward`,
+a single quote at the start of a path or path component can group words,
+as in `RemoteForward: "'/tmp/my dir'/fwd.sock"`. Apostrophes in the middle
+of the two names in `"/tmp/O'Brien.in /tmp/O'Brien.out"` stay literal.
+An unquoted destination may include spaces.
 
 Separate arguments with spaces in `IPQoS`, `AddKeysToAgent`, `SendEnv` and `SetEnv`.
 For example, `IPQoS: "af21 cs1"` sets the interactive and bulk traffic classes.

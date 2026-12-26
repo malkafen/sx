@@ -131,17 +131,22 @@ func (im *Imported) setOption(key, val string, args []string) {
 	if h.Options == nil {
 		h.Options = map[string]string{}
 	}
-	if _, set := h.Options[c]; !set { // first value wins, like ssh
-		if argumentList(c) {
-			// An unquoted list of relative paths looks like one path with spaces in YAML.
-			quoteAll := c == "UserKnownHostsFile" && len(args) > 1 && !rootedPaths(args)
-			h.Options[c] = joinArgs(args, "'", quoteAll)
-		} else if (c == "LocalForward" || c == "RemoteForward") && joinArgs(args, "'", false) != val {
-			h.Options[c] = joinArgs(args, "'", true)
-		} else {
-			h.Options[c] = val
-		}
+	if _, set := h.Options[c]; set {
+		return
 	}
+	if argumentList(c) {
+		// An unquoted list of relative paths looks like one path with spaces in YAML.
+		quoteAll := c == "UserKnownHostsFile" && len(args) > 1 && !rootedPaths(args)
+		val = joinArgs(args, "'", quoteAll)
+	} else if c == "LocalForward" || c == "RemoteForward" {
+		if joinArgs(args, "'", false) != val {
+			val = joinArgs(args, "'", true)
+		}
+	} else {
+		val = strings.ReplaceAll(val, `\`, `\\`)
+		val = strings.ReplaceAll(val, `'`, `\'`)
+	}
+	h.Options[c] = val
 }
 
 // maxLine is the longest ssh_config line Parse reads.

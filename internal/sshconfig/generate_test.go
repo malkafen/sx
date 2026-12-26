@@ -140,6 +140,74 @@ Host ops.web
   UserKnownHostsFile one "two words"
 `
 
+func TestQuoteSingleOptions(t *testing.T) {
+	for _, tc := range []struct{ key, value string }{
+		{"CertificateFile", "#key"},
+		{"ControlPath", "/tmp/O'Brien"},
+		{"CertificateFile", `/tmp/my key\`},
+		{"SendEnv", "#prefix"},
+		{"LocalForward", "/tmp/O'Brien /tmp/target"},
+	} {
+		t.Run(tc.key, func(t *testing.T) {
+			h := config.Host{Name: "web", Host: "192.0.2.1", Options: map[string]string{tc.key: tc.value}}
+			generated := Generate(map[string]*config.HostsFile{"lab": {Hosts: []config.Host{h, {Name: "db", Host: "192.0.2.2"}}}})
+			if out := effectiveConfig(t, generated, "lab.db"); !strings.Contains(out, "\nhostname 192.0.2.2\n") {
+				t.Error("other alias no longer resolves")
+			}
+			want := strings.ToLower(tc.key) + " " + tc.value
+			if out := effectiveConfig(t, generated, "lab.web"); !strings.Contains(out, "\n"+want+"\n") {
+				t.Errorf("missing %q after generating\n%s", want, generated)
+			}
+		})
+	}
+}
+
+func TestQuoteOptionCompatibility(t *testing.T) {
+	for _, v := range []string{`/tmp/O\'Brien`, `'O\'Brien'`, `'30'`} {
+		if got := q(v); got != v {
+			t.Errorf("q(%q) = %q", v, got)
+		}
+	}
+	options := map[string]string{
+		"CertificateFile":     "'#key'",
+		"ServerAliveInterval": "'30'",
+		"LocalForward":        "8080 '127.0.0.1:80'",
+		"ControlPath":         `/tmp/a\b`,
+	}
+	h := config.Host{Name: "web", Host: "192.0.2.1", Options: options}
+	generated := Generate(map[string]*config.HostsFile{"lab": {Hosts: []config.Host{h}}})
+	if !strings.Contains(string(generated), `ControlPath /tmp/a\b`) {
+		t.Errorf("unexpected path quoting\n%s", generated)
+	}
+	out := effectiveConfig(t, generated, "lab.web")
+	for _, want := range []string{"certificatefile #key", "serveraliveinterval 30", "localforward 8080 [127.0.0.1]:80", `controlpath /tmp/a\b`} {
+		if !strings.Contains(out, "\n"+want+"\n") {
+			t.Errorf("missing %q after generating\n%s", want, generated)
+		}
+	}
+}
+
+func TestQuoteExistingEscapes(t *testing.T) {
+	for _, tc := range []struct{ key, value, want string }{
+		{"CertificateFile", "~/.ssh/'#key'", "~/.ssh/#key"},
+		{"CertificateFile", "/tmp/'a'\\'b", "/tmp/a'b"},
+		{"ControlPath", "/tmp/O\\'Brien key", "/tmp/O'Brien key"},
+		{"ControlPath", "/tmp/a\\\\b key", "/tmp/a\\b key"},
+		{"ControlPath", "/tmp/a\\\\b key\\", "/tmp/a\\b key\\"},
+		{"ControlPath", "/tmp/a key\\\\", "/tmp/a key\\"},
+	} {
+		t.Run(tc.key, func(t *testing.T) {
+			h := config.Host{Name: "web", Host: "192.0.2.1", Options: map[string]string{tc.key: tc.value}}
+			generated := Generate(map[string]*config.HostsFile{"lab": {Hosts: []config.Host{h}}})
+			out := effectiveConfig(t, generated, "lab.web")
+			want := strings.ToLower(tc.key) + " " + tc.want
+			if !strings.Contains(out, "\n"+want+"\n") {
+				t.Errorf("missing %q after generating\n%s", want, generated)
+			}
+		})
+	}
+}
+
 func TestUnclosedOptionQuote(t *testing.T) {
 	if got := optionValue("SetEnv", "LABEL='tis\\' MODE=test"); got != "\"LABEL='tis'\" MODE=test" {
 		t.Errorf("escaped apostrophe closed a quote: %q", got)
@@ -162,6 +230,32 @@ func TestUnclosedOptionQuote(t *testing.T) {
 		if !strings.Contains(out, "\n"+want+"\n") {
 			t.Errorf("missing %q after generating\n%s", want, generated)
 		}
+	}
+}
+
+func TestQuotedForwardListener(t *testing.T) {
+	for _, tc := range []struct{ key, value, want string }{
+		{"RemoteForward", "'/tmp/my sock'", "/tmp/my sock [socks]:0"},
+		{"RemoteForward", "/tmp/'my sock'", "/tmp/my sock [socks]:0"},
+		{"RemoteForward", "'/tmp/my dir'/fwd.sock", "/tmp/my dir/fwd.sock [socks]:0"},
+		{"RemoteForward", "/tmp/'my sock'.in", "/tmp/my sock.in [socks]:0"},
+		{"LocalForward", "/tmp/O'Brien.in /tmp/Users' dir/out", "/tmp/O'Brien.in /tmp/Users' dir/out"},
+		{"LocalForward", "'/tmp/my sock' /tmp/other path", "/tmp/my sock /tmp/other path"},
+		{"LocalForward", "'/tmp/my sock' '/tmp/other path'", "/tmp/my sock /tmp/other path"},
+		{"LocalForward", "8080 '/tmp/other path'", "8080 /tmp/other path"},
+		{"LocalForward", "'/tmp/my sock' /tmp/target", "/tmp/my sock /tmp/target"},
+		{"LocalForward", "8080 /tmp/other path", "8080 /tmp/other path"},
+		{"LocalForward", "/tmp/O'Brien.in /tmp/O'Brien.out", "/tmp/O'Brien.in /tmp/O'Brien.out"},
+		{"RemoteForward", "/tmp/O'Brien.in /tmp/O'Brien.out", "/tmp/O'Brien.in /tmp/O'Brien.out"},
+	} {
+		t.Run(tc.key, func(t *testing.T) {
+			h := config.Host{Name: "web", Host: "192.0.2.1", Options: map[string]string{tc.key: tc.value}}
+			generated := Generate(map[string]*config.HostsFile{"lab": {Hosts: []config.Host{h}}})
+			out := effectiveConfig(t, generated, "lab.web")
+			if !strings.Contains(out, "\n"+strings.ToLower(tc.key)+" "+tc.want+"\n") {
+				t.Errorf("wrong listener or destination in\n%s", generated)
+			}
+		})
 	}
 }
 

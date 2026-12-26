@@ -139,3 +139,36 @@ func TestImportForwardPaths(t *testing.T) {
 		}
 	}
 }
+
+func TestImportLiteralOptionQuotes(t *testing.T) {
+	for _, tc := range []struct{ key, value string }{
+		{"ControlPath", `"/tmp/O'Brien's"`},
+		{"ControlPath", `"/tmp/O'Brien's socket"`},
+		{"ControlPath", `"/tmp/a\\\\b"`},
+		{"CertificateFile", `"#key"`},
+		{"LocalForward", `"/tmp/O'Brien.in" "/tmp/O'Brien.out"`},
+		{"RemoteForward", `"/tmp/O'Brien.in" "/tmp/O'Brien.out"`},
+		{"LocalForward", `8080 "/tmp/O'Brien's.sock"`},
+		{"CertificateFile", `"/tmp/key's\\'name"`},
+	} {
+		t.Run(tc.key, func(t *testing.T) {
+			source := "Host web\n  " + tc.key + " " + tc.value + "\n"
+			imported, warnings := Parse(strings.NewReader(source))
+			if len(imported) != 1 || len(warnings) != 0 || len(imported[0].Warnings) != 0 {
+				t.Fatalf("cannot import %s", source)
+			}
+			h := imported[0].Host
+			if err := h.Validate(); err != nil {
+				t.Fatal(err)
+			}
+			generated := Generate(map[string]*config.HostsFile{"lab": {Hosts: []config.Host{h}}})
+			before := effectiveConfig(t, []byte(source), "web")
+			after := effectiveConfig(t, generated, "lab.web")
+			_, rest, found := strings.Cut(before, "\n"+strings.ToLower(tc.key)+" ")
+			want, _, _ := strings.Cut(rest, "\n")
+			if !found || !strings.Contains(after, "\n"+strings.ToLower(tc.key)+" "+want+"\n") {
+				t.Errorf("lost %q after importing %s\n%s", want, source, generated)
+			}
+		})
+	}
+}
