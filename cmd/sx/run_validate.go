@@ -31,14 +31,15 @@ func (o *runOptions) validateArgs(args []string) string {
 	if o.conflictingDryRun {
 		return "conflicting --dry-run values"
 	}
-	for i := range len(args) - 1 {
-		if args[i] == "--exclude" && args[i+1] == "--" {
+	prefix := args[:len(args)-len(o.rest)]
+	for i := range len(prefix) - 1 {
+		if prefix[i] == "--exclude" && prefix[i+1] == "--" {
 			return "use --exclude=-- for a literal group"
 		}
 	}
 	// flag can consume a standalone --dry-run as another option's value.
 	// Only inspect the parsed prefix, leaving SSH and remote arguments alone.
-	for _, arg := range args[:len(args)-len(o.rest)] {
+	for _, arg := range prefix {
 		name, _, _ := strings.Cut(arg, "=")
 		if name == "--dry-run" || name == "-dry-run" {
 			o.dryRunFlags--

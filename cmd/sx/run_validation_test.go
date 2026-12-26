@@ -128,3 +128,12 @@ func TestSSHTargetOptions(t *testing.T) {
 		}
 	}
 }
+
+func TestRunRemoteExclude(t *testing.T) {
+	for _, args := range []string{"web1 -- echo --exclude -- foo", "--hosts web1 -- echo --exclude -- foo", "web1 -i --exclude -- echo foo"} {
+		var stderr bytes.Buffer
+		if o, code := parseRun(strings.Fields(args), io.Discard, &stderr); code != 0 || o == nil {
+			t.Errorf("%s: exit %d, stderr %q", args, code, stderr.String())
+		}
+	}
+}
