@@ -8,6 +8,7 @@ import (
 	"os/signal"
 	"reflect"
 	"runtime"
+	"strconv"
 	"sync"
 	"sync/atomic"
 	"syscall"
@@ -96,8 +97,8 @@ func (w *pipeWriter) pollWait() (time.Duration, bool) {
 }
 
 func (w *pipeWriter) write(fd int, p []byte) (int, error) {
-	// O_NONBLOCK would change the caller's descriptor too. After POLLOUT
-	// stay within Linux PIPE_BUF or the POSIX minimum elsewhere.
+	// PIPE_BUF keeps pipe writes atomic. On blocking descriptors a larger
+	// write could also stall after POLLOUT even without competing writers.
 	pipeBuf := 512
 	if runtime.GOOS == "linux" {
 		pipeBuf = 4096
@@ -268,8 +269,15 @@ func runContext(stdout, stderr io.Writer) (ctx context.Context, out, errOut io.W
 	sigpipe := make(chan os.Signal, 1)
 	signal.Notify(sigpipe, syscall.SIGPIPE)
 	wait, stopWait := runner.OutputContext(ctx)
+	var opened []*os.File
 	drainStart := sync.OnceValue(time.Now)
 	wrap := func(w io.Writer, st os.FileInfo) *pipeWriter {
+		if runtime.GOOS == "linux" && st.Mode()&os.ModeNamedPipe != 0 {
+			if private := reopenPipe(w.(*os.File), st); private != nil {
+				opened = append(opened, private)
+				w = private
+			}
+		}
 		return &pipeWriter{
 			file: w.(*os.File), tty: st.Mode()&os.ModeCharDevice != 0, socket: st.Mode()&os.ModeSocket != 0,
 			gate: make(chan struct{}, 1), drainStart: drainStart,
@@ -296,10 +304,42 @@ func runContext(stdout, stderr io.Writer) (ctx context.Context, out, errOut io.W
 	}
 	return ctx, out, errOut, func() {
 		stopWait()
+		for _, f := range opened {
+			f.Close()
+		}
 		signal.Stop(sigpipe)
 		cancel(nil)
 		stopSignals()
 	}
+}
+
+// POLLOUT leaves a window for another writer to fill the pipe. Reopening
+// through procfs gives us O_NONBLOCK without changing the caller's flags.
+// Some inherited pipes cannot be reopened, for example after a change of user.
+func reopenPipe(f *os.File, st os.FileInfo) *os.File {
+	rc, err := f.SyscallConn()
+	if err != nil {
+		return nil
+	}
+	var private *os.File
+	_ = rc.Control(func(fd uintptr) {
+		flags, err := unix.FcntlInt(fd, unix.F_GETFL, 0)
+		if err != nil || flags&unix.O_ACCMODE == unix.O_RDONLY {
+			return
+		}
+		name := "/proc/self/fd/" + strconv.Itoa(int(fd))
+		out, err := os.OpenFile(name, flags|unix.O_NONBLOCK, 0)
+		if err != nil {
+			return
+		}
+		info, err := out.Stat()
+		if err != nil || !os.SameFile(info, st) {
+			out.Close()
+			return
+		}
+		private = out
+	})
+	return private
 }
 
 // pipeInfo returns nil unless w is a pipe, socket or terminal.

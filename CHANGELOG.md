@@ -24,6 +24,7 @@ history.
 
 ### Fixed
 
+- Avoid hanging on a shared Linux output pipe when another writer fills it after the readiness check.
 - Keep saved tabs when deleting a tenant named `resurrect`.
 - Preserve hosts saved by another sx during the first start.
 - Reject extra YAML documents in `config.yaml` and `hosts.yaml` so a save cannot discard them.
