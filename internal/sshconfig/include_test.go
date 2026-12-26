@@ -53,6 +53,30 @@ func TestIncludeNewConfig(t *testing.T) {
 	}
 }
 
+func TestIncludeBackupCollision(t *testing.T) {
+	testHome(t)
+	path := paths.UserSSHConfig()
+	writeFile(t, path, "# current\n")
+	now := time.Now()
+	var earlier []string
+	for i := 0; i < 5; i++ {
+		stamp := now.Add(time.Duration(i) * time.Second).Format("20060102-150405")
+		for _, suffix := range []string{"", "-1"} {
+			name := path + ".sx-backup-" + stamp + suffix
+			earlier = append(earlier, name)
+			writeFile(t, name, "# earlier\n")
+		}
+	}
+	backup, err := AddInclude()
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkFile(t, backup, "# current\n")
+	for _, name := range earlier {
+		checkFile(t, name, "# earlier\n")
+	}
+}
+
 func TestIncludeBackup(t *testing.T) {
 	const original = "# local\r\nHost web\r\n  User deploy"
 	for _, tc := range []struct {

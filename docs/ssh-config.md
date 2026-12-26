@@ -50,7 +50,9 @@ A preset named `vpn` can be used with both `sx --preset vpn web1` and
 
 The Ctrl+X tools menu has a separate action to include the generated
 `~/.config/sx/ssh_config` in your OpenSSH config. It backs up the existing
-config before editing it. Removing the include keeps unrelated comment lines,
-including notes beginning with `# Added by sx:`. For a host saved in the `lab` tenant, use
+config before editing it.
+If the timestamped backup already exists, sx adds a numeric suffix to the new backup.
+Removing the include keeps unrelated comment lines, including notes beginning
+with `# Added by sx:`. For a host saved in the `lab` tenant, use
 `ssh lab.web1` after adding the include. Make changes in
 [sx host settings](configuration.md) because sx regenerates the aliases.

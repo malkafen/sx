@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -62,6 +63,45 @@ func HasInclude() bool {
 
 const includeComment = "# Added by sx: hosts from all sx tenants. Must stay above Host/Match blocks."
 
+func backupConfig(cfg string, data []byte) (string, error) {
+	base := cfg + ".sx-backup-" + time.Now().Format("20060102-150405")
+	path := base
+	for i := 1; ; i++ {
+		f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_EXCL, 0o600)
+		if os.IsExist(err) {
+			path = base + "-" + strconv.Itoa(i)
+			continue
+		}
+		if err != nil {
+			return "", err
+		}
+		if err := writeBackup(f, data); err != nil {
+			_ = os.Remove(path)
+			return "", err
+		}
+		return path, nil
+	}
+}
+
+func writeBackup(f *os.File, data []byte) error {
+	if _, err := f.Write(data); err != nil {
+		f.Close()
+		return err
+	}
+	if err := f.Sync(); err != nil {
+		f.Close()
+		return err
+	}
+	if err := f.Close(); err != nil {
+		return err
+	}
+	if d, err := os.Open(filepath.Dir(f.Name())); err == nil {
+		_ = d.Sync()
+		d.Close()
+	}
+	return nil
+}
+
 // AddInclude prepends the Include line, backing up the existing file.
 // Returns the backup path ("" if there was no file).
 func AddInclude() (string, error) {
@@ -79,8 +119,8 @@ func AddInclude() (string, error) {
 		if st, e := os.Stat(cfg); e == nil {
 			perm = st.Mode().Perm() &^ 0o077
 		}
-		backup = cfg + ".sx-backup-" + time.Now().Format("20060102-150405")
-		if err := fsutil.WriteAtomic(backup, old, 0o600); err != nil {
+		backup, err = backupConfig(cfg, old)
+		if err != nil {
 			return "", err
 		}
 	}
