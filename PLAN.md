@@ -599,6 +599,8 @@ minimum and three prompt attempts. Keep the master in memory until exit or lock.
 ```
 cmd/sx              main.go for start flags, askpass mode by env and TUI start
                     run.go, command.go, cp.go, list.go and preview.go for commands without the TUI
+                    run_flags.go, run_validate.go and run_prepare.go for sx run before ssh starts
+                    run_exec.go, run_writers.go and run_report.go for its hosts, output and exit code
                     run_pipe.go, compact.go, diff.go and json_output.go for their output
                     serve.go for the detached server and attaching to it
 internal/app        request.go and address.go for parsing a target and its ssh options

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"flag"
 	"fmt"
 	"io"
@@ -92,33 +93,9 @@ type runOptions struct {
 func runSub(args []string, stdout, stderr io.Writer) int {
 	ctx, stdout, stderr, stop := runContext(stdout, stderr)
 	defer stop()
-	var o runOptions
-	fs := o.flags()
-	usageErr := func(msg string) int {
-		fmt.Fprintf(stderr, "sx run: %s\n%s", msg, synopsis(runUsage))
-		return exitUsage
-	}
-	if err := fs.Parse(args); err != nil {
-		if err == flag.ErrHelp {
-			fmt.Fprint(stdout, runUsage)
-			return 0
-		}
-		return usageErr(flagMsg(err))
-	}
-	o.rest = fs.Args()
-	if msg := o.validate(args); msg != "" {
-		return usageErr(msg)
-	}
-	if !o.sel.Active() && len(o.rest) > 0 {
-		var misplaced string
-		o.command, _, misplaced = targetCommand(o.rest[1:])
-		if misplaced != "" {
-			fmt.Fprintf(stderr, "sx run: %s goes before the target\n", misplaced)
-			return exitUsage
-		}
-	}
-	if msg := o.commandError(); msg != "" {
-		return usageErr(msg)
+	o, code := parseRun(args, stdout, stderr)
+	if o == nil {
+		return code
 	}
 	diag := runDiagnostics{stderr, o.asJSON || o.ndjson}
 	opts := tenantOptions{createGlobal: !o.dryRun && !o.script, syncMissing: !o.dryRun}
@@ -129,28 +106,13 @@ func runSub(args []string, stdout, stderr io.Writer) int {
 	if o.dryRun {
 		return previewRun(t, o.preset, o.sel, o.rest, o.command, o.script, o.asJSON, o.ndjson, stdout, stderr)
 	}
-	var input []byte
-	if o.script && ctx.Err() == nil {
-		if stdinTerminal() {
-			return usageErr("--script - needs redirected stdin")
-		}
-		var err error
-		input, err = readScript(ctx, os.Stdin)
-		if err != nil {
-			return diag.fail("script_error", err)
-		}
-		if input != nil && t == config.DefaultTenant {
-			if err := config.EnsureTenant(t); err != nil {
-				return diag.fail("tenant_error", err)
-			}
-		}
+	input, code := o.scriptInput(ctx, t, diag)
+	if code != 0 {
+		return code
 	}
-	var stdin io.Reader
-	if !o.sel.Active() && !o.script && !stdinTerminal() {
-		stdin = os.Stdin
-	}
+	stdin := o.commandStdin()
 	_ = sshconfig.Sync()
-	if !o.sel.Active() && !o.asJSON && !o.ndjson && !o.script && !o.compact {
+	if o.plainCommand() {
 		return runCommand(ctx, t, o.preset, o.rest[0], o.rest[1:], time.Duration(o.timeout), int64(o.maxOut), stdout, stderr)
 	}
 	plan, code := runJobs(ctx, t, o.preset, o.sel, o.rest, o.command, o.script, diag)
@@ -164,6 +126,77 @@ func runSub(args []string, stdout, stderr io.Writer) int {
 		}
 		defer remove()
 	}
+	if code := plan.usePasswords(ctx, diag); code != 0 {
+		return code
+	}
+	return o.runPrepared(ctx, plan.jobs, input, stdin, stdout, stderr)
+}
+
+func parseRun(args []string, stdout, stderr io.Writer) (*runOptions, int) {
+	var o runOptions
+	fs := o.flags()
+	if err := fs.Parse(args); err != nil {
+		if err == flag.ErrHelp {
+			fmt.Fprint(stdout, runUsage)
+			return nil, 0
+		}
+		return nil, runUsageError(stderr, flagMsg(err))
+	}
+	o.rest = fs.Args()
+	if msg := o.validate(args); msg != "" {
+		return nil, runUsageError(stderr, msg)
+	}
+	if !o.sel.Active() && len(o.rest) > 0 {
+		var misplaced string
+		o.command, _, misplaced = targetCommand(o.rest[1:])
+		if misplaced != "" {
+			fmt.Fprintf(stderr, "sx run: %s goes before the target\n", misplaced)
+			return nil, exitUsage
+		}
+	}
+	if msg := o.commandError(); msg != "" {
+		return nil, runUsageError(stderr, msg)
+	}
+	return &o, 0
+}
+
+func runUsageError(stderr io.Writer, msg string) int {
+	fmt.Fprintf(stderr, "sx run: %s\n%s", msg, synopsis(runUsage))
+	return exitUsage
+}
+
+func (o *runOptions) scriptInput(ctx context.Context, t string, diag runDiagnostics) ([]byte, int) {
+	var input []byte
+	if o.script && ctx.Err() == nil {
+		if stdinTerminal() {
+			return nil, runUsageError(diag.Writer, "--script - needs redirected stdin")
+		}
+		var err error
+		input, err = readScript(ctx, os.Stdin)
+		if err != nil {
+			return nil, diag.fail("script_error", err)
+		}
+		if input != nil && t == config.DefaultTenant {
+			if err := config.EnsureTenant(t); err != nil {
+				return nil, diag.fail("tenant_error", err)
+			}
+		}
+	}
+	return input, 0
+}
+
+func (o *runOptions) commandStdin() io.Reader {
+	if !o.sel.Active() && !o.script && !stdinTerminal() {
+		return os.Stdin
+	}
+	return nil
+}
+
+func (o *runOptions) plainCommand() bool {
+	return !o.sel.Active() && !o.asJSON && !o.ndjson && !o.script && !o.compact
+}
+
+func (plan *runPlan) usePasswords(ctx context.Context, diag runDiagnostics) int {
 	for _, j := range plan.jobs {
 		if ctx.Err() != nil {
 			break
@@ -174,7 +207,7 @@ func runSub(args []string, stdout, stderr io.Writer) int {
 			}
 		}
 	}
-	return o.runPrepared(ctx, plan.jobs, input, stdin, stdout, stderr)
+	return 0
 }
 
 func stdinTerminal() bool { return term.IsTerminal(int(os.Stdin.Fd())) }
