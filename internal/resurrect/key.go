@@ -82,7 +82,25 @@ func (s *Store) createKey() (*age.X25519Identity, os.FileInfo, error) {
 	}
 	tmp := f.Name()
 	defer os.Remove(tmp)
-	err = f.Chmod(0o600)
+	st, err := writeAndCloseKey(f, id)
+	if err != nil {
+		return nil, nil, err
+	}
+	if err := os.Link(tmp, s.KeyFile); err != nil {
+		if errors.Is(err, os.ErrExist) {
+			return s.readKey()
+		}
+		return nil, nil, err
+	}
+	// The link must be durable before snapshots encrypted to it are written.
+	if err := syncKeyDir(dir); err != nil {
+		return nil, nil, err
+	}
+	return id, st, nil
+}
+
+func writeAndCloseKey(f *os.File, id *age.X25519Identity) (os.FileInfo, error) {
+	err := f.Chmod(0o600)
 	if err == nil {
 		_, err = f.WriteString(id.String() + "\n")
 	}
@@ -96,26 +114,17 @@ func (s *Store) createKey() (*age.X25519Identity, os.FileInfo, error) {
 	if cerr := f.Close(); err == nil {
 		err = cerr
 	}
-	if err != nil {
-		return nil, nil, err
-	}
-	if err := os.Link(tmp, s.KeyFile); err != nil {
-		if errors.Is(err, os.ErrExist) {
-			return s.readKey()
-		}
-		return nil, nil, err
-	}
-	// The link must be durable before snapshots encrypted to it are written.
+	return st, err
+}
+
+func syncKeyDir(dir string) error {
 	d, err := os.Open(dir)
 	if err != nil {
-		return nil, nil, err
+		return err
 	}
 	err = d.Sync()
 	if cerr := d.Close(); err == nil {
 		err = cerr
 	}
-	if err != nil {
-		return nil, nil, err
-	}
-	return id, st, nil
+	return err
 }
