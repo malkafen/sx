@@ -22,6 +22,7 @@ func (m *model) key(k tea.KeyMsg) tea.Cmd {
 		return m.prefixedKey(k)
 	}
 	if k.String() == m.prefixKey().Key {
+		m.pending = ""
 		m.prefix = true
 		return nil
 	}

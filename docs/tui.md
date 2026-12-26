@@ -42,7 +42,9 @@ text (the search line, forms, sessions) is kept as typed.
 
 `p` saves the yanked host at once, under its name or, if that is taken, a free one (`web1-2`);
 switch the tenant with Tab first to copy a host into another tenant. The stored password is not
-copied, and a jump host must exist in the target tenant. `dd` then `p` puts a deleted host back
+copied, and a jump host must exist in the target tenant. Press the two keys of
+`dd` or `yy` consecutively. The prefix cancels the first key even if you then press Esc.
+`dd` then `p` puts a deleted host back
 (without its history). The register lives until sx exits.
 
 Menus (ctrl+t tenants and vault, ctrl+x tools, the tab menu, the password menu) move with

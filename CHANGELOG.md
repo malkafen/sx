@@ -35,6 +35,7 @@ history.
 - Reject stale host edits when another sx has changed the same host.
 - Preserve semicolons in SSH option values when saving a host in the TUI.
 - Keep clicks on different hosts from connecting after a filter or tenant change.
+- Cancel a pending `dd` or `yy` in the host list when the prefix is pressed.
 - Leave a dangling `~/.ssh/config` symlink intact when adding the Include.
 - Keep unrelated `# Added by sx:` comments when removing the SSH Include.
 - Escape double quotes in other paths when rewriting an SSH Include.
