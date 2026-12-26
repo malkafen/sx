@@ -39,7 +39,7 @@ func optionValue(key, value string) string {
 
 func listValue(key, value string) string {
 	comments := key != "SetEnv" && key != "UserKnownHostsFile"
-	args := configArgs(value, comments)
+	args, allQuoted := splitArgs(value, comments, key)
 	switch key {
 	case "SetEnv":
 		for _, arg := range args {
@@ -48,7 +48,7 @@ func listValue(key, value string) string {
 			}
 		}
 	case "UserKnownHostsFile":
-		if len(args) > 1 && !strings.Contains(value, "'") && !rootedPaths(args) {
+		if len(args) > 1 && !allQuoted && !rootedPaths(args) {
 			return q(value)
 		}
 	}

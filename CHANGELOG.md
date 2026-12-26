@@ -41,6 +41,7 @@ history.
 - Check whether SSH config includes apply to saved hosts and jumps before relying on their aliases.
 - Recognise relative paths to the generated SSH config when checking or removing an Include.
 - Keep aliases from symlinked tenant directories when refreshing another tenant.
+- Preserve apostrophes inside file names and variable values in SSH option lists.
 - Keep quoted socket paths intact when importing `LocalForward` and `RemoteForward`.
 - Bound waits for paused terminal output after a signal or host timeout without changing SSH terminal detection.
 - Leave echo and line editing intact when interrupted at startup, even on a terminal that ignores color queries.

@@ -66,7 +66,15 @@ to group words when setting several variables, as in `SetEnv: "LABEL='web server
 `UserKnownHostsFile: "/tmp/my hosts"` names one file. An unquoted list names
 multiple files when every path starts with `/` or `~/`. For a list with relative
 paths or spaces in a name, quote each path inside the YAML string, as in
-`UserKnownHostsFile: "'my hosts' 'other'"`.
+`UserKnownHostsFile: "'my hosts' 'other'"`. A quoted word in a path such as
+`UserKnownHostsFile: "/tmp/Rock 'n' Roll hosts"` still names one file.
+An apostrophe in a word is literal in `UserKnownHostsFile: "/tmp/O'Brien hosts"`
+and `SetEnv: "LABEL=O'Brien"`. In `SetEnv`, quotes can group an entire assignment
+or its value just after the first `=`. Later apostrophes in a word are literal,
+as in `SetEnv: "OPTS=--name='bob'"`. An unmatched apostrophe is literal even
+at the start of a word, as in `SetEnv: "LABEL='tis"`. In these lists a single
+quote closes a group only before a space, a tab or the end of the value,
+so `UserKnownHostsFile: "'/tmp/O'Brien' '/tmp/other'"` names two files.
 
 After you edit `hosts.yaml`, sx refreshes `ssh_config` when the TUI starts, before each
 connection and when you list hosts with `sx -l` or `sx -l --json`. Even a filtered list
