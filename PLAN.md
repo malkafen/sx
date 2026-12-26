@@ -456,6 +456,8 @@ for gestures, key bindings and clipboard configuration.
   to a new row. Distinguish control sequences and explicit breaks. Reconstruct
   spaces trimmed by scrollback when joining soft wraps, and trim trailing spaces
   at hard breaks and the selection end.
+  Account for both columns when a double-width cluster reaches the right edge.
+  Leave unused edge space out of copied text when the cluster wraps early.
   Move wrap marks with full-width row shifts, including alternate-screen scrolling.
   Discard affected marks when only part of each row moves.
 - Clear selection on input to the pane, screen changes, resize or close. Scrolling

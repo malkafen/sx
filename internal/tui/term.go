@@ -39,6 +39,7 @@ type screen struct {
 	clipAt    uint64        // its clipSeq, guarded by mu
 	osc52     bool
 	scan      ansi.Parser
+	runeTail  []byte
 	wrapped   map[int]int // absolute line to column where text wrapped
 	altWrap   map[int]int
 	hist      []histLine // ring, the oldest line at head once full
@@ -179,7 +180,7 @@ func (s *screen) writeSharedControl(p []byte, text bool, op shareOp, prev parser
 	s.writeRun(p, text, op, ground)
 }
 
-func (s *screen) writeRun(p []byte, text bool, op shareOp, ground bool) {
+func (s *screen) writeCells(p []byte, text bool, op shareOp, ground bool) {
 	if len(p) == 0 {
 		return
 	}

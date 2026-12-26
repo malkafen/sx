@@ -437,9 +437,9 @@ func TestSelectionClearLineDropsWrap(t *testing.T) {
 }
 
 func TestWrapTrackingKeepsEmulatorOutput(t *testing.T) {
-	s := newScreen(10, 4)
+	s := newScreen(12, 4)
 	defer s.close()
-	ref := vt.NewEmulator(10, 4)
+	ref := vt.NewEmulator(12, 4)
 	defer ref.Close()
 	for _, chunk := range []string{"a\u0301棋😊\x1b[3", "1m色\x1b[m\r\n", "👩‍🚀日\xe6", "\x9c\xac語", "\x1b]0;日本語\x07🇯🇵"} {
 		_, _ = s.Write([]byte(chunk))

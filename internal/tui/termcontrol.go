@@ -11,6 +11,7 @@ import (
 // registerControls sets the handlers of control sequences. The emulator calls
 // them inside s.vt.Write with s.mu held: they must not lock it.
 func (s *screen) registerControls() {
+	s.mouse[ansi.ModeAutoWrap] = true
 	s.vt.SetCallbacks(vt.Callbacks{
 		AltScreen: func(on bool) {
 			clear(s.altWrap)

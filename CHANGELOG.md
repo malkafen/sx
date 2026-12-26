@@ -24,6 +24,7 @@ history.
 
 ### Fixed
 
+- Wrap double-width characters at the edge of a pane without losing them or the next character.
 - Keep saved tabs when deleting a tenant named `resurrect`.
 - Preserve hosts saved by another sx during the first start.
 - Reject extra YAML documents in `config.yaml` and `hosts.yaml` so a save cannot discard them.
