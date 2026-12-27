@@ -24,6 +24,7 @@ history.
 
 ### Fixed
 
+- Discard stale marks when refreshing the host list so that a replacement host cannot inherit them.
 - Reject a missing selector value before `--` in `sx run` before starting SSH.
 - Keep explicit DNS destinations independent of generated tenant aliases with a saved jump or a direct SSH Include.
 - Open only the double-clicked host even when a filter hides marked hosts.

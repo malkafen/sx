@@ -387,11 +387,8 @@ func (f *hostForm) save(m *model) tea.Cmd {
 		}
 		return nil
 	}
-	if i := slices.Index(m.marked, f.old); i >= 0 {
-		m.marked[i] = h.Name
-	}
 	m.close(f)
-	m.reload(h.Name)
+	m.reloadHosts(h.Name, hostRename{f.old, h.Name})
 	if f.old != "" {
 		m.search(false)
 		if selected := m.selected(); selected == nil || selected.Name != h.Name {

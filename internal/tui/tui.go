@@ -239,6 +239,10 @@ func (m *model) enterTenant(t string) error {
 // reload reads the hosts of the active tenant. A read error is the status
 // and is returned.
 func (m *model) reload(name string) error {
+	return m.reloadHosts(name, hostRename{})
+}
+
+func (m *model) reloadHosts(name string, rename hostRename) error {
 	m.tenants = app.Tenants()
 	hs, err := app.Hosts(m.tenant)
 	if err != nil {
@@ -256,6 +260,7 @@ func (m *model) reload(name string) error {
 		}
 	}
 	m.groups = slices.Sorted(maps.Keys(groups))
+	m.refreshMarks(hs, rename)
 	m.all = hs
 	m.apply()
 	if name != "" {

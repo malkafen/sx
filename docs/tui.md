@@ -10,7 +10,7 @@
 | `/` | search: filter by name, address, groups, note while you type, the best match first and selected; a word starting with `'` matches exactly, as a substring (`'prod web`: `prod` as is and `web` fuzzily, both must match); Enter goes back to the list with the filter, Esc clears it. A typed `[user@]host[:port] [-p ..] [-i ..] [-J ..] [@preset] [-n name] [+group ..]` (or a line with no match and no `'` word) connects on Enter, `-n` saving a new address under that name; the search line is cleared when the connection starts and comes back if the login fails |
 | Enter | connect to the selected host. An exact host name ranks first, but moving to another row selects that host instead |
 | `!` | a local shell (`$SHELL`, else `/bin/sh`) in a new tab; while choosing the host of a split, in the new pane |
-| Space | mark hosts; Enter then opens all marked hosts as panes of one tab. Renaming a host keeps its mark. Deleting it clears the mark |
+| Space | mark hosts; Enter then opens all marked hosts as panes of one tab. Renaming a host or gateway keeps marks if the connection stays the same. Deleting a host clears its mark. Refreshing the list drops marks for missing hosts and changed connections, including local edits and changes to jumps |
 | ctrl+a / ctrl+e / ctrl+d | add (without connecting) / edit / delete a host |
 | ctrl+y | open a copy of the selected host in the edit form. Save the form to add it |
 | `yy` / `dd` / `p` | vim-style: yank the host / delete it (confirm with `y`) and yank it / paste a copy of the yanked host into the current tenant |
