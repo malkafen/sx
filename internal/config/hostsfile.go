@@ -11,7 +11,6 @@ import (
 
 	"gopkg.in/yaml.v3"
 
-	"github.com/malkafen/sx/internal/fsutil"
 	"github.com/malkafen/sx/internal/paths"
 )
 
@@ -218,7 +217,7 @@ func LoadHosts(t string) (*HostsFile, error) {
 
 // SaveHosts validates and atomically writes hosts.yaml.
 func SaveHosts(t string, f *HostsFile) error {
-	return writeHosts(t, f, fsutil.WriteAtomic)
+	return writeHosts(t, f, writeFollowingLink)
 }
 
 func writeHosts(t string, f *HostsFile, write func(string, []byte, os.FileMode) error) error {

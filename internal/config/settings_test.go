@@ -143,6 +143,47 @@ func TestSetCurrentTenantDanglingLink(t *testing.T) {
 	}
 }
 
+func TestSetCurrentTenantKeepsLink(t *testing.T) {
+	configHome(t)
+	dir := t.TempDir()
+	settings := filepath.Join(dir, "config.yaml")
+	writeFile(t, settings, "current: global\ndetach: false\n")
+	if err := os.MkdirAll(paths.ConfigRoot(), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	link := paths.GlobalConfig()
+	if err := os.Symlink(settings, link); err != nil {
+		t.Fatal(err)
+	}
+	if err := SetCurrentTenant("lab"); err != nil {
+		t.Fatal(err)
+	}
+	if target, err := os.Readlink(link); err != nil || target != settings {
+		t.Errorf("config link = %q, %v; want %q", target, err, settings)
+	}
+	checkFile(t, settings, "current: lab\ndetach: false\n")
+
+	inventory := filepath.Join(dir, "hosts.yaml")
+	writeFile(t, inventory, "version: 1\nhosts: []\n")
+	if err := os.MkdirAll(paths.TenantDir("lab"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	hosts := paths.HostsFile("lab")
+	if err := os.Symlink(inventory, hosts); err != nil {
+		t.Fatal(err)
+	}
+	f := &HostsFile{Version: 1, Hosts: []Host{{Name: "delta", Host: "192.0.2.1"}}}
+	if err := SaveHosts("lab", f); err != nil {
+		t.Fatal(err)
+	}
+	if target, err := os.Readlink(hosts); err != nil || target != inventory {
+		t.Errorf("hosts link = %q, %v; want %q", target, err, inventory)
+	}
+	if data, err := os.ReadFile(inventory); err != nil || !strings.Contains(string(data), "name: delta") {
+		t.Errorf("inventory = %q, %v; want host delta", data, err)
+	}
+}
+
 func TestRecordedTenant(t *testing.T) {
 	full := strings.Repeat("a", 32)
 	const warning = "yaml: unmarshal errors:\n  line 2: cannot unmarshal !!seq into bool"
@@ -215,4 +256,37 @@ func TestMigrateDefaultWithRecursiveAlias(t *testing.T) {
 	if got, err := RecordedTenant(); got != "global" || err != nil {
 		t.Fatalf("got %q, %v", got, err)
 	}
+}
+
+func TestSaveKeepsTenantDirMode(t *testing.T) {
+	configHome(t)
+	dir := filepath.Dir(paths.HostsFile("lab"))
+	writeFile(t, paths.HostsFile("lab"), "version: 1\nhosts: []\n")
+	if err := os.Chmod(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := SaveHosts("lab", &HostsFile{Version: 1}); err != nil {
+		t.Fatal(err)
+	}
+	if st, err := os.Stat(dir); err != nil || st.Mode().Perm() != 0o700 {
+		t.Errorf("tenant dir mode = %v, %v; want 0700", st.Mode().Perm(), err)
+	}
+}
+
+func TestSetCurrentTenantSameKeepsLinkedComment(t *testing.T) {
+	configHome(t)
+	dir := t.TempDir()
+	settings := filepath.Join(dir, "config.yaml")
+	const data = "# my notes\ncurrent: lab\nunknown: [1]\n"
+	writeFile(t, settings, data)
+	if err := os.MkdirAll(paths.ConfigRoot(), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(settings, paths.GlobalConfig()); err != nil {
+		t.Fatal(err)
+	}
+	if err := SetCurrentTenant("lab"); err != nil {
+		t.Fatal(err)
+	}
+	checkFile(t, settings, data)
 }

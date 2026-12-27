@@ -112,6 +112,9 @@ func SetCurrentTenant(t string) error {
 	if err != nil {
 		return err
 	}
+	if g.Current == t {
+		return nil
+	}
 	g.Current = t
 	return saveGlobal(g)
 }

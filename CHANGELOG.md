@@ -39,6 +39,7 @@ history.
 - Cancel a pending `dd` or `yy` in the host list when the prefix is pressed.
 - Leave a dangling `~/.ssh/config` symlink intact when adding the Include.
 - Keep unrelated `# Added by sx:` comments when removing the SSH Include.
+- Keep `config.yaml` and `hosts.yaml` symlinks when sx saves them, updating the linked file instead.
 - Escape double quotes in other paths when rewriting an SSH Include.
 - Preserve each SSH config backup when adding the Include several times in one second.
 - Quote the Include path when the sx configuration directory contains spaces.
