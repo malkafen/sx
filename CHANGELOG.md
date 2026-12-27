@@ -24,6 +24,7 @@ history.
 
 ### Fixed
 
+- Open only the double-clicked host even when a filter hides marked hosts.
 - Show the load error of a tenant's `hosts.yaml` when switching to it with Tab, Ctrl+T or the tab menu, instead of an empty host list. Thanks to @jay23606.
 - Keep saved tabs when deleting a tenant named `resurrect`.
 - Preserve hosts saved by another sx during the first start.

@@ -63,7 +63,8 @@ The next Enter opens the marked hosts and ignores unfinished search options.
 
 Only Enter in the search field submits a typed address or command. A failed
 login restores the full line for editing, including options for a saved host.
-In the list, Enter and double-click use saved rows only. If a filter has no
+In the list, Enter and double-click use saved rows only. A double-click opens
+only the clicked host and keeps the marks for Enter. If a filter has no
 matches after a deletion or tenant switch, press `/` to edit it or Esc to clear it.
 Editing a host keeps it selected, clearing the filter if it hides the edited row.
 

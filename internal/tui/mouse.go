@@ -266,7 +266,7 @@ func (m *model) release(x, y int) tea.Cmd {
 		if h.host == m.clickRow && time.Since(m.clickAt) < doubleClick {
 			m.clickAt = time.Time{}
 			m.search(false)
-			return m.enter()
+			return m.openSelection(nil)
 		}
 		m.clickRow, m.clickAt = h.host, time.Now()
 	}

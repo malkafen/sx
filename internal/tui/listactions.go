@@ -14,13 +14,18 @@ import (
 // enter connects to the marked hosts, the selected host or the address
 // in the filter; in the pick mode into a new pane of the tab.
 func (m *model) enter() tea.Cmd {
+	marks := m.marked
+	m.marked = nil
+	return m.openSelection(marks)
+}
+
+func (m *model) openSelection(marks []string) tea.Cmd {
 	var reqs []app.Request
 	m.retype = ""
-	if len(m.marked) > 0 {
-		for _, name := range m.marked {
+	if len(marks) > 0 {
+		for _, name := range marks {
 			reqs = append(reqs, app.Request{Tenant: m.tenant, Target: name, SavedOnly: true})
 		}
-		m.marked = nil
 	} else if r := m.target(); r != nil {
 		if !r.SavedOnly {
 			name, gs, rest, err := r.SplitLine(r.Args)
