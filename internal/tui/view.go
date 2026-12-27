@@ -177,7 +177,7 @@ func (m *model) listView() string {
 	body, list := m.appendHostRows(body, inner)
 	connects := m.searchConnects()
 	if len(m.all) == 0 && m.filter.Value() == "" {
-		body[list] = stDim.Render("  no hosts yet: press /, type user@host and enter, or ctrl+a")
+		body[list] = stDim.Render(m.emptyListHint())
 	} else if len(m.shown) == 0 && !connects {
 		body[list] = stDim.Render("  no match")
 	} else if len(m.shown) == 0 {
@@ -224,7 +224,7 @@ func (m *model) listView() string {
 			hints = "enter back to the list · ↑↓ move · esc clear"
 		}
 	}
-	return frame(w, title, right, body, hints)
+	return frame(w, title, right, body, m.availableListHints(hints))
 }
 
 func (m *model) listEscapeHint(action string) string {

@@ -18,11 +18,22 @@ func helpLines(session bool, pfx config.Prefix, via string) []string {
 	if via != "" {
 		hs = strings.Replace(hs, "\nIn a session", "\nInside tmux, which takes "+pfx.Key+" too, type it as "+pfx.Key+" "+via+".\nIn a session", 1)
 	}
-	parts := []string{helpHosts, hs}
+	shortcut := "\n" + pfx.Key + "        "
+	conflict := "prefix here. To restore the shortcut below, set\n" +
+		"              prefix: ctrl+b in config.yaml and restart sx.\n              "
+	if pfx.Key == "ctrl+q" {
+		conflict = "prefix here\nctrl+c        "
+	}
+	hosts := strings.Replace(helpHosts, shortcut, shortcut+conflict, 1)
+	parts := []string{hosts, hs}
 	if session {
 		parts[0], parts[1] = parts[1], parts[0]
 	}
-	return textLines(strings.Join(append(parts, helpEnd), "\n\n"))
+	end := helpEnd
+	if pfx.Key == "ctrl+t" {
+		end = strings.Replace(end, "(ctrl+t:", "(ctrl+t t:", 1)
+	}
+	return textLines(strings.Join(append(parts, end), "\n\n"))
 }
 
 const helpHosts = `↑↓ j k        move in the list

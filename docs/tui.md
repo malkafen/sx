@@ -22,6 +22,11 @@
 | Esc | close a window, clear the filter or unmark hosts. Otherwise return to the last tab viewed in this tenant, or stay on the list if there is none |
 | ctrl+q / ctrl+c | quit sx. If sessions are open, confirm with `y` |
 
+The configured prefix takes priority over host list shortcuts. For example,
+with `prefix: ctrl+a`, Ctrl+A starts a prefix command. To add a host without
+connecting, set `prefix: ctrl+b` in `config.yaml` and restart sx. F1 identifies
+a shortcut taken by the prefix. With Ctrl+Q as prefix, use Ctrl+C to quit.
+
 When space permits, the row below the frame stays blank so that clearing a previous
 session leaves the bottom border intact. The host list and dialogs need 18 columns
 and 7 rows, plus one row when the tab bar is visible. Below that size, sx shows
