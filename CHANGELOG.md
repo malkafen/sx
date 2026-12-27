@@ -24,6 +24,7 @@ history.
 
 ### Fixed
 
+- Warn when a tenant switch cannot be saved for future commands.
 - Preserve tabs in unchanged notes and SSH options and flag ambiguous edits to tabbed values.
 - Reject stale changes to connection defaults and presets, including preset deletions.
 - Cancel a pending ctrl+d or `dd` deletion if the host or its inherited settings changed.

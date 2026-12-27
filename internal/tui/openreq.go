@@ -65,8 +65,7 @@ func (m *model) openNow(o Options) tea.Cmd {
 						m.setStatus(err.Error(), true)
 						return nil
 					}
-					m.enterTenant(tenant)
-					m.setStatus("created tenant "+tenant, false)
+					m.tenantResult("created", tenant, m.enterTenant(tenant))
 					return m.openNow(o)
 				},
 			}

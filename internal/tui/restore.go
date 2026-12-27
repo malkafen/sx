@@ -209,14 +209,14 @@ func (m *model) restoreAtStart() {
 	switch {
 	case errors.Is(err, resurrect.ErrNone):
 	case err != nil:
-		m.setStatus("not restored: "+err.Error(), true)
+		m.restoreStatus("not restored: "+err.Error(), true)
 	case len(snap.Tabs) > 0 && len(m.tabs) == 0:
 		ps := m.applySnapshot(snap)
 		what := fmt.Sprintf("restored %d tabs", len(snap.Tabs))
 		if len(snap.Tabs) == 1 {
 			what = "restored 1 tab"
 		}
-		m.setStatus(what, false)
+		m.restoreStatus(what, false)
 		if len(ps) > 0 {
 			m.redo = &batch{n: len(ps), queue: ps, keep: true, what: what}
 		}

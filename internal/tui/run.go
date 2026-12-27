@@ -71,15 +71,14 @@ func New(o Options) tea.Model {
 					m.setStatus(err.Error(), true)
 					return tea.Quit
 				}
-				m.enterTenant(m.tenant)
-				m.setStatus("created tenant "+m.tenant, false)
+				m.tenantResult("created", m.tenant, m.enterTenant(m.tenant))
 				return m.begin()
 			},
 			no: func(m *model) tea.Cmd { return tea.Quit },
 		}
 	}
 	if o.RestoreErr != nil {
-		m.setStatus("restore off: "+o.RestoreErr.Error(), true)
+		m.restoreStatus("restore off: "+o.RestoreErr.Error(), true)
 	}
 	if o.Restore != nil {
 		rs := config.RestoreSettings()
