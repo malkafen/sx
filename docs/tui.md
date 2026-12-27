@@ -97,6 +97,12 @@ jump host first. If you repeat an option or use an unsupported option
 such as `-vJ` or `-o`, sx keeps the search line open for correction.
 The form never runs a trailing command.
 
+Open connection defaults and presets with ctrl+t. If someone changes the same
+settings while the menu or form is open, sx refuses to save or delete them.
+Reopen the menu to review the latest values. Edits to other presets are kept.
+If the tenant or its inventory disappears after the menu opens, sx cancels the
+save. If the tenant had no `hosts.yaml` to begin with, saving creates it.
+
 Ctrl+e reads the latest values for the selected host. If the host changed
 while you were editing, sx keeps your form open and refuses to overwrite
 the other edit. Close the form and reopen it with ctrl+e to see the changes.

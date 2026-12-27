@@ -53,6 +53,7 @@ var fieldHints = [nFields]string{
 // hostForm adds (old == "") or edits a host.
 type hostForm struct {
 	cfg         *config.HostsFile
+	settingsAt  *app.SettingsSnapshot
 	settings    bool
 	preset      string
 	first, last int

@@ -228,23 +228,5 @@ func Suggestions(q, name string, hosts []HostView) ([]string, bool) {
 // SavePreset updates tenant defaults (empty name) or a named preset.
 // A nil preset removes an unused named preset.
 func SavePreset(t, name string, p *config.Preset) error {
-	return editHosts(t, func(f *config.HostsFile) error {
-		switch {
-		case p == nil:
-			for _, h := range f.Hosts {
-				if h.Preset == name {
-					return fmt.Errorf("preset %s is used by %s", name, h.Name)
-				}
-			}
-			delete(f.Presets, name)
-		case name == "":
-			f.Defaults = *p
-		default:
-			if f.Presets == nil {
-				f.Presets = make(map[string]config.Preset)
-			}
-			f.Presets[name] = *p
-		}
-		return nil
-	})
+	return SavePresetIfUnchanged(t, name, p, nil)
 }

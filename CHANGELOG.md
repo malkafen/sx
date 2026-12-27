@@ -24,6 +24,7 @@ history.
 
 ### Fixed
 
+- Reject stale changes to connection defaults and presets, including preset deletions.
 - Cancel a pending ctrl+d or `dd` deletion if the host or its inherited settings changed.
 - Keep the saved password when another sx writes to the vault during a host rename.
 - Keep a tenant named `default` and its passwords together when you remove `global`.

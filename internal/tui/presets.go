@@ -14,27 +14,29 @@ import (
 	"github.com/malkafen/sx/internal/config"
 )
 
+func (m *model) editSettings(cfg *app.SettingsSnapshot, name string, p config.Preset) tea.Cmd {
+	title := "connection defaults"
+	if name != "" {
+		title = "preset · " + name
+	}
+	f := newHostForm(title, m.tenant, "", p.Apply(config.Host{}))
+	f.settingsAt = cfg
+	f.settings = true
+	f.preset = name
+	f.first, f.last = fPort, fJump
+	f.setFocus(fUser)
+	m.ov = f
+	return textinput.Blink
+}
+
 func (m *model) connectionMenu() tea.Cmd {
-	cfg, err := config.LoadHosts(m.tenant)
+	cfg, err := app.LoadSettings(m.tenant)
 	if err != nil {
 		m.setErr(err)
 		return nil
 	}
 	u := &menu{ttl: "connection defaults & presets"}
-	edit := func(name string, p config.Preset) tea.Cmd {
-		title := "connection defaults"
-		if name != "" {
-			title = "preset · " + name
-		}
-		f := newHostForm(title, m.tenant, "", p.Apply(config.Host{}))
-		f.settings = true
-		f.preset = name
-		f.first, f.last = fPort, fJump
-		f.setFocus(fUser)
-		m.ov = f
-		return textinput.Blink
-	}
-	u.items = append(u.items, menuItem{"connection defaults…", func(m *model) tea.Cmd { return edit("", cfg.Defaults) }})
+	u.items = append(u.items, menuItem{"connection defaults…", func(m *model) tea.Cmd { return m.editSettings(cfg, "", cfg.Defaults) }})
 	for _, name := range slices.Sorted(maps.Keys(cfg.Presets)) {
 		p := cfg.Presets[name]
 		h := p.Apply(cfg.Defaults.Apply(config.Host{}))
@@ -45,7 +47,7 @@ func (m *model) connectionMenu() tea.Cmd {
 		if h.Direct {
 			label += " (direct)"
 		}
-		u.items = append(u.items, menuItem{label, func(m *model) tea.Cmd { return edit(name, p) }})
+		u.items = append(u.items, menuItem{label, func(m *model) tea.Cmd { return m.editSettings(cfg, name, p) }})
 	}
 	u.items = append(u.items, menuItem{"+ new preset…", func(m *model) tea.Cmd {
 		p := newPrompt("new preset", "name", false)
@@ -63,7 +65,7 @@ func (m *model) connectionMenu() tea.Cmd {
 				p.err = err.Error()
 				return nil
 			}
-			return edit(v, config.Preset{})
+			return m.editSettings(cfg, v, config.Preset{})
 		}
 		m.ov = p
 		return textinput.Blink
@@ -87,7 +89,7 @@ func (f *hostForm) saveSettings(m *model) tea.Cmd {
 		}
 		p.Port = port
 	}
-	if err := app.SavePreset(f.tenant, f.preset, &p); err != nil {
+	if err := app.SavePresetIfUnchanged(f.tenant, f.preset, &p, f.settingsAt); err != nil {
 		if !app.IsWarning(err) {
 			f.err = err.Error()
 			return nil
@@ -105,7 +107,7 @@ func (f *hostForm) deletePreset(m *model) {
 	m.ov = &confirm{ttl: "delete preset", text: []string{fmt.Sprintf("Delete preset %s? [y/N]", f.preset)},
 		no: func(m *model) tea.Cmd { m.ov = f; return nil },
 		yes: func(m *model) tea.Cmd {
-			if err := app.SavePreset(f.tenant, f.preset, nil); err != nil {
+			if err := app.SavePresetIfUnchanged(f.tenant, f.preset, nil, f.settingsAt); err != nil {
 				m.setErr(err)
 			} else {
 				m.setStatus("deleted preset "+f.preset, false)
