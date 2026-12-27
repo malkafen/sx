@@ -115,6 +115,11 @@ it, no free text). Esc asks to discard changes if the form was touched. In a sho
 window the form scrolls to keep the focused field and any validation error visible.
 Separate SSH options with semicolons. Put double quotes around a value containing a
 semicolon or leading or trailing spaces, as in `SetEnv="LABEL=red;blue"; Compression=yes`.
+The form displays tabs as spaces and preserves literal tabs in unchanged notes
+and SSH options. If you edit a value containing tabs and the result still has
+spaces, sx asks you to edit `hosts.yaml` to avoid silently replacing tabs.
+Use YAML to add a literal tab or replace one with a space. The identity field
+rejects tabs in hosts, connection defaults and presets.
 Search, form fields and prompts scroll horizontally as you resize the window.
 When typing at the end of a line, a flag emoji at the left edge scrolls out as a whole.
 In narrow windows the list drops the host count before shortening the title.
