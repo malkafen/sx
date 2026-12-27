@@ -142,7 +142,6 @@ history.
 - Separate truncation diagnostics from stderr payload in `sx run -M`, including `--script` and compact modes.
 - Keep passthrough, scroll and status hints visible when a long guest mark is shown in the tab bar.
 - Let the Unison agent-access dialog scroll in short windows, so the full share command remains reachable.
-- Let the Unison agent-access dialog scroll in short windows, so the full share command remains reachable.
 - Keep copied selection text stable after pane shrink and line clear operations.
 - Queue open requests from another terminal while a modal window or login is active, instead of dropping them.
 - Return exit 1 for closed output pipes in `sx -l` and `sx -l --json` instead of terminating with SIGPIPE.
