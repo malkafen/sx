@@ -58,7 +58,8 @@ Checksums are in `checksums.txt` of each release. With Go 1.25+:
 `go install github.com/malkafen/sx/cmd/sx@latest`.
 
 Use OpenSSH 8.4 or newer. The interactive UI needs a terminal. Run `sx -v`
-and `sx run -h` to check your installed version and flags. The demo and docs
+and `sx run -h` to check your installed version and flags. Go installations report
+the module version when available. Builds without version information show `dev`. The demo and docs
 follow `main`, which can include [unreleased features](CHANGELOG.md#unreleased).
 
 ## For AI agents
