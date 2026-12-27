@@ -24,6 +24,7 @@ history.
 
 ### Fixed
 
+- Keep the host list, filter and marks if a loaded `hosts.yaml` disappears before login.
 - Finish moving host history before another process can reuse the name or remove the tenant.
 - Refuse to save a password from a host form or ctrl+p if the host address, login or port changed.
 - Keep checked SSH jump hosts on the prepared route across concurrent edits in any tenant.

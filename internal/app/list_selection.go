@@ -9,20 +9,37 @@ import (
 	"github.com/malkafen/sx/internal/config"
 )
 
+// LoadHostList allows a missing hosts file only on first use in an
+// existing tenant. A nil result without an error means no file yet.
+func LoadHostList(tenant string, previous *config.HostsFile) (*config.HostsFile, error) {
+	if previous != nil {
+		return config.LoadExistingHosts(tenant)
+	}
+	settings, err := LoadSettings(tenant)
+	if err != nil || settings.missing {
+		return nil, err
+	}
+	return settings.HostsFile, nil
+}
+
 // PinList checks every selected host and its jumps against the displayed
 // inventory before the first login. Requests share this snapshot while queued.
+// A nil displayed inventory permits a first login without a hosts file.
 // On a route conflict it returns the checked inventory for refreshing the list.
 func PinList(reqs []Request, displayed *config.HostsFile) (*config.HostsFile, error) {
 	if len(reqs) == 0 {
 		return nil, nil
 	}
 	tenant := reqs[0].Tenant
-	f, err := config.LoadHosts(tenant)
+	f, err := LoadHostList(tenant, displayed)
 	if err != nil {
 		return nil, err
 	}
 	if displayed == nil {
 		displayed = &config.HostsFile{}
+	}
+	if f == nil {
+		f = &config.HostsFile{Version: 1}
 	}
 	selected := slices.Clone(reqs)
 	for i := range selected {
