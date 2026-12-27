@@ -78,6 +78,7 @@ rows:
 	if bottom {
 		s.top = s.liveTop()
 	}
+	s.bump()
 }
 
 func (s *screen) viewRows() int {

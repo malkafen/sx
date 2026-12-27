@@ -46,7 +46,8 @@ type Text struct {
 type Source interface {
 	// Text returns the lines from line from on, from clamped to the
 	// oldest line kept and to the first row of the screen. Trailing empty
-	// rows of the screen are left out.
+	// rows of the screen are left out. With math.MaxInt, return only the
+	// live viewport, clipping retained cells after a resize.
 	Text(from int) Text
 	// Wait returns the current Seq and a channel closed at the next change.
 	Wait() (uint64, <-chan struct{})

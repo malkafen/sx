@@ -24,6 +24,7 @@ history.
 
 ### Fixed
 
+- Report the current pane size, visible rows and cursor in Unison after an idle resize.
 - Hide host list shortcuts taken by the configured prefix and explain the conflict in F1 help.
 - Show that Esc clears an active host filter before clearing marks or leaving the pane picker.
 - Accept a saved host named `--exclude` as a separate value of `--hosts`.

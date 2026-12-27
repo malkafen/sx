@@ -425,18 +425,7 @@ func (s *screen) text(from int, private map[int]bool) share.Text {
 	for l := t.First; l < s.added; l++ {
 		t.Lines = append(t.Lines, s.sharedLine(l, l, private))
 	}
-	var rows []string
-	for y := range t.Rows {
-		rows = append(rows, s.sharedLine(s.added+y, s.shareRow(y), private))
-	}
-	for len(rows) > 0 && rows[len(rows)-1] == "" {
-		rows = rows[:len(rows)-1]
-	}
-	t.Lines = append(t.Lines, rows...)
-	if !s.vt.CursorHidden() {
-		pos := s.vt.CursorPosition()
-		t.CurX, t.CurY = pos.X, pos.Y
-	}
+	s.textRows(&t, from, private)
 	return t
 }
 
@@ -447,11 +436,7 @@ func (s *screen) Text(from int) share.Text {
 }
 
 func (s *screen) sharedLine(line, key int, private map[int]bool) string {
-	text := plainLine(s.cells(line))
-	if text != "" && private[key] {
-		return share.HiddenLine
-	}
-	return text
+	return sharedText(s.cells(line), private[key])
 }
 
 func (s *screen) Wait() (uint64, <-chan struct{}) {
