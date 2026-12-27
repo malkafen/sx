@@ -392,7 +392,9 @@ the agent access menu:
   list (`◉ AI reading` for 2 s after each request of the agent, `◉ AI paused`), the shared
   tab's label is red with `◉`, the borders of shared panes are red also where they appear as
   guests, and the tab menu marks it.
-- For every share: the link again, **pause** / **resume** and **stop**. Paused, the agent gets
+- For every share: the link again, **pause** / **resume** and **stop**. In the
+  link dialog, `p` pauses an active share and resumes a paused one. The
+  footer shows the next action. Paused, the agent gets
   423, also for a read already in progress. After resume, fresh output on a clean row is
   readable immediately. Rows written or changed during the pause read
   `[hidden: sharing was paused]`, including in scrollback. A partial line can stay masked

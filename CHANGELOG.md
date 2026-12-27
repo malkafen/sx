@@ -24,6 +24,7 @@ history.
 
 ### Fixed
 
+- Show `p resume` while the Unison share is paused.
 - Keep the focused multi-input mark visible in narrow panes while a Unison reader is active.
 - Report the current pane size, visible rows and cursor in Unison after an idle resize.
 - Hide host list shortcuts taken by the configured prefix and explain the conflict in F1 help.

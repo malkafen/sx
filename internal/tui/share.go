@@ -308,9 +308,6 @@ type shareInfo struct {
 }
 
 func (s *shareInfo) title() string { return "agent access" }
-func (s *shareInfo) hints() string {
-	return "↑↓ pgup pgdn scroll · enter copy · p pause · s stop · esc close"
-}
 
 // agentText is what the person gives the agent.
 func (s *shareInfo) agentText() string {
