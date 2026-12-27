@@ -103,11 +103,11 @@ func hostFormWithConfig(title, tenant, old string, h config.Host, cfg *config.Ho
 		}
 		_ = in.Cursor.SetMode(cursor.CursorHide)
 		f.in[i] = in
+		f.init[i] = in.Value()
 	}
 	if f.last == fPreset {
 		f.in[fPreset].Placeholder = strings.Join(slices.Sorted(maps.Keys(f.cfg.Presets)), ", ")
 	}
-	f.init = vals
 	f.setFocus(fName)
 	return f
 }
@@ -272,7 +272,7 @@ func (f *hostForm) authView(w int) string {
 func (f *hostForm) host() (config.Host, int, error) {
 	v := func(i int) string { return strings.TrimSpace(f.in[i].Value()) }
 	h := f.orig
-	h.Name, h.Host, h.User, h.Identity, h.Jump, h.Note, h.Auth = v(fName), v(fAddress), v(fUser), v(fKey), v(fJump), v(fNote), v(fAuth)
+	h.Name, h.Host, h.User, h.Identity, h.Jump, h.Auth = v(fName), v(fAddress), v(fUser), v(fKey), v(fJump), v(fAuth)
 	h.Preset = v(fPreset)
 	h.Direct = h.Jump == "!"
 	if h.Direct {
@@ -309,11 +309,9 @@ func (f *hostForm) host() (config.Host, int, error) {
 	for _, g := range strings.FieldsFunc(v(fGroups), func(r rune) bool { return r == ',' || r == ' ' }) {
 		h.Groups = append(h.Groups, g)
 	}
-	opts, err := parseOptions(v(fOptions))
-	if err != nil {
-		return h, fOptions, err
+	if field, err := f.readNoteAndOptions(&h); err != nil {
+		return h, field, err
 	}
-	h.Options = opts
 	if f.in[fPassword].Value() != "" {
 		h.Auth = "password"
 	}
