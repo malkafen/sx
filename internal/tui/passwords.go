@@ -8,15 +8,14 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/malkafen/sx/internal/app"
-	"github.com/malkafen/sx/internal/config"
 	"github.com/malkafen/sx/internal/vault"
 )
 
 func (m *model) offerPassword(s *app.Session) {
 	r, t := s.Result, s.Tenant()
 	host, typed := r.Host, r.Typed
-	addr := passwordAddress(t, host)
-	if expected := s.PreparedAddress(); expected != "" && expected != addr {
+	target, ok := s.PasswordTarget()
+	if !ok || target.Address != "" && !target.Matches(t, host) {
 		return
 	}
 	m.offers = append(m.offers, &confirm{ttl: "password",
@@ -25,14 +24,14 @@ func (m *model) offerPassword(s *app.Session) {
 			"Store it in the vault? [y/N]",
 		},
 		yes: func(m *model) tea.Cmd {
-			if addr == "" || passwordAddress(t, host) != addr {
+			if !target.Matches(t, host) {
 				m.setStatus(host+" changed: password not stored", true)
 				return nil
 			}
 			if typed != "" {
-				return m.storePasswordAt(t, host, typed, addr)
+				return m.savePassword(t, host, typed, target, nil)
 			}
-			return m.askPassword(t, host, addr)
+			return m.askPassword(t, host, target)
 		},
 		no: func(m *model) tea.Cmd {
 			m.setStatus("password not stored · ctrl+p stores it", false)
@@ -40,18 +39,7 @@ func (m *model) offerPassword(s *app.Session) {
 		}})
 }
 
-func passwordAddress(tenant, name string) string {
-	f, err := config.LoadHosts(tenant)
-	if err == nil {
-		if h := f.Find(name); h != nil {
-			resolved := f.ResolveHost(*h)
-			return app.Addr(&resolved)
-		}
-	}
-	return ""
-}
-
-func (m *model) askPassword(t, host, addr string) tea.Cmd {
+func (m *model) askPassword(t, host string, target app.PasswordTarget) tea.Cmd {
 	p := newPrompt("password of "+host, "password for "+host, true)
 	p.submit = func(m *model, v string) tea.Cmd {
 		if v == "" {
@@ -59,7 +47,7 @@ func (m *model) askPassword(t, host, addr string) tea.Cmd {
 			return nil
 		}
 		m.close(p)
-		return m.storePasswordAt(t, host, v, addr)
+		return m.savePassword(t, host, v, target, nil)
 	}
 	m.ov = p
 	return textinput.Blink
@@ -71,13 +59,9 @@ func (m *model) showEditWarning(warning error) {
 	}
 }
 
-func (m *model) storePasswordAt(t, host, pw, addr string) tea.Cmd {
-	return m.savePassword(t, host, pw, addr, nil)
-}
-
-func (m *model) savePassword(t, host, pw, addr string, warning error) tea.Cmd {
+func (m *model) savePassword(t, host, pw string, target app.PasswordTarget, warning error) tea.Cmd {
 	return m.withMaster("store password of "+host,
-		func(master string) error { return app.SetPasswordAt(t, master, host, pw, addr) },
+		func(master string) error { return target.Store(t, master, host, pw) },
 		func(m *model, err error) tea.Cmd {
 			if !m.passwordSaved(t, host, err) {
 				m.showEditWarning(warning)
@@ -118,7 +102,7 @@ func (m *model) passwordFailure(err error) {
 func (m *model) passwordMenu(h *app.HostView) tea.Cmd {
 	t, host, addr := m.tenant, h.Name, app.Addr(&h.Host)
 	if !app.VaultExists() {
-		return m.askPassword(t, host, addr)
+		return m.askPassword(t, host, app.PasswordTarget{Address: addr})
 	}
 	pending := newPrompt("password of "+host, "master password", true)
 	pending.busy = true

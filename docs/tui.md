@@ -159,10 +159,16 @@ How connecting works:
   password) waits until it closes. A question closes if its session ends. After a successful
   login the session opens in a new tab, and a new address
   is saved right away, together with a `-J` foreign jump address (a single `[user@]host[:port]`,
-  not a multi-hop list) as its own host. If a saved gateway changes during
-  login, sx keeps the session open but skips saving the new address. It also
-  skips saving when a single jump alias would have to be stored as a literal
-  address, for example a qualified alias from another tenant. When ssh asks the same question again (a wrong
+  not a multi-hop list) as its own host. If a saved gateway changes or an edit
+  to defaults or a preset changes the login before saving, sx keeps the
+  session open but skips saving the new address. An existing host that
+  starts matching during login must use the same route. sx also skips saving
+  when a single jump alias would have to be stored as a literal address,
+  for example a qualified alias from another tenant. For a multi-hop list,
+  sx warns and saves only the address unless it would inherit a gateway.
+  In that case sx leaves the inventory unchanged. Before offering or storing
+  a manually typed password, sx checks that the saved route matches the login.
+  When ssh asks the same question again (a wrong
   password or code), the window says `the previous answer was refused, try again`.
 - Saved key paths cannot contain spaces, quotes, backslashes, `#` or ASCII control
   characters. For a path with spaces, start the TUI from your shell with

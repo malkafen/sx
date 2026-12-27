@@ -82,14 +82,13 @@ func listRoute(r Request, f *config.HostsFile) ([]*config.Host, error) {
 	if err != nil {
 		return nil, err
 	}
-	return s.listRoute(f), nil
+	return s.listRoute(), nil
 }
 
-func (s *Session) listRoute(f *config.HostsFile) []*config.Host {
+func (s *Session) listRoute() []*config.Host {
 	route := slices.Clip(s.chain)
 	if s.addr != nil {
-		h := f.ResolveHost(s.addr.rawHost())
-		route = append([]*config.Host{&h}, route...)
+		route = append([]*config.Host{s.addr.resolved}, route...)
 	}
 	// The vault chain uses key authentication for foreign hops. Compare the
 	// actual alias settings as well, before any login overrides.

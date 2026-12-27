@@ -78,15 +78,14 @@ func boundPasswords(d *vault.Data, f *config.HostsFile, t string, hosts []string
 	return out
 }
 
-// PreparedAddress is the destination resolved from the saved inventory,
+// PreparedAddress is the destination resolved for this login,
 // or empty when no such destination is available.
 func (s *Session) PreparedAddress() string {
 	if s.addr == nil && len(s.chain) != 0 {
 		return Addr(s.chain[0])
 	}
-	if s.addr != nil && s.matched != nil {
-		h := s.matched.ResolveHost(s.addr.rawHost())
-		return Addr(&h)
+	if s.addr != nil {
+		return Addr(s.addr.resolved)
 	}
 	return ""
 }
@@ -184,6 +183,11 @@ func SetPassword(t, master, host, pw string) error {
 // SetPasswordAt is like SetPassword but requires the resolved address to match
 // expected when it is nonempty.
 func SetPasswordAt(t, master, host, pw, expected string) error {
+	return PasswordTarget{Address: expected}.Store(t, master, host, pw)
+}
+
+// Store rechecks the target under the inventory lock before writing the vault.
+func (p PasswordTarget) Store(t, master, host, pw string) error {
 	if pw == "" {
 		return fmt.Errorf("empty password")
 	}
@@ -195,7 +199,7 @@ func SetPasswordAt(t, master, host, pw, expected string) error {
 		}
 		h := f.ResolveHost(*raw)
 		addr := Addr(&h)
-		if expected != "" && addr != expected {
+		if !p.matches(f, host, addr) {
 			return fmt.Errorf("%s changed", host)
 		}
 		if err := updateLocked(master, true, func(d *vault.Data) error {

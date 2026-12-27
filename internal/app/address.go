@@ -12,6 +12,7 @@ import (
 )
 
 type adhoc struct {
+	resolved   *config.Host
 	preset     string
 	direct     bool
 	user, host string

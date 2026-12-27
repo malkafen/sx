@@ -51,17 +51,12 @@ func (s *Session) saveLocked() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if err := s.checkMatchedJump(f); err != nil {
+	if err := s.checkPreparedAddress(f); err != nil {
 		return "", err
 	}
 	a := s.addr
 	if c := findCompatible(f, a); c != nil {
-		s.recorded, _ = f.Chain(c.Name)
-		s.Host = c.Name
-		if s.req.Name != "" && s.req.Name != c.Name {
-			s.Existing = c.Name
-		}
-		return c.Name, s.applyGroupsLocked()
+		return s.reuseAddress(f, c)
 	}
 	base := s.req.Name
 	if base == "" {
@@ -79,6 +74,9 @@ func (s *Session) saveLocked() (string, error) {
 	h := a.rawHost()
 	h.Name, h.Jump, h.Groups = f.FreeName(base), jump, slices.Clone(s.req.Groups)
 	h.Direct = a.direct
+	if warn != nil && f.ResolveHost(h).Jump != "" {
+		return "", fmt.Errorf("cannot save address with a different gateway")
+	}
 	f.Hosts = append(f.Hosts, h)
 	err = saveHosts(s.req.Tenant, f)
 	if !ok(err) {
@@ -92,25 +90,39 @@ func (s *Session) saveLocked() (string, error) {
 	return h.Name, warn
 }
 
-func (s *Session) checkMatchedJump(f *config.HostsFile) error {
+func (s *Session) reuseAddress(f *config.HostsFile, c *config.Host) (string, error) {
+	if c.Jump != s.addr.resolved.Jump || c.Direct != s.addr.resolved.Direct {
+		return "", fmt.Errorf("connection route changed")
+	}
+	s.recorded, _ = f.Chain(c.Name)
+	s.Host = c.Name
+	if s.req.Name != "" && s.req.Name != c.Name {
+		s.Existing = c.Name
+	}
+	return c.Name, s.applyGroupsLocked()
+}
+
+func (s *Session) checkPreparedAddress(f *config.HostsFile) error {
 	a := s.addr
+	current := f.ResolveHost(a.rawHost())
+	if !sameListHop(a.resolved, &current) {
+		return fmt.Errorf("connection settings changed")
+	}
 	if a.foreignJmp != "" {
 		if len(a.aliases) > 0 && !strings.Contains(a.foreignJmp, ",") {
 			return fmt.Errorf("cannot store jump alias %q as an address", a.foreignJmp)
 		}
 		return nil
 	}
-	if s.matched == nil || len(s.chain) == 0 {
+	if len(s.chain) == 0 {
 		return nil
 	}
-	before := s.matched.ResolveHost(a.rawHost())
-	current := f.ResolveHost(a.rawHost())
 	chain, err := f.Chain(current.Jump)
 	if err != nil {
 		return err
 	}
-	if !sameListHop(&before, &current) || !slices.EqualFunc(s.chain, chain, sameListHop) {
-		return fmt.Errorf("jump %q changed", before.Jump)
+	if !slices.EqualFunc(s.chain, chain, sameListHop) {
+		return fmt.Errorf("jump %q changed", current.Jump)
 	}
 	return nil
 }
