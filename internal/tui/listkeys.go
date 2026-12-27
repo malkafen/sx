@@ -209,7 +209,7 @@ func (m *model) listAction(key string, h *app.HostView) tea.Cmd {
 		if h == nil {
 			return nil
 		}
-		return m.passwordMenu(h.Name)
+		return m.passwordMenu(h)
 	case "ctrl+t":
 		m.ov = m.tenantMenu()
 		return nil

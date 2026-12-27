@@ -65,19 +65,10 @@ func (m *model) askPassword(t, host, addr string) tea.Cmd {
 	return textinput.Blink
 }
 
-// storePassword saves a host password, creating the vault if needed.
-func (m *model) storePassword(t, host, pw string) tea.Cmd {
-	return m.storePasswordAfterEdit(t, host, pw, nil)
-}
-
 func (m *model) showEditWarning(warning error) {
 	if warning != nil {
 		m.setStatus(warning.Error()+" · "+m.status, true)
 	}
-}
-
-func (m *model) storePasswordAfterEdit(t, host, pw string, warning error) tea.Cmd {
-	return m.savePassword(t, host, pw, "", warning)
 }
 
 func (m *model) storePasswordAt(t, host, pw, addr string) tea.Cmd {
@@ -88,12 +79,10 @@ func (m *model) savePassword(t, host, pw, addr string, warning error) tea.Cmd {
 	return m.withMaster("store password of "+host,
 		func(master string) error { return app.SetPasswordAt(t, master, host, pw, addr) },
 		func(m *model, err error) tea.Cmd {
-			if err != nil && !app.IsWarning(err) {
-				m.passwordFailure(err)
+			if !m.passwordSaved(t, host, err) {
 				m.showEditWarning(warning)
 				return nil
 			}
-			m.reload(host)
 			m.setStatus("password of "+host+" stored in the vault", false)
 			if err != nil {
 				m.setErr(err)
@@ -101,6 +90,20 @@ func (m *model) savePassword(t, host, pw, addr string, warning error) tea.Cmd {
 			m.showEditWarning(warning)
 			return nil
 		})
+}
+
+func (m *model) passwordSaved(tenant, host string, err error) bool {
+	if err != nil && !app.IsWarning(err) {
+		if tenant == m.tenant && !errors.Is(err, errCancelled) {
+			m.reloadForReview(host)
+		}
+		m.passwordFailure(err)
+		return false
+	}
+	if tenant == m.tenant {
+		m.reload(host)
+	}
+	return true
 }
 
 func (m *model) passwordFailure(err error) {
@@ -112,11 +115,14 @@ func (m *model) passwordFailure(err error) {
 }
 
 // passwordMenu: set or delete the stored password of a host (ctrl+p).
-func (m *model) passwordMenu(host string) tea.Cmd {
-	t := m.tenant
+func (m *model) passwordMenu(h *app.HostView) tea.Cmd {
+	t, host, addr := m.tenant, h.Name, app.Addr(&h.Host)
 	if !app.VaultExists() {
-		return m.askPassword(t, host, "")
+		return m.askPassword(t, host, addr)
 	}
+	pending := newPrompt("password of "+host, "master password", true)
+	pending.busy = true
+	m.ov = pending
 	var master string
 	var has bool
 	return m.askMaster("password of "+host, func(pw string) error {
@@ -125,34 +131,16 @@ func (m *model) passwordMenu(host string) tea.Cmd {
 		master = pw
 		return err
 	}, func(m *model, err error) tea.Cmd {
+		m.close(pending)
+		if t != m.tenant || m.ov != nil {
+			return nil
+		}
 		if err != nil {
 			m.setStatus("password of "+host+": "+err.Error(), true)
 			return nil
 		}
 		items := []menuItem{{"set password", func(m *model) tea.Cmd {
-			p := newPrompt("password of "+host, "password for "+host, true)
-			p.submit = func(m *model, v string) tea.Cmd {
-				if v == "" {
-					p.err = "empty password"
-					return nil
-				}
-				p.busy = true
-				return func() tea.Msg {
-					err := app.SetPassword(t, master, host, v)
-					return applyMsg(func(m *model) tea.Cmd {
-						m.close(p)
-						m.reload(host)
-						if err != nil && !app.IsWarning(err) {
-							m.passwordFailure(err)
-						} else {
-							m.setStatus("password of "+host+" stored", false)
-						}
-						return nil
-					})
-				}
-			}
-			m.ov = p
-			return textinput.Blink
+			return m.replacePassword(t, host, addr, master)
 		}}}
 		if has {
 			items = append(items, menuItem{"delete stored password", func(m *model) tea.Cmd {
@@ -173,6 +161,28 @@ func (m *model) passwordMenu(host string) tea.Cmd {
 	})
 }
 
+func (m *model) replacePassword(t, host, addr, master string) tea.Cmd {
+	p := newPrompt("password of "+host, "password for "+host, true)
+	p.submit = func(m *model, v string) tea.Cmd {
+		if v == "" {
+			p.err = "empty password"
+			return nil
+		}
+		p.busy = true
+		return background(func() error {
+			return app.SetPasswordAt(t, master, host, v, addr)
+		}, func(m *model, err error) tea.Cmd {
+			m.close(p)
+			if m.passwordSaved(t, host, err) {
+				m.setStatus("password of "+host+" stored", false)
+			}
+			return nil
+		})
+	}
+	m.ov = p
+	return textinput.Blink
+}
+
 // background runs op off the UI goroutine and passes its error to done.
 func background(op func() error, done func(m *model, err error) tea.Cmd) tea.Cmd {
 	return func() tea.Msg {
@@ -185,8 +195,8 @@ func background(op func() error, done func(m *model, err error) tea.Cmd) tea.Cmd
 var errCancelled = errors.New("cancelled")
 
 // askMaster runs op with the master password in the background: the
-// remembered one, or one typed by the user (3 attempts), which is then
-// remembered until sx exits. done gets op's final error.
+// remembered one, or one typed by the user (3 attempts).
+// done gets op's final error.
 func (m *model) askMaster(title string, op func(master string) error, done func(m *model, err error) tea.Cmd) tea.Cmd {
 	if m.master != "" {
 		master := m.master
@@ -222,8 +232,8 @@ func (m *model) askMaster(title string, op func(master string) error, done func(
 						if attempts < app.MaxMasterAttempts {
 							return open(m, fmt.Sprintf("wrong master password, attempts left: %d", app.MaxMasterAttempts-attempts))
 						}
-					} else if !errors.Is(err, vault.ErrNoVault) {
-						m.master = v
+					} else {
+						m.rememberMaster(v, err)
 					}
 					return done(m, err)
 				})
@@ -233,6 +243,14 @@ func (m *model) askMaster(title string, op func(master string) error, done func(
 		return textinput.Blink
 	}
 	return open(m, "")
+}
+
+func (m *model) rememberMaster(master string, err error) {
+	if err == nil || app.IsWarning(err) || errors.Is(err, app.ErrPasswordStored) {
+		m.master = master
+	} else if m.master == "" {
+		vault.Forget()
+	}
 }
 
 // newMaster asks for a new master password twice and runs op with it.
@@ -256,9 +274,7 @@ func (m *model) newMaster(title string, op func(master string) error, done func(
 			p2.busy = true
 			return background(func() error { return op(first) }, func(m *model, err error) tea.Cmd {
 				m.close(p2)
-				if err == nil || errors.Is(err, app.ErrPasswordStored) {
-					m.master = first
-				}
+				m.rememberMaster(first, err)
 				return done(m, err)
 			})
 		}

@@ -24,6 +24,7 @@ history.
 
 ### Fixed
 
+- Refuse to save a password from a host form or ctrl+p if the host address, login or port changed.
 - Keep checked SSH jump hosts on the prepared route across concurrent edits in any tenant.
 - Ignore clicks on preset and group suggestions so they cannot open a hidden host.
 - Report the module version for installations built with `go install`.

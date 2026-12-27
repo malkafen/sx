@@ -140,9 +140,11 @@ Adding the `Include` (ctrl+x) backs up `~/.ssh/config` first; when it is a symli
 into a dotfiles repository) the file it points to is changed and the link stays.
 If the link points to a missing file, sx reports an error and leaves the link intact.
 
-The vault has one master password for all tenants (at least 12 characters). It is asked once
-and kept in memory until sx exits; ctrl+t → "lock vault" forgets it and the decrypted
-passwords with it. Without a terminal (`sx run`, `sx cp`, `-- command`) the master password
+The vault has one master password for all tenants (at least 12 characters).
+After a successful operation, sx keeps it in memory until exit. If the first
+operation fails without saving a password, sx may ask again.
+Ctrl+t → "lock vault" forgets it and the decrypted passwords.
+Without a terminal (`sx run`, `sx cp`, `-- command`) the master password
 comes from `SX_MASTER`, which sx removes from its environment at start. Secrets never go to
 argv, plain files or the environment of ssh: ssh gets the stored password through askpass.
 Opening or saving the vault needs about 256 MiB for scrypt. Processes sharing
@@ -159,10 +161,25 @@ using a key can have a saved password. A rename preserves its authentication mod
 Cancelling leaves the host and password under the original name. If sx stops during
 the rename, the encrypted vault can contain both names. The next password update
 removes the one missing from the inventory. If a legacy password has no usable
-address, set or delete it before renaming. If inherited login settings change
-while you enter a replacement password, reopen the form and check the address.
+address, set or delete it before renaming.
 
-Saving a password writes the vault before switching a key host to password
+When saving a password from a host form or with ctrl+p, sx checks that the host,
+login and port still match the form or list entry, including inherited settings.
+If they change, sx leaves the vault untouched. After a conflict, sx clears
+the filter if it hides the updated host. Check the selected host and address
+before pressing ctrl+p to enter the password again.
+
+If sx has already saved an addition or edit, it keeps the host changes even
+when the password is rejected. A conflict before saving the host leaves the
+form open. This includes renames with an existing vault, where an address
+conflict cancels the rename. Reopen the form, check the address and repeat the edit.
+
+Without a vault, sx saves the host, including a new name, before asking you to
+create the vault. Cancelling that prompt keeps the saved host without storing
+the password. If another sx creates the vault first, your master password must
+unlock it.
+
+Saving a password with ctrl+p writes the vault before switching a key host to password
 authentication in `hosts.yaml`. If the inventory write fails, the password
 is already in the vault. Fix the write error and use ctrl+p to set it again
 or delete the saved password.

@@ -639,6 +639,9 @@ minimum and three prompt attempts. Keep the master in memory until exit or lock.
   `PR_SET_DUMPABLE=0`. Purge deleted hosts and tenants on the next vault write.
   Verify a tenant deletion against a complete directory listing. Verify a host
   deletion against a readable inventory, including for linked tenants.
+- Bind a password entered in the TUI to the login address resolved from the
+  form or displayed host. Recheck that address under the configuration lock
+  before updating the vault, including after the first master password prompt.
 - Unlock an existing vault before renaming any host. Under the configuration lock,
   recheck the original host and any replacement password's address. Drop orphaned
   entries against the old inventory. Bind both names before publishing the new one.

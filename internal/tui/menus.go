@@ -22,7 +22,7 @@ func (m *model) deleteConfirm(h *app.HostView, yank bool) overlay {
 		yes: func(m *model) tea.Cmd {
 			err := app.RemoveHostIfUnchanged(tenant, confirmed)
 			if err != nil && !app.IsWarning(err) {
-				m.reviewDeletion(name)
+				m.reloadForReview(name)
 				m.setErr(err)
 				return nil
 			}
@@ -275,7 +275,7 @@ func (m *model) toolsMenu() overlay {
 	return u
 }
 
-func (m *model) reviewDeletion(name string) {
+func (m *model) reloadForReview(name string) {
 	m.reload(name)
 	if selected := m.selected(); selected != nil && selected.Name == name {
 		return
