@@ -626,6 +626,8 @@ minimum and three prompt attempts. Keep the master in memory until exit or lock.
   caller and run the derivation in a goroutine. On cancellation, release the
   lock and exit without waiting for scrypt or caching its result. Keep
   `PR_SET_DUMPABLE=0`. Purge deleted hosts and tenants on the next vault write.
+  Verify a tenant deletion against a complete directory listing. Verify a host
+  deletion against a readable inventory, including for linked tenants.
 - askpass: `ssh` runs with `SSH_ASKPASS=<sx>`, `SSH_ASKPASS_REQUIRE=force`, `SX_ASKPASS_SOCK`,
   `SX_ASKPASS_TOKEN`. The `sx` binary started by ssh with these variables acts as the askpass
   client. It sends its parent PID with the token and prompt. OpenSSH forks the client

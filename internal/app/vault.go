@@ -3,8 +3,10 @@ package app
 import (
 	"context"
 	"fmt"
+	"os"
 
 	"github.com/malkafen/sx/internal/config"
+	"github.com/malkafen/sx/internal/paths"
 	"github.com/malkafen/sx/internal/vault"
 )
 
@@ -119,15 +121,31 @@ func updateLocked(master string, create bool, fn func(d *vault.Data) error) erro
 	if err := fn(d); err != nil {
 		return err
 	}
+	prunePasswords(d)
+	return vault.Save(master, d)
+}
+
+func prunePasswords(d *vault.Data) {
+	// A broken or inaccessible link is still a tenant. Only a complete
+	// listing can establish that its directory entry was removed.
+	entries, err := os.ReadDir(paths.TenantsDir())
+	if err != nil {
+		return
+	}
+	present := make(map[string]bool, len(entries))
+	for _, entry := range entries {
+		present[entry.Name()] = true
+	}
 	for t, pws := range d.Tenants {
-		if !config.TenantExists(t) {
+		// Directory listings preserve case even on case-insensitive volumes.
+		if _, err := os.Lstat(paths.TenantDir(t)); !present[t] && os.IsNotExist(err) {
 			for name := range pws {
 				d.Delete(t, name)
 			}
 			delete(d.Tenants, t)
 			continue
 		}
-		f, err := config.LoadHosts(t)
+		f, err := config.LoadExistingHosts(t)
 		if err != nil {
 			continue
 		}
@@ -137,7 +155,6 @@ func updateLocked(master string, create bool, fn func(d *vault.Data) error) erro
 			}
 		}
 	}
-	return vault.Save(master, d)
 }
 
 // CreateVault creates an empty vault with a new master password.

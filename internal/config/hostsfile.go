@@ -193,10 +193,16 @@ func (f *HostsFile) UsedAsJump(name string) []string {
 
 // LoadHosts reads hosts.yaml of tenant t (empty file if absent).
 func LoadHosts(t string) (*HostsFile, error) {
-	b, err := os.ReadFile(paths.HostsFile(t))
+	f, err := LoadExistingHosts(t)
 	if os.IsNotExist(err) {
 		return &HostsFile{Version: 1}, nil
 	}
+	return f, err
+}
+
+// LoadExistingHosts reads hosts.yaml and reports a missing inventory as an error.
+func LoadExistingHosts(t string) (*HostsFile, error) {
+	b, err := os.ReadFile(paths.HostsFile(t))
 	if err != nil {
 		return nil, err
 	}

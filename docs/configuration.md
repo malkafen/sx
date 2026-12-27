@@ -138,6 +138,10 @@ the same runtime directory take turns deriving keys. Each waits up to 2 minutes
 for the lock, independently of `sx run -T`. A single `sx run --hosts web1,web2`
 unlocks the vault once for both hosts.
 
+When saving the vault, sx removes passwords for deleted tenants and hosts.
+It keeps passwords if it cannot list the tenants, reach a linked directory
+or read and validate that tenant's inventory.
+
 Askpass uses a private runtime directory, falling back to the system temporary directory
 when the socket path is too long.
 
