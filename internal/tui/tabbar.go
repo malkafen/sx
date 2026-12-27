@@ -22,7 +22,7 @@ func (m *model) tabAt(x int) int {
 }
 
 func (m *model) layoutTabBar(x int) (string, int) {
-	right := ansi.Truncate(m.barRight(), m.rightMax(), "…")
+	right := m.barRight()
 	room := max(0, m.w-lipgloss.Width(right))
 	parts := m.tabParts()
 	tabs := m.tenantTabs()
@@ -85,13 +85,17 @@ func (m *model) tabBarHit(x, col int, parts []string, tabs []*tab) int {
 	return -1
 }
 
-// rightMax is the width the right end of the tab bar may take: half the
-// bar, all but the room of sx and a short tab for a fresh status.
-func (m *model) rightMax() int {
+// A fresh status can displace tab labels. Keep room for both marks
+// even when the status has expired and the bar is narrow.
+func (m *model) rightMax(share, keys string) int {
+	room := max(0, m.w/2)
 	if m.noteShown() {
-		return max(0, m.w-12)
+		room = max(0, m.w-12)
 	}
-	return max(0, m.w/2)
+	if share != "" && m.broadcastFocus() {
+		room = max(room, min(m.w, lipgloss.Width(share)+lipgloss.Width(keys)))
+	}
+	return room
 }
 
 // tabParts are the labels of the tab bar, the host list (the tenant) first.
@@ -146,14 +150,20 @@ func (m *model) barRight() string {
 	status := m.barStatus(note)
 	right := m.barKeys()
 	share := m.shareMark()
+	if share != "" && m.broadcastFocus() {
+		space := m.w - lipgloss.Width(right)
+		if space < 3 {
+			return m.compactMarks()
+		}
+		share = ansi.Truncate(share, space, "…")
+	}
+	limit := m.rightMax(share, right)
 	suffix := ""
-	if m.prefix {
-		right = strings.Replace(right, stBar.Foreground(lipgloss.Color("245")).Render(" ⌨ "), stTabOn.Render(" ⌨ "), 1)
-	} else {
+	if !m.prefix {
 		suffix = barSuffix(scroll, passthrough, status, note)
 	}
 	if g := m.guestMark(); g != "" {
-		space := m.rightMax() - lipgloss.Width(share) - lipgloss.Width(right) - lipgloss.Width(suffix)
+		space := limit - lipgloss.Width(share) - lipgloss.Width(right) - lipgloss.Width(suffix)
 		if space > 0 {
 			label := ansi.Truncate(" "+g, space, "…")
 			right = stBar.Foreground(lipgloss.Color("110")).Render(label) + right
@@ -161,11 +171,13 @@ func (m *model) barRight() string {
 	}
 	right += suffix
 	right = share + right
-	if note {
-		return right
+	if !note {
+		if info := m.infoBar(room - lipgloss.Width(right) - 1); info != "" {
+			right += stBar.Render(" ") + info
+		}
 	}
-	if info := m.infoBar(room - lipgloss.Width(right) - 1); info != "" {
-		right += stBar.Render(" ") + info
+	if m.w > 0 {
+		right = ansi.Truncate(right, limit, "…")
 	}
 	return right
 }
@@ -191,14 +203,35 @@ func (m *model) barStatus(note bool) string {
 	return ""
 }
 
+func (m *model) broadcastFocus() bool {
+	t := m.tab()
+	return t != nil && t.focus != nil && t.focus.sync && !t.isGuest(t.focus)
+}
+
+func (m *model) keyboardStyle() lipgloss.Style {
+	if m.prefix {
+		return stTabOn
+	}
+	return stBar.Foreground(lipgloss.Color("245"))
+}
+
 func (m *model) barKeys() string {
-	// the prefix icon, lit while the prefix is armed (the next key is a
-	// command)
-	right := stBar.Foreground(lipgloss.Color("245")).Render(" ⌨ ")
-	if t := m.tab(); t != nil && t.focus != nil && t.focus.sync && !t.isGuest(t.focus) {
+	right := m.keyboardStyle().Render(" ⌨ ")
+	if m.broadcastFocus() {
 		right = stBar.Foreground(lipgloss.Color("179")).Render(" ≡") + right
 	}
 	return right
+}
+
+func (m *model) compactMarks() string {
+	marks := stBar.Foreground(lipgloss.Color("179")).Render("≡")
+	if m.w >= 2 {
+		marks = stShare.Render("◉") + marks
+	}
+	if m.w >= 4 {
+		marks += m.keyboardStyle().Render(" ⌨")
+	}
+	return marks
 }
 
 func barSuffix(scroll, passthrough, status string, note bool) string {
