@@ -130,10 +130,22 @@ apply to new connections. For literal addresses used with generated aliases, sx 
 private snapshot even when no alias matches yet. It omits matching aliases and removes
 the snapshot when ssh exits. This works
 when `~/.ssh/config` itself includes `~/.config/sx/ssh_config` by its path. An include
-through a glob or another file is not covered. For literal targets and connections through saved jumps with a direct
-Include, the private snapshot uses `/etc/ssh/ssh_config` as the system file, even when
-your OpenSSH build usually reads a different path. OpenSSH then resolves relative
-system includes under `~/.ssh`. Use absolute paths for system includes.
+through a glob or another file is not covered.
+
+sx also takes a private snapshot for connections through saved jumps and
+for saved aliases opened from the TUI host list. This keeps the checked
+route stable through login, even for a single host with a direct Include.
+The snapshot needs a writable runtime directory. If the directory name is
+unsafe for ProxyJump, sx uses a private directory in `/tmp`.
+
+For these snapshots, if a direct Include covers the route, sx passes a
+private copy of the user configuration to `ssh -F`. The copy includes
+`/etc/ssh/ssh_config` as the system file, even when your OpenSSH build
+normally reads a different path.
+OpenSSH resolves relative system includes under `~/.ssh` in this case.
+Use absolute paths for system includes. Without a covering Include, sx
+passes just the generated aliases to `ssh -F`.
+
 In a list such as `-J gate,user@gw.example`, `gate` is the saved host of the current tenant.
 When importing `~/.ssh/config` with ctrl+x, sx ignores trailing comments such as
 `# custom` in `Port 2222 # custom`. A `#` inside a word or quoted path stays part of the value.
