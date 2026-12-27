@@ -209,12 +209,12 @@ func (m *model) listView() string {
 	}
 	if n := len(m.marked); n > 0 {
 		right = fmt.Sprintf("%d marked · ", n) + right
-		hints = fmt.Sprintf("enter open %d in panes · space mark · esc unmark", n)
+		hints = fmt.Sprintf("enter open %d in panes · space mark · %s", n, m.listEscapeHint("unmark"))
 	}
 	if m.picking != nil {
 		title += stDim.Render(" · ") + stTitle.Render("new pane in "+m.picking.t.name)
 		if len(m.marked) == 0 {
-			hints = "enter open in the pane · space mark several · ! local shell · esc back"
+			hints = "enter open in pane · space mark several · ! local shell · " + m.listEscapeHint("back")
 		}
 	}
 	if m.typing {
@@ -225,6 +225,13 @@ func (m *model) listView() string {
 		}
 	}
 	return frame(w, title, right, body, hints)
+}
+
+func (m *model) listEscapeHint(action string) string {
+	if m.filter.Value() != "" {
+		return "esc clear filter"
+	}
+	return "esc " + action
 }
 
 func (m *model) appendHostRows(body []string, inner int) ([]string, int) {
