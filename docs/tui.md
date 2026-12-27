@@ -60,6 +60,8 @@ the selection.
 The bottom border shows what Enter will do as you type. With hosts marked,
 Enter always returns to the list first, even if the search has no matches.
 The next Enter opens the marked hosts and ignores unfinished search options.
+Esc clears an active filter first. Press Esc again to clear marks, then once
+more to leave the pane picker if it is open.
 
 Only Enter in the search field submits a typed address or command. A failed
 login restores the full line for editing, including options for a saved host.

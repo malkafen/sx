@@ -24,6 +24,7 @@ history.
 
 ### Fixed
 
+- Show that Esc clears an active host filter before clearing marks or leaving the pane picker.
 - Accept a saved host named `--exclude` as a separate value of `--hosts`.
 - Report a saved password when the following update to `hosts.yaml` fails.
 - Warn when a tenant switch cannot be saved for future commands.
