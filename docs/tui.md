@@ -406,7 +406,7 @@ plain GET requests; the address of a share answers with this help:
 |---|---|
 | `…/<token>/` | help for the agent, the shared panes, the pause and the status codes |
 | `panes` | `{shared, panes: [{pane, host, tab, state, cols, rows, seq}]}` |
-| `screen?pane=N` | the screen as shown: `lines`, `cursor`, `alt` (a full-screen program), `seq` |
+| `screen?pane=N` | the live viewport after an idle resize or exit, excluding the exit status row (at least one output row): `lines`, `cursor`, `alt` (a full-screen program), `seq` |
 | `lines?pane=N&n=200` | the last n lines of history (1000 kept per pane) and screen |
 | `lines?pane=N&from=L` | lines from number L; `next` for the next call (lines before it are final, the rest is the live screen), `skipped` (left the history unread), `reset` (the pane started again) |
 | `wait?pane=N&seq=S` | waits until the screen changes from `seq` S and stays quiet for 0.5 s (`quiet=`), 30 s at most (`timeout=`, up to 120): `{seq, changed, state}` |
