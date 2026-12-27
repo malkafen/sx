@@ -24,6 +24,7 @@ history.
 
 ### Fixed
 
+- Hide host list shortcuts taken by the configured prefix and explain the conflict in F1 help.
 - Show that Esc clears an active host filter before clearing marks or leaving the pane picker.
 - Accept a saved host named `--exclude` as a separate value of `--hosts`.
 - Report a saved password when the following update to `hosts.yaml` fails.
