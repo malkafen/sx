@@ -24,6 +24,7 @@ history.
 
 ### Fixed
 
+- Keep the focused multi-input mark visible in narrow panes while a Unison reader is active.
 - Report the current pane size, visible rows and cursor in Unison after an idle resize.
 - Hide host list shortcuts taken by the configured prefix and explain the conflict in F1 help.
 - Show that Esc clears an active host filter before clearing marks or leaving the pane picker.
