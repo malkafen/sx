@@ -417,7 +417,7 @@ func (f *hostForm) finishSave(m *model, h config.Host, replacement app.PasswordR
 		m.setStatus("saved "+h.Name, false)
 	}
 	if replacement.Value != "" {
-		return m.savePassword(f.tenant, h.Name, replacement.Value, replacement.Address, err)
+		return m.savePassword(f.tenant, h.Name, replacement.Value, app.PasswordTarget{Address: replacement.Address}, err)
 	}
 	return nil
 }

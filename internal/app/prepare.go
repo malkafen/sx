@@ -31,7 +31,7 @@ func PrepareContext(ctx context.Context, r Request) (*Session, error) {
 		}
 		return args, err
 	})
-	if err == nil && checked != nil && !slices.EqualFunc(checked, s.listRoute(inventory), sameListHop) {
+	if err == nil && checked != nil && !slices.EqualFunc(checked, s.listRoute(), sameListHop) {
 		return nil, fmt.Errorf("host %q changed, select again", r.Target)
 	}
 	if err == nil && inventory != nil && len(s.aliases) != 0 {
@@ -185,6 +185,7 @@ func (s *Session) prepareAddress(f *config.HostsFile, preset config.Preset, opts
 	s.aliases = a.aliases
 	s.chain, s.literal = a.jumps, append(a.literal, a.host)
 	h := f.ResolveHost(a.rawHost())
+	a.resolved = &h
 	return a.missing(h.Settings()), h.Jump, nil
 }
 
