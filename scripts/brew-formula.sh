@@ -14,6 +14,11 @@ sha() {
   echo "$s"
 }
 
+darwin_arm64=$(sha darwin_arm64)
+darwin_amd64=$(sha darwin_amd64)
+linux_arm64=$(sha linux_arm64)
+linux_amd64=$(sha linux_amd64)
+
 cat <<EOF
 class Sx < Formula
   desc "SSH connection manager and terminal UI for humans and AI agents"
@@ -24,22 +29,22 @@ class Sx < Formula
   on_macos do
     on_arm do
       url "$url/sx_darwin_arm64.tar.gz"
-      sha256 "$(sha darwin_arm64)"
+      sha256 "$darwin_arm64"
     end
     on_intel do
       url "$url/sx_darwin_amd64.tar.gz"
-      sha256 "$(sha darwin_amd64)"
+      sha256 "$darwin_amd64"
     end
   end
 
   on_linux do
     on_arm do
       url "$url/sx_linux_arm64.tar.gz"
-      sha256 "$(sha linux_arm64)"
+      sha256 "$linux_arm64"
     end
     on_intel do
       url "$url/sx_linux_amd64.tar.gz"
-      sha256 "$(sha linux_amd64)"
+      sha256 "$linux_amd64"
     end
   end
 

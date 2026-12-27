@@ -36,6 +36,7 @@ history.
 - Keep passwords when another tenant's directory or inventory is temporarily unavailable.
 - Check selected hosts and jumps before opening any connection from a stale host list.
 - Discard stale marks when refreshing the host list so that a replacement host cannot inherit them.
+- Stop the Homebrew tap update if a release archive has no checksum.
 - Reject a missing selector value before `--` in `sx run` before starting SSH.
 - Keep explicit DNS destinations independent of generated tenant aliases with a saved jump or a direct SSH Include.
 - Open only the double-clicked host even when a filter hides marked hosts.

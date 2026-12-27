@@ -32,3 +32,7 @@ reviewers: what they can do now or what stopped happening.
    workflow fails before building if the changelog has no section for the version.
 4. Check the release: notes taken from the changelog, four archives and `checksums.txt`
    downloadable, `Formula/sx.rb` in `malkafen/homebrew-tap` bumped, `sx --version` prints it.
+
+The Homebrew formula needs a checksum for each of the four archives. If one is missing,
+the generator stops before writing the formula. Check the archive names in `checksums.txt`
+before retrying the tap update.
