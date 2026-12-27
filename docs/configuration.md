@@ -146,6 +146,14 @@ When saving the vault, sx removes passwords for deleted tenants and hosts.
 It keeps passwords if it cannot list the tenants, reach a linked directory
 or read and validate that tenant's inventory.
 
+With a shared vault, unlock it when prompted before renaming a host. Even a host
+using a key can have a saved password. A rename preserves its authentication mode.
+Cancelling leaves the host and password under the original name. If sx stops during
+the rename, the encrypted vault can contain both names. The next password update
+removes the one missing from the inventory. If a legacy password has no usable
+address, set or delete it before renaming. If inherited login settings change
+while you enter a replacement password, reopen the form and check the address.
+
 Askpass uses a private runtime directory, falling back to the system temporary directory
 when the socket path is too long.
 

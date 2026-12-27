@@ -814,11 +814,8 @@ func TestVaultOps(t *testing.T) {
 	if _, err := Passwords("lab", "wrong master pw", []string{"db"}); err != vault.ErrBadPassword {
 		t.Fatalf("wrong master: %v", err)
 	}
-	if err := UpdateHost("lab", *hosts(t).Find("db"), config.Host{Name: "db1", Host: "db.lan", Auth: "password"}); err != nil {
-		t.Fatal(err)
-	}
-	if err := MovePassword("lab", m1, "db", "db1"); err != nil {
-		t.Fatal(err)
+	if moved, err := RenamePasswordHost("lab", m1, *hosts(t).Find("db"), config.Host{Name: "db1", Host: "db.lan", Auth: "password"}, PasswordReplacement{}); err != nil || !moved {
+		t.Fatalf("password move: %t, %v", moved, err)
 	}
 	if err := ChangeMaster(m1, m2); err != nil {
 		t.Fatal(err)
