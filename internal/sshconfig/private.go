@@ -64,7 +64,7 @@ func Snapshot(t string, f *config.HostsFile, aliases ...string) (path string, re
 // SessionConfig snapshots inventory and jump overrides for a single connection.
 func SessionConfig(t string, f *config.HostsFile, addresses, keyHops, aliases []string) (path string, remove func(), err error) {
 	all := map[string]*config.HostsFile{t: f}
-	loadAll(all, t)
+	loadAll(all, t, nil)
 	names := filteredAliases(all, addresses)
 	return privateConfig(jumpConfig(all, names, keyHops), HasInclude(aliases...))
 }

@@ -1,6 +1,7 @@
 package config
 
 import (
+	"bytes"
 	"fmt"
 	"maps"
 	"os"
@@ -193,7 +194,19 @@ func (f *HostsFile) UsedAsJump(name string) []string {
 
 // LoadHosts reads hosts.yaml of tenant t (empty file if absent).
 func LoadHosts(t string) (*HostsFile, error) {
-	f, err := LoadExistingHosts(t)
+	return HostsCache(nil).Load(t)
+}
+
+// HostsCache reuses validated inventories during a single alias refresh.
+// Callers must treat the returned inventories as read-only until it ends.
+type HostsCache map[string]struct {
+	data []byte
+	file *HostsFile
+}
+
+// Load reads the file again, reusing a previous parse only for identical input.
+func (c HostsCache) Load(t string) (*HostsFile, error) {
+	f, err := c.loadExisting(t)
 	if os.IsNotExist(err) {
 		return &HostsFile{Version: 1}, nil
 	}
@@ -202,9 +215,16 @@ func LoadHosts(t string) (*HostsFile, error) {
 
 // LoadExistingHosts reads hosts.yaml and reports a missing inventory as an error.
 func LoadExistingHosts(t string) (*HostsFile, error) {
+	return HostsCache(nil).loadExisting(t)
+}
+
+func (c HostsCache) loadExisting(t string) (*HostsFile, error) {
 	b, err := os.ReadFile(paths.HostsFile(t))
 	if err != nil {
 		return nil, err
+	}
+	if prev, ok := c[t]; ok && bytes.Equal(b, prev.data) {
+		return prev.file, nil
 	}
 	var f HostsFile
 	if err := decodeHosts(b, &f); err != nil {
@@ -218,6 +238,11 @@ func LoadExistingHosts(t string) (*HostsFile, error) {
 	}
 	if err := f.Validate(); err != nil {
 		return nil, fmt.Errorf("%s: %w", paths.HostsFile(t), err)
+	}
+	if c != nil {
+		entry := c[t]
+		entry.data, entry.file = b, &f
+		c[t] = entry
 	}
 	return &f, nil
 }

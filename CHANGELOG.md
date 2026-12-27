@@ -24,6 +24,7 @@ history.
 
 ### Fixed
 
+- Avoid parsing unchanged inventories twice when updating SSH aliases.
 - Keep the bottom-right corner of the host list and dialogs when shrinking the terminal.
 - Show `p resume` while the Unison share is paused.
 - Keep the focused multi-input mark visible in narrow panes while a Unison reader is active.
