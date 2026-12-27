@@ -14,9 +14,7 @@ import (
 // enter connects to the marked hosts, the selected host or the address
 // in the filter; in the pick mode into a new pane of the tab.
 func (m *model) enter() tea.Cmd {
-	marks := m.marked
-	m.marked = nil
-	return m.openSelection(marks)
+	return m.openSelection(m.marked)
 }
 
 func (m *model) openSelection(marks []string) tea.Cmd {
@@ -34,11 +32,16 @@ func (m *model) openSelection(marks []string) tea.Cmd {
 				return nil
 			}
 			r.Name, r.Groups, r.Args = name, gs, rest
-			m.retype = m.filter.Value()
 		}
 		reqs = []app.Request{*r}
 	} else {
 		return nil
+	}
+	if !m.pinSelection(reqs, len(marks) > 0) {
+		return nil
+	}
+	if !reqs[0].SavedOnly {
+		m.retype = m.filter.Value()
 	}
 	m.clearFilter(reqs[0].Target)
 	var t *tab
@@ -51,6 +54,35 @@ func (m *model) openSelection(marks []string) tea.Cmd {
 		}
 	}
 	return m.open(reqs, t, wide)
+}
+
+func (m *model) pinSelection(reqs []app.Request, marked bool) bool {
+	changed, err := app.PinList(reqs, m.listCfg)
+	if err != nil && changed == nil {
+		m.setErr(err)
+		return false
+	}
+	if marked {
+		m.marked = nil
+	}
+	if err == nil {
+		return true
+	}
+	m.refreshSelection(changed, err)
+	return false
+}
+
+func (m *model) refreshSelection(cfg *config.HostsFile, err error) {
+	name := ""
+	if h := m.selected(); h != nil {
+		name = h.Name
+	}
+	m.tenants = app.Tenants()
+	m.setHostList(name, hostRename{}, cfg)
+	if h := m.selected(); !m.typing && name != "" && (h == nil || h.Name != name) {
+		m.clearFilter(name)
+	}
+	m.setErr(err)
 }
 
 // openLocal opens a local shell: in a new tab, or in the pick mode as a

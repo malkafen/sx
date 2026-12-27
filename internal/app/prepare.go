@@ -21,13 +21,19 @@ func PrepareContext(ctx context.Context, r Request) (*Session, error) {
 	if r.Local {
 		return &Session{req: localRequest(r.Tenant)}, nil
 	}
-	return prepare(r, nil, func(aliases ...string) ([]string, error) {
+	inventory := r.selected
+	r.selected = nil
+	s, err := prepare(r, inventory, func(aliases ...string) ([]string, error) {
 		args, err := runner.BaseArgs(ctx, aliases...)
 		if ctx.Err() != nil && err == ctx.Err() {
 			return nil, nil
 		}
 		return args, err
 	})
+	if err == nil && inventory != nil && len(s.aliases) != 0 {
+		s.matched = inventory
+	}
+	return s, err
 }
 
 // Prepared is a host and its session, or the error that prevented preparation.

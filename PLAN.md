@@ -543,6 +543,8 @@ for saved routes. The TUI saves new addresses on login. Non-TUI commands never a
    Alias refreshes share a lock on the configuration directory.
    When a write is needed, reload under an exclusive lock and hold it through
    publication of `ssh_config`.
+   Check host list selections against a fresh inventory before starting the batch.
+   Pin the selected routes to this inventory for queued logins, SSH aliases and vault bindings.
    If a target or jump address matches a saved host, use one
    inventory for private SSH aliases and vault bindings. Under the lock, recheck the
    matched jump route before saving a new host and the target address before

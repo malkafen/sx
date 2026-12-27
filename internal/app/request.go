@@ -22,7 +22,8 @@ type Request struct {
 	Groups []string
 	// Local runs a shell on this machine ($SHELL, else /bin/sh) in place of
 	// ssh; Target and the rest are ignored.
-	Local bool
+	Local    bool
+	selected *config.HostsFile
 }
 
 // LocalLabel names a local shell session.

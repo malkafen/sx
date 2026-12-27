@@ -24,6 +24,7 @@ history.
 
 ### Fixed
 
+- Check selected hosts and jumps before opening any connection from a stale host list.
 - Discard stale marks when refreshing the host list so that a replacement host cannot inherit them.
 - Reject a missing selector value before `--` in `sx run` before starting SSH.
 - Keep explicit DNS destinations independent of generated tenant aliases with a saved jump or a direct SSH Include.

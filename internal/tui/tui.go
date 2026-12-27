@@ -79,6 +79,7 @@ type model struct {
 	groups   []string
 	tenant   string
 	tenants  []string
+	listCfg  *config.HostsFile
 	all      []app.HostView
 	shown    []app.HostView
 	nameMax  int
@@ -244,14 +245,22 @@ func (m *model) reload(name string) error {
 
 func (m *model) reloadHosts(name string, rename hostRename) error {
 	m.tenants = app.Tenants()
-	hs, err := app.Hosts(m.tenant)
+	cfg, err := config.LoadHosts(m.tenant)
 	if err != nil {
 		_ = sshconfig.Sync()
 		m.setStatus(err.Error(), true)
 	}
+	m.setHostList(name, rename, cfg)
+	return err
+}
+
+func (m *model) setHostList(name string, rename hostRename, cfg *config.HostsFile) {
+	m.listCfg = cfg
 	m.presets = nil
-	if cfg, err := config.LoadHosts(m.tenant); err == nil {
+	var hs []app.HostView
+	if cfg != nil {
 		m.presets = slices.Sorted(maps.Keys(cfg.Presets))
+		hs = app.HostViews(m.tenant, cfg)
 	}
 	groups := make(map[string]bool)
 	for _, h := range hs {
@@ -270,7 +279,6 @@ func (m *model) reloadHosts(name string, rename hostRename) error {
 			}
 		}
 	}
-	return err
 }
 
 func (m *model) apply() {

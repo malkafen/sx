@@ -68,6 +68,14 @@ only the clicked host and keeps the marks for Enter. If a filter has no
 matches after a deletion or tenant switch, press `/` to edit it or Esc to clear it.
 Editing a host keeps it selected, clearing the filter if it hides the edited row.
 
+If a selected host or one of its jump hosts has changed since the list was
+loaded, sx refreshes the list and asks you to select again. This check covers
+every marked route before the first login. It also checks names and jumps in the
+current tenant for typed addresses, one-time presets and SSH options. A conflict keeps the typed
+line so you can review it. Queued logins keep the checked routes.
+If sx cannot read the inventory, it keeps the list and marks so you can retry
+after fixing the file.
+
 Type `web1 @vpn` in the search line to use a preset once. After a space and `@`,
 Tab completes the first matching preset. For a new address such as `10.0.1.15 @vpn +web`,
 the saved host keeps the preset by name. To assign or clear it later, use ctrl+e.
