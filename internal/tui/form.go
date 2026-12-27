@@ -359,7 +359,7 @@ func (f *hostForm) writeHost(m *model, h config.Host) error {
 	}
 	err := app.UpdateHost(f.tenant, f.orig, h)
 	if err != nil && !app.IsWarning(err) {
-		m.reload(f.old)
+		m.reloadForReview(f.old)
 	}
 	return err
 }
@@ -376,15 +376,23 @@ func (f *hostForm) save(m *model) tea.Cmd {
 		}
 		return nil
 	}
-	pw := f.in[fPassword].Value()
+	var replacement app.PasswordReplacement
+	if pw := f.in[fPassword].Value(); pw != "" {
+		if f.cfg == nil {
+			f.err = "cannot check the login address, reopen the form"
+			return nil
+		}
+		resolved := f.cfg.ResolveHost(h)
+		replacement = app.PasswordReplacement{Value: pw, Address: app.Addr(&resolved)}
+	}
 	if f.old != "" && f.old != h.Name && app.VaultExists() {
-		return f.renamePasswordHost(m, h, pw)
+		return f.renamePasswordHost(m, h, replacement)
 	}
 	err = f.writeHost(m, h)
-	return f.finishSave(m, h, pw, err)
+	return f.finishSave(m, h, replacement, err)
 }
 
-func (f *hostForm) finishSave(m *model, h config.Host, pw string, err error) tea.Cmd {
+func (f *hostForm) finishSave(m *model, h config.Host, replacement app.PasswordReplacement, err error) tea.Cmd {
 	if err != nil && !app.IsWarning(err) {
 		f.err = err.Error()
 		if field := fieldForError(err.Error()); field >= 0 {
@@ -408,8 +416,8 @@ func (f *hostForm) finishSave(m *model, h config.Host, pw string, err error) tea
 	} else {
 		m.setStatus("saved "+h.Name, false)
 	}
-	if pw != "" {
-		return m.storePasswordAfterEdit(f.tenant, h.Name, pw, err)
+	if replacement.Value != "" {
+		return m.savePassword(f.tenant, h.Name, replacement.Value, replacement.Address, err)
 	}
 	return nil
 }

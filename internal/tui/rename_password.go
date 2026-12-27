@@ -7,16 +7,7 @@ import (
 	"github.com/malkafen/sx/internal/config"
 )
 
-func (f *hostForm) renamePasswordHost(m *model, h config.Host, pw string) tea.Cmd {
-	var replacement app.PasswordReplacement
-	if pw != "" {
-		if f.cfg == nil {
-			f.err = "cannot check the login address, reopen the form"
-			return nil
-		}
-		resolved := f.cfg.ResolveHost(h)
-		replacement = app.PasswordReplacement{Value: pw, Address: app.Addr(&resolved)}
-	}
+func (f *hostForm) renamePasswordHost(m *model, h config.Host, replacement app.PasswordReplacement) tea.Cmd {
 	title := "rename " + f.old + " to " + h.Name
 	pending := newPrompt(title, "master password", true)
 	pending.busy = true
@@ -29,12 +20,12 @@ func (f *hostForm) renamePasswordHost(m *model, h config.Host, pw string) tea.Cm
 	}, func(m *model, err error) tea.Cmd {
 		m.ov = f
 		if err != nil && !app.IsWarning(err) {
-			m.reload(f.old)
+			m.reloadForReview(f.old)
 		}
-		f.finishSave(m, h, "", err)
+		f.finishSave(m, h, app.PasswordReplacement{}, err)
 		if err == nil && stored {
 			status := "password moved"
-			if pw != "" {
+			if replacement.Value != "" {
 				status = "password stored"
 			}
 			m.setStatus("saved "+h.Name+" ("+status+")", false)

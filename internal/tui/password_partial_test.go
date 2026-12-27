@@ -44,7 +44,7 @@ func TestPasswordInventoryFailure(t *testing.T) {
 			must(err)
 			m := New(Options{Tenant: "lab"}).(*model)
 			t.Cleanup(m.shutdown)
-			m.passwordMenu("alpha")
+			m.Update(tea.KeyMsg{Type: tea.KeyCtrlP})
 			if mode != "new vault" {
 				m.Update(m.ov.(*prompt).submit(m, master)())
 				m.ov.update(m, tea.KeyMsg{Type: tea.KeyEnter})
