@@ -1,14 +1,15 @@
 package main
 
 import (
+	"flag"
 	"slices"
 	"strings"
 
 	"github.com/malkafen/sx/internal/config"
 )
 
-func (o *runOptions) validate(args []string) string {
-	if msg := o.validateArgs(args); msg != "" {
+func (o *runOptions) validate(args []string, fs *flag.FlagSet) string {
+	if msg := o.validateArgs(args, fs); msg != "" {
 		return msg
 	}
 	// flag takes the -- that ends its arguments out of rest, so rest is a
@@ -27,15 +28,13 @@ func (o *runOptions) validate(args []string) string {
 	return o.validateSelection(sep)
 }
 
-func (o *runOptions) validateArgs(args []string) string {
+func (o *runOptions) validateArgs(args []string, fs *flag.FlagSet) string {
 	if o.conflictingDryRun {
 		return "conflicting --dry-run values"
 	}
 	prefix := args[:len(args)-len(o.rest)]
-	for i := range len(prefix) - 1 {
-		if prefix[i] == "--exclude" && prefix[i+1] == "--" {
-			return "use --exclude=-- for a literal group"
-		}
+	if msg := o.validateSeparator(fs, prefix); msg != "" {
+		return msg
 	}
 	// flag can consume a standalone --dry-run as another option's value.
 	// Only inspect the parsed prefix, leaving SSH and remote arguments alone.
@@ -49,6 +48,45 @@ func (o *runOptions) validateArgs(args []string) string {
 		return "use option=--dry-run for a literal value"
 	}
 	return ""
+}
+
+func (o *runOptions) validateSeparator(fs *flag.FlagSet, prefix []string) string {
+	for i := range len(prefix) - 1 {
+		if prefix[i] == "--exclude" && prefix[i+1] == "--" {
+			return "use --exclude=-- for a literal group"
+		}
+	}
+	if (o.sel.Active() || len(o.groupLists) > 0) && separatorConsumed(fs, prefix) {
+		return "use option=-- for a literal value"
+	}
+	return ""
+}
+
+// flag.Parse has already accepted this prefix. Skip values even when
+// they look like options, and distinguish a consumed -- from a separator.
+func separatorConsumed(fs *flag.FlagSet, prefix []string) bool {
+	for i := 0; i < len(prefix)-1; i++ {
+		name, _, inline := strings.Cut(strings.TrimLeft(prefix[i], "-"), "=")
+		if inline {
+			continue
+		}
+		f := fs.Lookup(name)
+		if b, ok := f.Value.(interface{ IsBoolFlag() bool }); ok && b.IsBoolFlag() {
+			continue
+		}
+		i++
+		if prefix[i] != "--" {
+			continue
+		}
+		switch name {
+		case "g", "groups", "and", "exclude", "hosts", "regex":
+			return true
+		}
+		if i == len(prefix)-1 {
+			return true
+		}
+	}
+	return false
 }
 
 func (o *runOptions) validateOutput() string {

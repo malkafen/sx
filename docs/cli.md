@@ -212,7 +212,8 @@ For a group literally named `--dry-run`, use
   stops the entire run before any connection. Repeated names run once.
 - Choose one of `--hosts`, `-g` or `--regex`. Add `--and web,linux` to require both
   groups and `--exclude maintenance,offline` to skip hosts in either group.
-  Write `--exclude=--` for a group named `--`. In the remote command, `--exclude --`
+  Pass a literal `--` with an equals sign, as in `--hosts=-- -- uptime` or
+  `--exclude=--`. A selector value cannot double as the command separator. In the remote command, `--exclude --`
   is passed through to ssh.
   An unknown group in `-g`, `--and` or `--exclude` stops the run before any
   connection; a group is known when a saved host of the tenant is in it.

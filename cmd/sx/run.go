@@ -143,7 +143,7 @@ func parseRun(args []string, stdout, stderr io.Writer) (*runOptions, int) {
 		return nil, runUsageError(stderr, flagMsg(err))
 	}
 	o.rest = fs.Args()
-	if msg := o.validate(args); msg != "" {
+	if msg := o.validate(args, fs); msg != "" {
 		return nil, runUsageError(stderr, msg)
 	}
 	if !o.sel.Active() && len(o.rest) > 0 {

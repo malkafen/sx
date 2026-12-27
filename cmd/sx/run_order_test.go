@@ -116,7 +116,7 @@ func TestRunValidatedOptions(t *testing.T) {
 				t.Fatal(err)
 			}
 			o.rest = fs.Args()
-			msg := o.validate(args)
+			msg := o.validate(args, fs)
 			if msg != tc.message || o.compact != tc.compact || o.dryRunFlags != tc.dryFlags ||
 				!slices.Equal(o.rest, strings.Fields(tc.rest)) || !slices.Equal(o.command, strings.Fields(tc.command)) ||
 				!slices.Equal(o.sel.Groups, strings.Fields(tc.groups)) {
