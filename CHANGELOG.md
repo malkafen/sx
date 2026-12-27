@@ -25,6 +25,7 @@ history.
 
 ### Fixed
 
+- Keep the selected SSH aliases if another process removes the Include while sx prepares a connection.
 - Keep the host list, filter and marks if a loaded `hosts.yaml` disappears before login.
 - Finish moving host history before another process can reuse the name or remove the tenant.
 - Refuse to save a password from a host form or ctrl+p if the host address, login or port changed.

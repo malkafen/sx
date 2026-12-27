@@ -23,18 +23,19 @@ var SystemConfig = "/etc/ssh/ssh_config"
 // them or the password-only default on the qualified aliases in keyHops.
 // The caller calls remove when ssh has exited.
 func ExplicitConfig(ctx context.Context, addresses []string, keyHops ...string) (path string, remove func(), err error) {
-	return explicitConfig(ctx, addresses, HasInclude(), keyHops)
+	return explicitConfig(ctx, addresses, readIncludedConfig(false), keyHops)
 }
 
 // ExplicitUserConfig applies literal addresses and jump overrides when using the user's SSH config.
 func ExplicitUserConfig(ctx context.Context, addresses []string, keyHops ...string) (path string, remove func(), err error) {
-	if !HasAnyInclude() {
+	userConfig := readIncludedConfig(true)
+	if userConfig == nil {
 		return "", nil, nil
 	}
-	return explicitConfig(ctx, addresses, true, keyHops)
+	return explicitConfig(ctx, addresses, userConfig, keyHops)
 }
 
-func explicitConfig(ctx context.Context, addresses []string, userConfig bool, keyHops []string) (path string, remove func(), err error) {
+func explicitConfig(ctx context.Context, addresses []string, userConfig *includedConfig, keyHops []string) (path string, remove func(), err error) {
 	all := map[string]*config.HostsFile{}
 	if err := syncHosts(ctx, all, ""); err != nil && !errors.Is(err, ErrBrokenTenants) {
 		return "", nil, err
@@ -77,10 +78,10 @@ func SessionConfig(ctx context.Context, all map[string]*config.HostsFile, addres
 		loadAll(all, "", nil)
 	}
 	names := filteredAliases(all, addresses)
-	return privateConfig(jumpConfig(all, names, keyHops), HasInclude(aliases...))
+	return privateConfig(jumpConfig(all, names, keyHops), readIncludedConfig(false, aliases...))
 }
 
-func privateConfig(aliases []byte, userConfig bool) (path string, remove func(), err error) {
+func privateConfig(aliases []byte, userConfig *includedConfig) (path string, remove func(), err error) {
 	root := paths.RuntimeDir()
 	// ProxyJump passes -F to a shell without quoting the path.
 	if strings.Trim(root, "/-._abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789") != "" {
@@ -100,21 +101,17 @@ func privateConfig(aliases []byte, userConfig bool) (path string, remove func(),
 	return path, remove, nil
 }
 
-func writePrivate(dir string, aliases []byte, userConfig bool) (string, error) {
+func writePrivate(dir string, aliases []byte, userConfig *includedConfig) (string, error) {
 	generated := filepath.Join(dir, "aliases")
 	if err := os.WriteFile(generated, aliases, 0o600); err != nil {
 		return "", err
 	}
-	if !userConfig {
+	if userConfig == nil {
 		return generated, nil
 	}
-	user, err := os.ReadFile(paths.UserSSHConfig())
-	if err != nil {
-		return "", err
-	}
-	lines := strings.Split(string(user), "\n")
+	lines := userConfig.lines
 	for i, l := range lines {
-		lines[i], _ = replaceInclude(l, generated)
+		lines[i], _ = rewriteInclude(l, generated, userConfig.matches)
 	}
 	// ssh -F skips the system-wide file. Host * ends the last block of the user's file.
 	lines = append(lines, "Host *", "Include "+q(SystemConfig), "")
