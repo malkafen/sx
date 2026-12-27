@@ -24,6 +24,7 @@ history.
 
 ### Fixed
 
+- Accept a saved host named `--exclude` as a separate value of `--hosts`.
 - Report a saved password when the following update to `hosts.yaml` fails.
 - Warn when a tenant switch cannot be saved for future commands.
 - Preserve tabs in unchanged notes and SSH options and flag ambiguous edits to tabbed values.
