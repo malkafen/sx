@@ -228,6 +228,9 @@ func (m *model) hostRowAt(y int) int {
 	if m.listRules() {
 		row--
 	}
+	if row == 0 && len(m.searchCompletion().matches) > 0 {
+		return -1
+	}
 	if i := m.top + row; row >= 0 && row < m.listHeight() && i < len(m.shown) {
 		return i
 	}
@@ -251,6 +254,9 @@ func (m *model) press(x, y int) *pane {
 // or, on the second click on a host, connects.
 func (m *model) release(x, y int) tea.Cmd {
 	h := m.hit(x, y)
+	if h.host < 0 {
+		m.clickAt = time.Time{}
+	}
 	switch {
 	case h.tab >= 0:
 		m.switchTab(h.tab)
