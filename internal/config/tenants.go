@@ -154,10 +154,42 @@ func CreateTenant(t string) error {
 	return err
 }
 
+// CreateNamedTenant creates a user-selected tenant, including a modern "default".
+func CreateNamedTenant(t string) error {
+	if t == legacyDefaultTenant {
+		if err := keepDefault(); err != nil {
+			return err
+		}
+	}
+	return CreateTenant(t)
+}
+
+func keepDefault() error {
+	path := filepath.Join(paths.ConfigRoot(), ".keep-default")
+	if _, err := os.Lstat(path); !os.IsNotExist(err) {
+		return err
+	}
+	if err := os.MkdirAll(paths.ConfigRoot(), 0o700); err != nil {
+		return err
+	}
+	err := fsutil.Create(path, nil, 0o600)
+	if os.IsExist(err) {
+		return nil
+	}
+	return err
+}
+
 // RemoveTenant deletes tenant config and state.
 func RemoveTenant(t string) error {
 	if err := ValidateTenant(t); err != nil {
 		return err
+	}
+	if t == DefaultTenant {
+		if _, err := os.Lstat(paths.TenantDir(legacyDefaultTenant)); !os.IsNotExist(err) {
+			if err := keepDefault(); err != nil {
+				return err
+			}
+		}
 	}
 	if err := os.RemoveAll(paths.TenantDir(t)); err != nil {
 		return err
@@ -185,14 +217,27 @@ func EnsureTenant(t string) error {
 	return fmt.Errorf("tenant %q %w", t, ErrNotFound)
 }
 
-// MigrateDefault renames the tenant "default" of sx <= 0.2 to "global" if
-// "global" does not exist yet. It reports whether anything was renamed.
+// NeedsDefaultMigration reports whether "default" looks like a legacy tenant.
+func NeedsDefaultMigration() bool {
+	if !TenantExists(legacyDefaultTenant) {
+		return false
+	}
+	// A shared vault postdates the legacy name. Even a locked vault may
+	// contain passwords keyed by the modern tenant name "default".
+	_, globalErr := os.Lstat(paths.TenantDir(DefaultTenant))
+	_, vaultErr := os.Lstat(paths.VaultFile())
+	_, markerErr := os.Lstat(filepath.Join(paths.ConfigRoot(), ".keep-default"))
+	return os.IsNotExist(globalErr) && os.IsNotExist(vaultErr) && os.IsNotExist(markerErr)
+}
+
+// MigrateDefault renames the legacy tenant "default" of sx <= 0.2 to
+// "global". It reports whether anything was renamed.
 func MigrateDefault() (bool, error) {
 	return migrateDefault(saveGlobal)
 }
 
 func migrateDefault(save func(global) error) (bool, error) {
-	if !TenantExists(legacyDefaultTenant) || TenantExists(DefaultTenant) {
+	if !NeedsDefaultMigration() {
 		return false, nil
 	}
 	// A type error in another setting prevents saving the new name. Keep

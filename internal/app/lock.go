@@ -1,12 +1,14 @@
 package app
 
 import (
+	"context"
 	"errors"
 	"maps"
 	"os"
 	"path/filepath"
 	"reflect"
 	"slices"
+	"time"
 
 	"golang.org/x/sys/unix"
 
@@ -20,6 +22,10 @@ import (
 // time by several sx processes (a TUI, sx run, sx cp) do not overwrite each
 // other. It is not reentrant: fn must not call locked again.
 func locked(fn func() error) error {
+	return lockedContext(context.Background(), fn)
+}
+
+func lockedContext(ctx context.Context, fn func() error) error {
 	dir := paths.ConfigRoot()
 	if err := fsutil.EnsureDir(dir); err != nil {
 		return err
@@ -29,10 +35,32 @@ func locked(fn func() error) error {
 		return err
 	}
 	defer f.Close()
-	if err := unix.Flock(int(f.Fd()), unix.LOCK_EX); err != nil {
+	if err := lockConfig(ctx, int(f.Fd())); err != nil {
+		return err
+	}
+	if err := ctx.Err(); err != nil {
 		return err
 	}
 	return fn()
+}
+
+func lockConfig(ctx context.Context, fd int) error {
+	if ctx.Done() == nil {
+		return unix.Flock(fd, unix.LOCK_EX)
+	}
+	poll := time.NewTicker(10 * time.Millisecond)
+	defer poll.Stop()
+	for {
+		err := unix.Flock(fd, unix.LOCK_EX|unix.LOCK_NB)
+		if !errors.Is(err, unix.EWOULDBLOCK) {
+			return err
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-poll.C:
+		}
+	}
 }
 
 // errNoChange from an editHosts fn skips the save.

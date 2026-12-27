@@ -568,7 +568,11 @@ tenant and host names.
 - `-t` overrides `current` in `config.yaml`. An absent file or key selects `global`.
   Only the TUI falls back to `global` if the saved tenant cannot be resolved.
   Commands, previews, copies and listings share one check before using the tenant.
-- Migration: if an old tenant `default` exists and `global` does not, `tenants/default` and
+- Migrate only if an old tenant `default` exists and both `global` and the shared
+  vault are absent. Creating a named `default` or removing `global` alongside it
+  sets a permanent `.keep-default` marker in the configuration directory to skip
+  migration. Recheck under the configuration lock before moving anything.
+  During migration, `tenants/default` and
   `~/.local/state/sx/default` are renamed to `global` and `current` is updated. After that
   `default` is an ordinary name. Defer the rename if an invalid setting prevents saving
   a change from `current: default`.

@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/malkafen/sx/internal/app"
 	"github.com/malkafen/sx/internal/askpass"
 	"github.com/malkafen/sx/internal/config"
 	"github.com/malkafen/sx/internal/resurrect"
@@ -202,13 +203,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 	if err := secure.NoDump(); err != nil {
 		fmt.Fprintln(stderr, "sx: warning:", err)
 	}
-	if moved, err := config.MigrateDefault(); err != nil {
-		fmt.Fprintln(stderr, "sx: migrate tenant default -> global:", err)
-		return 1
-	} else if moved {
-		_ = sshconfig.Regenerate()
-	} else {
-		_ = sshconfig.SyncContext(ctx)
+	if code := syncTenantConfig(ctx, stderr); code != 0 {
+		return code
 	}
 	if command {
 		t, code := commandTenant(ctx, tenant, tenantOptions{createGlobal: true}, runDiagnostics{Writer: stderr})
@@ -264,6 +260,21 @@ func run(args []string, stdout, stderr io.Writer) int {
 	if err := tui.Run(o); err != nil {
 		fmt.Fprintln(stderr, "sx:", err)
 		return 1
+	}
+	return 0
+}
+
+func syncTenantConfig(ctx context.Context, stderr io.Writer) int {
+	if moved, err := app.MigrateDefault(ctx); err != nil {
+		if err == context.Canceled {
+			return exitNotRun
+		}
+		fmt.Fprintln(stderr, "sx: migrate tenant default -> global:", err)
+		return 1
+	} else if moved {
+		_ = sshconfig.Regenerate()
+	} else {
+		_ = sshconfig.SyncContext(ctx)
 	}
 	return 0
 }
