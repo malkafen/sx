@@ -24,6 +24,7 @@ history.
 
 ### Fixed
 
+- Ignore clicks on preset and group suggestions so they cannot open a hidden host.
 - Report the module version for installations built with `go install`.
 - Avoid parsing unchanged inventories twice when updating SSH aliases.
 - Keep the bottom-right corner of the host list and dialogs when shrinking the terminal.
