@@ -11,6 +11,7 @@
 ```
 
 Concurrent sx processes serialize history updates so a host rename or deletion keeps other connections recorded at the same time.
+A host rename holds the configuration lock through the history update, even without a vault.
 If sx cannot read the entire history, renaming or deleting a host leaves the history file intact and reports a warning.
 Deleting a tenant removes its history. Saved tabs and panes are shared across
 tenants and survive deletion of a tenant named `resurrect`.

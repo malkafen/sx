@@ -181,17 +181,19 @@ func AddHost(t string, h config.Host) error {
 // A rename also renames jump references and history. Use RenamePasswordHost
 // when renaming a host with an existing vault.
 func UpdateHost(t string, original, h config.Host) error {
-	old := original.Name
-	err := editHosts(t, func(f *config.HostsFile) error {
-		if original.Name != h.Name && mayHaveVault() {
-			return fmt.Errorf("unlock the vault to rename %s", old)
+	return locked(func() error {
+		old := original.Name
+		err := editHostsLocked(t, func(f *config.HostsFile) error {
+			if old != h.Name && mayHaveVault() {
+				return fmt.Errorf("unlock the vault to rename %s", old)
+			}
+			return replaceHost(f, original, h)
+		})
+		if ok(err) && h.Name != old {
+			return historyResult(t, err, history.Rename(t, old, h.Name))
 		}
-		return replaceHost(f, original, h)
+		return err
 	})
-	if ok(err) && h.Name != old {
-		return historyResult(t, err, history.Rename(t, old, h.Name))
-	}
-	return err
 }
 
 // CopyName returns a free name for a copy of host name.
