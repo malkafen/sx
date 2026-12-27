@@ -632,6 +632,11 @@ minimum and three prompt attempts. Keep the master in memory until exit or lock.
   `PR_SET_DUMPABLE=0`. Purge deleted hosts and tenants on the next vault write.
   Verify a tenant deletion against a complete directory listing. Verify a host
   deletion against a readable inventory, including for linked tenants.
+- Unlock an existing vault before renaming any host. Under the configuration lock,
+  recheck the original host and any replacement password's address. Drop orphaned
+  entries against the old inventory. Bind both names before publishing the new one.
+  Remove the unused entry last, so either inventory has its password after interruption.
+  Serialize tenant deletion with the whole rename, including the history update.
 - askpass: `ssh` runs with `SSH_ASKPASS=<sx>`, `SSH_ASKPASS_REQUIRE=force`, `SX_ASKPASS_SOCK`,
   `SX_ASKPASS_TOKEN`. The `sx` binary started by ssh with these variables acts as the askpass
   client. It sends its parent PID with the token and prompt. OpenSSH forks the client

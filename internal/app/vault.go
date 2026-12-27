@@ -218,21 +218,6 @@ func DeletePassword(t, master, host string) error {
 	})
 }
 
-// MovePassword moves a stored password after a host rename.
-func MovePassword(t, master, old, new string) error {
-	return update(master, false, func(d *vault.Data) error {
-		if pw, ok := d.Get(t, old); ok {
-			addr := d.Bindings[t+"/"+old]
-			d.Delete(t, old)
-			d.Set(t, new, pw)
-			if addr != "" {
-				d.Bind(t, new, addr)
-			}
-		}
-		return nil
-	})
-}
-
 // ChangeMaster re-encrypts the vault with a new master password.
 func ChangeMaster(old, new string) error {
 	if err := vault.ValidateMaster(new); err != nil {

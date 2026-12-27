@@ -378,8 +378,14 @@ func (f *hostForm) save(m *model) tea.Cmd {
 		return nil
 	}
 	pw := f.in[fPassword].Value()
-	t := f.tenant
+	if f.old != "" && f.old != h.Name && app.VaultExists() {
+		return f.renamePasswordHost(m, h, pw)
+	}
 	err = f.writeHost(m, h)
+	return f.finishSave(m, h, pw, err)
+}
+
+func (f *hostForm) finishSave(m *model, h config.Host, pw string, err error) tea.Cmd {
 	if err != nil && !app.IsWarning(err) {
 		f.err = err.Error()
 		if field := fieldForError(err.Error()); field >= 0 {
@@ -403,22 +409,8 @@ func (f *hostForm) save(m *model) tea.Cmd {
 	} else {
 		m.setStatus("saved "+h.Name, false)
 	}
-	switch {
-	case pw != "":
-		return m.storePasswordAfterEdit(t, h.Name, pw, err)
-	case f.old != "" && f.old != h.Name && f.orig.IsPassword() && app.VaultExists():
-		old, name, warning := f.old, h.Name, err
-		return m.askMaster("move stored password of "+old+" to "+name,
-			func(master string) error { return app.MovePassword(t, master, old, name) },
-			func(m *model, err error) tea.Cmd {
-				if err != nil {
-					m.setStatus("password of "+old+" not moved: "+err.Error(), true)
-				} else {
-					m.setStatus("saved "+name+" (password moved)", false)
-				}
-				m.showEditWarning(warning)
-				return nil
-			})
+	if pw != "" {
+		return m.storePasswordAfterEdit(f.tenant, h.Name, pw, err)
 	}
 	return nil
 }

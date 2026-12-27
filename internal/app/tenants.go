@@ -27,10 +27,13 @@ func UseTenant(t string) error { return config.SetCurrentTenant(t) }
 
 // RemoveTenant deletes tenant t with its hosts, vault and history.
 func RemoveTenant(t string) error {
-	if !config.TenantExists(t) {
-		return fmt.Errorf("tenant %q: %w", t, config.ErrNotFound)
-	}
-	if err := config.RemoveTenant(t); err != nil {
+	err := locked(func() error {
+		if !config.TenantExists(t) {
+			return fmt.Errorf("tenant %q: %w", t, config.ErrNotFound)
+		}
+		return config.RemoveTenant(t)
+	})
+	if err != nil {
 		return err
 	}
 	if err := sshconfig.Regenerate(); err != nil {
