@@ -24,7 +24,7 @@ history.
 
 ### Fixed
 
-- Show the load error of a tenant's `hosts.yaml` when switching to it with Tab, Ctrl+T or the tab menu, instead of an empty host list.
+- Show the load error of a tenant's `hosts.yaml` when switching to it with Tab, Ctrl+T or the tab menu, instead of an empty host list. Thanks to @jay23606.
 - Keep saved tabs when deleting a tenant named `resurrect`.
 - Preserve hosts saved by another sx during the first start.
 - Reject extra YAML documents in `config.yaml` and `hosts.yaml` so a save cannot discard them.
@@ -103,7 +103,7 @@ history.
 - Keep all bytes that fit `sx run -M` when malformed UTF-8 follows the limit.
 - Keep draining ssh and scp output after a failed write in `sx run`, `sx target -- command` and `sx cp`, report the error once and exit 1.
 - Preserve the destination of `RemoteForward` in the generated SSH configuration.
-- Keep the full bad flag value in usage errors when the value contains ` for `.
+- Keep the full bad flag value in usage errors when the value contains ` for `. Thanks to @Anshieee.
 - Apply the per-host `sx run -T` deadline to the SSH configuration probe and command startup.
 - Stop local ProxyJump processes on timeouts and signals in noninteractive `sx run`, `sx target -- command` and `sx cp`.
 - Report failed writes of `sx run -g` and `sx -l` text output and exit 1.

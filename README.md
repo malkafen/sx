@@ -203,5 +203,6 @@ make it         # Docker integration test (bastion with a key -> target with a p
 ```
 
 Design notes and plans: [PLAN.md](PLAN.md). Contributor rules: [AGENTS.md](AGENTS.md).
+Thanks to all [contributors](CONTRIBUTORS.md).
 
 License: [Apache-2.0](LICENSE).
