@@ -89,6 +89,8 @@ func inputView(in textinput.Model) string {
 	return prompt + tail
 }
 
+const borderMark = "\x1b_sxb\x1b\\"
+
 const (
 	noWrap  = "\x1b[?7l"
 	wrapOn  = "\x1b[?7h"
@@ -121,6 +123,12 @@ func (o *cursorOut) Write(p []byte) (int, error) {
 		p = posRe.ReplaceAll(p, nil)
 	}
 	if frame {
+		// With the border in the terminal's last cell, there are no rows
+		// below it for Bubble Tea to erase. ED would erase the corner itself.
+		if before, after, ok := bytes.Cut(p, []byte(borderMark)); ok {
+			p = bytes.Join([][]byte{before, bytes.TrimPrefix(after, []byte(ansi.EraseScreenBelow))}, nil)
+		}
+
 		// Autowrap off with every frame (a terminal attached again starts
 		// with it on): a line the terminal finds wider than sx does (widths
 		// of rare graphemes differ) is cut at the edge instead of wrapping
