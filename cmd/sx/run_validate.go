@@ -51,12 +51,11 @@ func (o *runOptions) validateArgs(args []string, fs *flag.FlagSet) string {
 }
 
 func (o *runOptions) validateSeparator(fs *flag.FlagSet, prefix []string) string {
-	for i := range len(prefix) - 1 {
-		if prefix[i] == "--exclude" && prefix[i+1] == "--" {
-			return "use --exclude=-- for a literal group"
-		}
+	option := separatorOption(fs, prefix)
+	if option == "--exclude" {
+		return "use --exclude=-- for a literal group"
 	}
-	if (o.sel.Active() || len(o.groupLists) > 0) && separatorConsumed(fs, prefix) {
+	if option != "" && (o.sel.Active() || len(o.groupLists) > 0) {
 		return "use option=-- for a literal value"
 	}
 	return ""
@@ -64,7 +63,8 @@ func (o *runOptions) validateSeparator(fs *flag.FlagSet, prefix []string) string
 
 // flag.Parse has already accepted this prefix. Skip values even when
 // they look like options, and distinguish a consumed -- from a separator.
-func separatorConsumed(fs *flag.FlagSet, prefix []string) bool {
+func separatorOption(fs *flag.FlagSet, prefix []string) string {
+	var option string
 	for i := 0; i < len(prefix)-1; i++ {
 		name, _, inline := strings.Cut(strings.TrimLeft(prefix[i], "-"), "=")
 		if inline {
@@ -78,13 +78,20 @@ func separatorConsumed(fs *flag.FlagSet, prefix []string) bool {
 		if prefix[i] != "--" {
 			continue
 		}
-		switch name {
-		case "g", "groups", "and", "exclude", "hosts", "regex":
-			return true
+		if prefix[i-1] == "--exclude" {
+			return "--exclude"
 		}
-		if i == len(prefix)-1 {
-			return true
+		if i == len(prefix)-1 || selectorFlag(name) {
+			option = prefix[i-1]
 		}
+	}
+	return option
+}
+
+func selectorFlag(name string) bool {
+	switch name {
+	case "g", "groups", "and", "exclude", "hosts", "regex":
+		return true
 	}
 	return false
 }
