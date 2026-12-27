@@ -159,6 +159,11 @@ removes the one missing from the inventory. If a legacy password has no usable
 address, set or delete it before renaming. If inherited login settings change
 while you enter a replacement password, reopen the form and check the address.
 
+Saving a password writes the vault before switching a key host to password
+authentication in `hosts.yaml`. If the inventory write fails, the password
+is already in the vault. Fix the write error and use ctrl+p to set it again
+or delete the saved password.
+
 Askpass uses a private runtime directory, falling back to the system temporary directory
 when the socket path is too long.
 

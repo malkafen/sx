@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 
@@ -170,6 +171,10 @@ func PruneVault(master string) error {
 	return update(master, false, func(*vault.Data) error { return nil })
 }
 
+// ErrPasswordStored indicates that a vault save succeeded but publishing
+// the authentication settings in hosts.yaml failed.
+var ErrPasswordStored = errors.New("password stored, hosts.yaml unchanged · retry with ctrl+p")
+
 // SetPassword stores the password of host (creating the vault if needed)
 // and switches the host to password authentication.
 func SetPassword(t, master, host, pw string) error {
@@ -182,7 +187,8 @@ func SetPasswordAt(t, master, host, pw, expected string) error {
 	if pw == "" {
 		return fmt.Errorf("empty password")
 	}
-	return editHosts(t, func(f *config.HostsFile) error {
+	stored := false
+	err := editHosts(t, func(f *config.HostsFile) error {
 		raw := f.Find(host)
 		if raw == nil {
 			return fmt.Errorf("host %q: %w", host, config.ErrNotFound)
@@ -202,9 +208,14 @@ func SetPasswordAt(t, master, host, pw, expected string) error {
 		if raw.Auth == "password" && !raw.RequireBinding {
 			return errNoChange
 		}
+		stored = true
 		raw.Auth, raw.RequireBinding = "password", false
 		return nil
 	})
+	if stored && !ok(err) {
+		return fmt.Errorf("%w: %w", ErrPasswordStored, err)
+	}
+	return err
 }
 
 // DeletePassword removes the stored password of host.

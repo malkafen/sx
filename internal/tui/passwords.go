@@ -89,7 +89,7 @@ func (m *model) savePassword(t, host, pw, addr string, warning error) tea.Cmd {
 		func(master string) error { return app.SetPasswordAt(t, master, host, pw, addr) },
 		func(m *model, err error) tea.Cmd {
 			if err != nil && !app.IsWarning(err) {
-				m.setStatus("password not stored: "+err.Error(), true)
+				m.passwordFailure(err)
 				m.showEditWarning(warning)
 				return nil
 			}
@@ -101,6 +101,14 @@ func (m *model) savePassword(t, host, pw, addr string, warning error) tea.Cmd {
 			m.showEditWarning(warning)
 			return nil
 		})
+}
+
+func (m *model) passwordFailure(err error) {
+	if errors.Is(err, app.ErrPasswordStored) {
+		m.setErr(err)
+		return
+	}
+	m.setStatus("password not stored: "+err.Error(), true)
 }
 
 // passwordMenu: set or delete the stored password of a host (ctrl+p).
@@ -135,7 +143,7 @@ func (m *model) passwordMenu(host string) tea.Cmd {
 						m.close(p)
 						m.reload(host)
 						if err != nil && !app.IsWarning(err) {
-							m.setStatus("password not stored: "+err.Error(), true)
+							m.passwordFailure(err)
 						} else {
 							m.setStatus("password of "+host+" stored", false)
 						}
@@ -248,7 +256,7 @@ func (m *model) newMaster(title string, op func(master string) error, done func(
 			p2.busy = true
 			return background(func() error { return op(first) }, func(m *model, err error) tea.Cmd {
 				m.close(p2)
-				if err == nil {
+				if err == nil || errors.Is(err, app.ErrPasswordStored) {
 					m.master = first
 				}
 				return done(m, err)
