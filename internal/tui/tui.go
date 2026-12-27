@@ -139,6 +139,7 @@ type model struct {
 	// statusGen counts setStatus calls; statusTimed is the one whose expiry
 	// is scheduled
 	statusGen, statusTimed int
+	currentWarning         string
 	// noteDone is the newest status whose time in the tab bar is over
 	noteDone int
 	// ovGen is statusGen when the overlay was opened: older statuses belong
@@ -217,9 +218,19 @@ func (m *model) close(o overlay) {
 }
 
 // enterTenant makes t the active tenant and remembers it for the next start.
-// A shown tab of another tenant gives way to the host list. It returns the
-// error of reading t's hosts, which is also the status.
+// A shown tab of another tenant gives way to the host list. It reports a load error
+// before a failure to remember the selection.
 func (m *model) enterTenant(t string) error {
+	m.selectTenant(t)
+	saveErr := app.UseTenant(t)
+	return m.reportCurrent(saveErr, m.reload(""))
+}
+
+func (m *model) selectTenant(t string) {
+	if m.currentWarning != "" && strings.HasPrefix(m.status, m.currentWarning) {
+		m.setStatus("", false)
+	}
+	m.currentWarning = ""
 	if t != m.tenant {
 		m.search(false)
 	}
@@ -232,9 +243,7 @@ func (m *model) enterTenant(t string) error {
 	}
 	m.marked = nil
 	m.tenants = app.Tenants()
-	_ = app.UseTenant(t)
 	m.cur, m.top = 0, 0
-	return m.reload("")
 }
 
 // reload reads the hosts of the active tenant. A read error is the status

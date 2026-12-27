@@ -51,7 +51,7 @@ func (m *model) prune() tea.Cmd {
 }
 
 // showTenant enters tenant t and shows its host list, also from a session
-// tab (prefix t). It returns the error of reading the list, see enterTenant.
+// tab (prefix t). It returns any error from enterTenant.
 func (m *model) showTenant(t string) error {
 	err := m.enterTenant(t)
 	if m.active != 0 {
@@ -83,59 +83,75 @@ func (m *model) tenantMenu() overlay {
 			return nil
 		}})
 	}
-	u.items = append(u.items, menuItem{"+ new tenant…", func(m *model) tea.Cmd {
-		p := newPrompt("new tenant", "name [a-z0-9-]", false)
-		p.submit = func(m *model, v string) tea.Cmd {
-			v = strings.TrimSpace(v)
-			if err := app.CreateTenant(v); err != nil {
-				p.err = err.Error()
-				return nil
-			}
-			m.close(p)
-			m.showTenant(v)
-			m.setStatus("created tenant "+v, false)
-			return nil
-		}
-		m.ov = p
-		return textinput.Blink
-	}})
+	u.items = append(u.items, menuItem{"+ new tenant…", (*model).newTenant})
+
 	cur := m.tenant
 	m.appendVaultItems(u)
 	u.items = append(u.items, menuItem{"connection defaults & presets…", func(m *model) tea.Cmd {
 		return m.connectionMenu()
 	}})
 	u.items = append(u.items, menuItem{"delete tenant " + cur + "…", func(m *model) tea.Cmd {
-		if n := m.tabsUsing(cur); n > 0 {
-			what := fmt.Sprintf("%d open tabs: close them first", n)
-			if n == 1 {
-				what = "an open tab: close it first"
-			}
-			m.setStatus("tenant "+cur+" has "+what, true)
-			return nil
-		}
-		m.ov = &confirm{ttl: "delete tenant",
-			text: []string{fmt.Sprintf("Delete tenant %s with all its hosts, passwords and history? [y/N]", cur)},
-			yes: func(m *model) tea.Cmd {
-				if err := app.RemoveTenant(cur); err != nil && !app.IsWarning(err) {
-					m.setErr(err)
-					return nil
-				}
-				next := config.DefaultTenant
-				if ts := app.Tenants(); len(ts) > 0 && cur == config.DefaultTenant {
-					next = ts[0]
-				}
-				if !app.TenantExists(next) {
-					if err := app.CreateTenant(next); err != nil {
-						m.setErr(err)
-					}
-				}
-				m.enterTenant(next)
-				m.setStatus("deleted tenant "+cur, false)
-				return m.prune()
-			}}
-		return nil
+		return m.confirmTenantDelete(cur)
 	}})
 	return u
+}
+
+func (m *model) newTenant() tea.Cmd {
+	p := newPrompt("new tenant", "name [a-z0-9-]", false)
+	p.submit = func(m *model, v string) tea.Cmd {
+		v = strings.TrimSpace(v)
+		if err := app.CreateTenant(v); err != nil {
+			p.err = err.Error()
+			return nil
+		}
+		m.close(p)
+		m.tenantResult("created", v, m.showTenant(v))
+		return nil
+	}
+	m.ov = p
+	return textinput.Blink
+}
+
+func (m *model) confirmTenantDelete(cur string) tea.Cmd {
+	if n := m.tabsUsing(cur); n > 0 {
+		what := fmt.Sprintf("%d open tabs: close them first", n)
+		if n == 1 {
+			what = "an open tab: close it first"
+		}
+		m.setStatus("tenant "+cur+" has "+what, true)
+		return nil
+	}
+	m.ov = &confirm{ttl: "delete tenant",
+		text: []string{fmt.Sprintf("Delete tenant %s with all its hosts, passwords and history? [y/N]", cur)},
+		yes: func(m *model) tea.Cmd {
+			warning := app.RemoveTenant(cur)
+			if warning != nil && !app.IsWarning(warning) {
+				m.setErr(warning)
+				return nil
+			}
+			m.afterTenantDelete(cur)
+			if warning != nil {
+				m.setStatus(m.status+", "+warning.Error(), m.isErr)
+			}
+			return m.prune()
+		}}
+	return nil
+}
+
+func (m *model) afterTenantDelete(cur string) {
+	next := config.DefaultTenant
+	if ts := app.Tenants(); len(ts) > 0 && cur == config.DefaultTenant {
+		next = ts[0]
+	}
+	if !app.TenantExists(next) {
+		if err := app.CreateTenant(next); err != nil {
+			m.selectTenant(next)
+			m.setHostList("", hostRename{}, nil)
+			m.setStatus("deleted tenant "+cur+", cannot create "+next+": "+err.Error(), true)
+			return
+		}
+	}
+	m.tenantResult("deleted", cur, m.enterTenant(next))
 }
 
 func (m *model) appendVaultItems(u *menu) {

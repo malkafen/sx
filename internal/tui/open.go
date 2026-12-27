@@ -81,8 +81,8 @@ func (m *model) connEnded(c *connecting) tea.Cmd {
 		}
 	}
 	if b.keep {
-		m.setStatus(fmt.Sprintf("%s · %d of %d panes connected", b.what, b.ok, b.n), b.ok < b.n)
-		m.brief = true
+		m.restoreStatus(fmt.Sprintf("%s · %d of %d panes connected", b.what, b.ok, b.n), b.ok < b.n)
+		m.brief = m.currentWarning == ""
 	}
 	m.batch = nil
 	m.reportFails(b)

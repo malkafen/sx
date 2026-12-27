@@ -43,6 +43,11 @@ The TUI falls back to `global` when the last tenant is missing or its name is in
 An invalid explicit `-t` remains an error. Both the TUI and
 commands with `-t` warn on stderr if `config.yaml` cannot be parsed. sx leaves the broken
 file untouched and cannot save a new last tenant until you fix it.
+If the TUI says `not saved as current`, the switch applies only to this session.
+Use `-t` in other commands or select the tenant again after repair. A tenant
+creation or deletion can still succeed when saving the selection fails.
+An inventory load error appears first if both operations fail. Restoring a
+layout keeps the warning. An explicit connection takes priority over it.
 Use one YAML document per file. A second document in `config.yaml` or
 `hosts.yaml` is an error, even if it is empty.
 
