@@ -24,6 +24,7 @@ history.
 
 ### Fixed
 
+- Keep checked SSH jump hosts on the prepared route across concurrent edits in any tenant.
 - Ignore clicks on preset and group suggestions so they cannot open a hidden host.
 - Report the module version for installations built with `go install`.
 - Avoid parsing unchanged inventories twice when updating SSH aliases.

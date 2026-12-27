@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"maps"
 	"strconv"
 	"strings"
 	"sync"
@@ -35,6 +36,7 @@ type Session struct {
 	NoTTY        bool   // Run: ssh -T, which wins over RequestTTY in ssh_config
 	addr         *adhoc
 	matched      *config.HostsFile
+	foreign      map[string]*config.HostsFile
 	chain        []*config.Host
 	groupTarget  []*config.Host
 	keyHops      []string
@@ -215,7 +217,9 @@ func (s *Session) connectionConfig(ctx context.Context) ([]string, func(), error
 	if s.matched == nil {
 		return runner.ExplicitArgs(ctx, s.base, s.literal, s.keyHops...)
 	}
-	path, remove, err := sshconfig.SessionConfig(s.req.Tenant, s.matched, s.literal, s.keyHops, s.aliases)
+	all := map[string]*config.HostsFile{s.req.Tenant: s.matched}
+	maps.Copy(all, s.foreign)
+	path, remove, err := sshconfig.SessionConfig(ctx, all, s.literal, s.keyHops, s.aliases)
 	if err != nil {
 		return nil, nil, err
 	}

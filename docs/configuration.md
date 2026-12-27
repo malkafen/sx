@@ -123,12 +123,14 @@ tenant `ops`, use `ssh ops.lab.web`. For a host named `192.0.2.10` in `lab`, use
 An address given to sx, such as `user@db.example`, or an address after `-J` never
 matches a short alias. A literal destination also bypasses qualified aliases, even
 with a saved jump. If the route needs the same name as both an address and an alias,
-sx rejects the conflict. For literal addresses used with generated aliases, sx takes a
+sx rejects the conflict. With a saved jump, sx keeps the route it checked
+when preparing the connection, including jumps from other tenants. Later edits
+apply to new connections. For literal addresses used with generated aliases, sx takes a
 private snapshot even when no alias matches yet. It omits matching aliases and removes
 the snapshot when ssh exits. This works
 when `~/.ssh/config` itself includes `~/.config/sx/ssh_config` by its path. An include
-through a glob or another file is not covered. For all literal targets with a direct
-Include, the snapshot uses `/etc/ssh/ssh_config` as the system file, even when
+through a glob or another file is not covered. For literal targets and connections through saved jumps with a direct
+Include, the private snapshot uses `/etc/ssh/ssh_config` as the system file, even when
 your OpenSSH build usually reads a different path. OpenSSH then resolves relative
 system includes under `~/.ssh`. Use absolute paths for system includes.
 In a list such as `-J gate,user@gw.example`, `gate` is the saved host of the current tenant.

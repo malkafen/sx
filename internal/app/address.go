@@ -18,8 +18,8 @@ type adhoc struct {
 	port       int
 	dest       string // ssh destination: [user@]host, no port or brackets
 	identities []string
+	foreign    map[string]*config.HostsFile
 	jump       string         // tenant host name
-	jumpMatch  bool           // a jump address was rewritten to a tenant alias
 	foreignJmp string         // raw -J value that is not a tenant host
 	jumps      []*config.Host // resolved foreignJmp, nearest to the target first
 	keyHops    []string
@@ -88,7 +88,7 @@ func (a *adhoc) compatible(want, h *config.Host) bool {
 	return true
 }
 
-func jumpHost(f *config.HostsFile, t, raw string, addr config.Host) (*config.HostsFile, string, config.Host) {
+func (a *adhoc) jumpHost(f *config.HostsFile, t, raw string, addr config.Host) (*config.HostsFile, string, config.Host) {
 	if h := f.Find(raw); h != nil {
 		return f, t, f.ResolveHost(*h)
 	}
@@ -96,8 +96,11 @@ func jumpHost(f *config.HostsFile, t, raw string, addr config.Host) (*config.Hos
 	if ok && config.ValidateTenant(tenant) == nil && config.Alias(tenant, name) == addr.Host {
 		hosts := f
 		if tenant != t {
-			// Like ssh_config generation, omit broken tenants.
-			hosts, _ = config.LoadHosts(tenant)
+			hosts = a.foreign[tenant]
+			if hosts == nil {
+				// Like ssh_config generation, omit broken tenants.
+				hosts, _ = config.LoadHosts(tenant)
+			}
 		}
 		if hosts != nil {
 			if h := hosts.Find(name); h != nil {
@@ -144,7 +147,7 @@ func (a *adhoc) parseHop(f *config.HostsFile, t string, hops []string, i int) (j
 	if err != nil {
 		return "", fmt.Errorf("invalid jump %q", raw)
 	}
-	hosts, tenant, base := jumpHost(f, t, raw, config.Host{Host: host, User: user, Port: port})
+	hosts, tenant, base := a.jumpHost(f, t, raw, config.Host{Host: host, User: user, Port: port})
 	if base.Name == "" {
 		a.literal = append(a.literal, host)
 		a.jumps = append(a.jumps, &base)
@@ -158,9 +161,6 @@ func (a *adhoc) parseHop(f *config.HostsFile, t string, hops []string, i int) (j
 		h.Auth = "key"
 		a.jumpLogin(tenant, user, base)
 	} else {
-		if tenant == t && strings.EqualFold(host, base.Host) {
-			a.jumpMatch = true
-		}
 		hops[i] = config.Alias(tenant, h.Name)
 		if len(hops) == 1 && tenant == t {
 			return h.Name, nil
@@ -180,6 +180,12 @@ func (a *adhoc) jumpLogin(tenant, user string, base config.Host) {
 }
 
 func (a *adhoc) appendHopChain(hosts *config.HostsFile, t, tenant string, h *config.Host, i int) error {
+	if tenant != t {
+		if a.foreign == nil {
+			a.foreign = make(map[string]*config.HostsFile)
+		}
+		a.foreign[tenant] = hosts
+	}
 	chain := []*config.Host{h}
 	// OpenSSH supplies the preceding hops as -J to every hop except the first.
 	if i == 0 && h.Jump != "" {

@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/malkafen/sx/internal/config"
@@ -21,8 +22,8 @@ func PrepareContext(ctx context.Context, r Request) (*Session, error) {
 	if r.Local {
 		return &Session{req: localRequest(r.Tenant)}, nil
 	}
-	inventory := r.selected
-	r.selected = nil
+	inventory, checked := r.selected, r.checked
+	r.selected, r.checked = nil, nil
 	s, err := prepare(r, inventory, func(aliases ...string) ([]string, error) {
 		args, err := runner.BaseArgs(ctx, aliases...)
 		if ctx.Err() != nil && err == ctx.Err() {
@@ -30,6 +31,9 @@ func PrepareContext(ctx context.Context, r Request) (*Session, error) {
 		}
 		return args, err
 	})
+	if err == nil && checked != nil && !slices.EqualFunc(checked, s.listRoute(inventory), sameListHop) {
+		return nil, fmt.Errorf("host %q changed, select again", r.Target)
+	}
 	if err == nil && inventory != nil && len(s.aliases) != 0 {
 		s.matched = inventory
 	}
@@ -130,9 +134,7 @@ func (s *Session) prepareSaved(f *config.HostsFile, saved *config.Host, preset c
 	if err != nil {
 		return config.Preset{}, "", err
 	}
-	if flags.jumpMatch {
-		s.matched = f
-	}
+	s.foreign = flags.foreign
 	s.literal, s.keyHops, s.aliases = flags.literal, flags.keyHops, flags.aliases
 	extra := flags.missing(preset)
 	base := f.ResolveHost(*saved)
@@ -177,9 +179,7 @@ func (s *Session) prepareAddress(f *config.HostsFile, preset config.Preset, opts
 		s.chain = []*config.Host{c}
 		return config.Preset{}, c.Jump, nil
 	}
-	if a.jumpMatch {
-		s.matched = f
-	}
+	s.foreign = a.foreign
 	s.addr = a
 	s.keyHops = a.keyHops
 	s.aliases = a.aliases
@@ -214,11 +214,19 @@ func (s *Session) prepareChain(f *config.HostsFile, jump string, baseArgs func(.
 		return err
 	}
 	if baseArgs != nil && len(s.aliases) > 0 {
+		if s.usesJump() {
+			s.matched = f
+		}
 		var err error
 		s.base, err = baseArgs(s.aliases...)
 		return err
 	}
 	return nil
+}
+
+func (s *Session) usesJump() bool {
+	// Only a saved destination is part of the chain.
+	return len(s.chain) > 1 || s.addr != nil && len(s.chain) > 0
 }
 
 func (s *Session) checkLiteralConflicts() error {

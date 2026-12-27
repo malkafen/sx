@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/malkafen/sx/internal/config"
 )
@@ -93,17 +94,23 @@ func (s *Session) saveLocked() (string, error) {
 
 func (s *Session) checkMatchedJump(f *config.HostsFile) error {
 	a := s.addr
-	if !a.jumpMatch || a.jump == "" {
+	if a.foreignJmp != "" {
+		if len(a.aliases) > 0 && !strings.Contains(a.foreignJmp, ",") {
+			return fmt.Errorf("cannot store jump alias %q as an address", a.foreignJmp)
+		}
 		return nil
 	}
-	chain, err := f.Chain(a.jump)
+	if s.matched == nil || len(s.chain) == 0 {
+		return nil
+	}
+	before := s.matched.ResolveHost(a.rawHost())
+	current := f.ResolveHost(a.rawHost())
+	chain, err := f.Chain(current.Jump)
 	if err != nil {
 		return err
 	}
-	if !slices.EqualFunc(s.chain, chain, func(before, now *config.Host) bool {
-		return before.HasAddress(now.User, now.Host, now.Port)
-	}) {
-		return fmt.Errorf("jump %q changed", a.jump)
+	if !sameListHop(&before, &current) || !slices.EqualFunc(s.chain, chain, sameListHop) {
+		return fmt.Errorf("jump %q changed", before.Jump)
 	}
 	return nil
 }
