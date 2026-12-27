@@ -24,6 +24,8 @@ reviewers: what they can do now or what stopped happening.
 Run `python3 test/release/install.py` after the Go tests to check version reporting
 from an offline module installation and a build with a linker override.
 
+Run `go test ./test/release` before preparing a release to check for duplicate pending notes.
+
 ## Steps
 
 1. Optional for a minor with risky changes: tag a release candidate on `main`,
