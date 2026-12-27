@@ -100,6 +100,9 @@ The form never runs a trailing command.
 Ctrl+e reads the latest values for the selected host. If the host changed
 while you were editing, sx keeps your form open and refuses to overwrite
 the other edit. Close the form and reopen it with ctrl+e to see the changes.
+Ctrl+d and `dd` check the saved host, its inherited settings and its host-specific
+policy rule when you confirm deletion. If any changed, sx refreshes the list and
+cancels the deletion.
 
 In the add/edit form, auth is a key/password choice (space, ←/→, k or p select
 it, no free text). Esc asks to discard changes if the form was touched. In a short

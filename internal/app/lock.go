@@ -69,19 +69,21 @@ var errNoChange = errors.New("no change")
 // editHosts loads the hosts of tenant t, lets fn change them and saves them,
 // all under the lock.
 func editHosts(t string, fn func(f *config.HostsFile) error) error {
-	return locked(func() error {
-		f, err := config.LoadHosts(t)
-		if err != nil {
-			return err
+	return locked(func() error { return editHostsLocked(t, fn) })
+}
+
+func editHostsLocked(t string, fn func(f *config.HostsFile) error) error {
+	f, err := config.LoadHosts(t)
+	if err != nil {
+		return err
+	}
+	if err := fn(f); err != nil {
+		if err == errNoChange {
+			return nil
 		}
-		if err := fn(f); err != nil {
-			if err == errNoChange {
-				return nil
-			}
-			return err
-		}
-		return saveHosts(t, f)
-	})
+		return err
+	}
+	return saveHosts(t, f)
 }
 
 func sameHost(a, b config.Host) bool {

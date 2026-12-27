@@ -16,21 +16,24 @@ import (
 // deleteConfirm asks to delete host h; with yank the deleted host goes to
 // the register, so p puts it back.
 func (m *model) deleteConfirm(h *app.HostView, yank bool) overlay {
-	name, host := h.Name, h.Host
+	tenant, confirmed := m.tenant, *h
+	name, host := confirmed.Name, confirmed.Host
 	return &confirm{ttl: "delete", text: []string{fmt.Sprintf("Delete host %s (%s)? [y/N]", name, app.Addr(&host))},
 		yes: func(m *model) tea.Cmd {
-			if err := app.RemoveHost(m.tenant, name); err != nil && !app.IsWarning(err) {
+			err := app.RemoveHostIfUnchanged(tenant, confirmed)
+			if err != nil && !app.IsWarning(err) {
+				m.reviewDeletion(name)
 				m.setErr(err)
-			} else {
-				m.search(false)
-				m.marked = slices.DeleteFunc(m.marked, func(x string) bool { return x == name })
-				if yank {
-					m.yank(h.Stored)
-				}
-				m.setStatus("deleted "+name, false)
-				if err != nil {
-					m.setErr(err)
-				}
+				return nil
+			}
+			m.search(false)
+			m.marked = slices.DeleteFunc(m.marked, func(x string) bool { return x == name })
+			if yank {
+				m.yank(confirmed.Stored)
+			}
+			m.setStatus("deleted "+name, false)
+			if err != nil {
+				m.setErr(err)
 			}
 			m.reload("")
 			return m.prune()
@@ -254,4 +257,14 @@ func (m *model) toolsMenu() overlay {
 		return nil
 	}})
 	return u
+}
+
+func (m *model) reviewDeletion(name string) {
+	m.reload(name)
+	if selected := m.selected(); selected != nil && selected.Name == name {
+		return
+	}
+	if slices.ContainsFunc(m.all, func(h app.HostView) bool { return h.Name == name }) {
+		m.clearFilter(name)
+	}
 }
