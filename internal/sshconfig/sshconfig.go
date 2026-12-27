@@ -22,7 +22,7 @@ var ErrBrokenTenants = errors.New("ssh_config generated without broken tenants")
 func loadAll(all map[string]*config.HostsFile, except string, cache config.HostsCache) []error {
 	var errs []error
 	for _, t := range config.Tenants() {
-		if t == except {
+		if t == except || all[t] != nil {
 			continue
 		}
 		f, err := cache.Load(t)

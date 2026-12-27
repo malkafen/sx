@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -58,13 +59,23 @@ func filteredAliases(all map[string]*config.HostsFile, addresses []string) alias
 // aliases to a private configuration, omitting aliases that match
 // literal addresses. Call remove after the last ssh exits.
 func Snapshot(t string, f *config.HostsFile, aliases ...string) (path string, remove func(), err error) {
-	return SessionConfig(t, f, nil, nil, aliases)
+	return SessionConfig(context.Background(), map[string]*config.HostsFile{t: f}, nil, nil, aliases)
 }
 
 // SessionConfig snapshots inventory and jump overrides for a single connection.
-func SessionConfig(t string, f *config.HostsFile, addresses, keyHops, aliases []string) (path string, remove func(), err error) {
-	all := map[string]*config.HostsFile{t: f}
-	loadAll(all, t, nil)
+// The caller supplies a fresh map containing the inventories used to resolve the route.
+func SessionConfig(ctx context.Context, all map[string]*config.HostsFile, addresses, keyHops, aliases []string) (path string, remove func(), err error) {
+	if len(addresses) != 0 || len(keyHops) != 0 {
+		current := map[string]*config.HostsFile{}
+		if err := syncHosts(ctx, current, ""); err != nil && !errors.Is(err, ErrBrokenTenants) {
+			return "", nil, err
+		}
+		// Shared aliases must stay current. Only the private copy uses the prepared hops.
+		maps.Copy(current, all)
+		all = current
+	} else {
+		loadAll(all, "", nil)
+	}
 	names := filteredAliases(all, addresses)
 	return privateConfig(jumpConfig(all, names, keyHops), HasInclude(aliases...))
 }

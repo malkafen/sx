@@ -24,6 +24,7 @@ type Request struct {
 	// ssh; Target and the rest are ignored.
 	Local    bool
 	selected *config.HostsFile
+	checked  []*config.Host
 }
 
 // LocalLabel names a local shell session.

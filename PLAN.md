@@ -505,11 +505,16 @@ for saved routes. The TUI saves new addresses on login. Non-TUI commands never a
 - Offer to store a manually entered password only after ssh exits.
 - `-J` with a tenant host name is replaced with its alias; a foreign single address is saved
   as its own host (reusing a compatible one) and linked as `jump`; a multi-hop list (`a,b`) is
-  passed through but not saved, with a warning in the status line; an ad-hoc address without
+  passed through but not saved, with a warning in the status line. Check the saved
+  gateway chain under the configuration lock before saving a new host. Do not
+  persist a single qualified jump alias as a literal gateway address. An ad-hoc address without
   a tenant jump runs without `-F` (the user's `~/.ssh/config` applies).
 - Resolve `-J` lists and qualified aliases during session preparation. Keep the
   effective hops in the session chain for preview and password lookup. Only
-  the first hop inherits its own gateways. Pass the explicit list to OpenSSH
+  the first hop inherits its own gateways. Recheck a typed list route before starting
+  the session. Keep the inventories used for jumps across tenants in the private
+  snapshot, even if a concurrent edit changes the shared aliases.
+  Pass the explicit list to OpenSSH
   with saved names replaced by aliases. Only the selected tenant supplies passwords.
 - Check direct includes against the qualified aliases used by each route or
   shared snapshot. Evaluate `Host` patterns locally and only accept `Match all`

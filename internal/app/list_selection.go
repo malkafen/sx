@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strings"
 
 	"github.com/malkafen/sx/internal/config"
 )
@@ -23,34 +24,36 @@ func PinList(reqs []Request, displayed *config.HostsFile) (*config.HostsFile, er
 	if displayed == nil {
 		displayed = &config.HostsFile{}
 	}
-	for _, r := range reqs {
+	selected := slices.Clone(reqs)
+	for i := range selected {
+		r := &selected[i]
 		if r.Tenant != tenant {
 			return nil, fmt.Errorf("invalid host list selection")
 		}
 		if changed, err := checkListRoute(r, displayed, f); err != nil {
 			return changed, err
 		}
+		r.selected = f
 	}
-	for i := range reqs {
-		reqs[i].selected = f
-	}
+	copy(reqs, selected)
 	return nil, nil
 }
 
-func checkListRoute(r Request, displayed, current *config.HostsFile) (*config.HostsFile, error) {
+func checkListRoute(r *Request, displayed, current *config.HostsFile) (*config.HostsFile, error) {
 	known := displayed.Find(r.Target) != nil
 	saved := current.Find(r.Target) != nil
 	if !saved && (known || r.SavedOnly) {
 		return current, &MissingHostError{r.Target, r.Tenant}
 	}
-	old, oldErr := listRoute(r, displayed)
-	now, err := listRoute(r, current)
+	old, oldErr := listRoute(*r, displayed)
+	now, err := listRoute(*r, current)
 	if err != nil && oldErr != nil {
 		return nil, err
 	}
 	if known != saved || oldErr != nil || err != nil || !slices.EqualFunc(old, now, sameListHop) {
 		return current, fmt.Errorf("host %q changed, select again", r.Target)
 	}
+	r.checked = now
 	return nil, nil
 }
 
@@ -62,11 +65,25 @@ func listRoute(r Request, f *config.HostsFile) ([]*config.Host, error) {
 	if err != nil {
 		return nil, err
 	}
+	return s.listRoute(f), nil
+}
+
+func (s *Session) listRoute(f *config.HostsFile) []*config.Host {
+	route := slices.Clip(s.chain)
 	if s.addr != nil {
 		h := f.ResolveHost(s.addr.rawHost())
-		return append([]*config.Host{&h}, s.chain...), nil
+		route = append([]*config.Host{&h}, route...)
 	}
-	return s.chain, nil
+	// The vault chain uses key authentication for foreign hops. Compare the
+	// actual alias settings as well, before any login overrides.
+	for _, alias := range s.aliases {
+		tenant, name, _ := strings.Cut(strings.TrimPrefix(alias, "_"), ".")
+		if hosts := s.foreign[tenant]; hosts != nil {
+			hop := hosts.ResolveHost(*hosts.Find(name))
+			route = append(route, &hop)
+		}
+	}
+	return route
 }
 
 func sameListHop(a, b *config.Host) bool {
