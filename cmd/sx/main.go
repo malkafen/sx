@@ -23,7 +23,7 @@ import (
 	"github.com/malkafen/sx/internal/tui"
 )
 
-var version = "dev"
+var version string
 
 const usage = `usage: sx [-t tenant] [--preset name] [-f filter] [-n name] [-g groups] [target [ssh-options]]
        sx [-t tenant] [--preset name] target [ssh-options] -- command
@@ -129,7 +129,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return exitUsage
 	}
 	if showVersion {
-		fmt.Fprintln(stdout, "sx", version)
+		fmt.Fprintln(stdout, "sx", installedVersion())
 		return 0
 	}
 	rest := fs.Args()
