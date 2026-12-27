@@ -28,7 +28,8 @@ connecting, set `prefix: ctrl+b` in `config.yaml` and restart sx. F1 identifies
 a shortcut taken by the prefix. With Ctrl+Q as prefix, use Ctrl+C to quit.
 
 When space permits, the row below the frame stays blank so that clearing a previous
-session leaves the bottom border intact. The host list and dialogs need 18 columns
+session leaves the bottom border intact. In shorter windows the frame can use
+the last row, including its rightmost cell. The host list and dialogs need 18 columns
 and 7 rows, plus one row when the tab bar is visible. Below that size, sx shows
 `Enlarge window` and ignores keys and clicks on the hidden controls. You can
 still use a session in a smaller window.

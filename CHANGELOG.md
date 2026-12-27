@@ -24,6 +24,7 @@ history.
 
 ### Fixed
 
+- Keep the bottom-right corner of the host list and dialogs when shrinking the terminal.
 - Show `p resume` while the Unison share is paused.
 - Keep the focused multi-input mark visible in narrow panes while a Unison reader is active.
 - Report the current pane size, visible rows and cursor in Unison after an idle resize.

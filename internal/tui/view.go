@@ -129,8 +129,12 @@ func (m *model) View() string {
 	v := m.view()
 	// Bubble Tea erases from the final cell when a frame gets shorter.
 	// With autowrap off, that cell is the corner of a full-width border.
-	if (m.tab() == nil || m.ov != nil) && strings.Count(v, "\n")+1 < m.h {
-		v += "\n"
+	if m.tab() == nil || m.ov != nil {
+		if strings.Count(v, "\n")+1 < m.h {
+			v += "\n"
+		} else if !m.frameTooSmall() {
+			v += borderMark
+		}
 	}
 	m.frame = withCursor(v)
 	return m.frame
