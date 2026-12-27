@@ -540,6 +540,8 @@ for saved routes. The TUI saves new addresses on login. Non-TUI commands never a
    `~/.config/sx/.lock`, so several sx processes (a TUI, `sx run`, `sx cp`) never lose
    each other's changes. History writers hold an exclusive `flock` on the tenant state
    directory across appends and rewrites because the history file can be replaced.
+   Deletion holds the configuration lock through history cleanup so another edit
+   cannot reuse the name while its old records are being removed.
    Alias refreshes share a lock on the configuration directory.
    When a write is needed, reload under an exclusive lock and hold it through
    publication of `ssh_config`.

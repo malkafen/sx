@@ -36,9 +36,10 @@ func ok(err error) bool { return err == nil || IsWarning(err) }
 // HostView is a host with usage info.
 type HostView struct {
 	config.Host
-	Stored   config.Host
-	Alias    string
-	LastUsed time.Time // zero if never used
+	Stored     config.Host
+	deleteRule *config.Rule
+	Alias      string
+	LastUsed   time.Time // zero if never used
 }
 
 // Hosts returns the hosts of tenant t sorted by name, case-insensitively.
@@ -55,7 +56,10 @@ func HostViews(t string, f *config.HostsFile) []HostView {
 	last := history.Last(history.Read(t))
 	out := make([]HostView, 0, len(f.Hosts))
 	for _, h := range f.Hosts {
-		out = append(out, HostView{Host: f.ResolveHost(h), Stored: h, Alias: config.Alias(t, h.Name), LastUsed: last[h.Name]})
+		out = append(out, HostView{
+			Host: f.ResolveHost(h), Stored: h, deleteRule: hostRule(f, h.Name),
+			Alias: config.Alias(t, h.Name), LastUsed: last[h.Name],
+		})
 	}
 	sort.SliceStable(out, func(i, j int) bool {
 		if a, b := strings.ToLower(out[i].Name), strings.ToLower(out[j].Name); a != b {
@@ -186,24 +190,6 @@ func UpdateHost(t string, original, h config.Host) error {
 	})
 	if ok(err) && h.Name != old {
 		return historyResult(t, err, history.Rename(t, old, h.Name))
-	}
-	return err
-}
-
-// RemoveHost deletes a host and its history. Its stored password is dropped
-// the next time the vault is written.
-func RemoveHost(t, name string) error {
-	err := editHosts(t, func(f *config.HostsFile) error {
-		if users := f.UsedAsJump(name); len(users) > 0 {
-			return fmt.Errorf("%s is the jump host of %s", name, strings.Join(users, ", "))
-		}
-		if !f.Remove(name) {
-			return fmt.Errorf("host %q: %w", name, config.ErrNotFound)
-		}
-		return nil
-	})
-	if ok(err) {
-		return historyResult(t, err, history.Forget(t, name))
 	}
 	return err
 }
