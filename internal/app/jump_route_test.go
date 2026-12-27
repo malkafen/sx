@@ -122,9 +122,7 @@ func TestPreparedJumpInventoryLoginChange(t *testing.T) {
 		t.Fatal(err)
 	}
 	reqs := []Request{{Tenant: "global", Target: "user@192.0.2.4", Args: []string{"-J", "ops.gate"}}}
-	if _, err := PinList(reqs, nil); err != nil {
-		t.Fatal(err)
-	}
+	pinFirstLogin(t, reqs)
 	f.Hosts[0].Auth = "password"
 	if err := config.SaveHosts("ops", f); err != nil {
 		t.Fatal(err)

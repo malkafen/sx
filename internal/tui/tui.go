@@ -7,6 +7,7 @@ import (
 	"context"
 	"io"
 	"maps"
+	"os"
 	"slices"
 	"strings"
 	"time"
@@ -232,6 +233,7 @@ func (m *model) selectTenant(t string) {
 	}
 	m.currentWarning = ""
 	if t != m.tenant {
+		m.listCfg = nil
 		m.search(false)
 	}
 	m.tenant = t
@@ -254,10 +256,15 @@ func (m *model) reload(name string) error {
 
 func (m *model) reloadHosts(name string, rename hostRename) error {
 	m.tenants = app.Tenants()
-	cfg, err := config.LoadHosts(m.tenant)
+	cfg, err := app.LoadHostList(m.tenant, m.listCfg)
 	if err != nil {
-		_ = sshconfig.Sync()
+		if !os.IsNotExist(err) {
+			_ = sshconfig.Sync()
+		}
 		m.setStatus(err.Error(), true)
+		if m.listCfg != nil {
+			return err
+		}
 	}
 	m.setHostList(name, rename, cfg)
 	return err

@@ -75,14 +75,25 @@ func TestPreparedJumpInventoryFromList(t *testing.T) {
 		t.Fatal(err)
 	}
 	reqs := []Request{{Tenant: "global", Target: "user@192.0.2.4", Args: []string{"-J", "ops.gate"}}}
-	if _, err := PinList(reqs, nil); err != nil {
-		t.Fatal(err)
-	}
+	pinFirstLogin(t, reqs)
 	f.Hosts[0].Host = "192.0.2.2"
 	if err := config.SaveHosts("ops", f); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := Prepare(reqs[0]); err == nil || !strings.Contains(err.Error(), "select again") {
 		t.Fatalf("changed jump after selection: %v", err)
+	}
+}
+
+func pinFirstLogin(t *testing.T, reqs []Request) {
+	t.Helper()
+	if changed, err := PinList(reqs, nil); err == nil || changed != nil {
+		t.Fatal("accepted a missing tenant as an empty inventory")
+	}
+	if err := os.MkdirAll(paths.TenantDir(reqs[0].Tenant), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := PinList(reqs, nil); err != nil {
+		t.Fatal(err)
 	}
 }

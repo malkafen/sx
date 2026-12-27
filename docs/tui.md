@@ -83,8 +83,12 @@ loaded, sx refreshes the list and asks you to select again. This check covers
 every marked route before the first login. It also checks names and jumps in the
 current tenant for typed addresses, one-time presets and SSH options. A conflict keeps the typed
 line so you can review it. Queued logins keep the checked routes.
-If sx cannot read the inventory, it keeps the list and marks so you can retry
-after fixing the file.
+If sx cannot reread the inventory, including when a loaded `hosts.yaml`
+disappears, it keeps the list, filter and marks so you can retry after
+restoring the file. This also applies when another session ends and sx
+refreshes the list. A tenant opened without a `hosts.yaml` still accepts
+a typed address for the first login. A missing tenant directory or a
+broken link to the inventory blocks that login.
 
 Type `web1 @vpn` in the search line to use a preset once. After a space and `@`,
 Tab completes the first matching preset. For a new address such as `10.0.1.15 @vpn +web`,
