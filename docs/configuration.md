@@ -26,6 +26,10 @@ not its neighbour), `restore: false`,
 except h, i and m, or with `\` `]` `^` `_` `@` or space. `share_listen: 127.0.0.1:0` sets
 the address the agent's read-only link listens on (see [Unison](tui.md#unison-you-type-the-agent-watches)).
 
+When you create a tenant named `default` or remove `global` alongside it, sx records
+`.keep-default` next to `config.yaml` so that `default` keeps its name on restart.
+A shared `vault.age` also prevents the rename, even while the vault is locked.
+
 When sx renames the legacy `default` tenant to `global`, `current` follows the new name
 before sx moves the history. If the history cannot move, it remains in the old state
 directory. If saving `current` fails, sx tries to undo the rename so the next start can retry.

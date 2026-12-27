@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"fmt"
 
 	"github.com/malkafen/sx/internal/config"
@@ -18,7 +19,7 @@ func CreateTenant(t string) error {
 	if config.TenantExists(t) {
 		return fmt.Errorf("tenant %s already exists", t)
 	}
-	return config.CreateTenant(t)
+	return config.CreateNamedTenant(t)
 }
 
 // UseTenant makes t the tenant sx opens next time.
@@ -52,4 +53,18 @@ func NextTenant(cur string, d int) string {
 		}
 	}
 	return ts[((i+d)%len(ts)+len(ts))%len(ts)]
+}
+
+// MigrateDefault serializes a legacy rename with creation of the shared vault.
+func MigrateDefault(ctx context.Context) (bool, error) {
+	if !config.NeedsDefaultMigration() {
+		return false, nil
+	}
+	var moved bool
+	err := lockedContext(ctx, func() error {
+		var err error
+		moved, err = config.MigrateDefault()
+		return err
+	})
+	return moved, err
 }
