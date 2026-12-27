@@ -174,18 +174,15 @@ func AddHost(t string, h config.Host) error {
 }
 
 // UpdateHost replaces the stored host original with h if it is unchanged.
-// A rename also renames jump references and history. A stored password
-// is moved separately (vault.go).
+// A rename also renames jump references and history. Use RenamePasswordHost
+// when renaming a host with an existing vault.
 func UpdateHost(t string, original, h config.Host) error {
 	old := original.Name
 	err := editHosts(t, func(f *config.HostsFile) error {
-		if prev := f.Find(old); prev != nil {
-			if !sameHost(*prev, original) {
-				return fmt.Errorf("host %q changed, reopen the form", old)
-			}
-			h.RequireBinding = prev.RequireBinding || (prev.IsPassword() && Addr(prev) != Addr(&h))
+		if original.Name != h.Name && mayHaveVault() {
+			return fmt.Errorf("unlock the vault to rename %s", old)
 		}
-		return f.Replace(old, h)
+		return replaceHost(f, original, h)
 	})
 	if ok(err) && h.Name != old {
 		return historyResult(t, err, history.Rename(t, old, h.Name))
