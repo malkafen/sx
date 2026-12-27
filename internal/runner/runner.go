@@ -79,8 +79,8 @@ func BaseArgs(ctx context.Context, aliases ...string) ([]string, error) {
 	return []string{"-F", paths.GeneratedSSHConfig()}, nil
 }
 
-// ExplicitArgs replaces base when one of the literal addresses would match a
-// short alias or a jump needs key authentication for an overridden login. Call remove after ssh exits:
+// ExplicitArgs snapshots generated aliases for literal addresses or jump login
+// overrides. Call remove after ssh exits:
 // its ProxyJump child reads the configuration too.
 func ExplicitArgs(ctx context.Context, base, addresses []string, keyHops ...string) (args []string, remove func(), err error) {
 	if len(addresses) == 0 && len(keyHops) == 0 {

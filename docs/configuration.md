@@ -111,10 +111,16 @@ not match a qualified alias and is not numeric by the same rule. For a host name
 tenant `ops`, use `ssh ops.lab.web`. For a host named `192.0.2.10` in `lab`, use
 `ssh lab.192.0.2.10`.
 An address given to sx, such as `user@db.example`, or an address after `-J` never
-matches a short alias. If one has the same name, sx runs ssh with a private copy of
-your configuration without that alias and removes the copy when ssh exits. This works
+matches a short alias. A literal destination also bypasses qualified aliases, even
+with a saved jump. If the route needs the same name as both an address and an alias,
+sx rejects the conflict. For literal addresses used with generated aliases, sx takes a
+private snapshot even when no alias matches yet. It omits matching aliases and removes
+the snapshot when ssh exits. This works
 when `~/.ssh/config` itself includes `~/.config/sx/ssh_config` by its path. An include
-through a glob or another file is not covered.
+through a glob or another file is not covered. For all literal targets with a direct
+Include, the snapshot uses `/etc/ssh/ssh_config` as the system file, even when
+your OpenSSH build usually reads a different path. OpenSSH then resolves relative
+system includes under `~/.ssh`. Use absolute paths for system includes.
 In a list such as `-J gate,user@gw.example`, `gate` is the saved host of the current tenant.
 When importing `~/.ssh/config` with ctrl+x, sx ignores trailing comments such as
 `# custom` in `Port 2222 # custom`. A `#` inside a word or quoted path stays part of the value.
@@ -218,8 +224,8 @@ must permit the action, so the strictest wins and a host rule cannot relax a gro
 - For a target given by address, even if a saved host has that address as its name, the rules
   of all saved hosts with the same address and port apply, whatever the login. Addresses are
   compared case-insensitively, without DNS. `sx -l --json` does not list rules added this way.
-- `user@db1` and `user@lab.db1` (the ssh alias) get the rules of the saved host `db1` on any
-  port. With both `Node` and `node` at different addresses, `user@lab.node` gets only the
+- `user@db1` and `user@lab.db1` connect to literal addresses and get the rules of the saved
+  host `db1` on any port. With both `Node` and `node` at different addresses, `user@lab.node` gets only the
   rules of `node`. Without an exact spelling, all case variants apply. Even with an exact
   match, sx keeps the rules of variants at the same address and of the lowercase spelling,
   since ssh can match again in lowercase with `CanonicalizeHostname` or `Match final`.

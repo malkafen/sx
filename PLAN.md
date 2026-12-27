@@ -514,9 +514,10 @@ for saved routes. The TUI saves new addresses on login. Non-TUI commands never a
 - Check direct includes against the qualified aliases used by each route or
   shared snapshot. Evaluate `Host` patterns locally and only accept `Match all`
   among match blocks. Use the generated config if coverage is incomplete.
-- A literal destination or `-J` address equal to a short alias gets `-F` with the same
-  configuration minus that alias (`sshconfig.ExplicitConfig`), so the route matches the
-  preview. The files are private to the session and removed when ssh exits. Includes of
+- When generated aliases are in use, take a private snapshot for literal destinations
+  and literal `-J` addresses before probing SSH. Exclude matching short and qualified
+  aliases, even if the shared file changes later. Reject any name needed both as
+  a literal and as a route alias. The files are private to the session and removed when ssh exits. Includes of
   the generated file through a glob or another file are not covered.
 - A changed login or port on a password jump also uses a private configuration.
   A Match block enables public keys for that alias and login before the generated

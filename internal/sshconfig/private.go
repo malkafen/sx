@@ -18,7 +18,7 @@ import (
 var SystemConfig = "/etc/ssh/ssh_config"
 
 // ExplicitConfig writes a private configuration for connecting to literal
-// addresses: the one ssh would use, but without the short aliases equal to
+// addresses: the one ssh would use, but without the aliases equal to
 // them or the password-only default on the qualified aliases in keyHops.
 // The caller calls remove when ssh has exited.
 func ExplicitConfig(ctx context.Context, addresses []string, keyHops ...string) (path string, remove func(), err error) {
@@ -38,26 +38,24 @@ func explicitConfig(ctx context.Context, addresses []string, userConfig bool, ke
 	if err := syncHosts(ctx, all, ""); err != nil && !errors.Is(err, ErrBrokenTenants) {
 		return "", nil, err
 	}
-	short, changed := filteredAliases(all, addresses)
-	if !changed && len(keyHops) == 0 {
-		return "", nil, nil
-	}
-	return privateConfig(jumpConfig(all, short, keyHops), userConfig)
+	names := filteredAliases(all, addresses)
+	return privateConfig(jumpConfig(all, names, keyHops), userConfig)
 }
 
-func filteredAliases(all map[string]*config.HostsFile, addresses []string) (map[string]bool, bool) {
-	short := shortAliases(all)
-	n := len(short)
+func filteredAliases(all map[string]*config.HostsFile, addresses []string) aliasSet {
+	names := hostAliases(all)
 	for _, a := range addresses {
-		delete(short, a)
+		delete(names.short, a)
+		delete(names.qualified, a)
 		// With CanonicalizeHostname or Match final ssh matches again in lower case.
-		delete(short, strings.ToLower(a))
+		delete(names.short, strings.ToLower(a))
+		delete(names.qualified, strings.ToLower(a))
 	}
-	return short, len(short) != n
+	return names
 }
 
 // Snapshot writes the selected tenant's loaded hosts and the other tenants'
-// aliases to a private configuration, omitting short aliases that match
+// aliases to a private configuration, omitting aliases that match
 // literal addresses. Call remove after the last ssh exits.
 func Snapshot(t string, f *config.HostsFile, aliases ...string) (path string, remove func(), err error) {
 	return SessionConfig(t, f, nil, nil, aliases)
@@ -67,8 +65,8 @@ func Snapshot(t string, f *config.HostsFile, aliases ...string) (path string, re
 func SessionConfig(t string, f *config.HostsFile, addresses, keyHops, aliases []string) (path string, remove func(), err error) {
 	all := map[string]*config.HostsFile{t: f}
 	loadAll(all, t)
-	short, _ := filteredAliases(all, addresses)
-	return privateConfig(jumpConfig(all, short, keyHops), HasInclude(aliases...))
+	names := filteredAliases(all, addresses)
+	return privateConfig(jumpConfig(all, names, keyHops), HasInclude(aliases...))
 }
 
 func privateConfig(aliases []byte, userConfig bool) (path string, remove func(), err error) {
@@ -117,8 +115,8 @@ var literalLogin = regexp.MustCompile(`^[A-Za-z0-9_.-]+$`)
 
 // ProxyJump starts a separate ssh with the same -F. Match only the
 // overridden login when it can be expressed as a literal SSH pattern.
-func jumpConfig(all map[string]*config.HostsFile, short map[string]bool, hops []string) []byte {
-	aliases := generate(all, short)
+func jumpConfig(all map[string]*config.HostsFile, names aliasSet, hops []string) []byte {
+	aliases := generate(all, names)
 	if len(hops) == 0 {
 		return aliases
 	}

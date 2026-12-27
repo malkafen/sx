@@ -204,10 +204,24 @@ func (s *Session) prepareChain(f *config.HostsFile, jump string, baseArgs func(.
 	if s.Host != "" {
 		s.aliases = append(s.aliases, s.dest())
 	}
+	if err := s.checkLiteralConflicts(); err != nil {
+		return err
+	}
 	if baseArgs != nil && len(s.aliases) > 0 {
 		var err error
 		s.base, err = baseArgs(s.aliases...)
 		return err
+	}
+	return nil
+}
+
+func (s *Session) checkLiteralConflicts() error {
+	for _, literal := range s.literal {
+		for _, alias := range s.aliases {
+			if strings.EqualFold(literal, alias) {
+				return fmt.Errorf("address %s conflicts with a route alias", literal)
+			}
+		}
 	}
 	return nil
 }

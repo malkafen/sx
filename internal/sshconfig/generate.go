@@ -110,10 +110,14 @@ func rootedPaths(args []string) bool {
 // names that are unique across tenants, do not match a qualified alias and are
 // not numeric addresses.
 func Generate(all map[string]*config.HostsFile) []byte {
-	return generate(all, shortAliases(all))
+	return generate(all, hostAliases(all))
 }
 
-func shortAliases(all map[string]*config.HostsFile) map[string]bool {
+type aliasSet struct {
+	short, qualified map[string]bool
+}
+
+func hostAliases(all map[string]*config.HostsFile) aliasSet {
 	count := map[string]int{}
 	for t, f := range all {
 		for _, h := range f.Hosts {
@@ -121,18 +125,19 @@ func shortAliases(all map[string]*config.HostsFile) map[string]bool {
 			count[config.Alias(t, h.Name)]++
 		}
 	}
-	short := map[string]bool{}
-	for _, f := range all {
+	aliases := aliasSet{map[string]bool{}, map[string]bool{}}
+	for t, f := range all {
 		for _, h := range f.Hosts {
+			aliases.qualified[config.Alias(t, h.Name)] = true
 			if count[h.Name] == 1 && !config.NumericAlias(h.Name) {
-				short[h.Name] = true
+				aliases.short[h.Name] = true
 			}
 		}
 	}
-	return short
+	return aliases
 }
 
-func generate(all map[string]*config.HostsFile, short map[string]bool) []byte {
+func generate(all map[string]*config.HostsFile, aliases aliasSet) []byte {
 	tenants := make([]string, 0, len(all))
 	for t := range all {
 		tenants = append(tenants, t)
@@ -148,17 +153,29 @@ func generate(all map[string]*config.HostsFile, short map[string]bool) []byte {
 		fmt.Fprintf(&b, "\n# --- tenant %s ---\n", t)
 		for _, raw := range hosts {
 			h := f.ResolveHost(raw)
-			writeHost(&b, t, &h, short)
+			if names := aliases.patterns(t, h.Name); names != "" {
+				writeHost(&b, t, &h, names)
+			}
 		}
 	}
 	return b.Bytes()
 }
 
-func writeHost(b *bytes.Buffer, t string, h *config.Host, short map[string]bool) {
-	names := config.Alias(t, h.Name)
-	if short[h.Name] {
-		names += " " + h.Name
+func (a aliasSet) patterns(t, name string) string {
+	alias := config.Alias(t, name)
+	switch {
+	case a.qualified[alias] && a.short[name]:
+		return alias + " " + name
+	case a.qualified[alias]:
+		return alias
+	case a.short[name]:
+		return name
+	default:
+		return ""
 	}
+}
+
+func writeHost(b *bytes.Buffer, t string, h *config.Host, names string) {
 	fmt.Fprintf(b, "\nHost %s\n", names)
 	fmt.Fprintf(b, "  HostName %s\n", h.Host)
 	if h.User != "" {

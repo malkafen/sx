@@ -3,6 +3,7 @@ package sshconfig
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/malkafen/sx/internal/config"
@@ -19,13 +20,14 @@ func TestExplicitConfigNoMatch(t *testing.T) {
 	saveTenants(t)
 	breakTenant(t)
 	writeFile(t, paths.GeneratedSSHConfig(), "stale\n")
-	path, remove, err := ExplicitConfig(t.Context(), []string{"lab.web", "192.0.2.1", "db"})
+	path, remove, err := ExplicitConfig(t.Context(), []string{"lab.unknown", "192.0.2.1", "db"})
 	if remove != nil {
 		t.Cleanup(remove)
 	}
-	if path != "" || remove != nil || err != nil {
-		t.Fatalf("got %q, remove nil: %t, %v, want empty path and nil remove and error", path, remove == nil, err)
+	if path == "" || remove == nil || err != nil {
+		t.Fatalf("expected a snapshot: %q, %v", path, err)
 	}
+	checkFile(t, path, goldenHeader+labConfig)
 	checkFile(t, paths.GeneratedSSHConfig(), goldenHeader+labConfig)
 }
 
@@ -164,4 +166,19 @@ func TestSnapshotBlockedRuntime(t *testing.T) {
 		t.Fatalf("got %q, remove nil: %t, %v, want %q", path, remove == nil, err, want)
 	}
 	checkFile(t, paths.RuntimeDir(), "occupied")
+}
+
+func TestExplicitConfigQualifiedName(t *testing.T) {
+	testHome(t)
+	saveTenants(t)
+	path, remove, err := ExplicitConfig(t.Context(), []string{"lab.web"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if remove == nil {
+		t.Fatal("missing private configuration")
+	}
+	defer remove()
+	checkFile(t, path, goldenHeader+strings.Replace(labConfig, "Host lab.web web", "Host web", 1)+opsConfig)
+	checkFile(t, paths.GeneratedSSHConfig(), goldenHeader+labConfig+opsConfig)
 }
