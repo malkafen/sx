@@ -49,13 +49,17 @@ func isGeneratedPath(path string) bool {
 // replaceInclude puts path in place of sx's file in an Include line, or drops
 // the file if path is "". ok is false if the line does not include sx's file.
 func replaceInclude(line, path string) (out string, ok bool) {
+	return rewriteInclude(line, path, isGeneratedPath)
+}
+
+func rewriteInclude(line, path string, generated func(string) bool) (out string, ok bool) {
 	key, raw := splitKV(strings.TrimSpace(line))
 	if !strings.EqualFold(key, "include") {
 		return line, false
 	}
 	var args []string
 	for _, arg := range configArgs(raw, true) {
-		if !isGeneratedPath(arg) {
+		if !generated(arg) {
 			args = append(args, arg)
 			continue
 		}
@@ -76,16 +80,30 @@ func replaceInclude(line, path string) (out string, ok bool) {
 // HasInclude reports whether ~/.ssh/config includes sx's file for every
 // requested alias. Without aliases it checks for an unconditional include.
 func HasInclude(aliases ...string) bool {
-	return hasInclude(false, aliases...)
+	return readIncludedConfig(false, aliases...) != nil
 }
 
 // HasAnyInclude also counts an Include limited to a Host or Match block.
-func HasAnyInclude() bool { return hasInclude(true) }
+func HasAnyInclude() bool { return readIncludedConfig(true) != nil }
 
-func hasInclude(conditional bool, aliases ...string) bool {
+type includedConfig struct {
+	lines     []string
+	generated map[string]bool
+}
+
+// Keep recognized paths even if a symlink disappears. Recheck other paths
+// when writing the snapshot in case a new symlink now leads to sx.
+func (c *includedConfig) matches(path string) bool {
+	if !c.generated[path] && isGeneratedPath(path) {
+		c.generated[path] = true
+	}
+	return c.generated[path]
+}
+
+func readIncludedConfig(conditional bool, aliases ...string) *includedConfig {
 	b, err := os.ReadFile(paths.UserSSHConfig())
 	if err != nil {
-		return false
+		return nil
 	}
 	if len(aliases) == 0 {
 		aliases = []string{""}
@@ -94,10 +112,11 @@ func hasInclude(conditional bool, aliases ...string) bool {
 	for _, alias := range aliases {
 		missing[alias] = true
 	}
+	cfg := &includedConfig{lines: strings.Split(string(b), "\n"), generated: make(map[string]bool)}
 	scope := hostScope{"*"}
-	for _, l := range strings.Split(string(b), "\n") {
+	for _, l := range cfg.lines {
 		scope = scope.next(l)
-		if !isOurInclude(l) {
+		if _, ok := rewriteInclude(l, "", cfg.matches); !ok {
 			continue
 		}
 		for alias := range missing {
@@ -106,10 +125,10 @@ func hasInclude(conditional bool, aliases ...string) bool {
 			}
 		}
 		if len(missing) == 0 {
-			return true
+			return cfg
 		}
 	}
-	return false
+	return nil
 }
 
 type hostScope []string

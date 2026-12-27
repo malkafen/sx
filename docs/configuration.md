@@ -139,7 +139,9 @@ The snapshot needs a writable runtime directory. If the directory name is
 unsafe for ProxyJump, sx uses a private directory in `/tmp`.
 
 For these snapshots, if a direct Include covers the route, sx passes a
-private copy of the user configuration to `ssh -F`. The copy includes
+private copy of the user configuration to `ssh -F`. sx checks the Include
+and builds the copy from the same read of `~/.ssh/config`, so removing the
+Include concurrently cannot drop the selected aliases. The copy includes
 `/etc/ssh/ssh_config` as the system file, even when your OpenSSH build
 normally reads a different path.
 OpenSSH resolves relative system includes under `~/.ssh` in this case.
