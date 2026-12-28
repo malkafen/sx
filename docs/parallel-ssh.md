@@ -1,8 +1,22 @@
 # Run a command on multiple servers with parallel SSH
 
-Use `sx run -g web -- uname -r` to check the kernel version on every server
-in the `web` group. Each line starts with the saved host name. Use `--diff`
-to spot a server that returned a different version.
+The command `uname -r` succeeds on all four servers in the `web` group.
+Which server is running an older kernel? The `--diff` flag groups matching
+results and shows the largest group first.
+
+```console
+$ sx run -g web --diff -- uname -r
+3 hosts [web1, web2, web4] exit=0
+  stdout: 6.8.0-52-generic
+1 host [web3] exit=0
+  stdout: 6.8.0-48-generic
+```
+
+[Try it in your browser](https://try-sx-ssh.merechinchilla17.chatgpt.site/).
+Deselect `web3` to see a single group of matching versions.
+The demo uses simulated hosts and opens no SSH connections.
+
+If this helps you check your servers, [star sx on GitHub](https://github.com/malkafen/sx).
 
 ## Preview the target list
 
@@ -28,10 +42,10 @@ sx run -g web --diff -- uname -r
 sx run -g web --diff --json -- uname -r
 ```
 
-If nine machines agree and one differs, you get two sets of names, largest
-first. Compare the `hosts`, `stdout`, `stderr` and `exit` fields to see why.
-Two different versions can both return exit code zero. To fail a CI check
-on different results, also test the number of sets.
+Without `--diff`, sx prefixes each line with the saved host name. With
+`--diff --json`, each group has its own `hosts`, `stdout`, `stderr` and
+`exit` fields. Both versions above returned exit code zero. To catch the
+difference in CI, also check that the array contains exactly one group.
 
 ```sh
 results=$(sx run -g web --diff --json -- uname -r) || exit $?

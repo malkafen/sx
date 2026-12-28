@@ -14,6 +14,10 @@ With [Unison](ssh-agents.md), you can share a read-only view of one SSH pane
 with an AI agent. Ask it to explain an error or suggest the next command.
 You choose what to run and when to stop sharing.
 
+[Try sx in your browser](https://try-sx-ssh.merechinchilla17.chatgpt.site/).
+Find which of four simulated servers runs an older kernel. You don't need
+to install sx or connect to a server.
+
 [Install sx](#install) · [Guides](#guides) · [Command reference](cli.md)
 
 ## Install
