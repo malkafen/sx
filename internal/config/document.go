@@ -3,8 +3,11 @@ package config
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"io"
+	"os"
 
+	"golang.org/x/sys/unix"
 	"gopkg.in/yaml.v3"
 )
 
@@ -24,4 +27,21 @@ func decodeDocument(data []byte, dst any) error {
 		return err
 	}
 	return errors.New("expected a single YAML document")
+}
+
+// A linked FIFO must not hang the TUI before it can report the invalid target.
+func readYAML(path string) ([]byte, error) {
+	f, err := os.OpenFile(path, os.O_RDONLY|unix.O_NONBLOCK, 0)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	st, err := f.Stat()
+	if err != nil {
+		return nil, err
+	}
+	if !st.Mode().IsRegular() && !st.IsDir() {
+		return nil, fmt.Errorf("%s: expected a regular file", path)
+	}
+	return io.ReadAll(f)
 }

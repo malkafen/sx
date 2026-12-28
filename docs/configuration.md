@@ -52,6 +52,15 @@ layout keeps the warning. An explicit connection takes priority over it.
 Use one YAML document per file. A second document in `config.yaml` or
 `hosts.yaml` is an error, even if it is empty.
 
+You can link `config.yaml` and `hosts.yaml` to existing regular files with relative or
+absolute symlinks. On save, sx atomically replaces the target with a file of mode
+0600. The target directory must allow file creation and renaming. Its permissions
+stay unchanged outside the sx profile, including when the tenant directory itself
+is a symlink. A broken or circular file link causes a read or save error.
+Only share files in trusted directories. Separate profiles do not share sx's lock,
+so avoid simultaneous edits from different profiles.
+
+Selecting the recorded tenant again leaves the settings file untouched.
 When saving the current tenant, sx may expand YAML aliases in restore settings.
 
 Commented examples: [config.example.yaml](config.example.yaml) (every key with

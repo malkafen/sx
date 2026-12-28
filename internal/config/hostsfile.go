@@ -208,7 +208,9 @@ type HostsCache map[string]struct {
 func (c HostsCache) Load(t string) (*HostsFile, error) {
 	f, err := c.loadExisting(t)
 	if os.IsNotExist(err) {
-		return &HostsFile{Version: 1}, nil
+		if _, statErr := os.Lstat(paths.HostsFile(t)); os.IsNotExist(statErr) {
+			return &HostsFile{Version: 1}, nil
+		}
 	}
 	return f, err
 }
@@ -219,7 +221,7 @@ func LoadExistingHosts(t string) (*HostsFile, error) {
 }
 
 func (c HostsCache) loadExisting(t string) (*HostsFile, error) {
-	b, err := os.ReadFile(paths.HostsFile(t))
+	b, err := readYAML(paths.HostsFile(t))
 	if err != nil {
 		return nil, err
 	}
@@ -249,7 +251,7 @@ func (c HostsCache) loadExisting(t string) (*HostsFile, error) {
 
 // SaveHosts validates and atomically writes hosts.yaml.
 func SaveHosts(t string, f *HostsFile) error {
-	return writeHosts(t, f, fsutil.WriteAtomic)
+	return writeHosts(t, f, fsutil.WriteLinked)
 }
 
 func writeHosts(t string, f *HostsFile, write func(string, []byte, os.FileMode) error) error {
