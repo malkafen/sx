@@ -59,28 +59,38 @@ func (w *pipeWriter) waitTerminalGate() bool {
 	}
 }
 
-// A tty can stop in the middle of a write even after POLLOUT. Keep ownership
+// A tty can pause or another writer can fill a pipe after POLLOUT. Keep ownership
 // of the bytes and the gate until the kernel returns or the process exits.
-func (w *pipeWriter) writeTerminal(p []byte) (int, error) {
+func (w *pipeWriter) writeGuarded(p []byte) (int, error) {
 	type result struct {
 		n   int
 		err error
 	}
+	// Results can start after the grace period. poll(0) still checks for
+	// space, but the worker needs a chance to return a ready write.
+	readyOnly := !w.tty && w.wait.Err() != nil
 	done := make(chan result, 1)
 	data := bytes.Clone(p)
 	go func() {
-		n, err := w.writeFile(data)
+		n, err := w.writeFile(data, w.guarded && !readyOnly)
 		done <- result{n, err}
 	}()
-	select {
-	case r := <-done:
-		return r.n, r.err
-	case <-w.wait.Done():
+	left := 10 * time.Millisecond
+	if !readyOnly {
+		select {
+		case r := <-done:
+			return r.n, r.err
+		case <-w.wait.Done():
+			if !w.tty {
+				return 0, runner.ErrOutputInterrupted
+			}
+		}
+		left = w.terminalRemaining()
 	}
 	select {
 	case r := <-done:
 		return r.n, r.err
-	case <-time.After(w.terminalRemaining()):
+	case <-time.After(left):
 		return 0, runner.ErrOutputInterrupted
 	}
 }
@@ -89,6 +99,6 @@ func (w *pipeWriter) writeTerminal(p []byte) (int, error) {
 // for a paused terminal without checking for cancellation.
 func writePrompt(ctx context.Context, tty *os.File, text string) error {
 	w := pipeWriter{wait: ctx}
-	_, err := w.write(int(tty.Fd()), []byte(text))
+	_, err := w.write(int(tty.Fd()), []byte(text), false)
 	return err
 }
