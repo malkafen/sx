@@ -86,7 +86,7 @@ func saveGlobal(g global) error {
 	if err != nil {
 		return fmt.Errorf("%s: %w", paths.GlobalConfig(), err)
 	}
-	return fsutil.WriteAtomic(paths.GlobalConfig(), b, 0o600)
+	return fsutil.WriteLinked(paths.GlobalConfig(), b, 0o600)
 }
 
 func loadGlobal() global {
@@ -103,7 +103,7 @@ func readGlobal() (global, error) {
 }
 
 func readGlobalInto(dst any) error {
-	b, err := os.ReadFile(paths.GlobalConfig())
+	b, err := readYAML(paths.GlobalConfig())
 	if errors.Is(err, os.ErrNotExist) {
 		if _, statErr := os.Lstat(paths.GlobalConfig()); errors.Is(statErr, os.ErrNotExist) {
 			return nil

@@ -27,7 +27,7 @@ func inventoryLock(t string, mode int) (*os.File, error) {
 }
 
 func writeInventory(t string, f *config.HostsFile) error {
-	if err := fsutil.EnsureDir(paths.TenantDir(t)); err != nil {
+	if err := fsutil.EnsureConfigDir(paths.TenantDir(t)); err != nil {
 		return err
 	}
 	dir, err := inventoryLock(t, unix.LOCK_EX)

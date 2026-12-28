@@ -112,6 +112,16 @@ func SetCurrentTenant(t string) error {
 	if err != nil {
 		return err
 	}
+	if g.Current == t {
+		return nil
+	}
+	if g.Current == "" && t == DefaultTenant {
+		if st, err := os.Lstat(paths.GlobalConfig()); err == nil && st.Mode()&os.ModeSymlink != 0 {
+			if name, err := RecordedTenant(); err == nil && name == t {
+				return nil
+			}
+		}
+	}
 	g.Current = t
 	return saveGlobal(g)
 }
@@ -140,7 +150,7 @@ func CreateTenant(t string) error {
 	if err := ValidateTenant(t); err != nil {
 		return err
 	}
-	if err := fsutil.EnsureDir(paths.TenantDir(t)); err != nil {
+	if err := fsutil.EnsureConfigDir(paths.TenantDir(t)); err != nil {
 		return err
 	}
 	path := paths.HostsFile(t)
