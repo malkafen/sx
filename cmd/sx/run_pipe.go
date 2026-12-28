@@ -22,6 +22,7 @@ import (
 // Copies for different hosts share the gate but have independent wait limits.
 type pipeWriter struct {
 	file        *os.File
+	guarded     bool
 	socket      bool
 	tty         bool
 	drainStart  func() time.Time
@@ -60,13 +61,13 @@ func (w *pipeWriter) writeLocked(p []byte) (int, error) {
 			}
 		}
 	}
-	if w.tty {
-		return w.writeTerminal(p)
+	if w.tty || w.guarded {
+		return w.writeGuarded(p)
 	}
-	return w.writeFile(p)
+	return w.writeFile(p, false)
 }
 
-func (w *pipeWriter) writeFile(p []byte) (int, error) {
+func (w *pipeWriter) writeFile(p []byte, stopOnCancel bool) (int, error) {
 	defer func() { <-w.gate }()
 	rc, err := w.file.SyscallConn()
 	if err != nil {
@@ -75,7 +76,7 @@ func (w *pipeWriter) writeFile(p []byte) (int, error) {
 	var n int
 	var writeErr error
 	if err := rc.Control(func(fd uintptr) {
-		n, writeErr = w.write(int(fd), p)
+		n, writeErr = w.write(int(fd), p, stopOnCancel)
 	}); err != nil {
 		return n, err
 	}
@@ -95,9 +96,9 @@ func (w *pipeWriter) pollWait() (time.Duration, bool) {
 	return min(150*time.Millisecond, w.terminalRemaining()), true
 }
 
-func (w *pipeWriter) write(fd int, p []byte) (int, error) {
-	// O_NONBLOCK would change the caller's descriptor too. After POLLOUT
-	// stay within Linux PIPE_BUF or the POSIX minimum elsewhere.
+func (w *pipeWriter) write(fd int, p []byte, stopOnCancel bool) (int, error) {
+	// PIPE_BUF keeps pipe writes atomic. On blocking descriptors a larger
+	// write could also stall after POLLOUT even without competing writers.
 	pipeBuf := 512
 	if runtime.GOOS == "linux" {
 		pipeBuf = 4096
@@ -121,6 +122,11 @@ func (w *pipeWriter) write(fd int, p []byte) (int, error) {
 				return n, runner.ErrOutputInterrupted
 			}
 			continue
+		}
+		// A reader can resume for the next host after the waiting caller
+		// has already reported this host's timeout.
+		if stopOnCancel && w.wait.Err() != nil {
+			return n, runner.ErrOutputInterrupted
 		}
 		var k int
 		if w.socket {
@@ -268,11 +274,18 @@ func runContext(stdout, stderr io.Writer) (ctx context.Context, out, errOut io.W
 	sigpipe := make(chan os.Signal, 1)
 	signal.Notify(sigpipe, syscall.SIGPIPE)
 	wait, stopWait := runner.OutputContext(ctx)
+	var opened []*os.File
 	drainStart := sync.OnceValue(time.Now)
 	wrap := func(w io.Writer, st os.FileInfo) *pipeWriter {
+		f := w.(*os.File)
+		pipe := st.Mode()&os.ModeNamedPipe != 0
+		if private := reopenPipe(f, st); private != nil {
+			opened = append(opened, private)
+			f = private
+		}
 		return &pipeWriter{
-			file: w.(*os.File), tty: st.Mode()&os.ModeCharDevice != 0, socket: st.Mode()&os.ModeSocket != 0,
-			gate: make(chan struct{}, 1), drainStart: drainStart,
+			file: f, tty: st.Mode()&os.ModeCharDevice != 0, socket: st.Mode()&os.ModeSocket != 0,
+			gate: make(chan struct{}, 1), drainStart: drainStart, guarded: pipe && f == w,
 			wait: wait, stopWaiting: stopWait, cancel: cancel,
 		}
 	}
@@ -296,6 +309,9 @@ func runContext(stdout, stderr io.Writer) (ctx context.Context, out, errOut io.W
 	}
 	return ctx, out, errOut, func() {
 		stopWait()
+		for _, f := range opened {
+			f.Close()
+		}
 		signal.Stop(sigpipe)
 		cancel(nil)
 		stopSignals()

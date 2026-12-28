@@ -383,6 +383,11 @@ func fillPipe(t *testing.T, w *os.File) {
 }
 
 func TestRunPipeNextHost(t *testing.T) {
+	runPipeNextHost(t, false)
+}
+
+func runPipeNextHost(t *testing.T, inherited bool) {
+	t.Helper()
 	snapshotSetup(t, `#!/bin/sh
 for arg in "$@"; do [ "$arg" = -G ] && exit 0; done
 printf last
@@ -394,6 +399,11 @@ printf last
 	}
 	defer r.Close()
 	defer w.Close()
+	if inherited {
+		if err := w.Chmod(0); err != nil {
+			t.Fatal(err)
+		}
+	}
 	fillPipe(t, w)
 	// Release the reader only once the first host reports its timeout.
 	out := make(chan string, 1)

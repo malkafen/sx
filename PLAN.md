@@ -126,6 +126,10 @@ and [copying files](docs/cli.md#copying-files) for SCP operands.
   Serialize pipe writes per descriptor and poll
   for space in bounded intervals. Keep pipe writes within PIPE_BUF and use
   MSG_DONTWAIT for sockets. Never change the caller's shared descriptor flags.
+  On Linux, reopen output pipes via `/proc/self/fd` with O_NONBLOCK so a competing
+  writer cannot turn a ready poll into a blocking write. When reopening is
+  unavailable, guard the inherited pipe like a terminal, without the extra
+  terminal drain time. Keep the gate until the in-flight write returns.
   Bound waits for streaming text by the host's cancellation plus the grace period.
   Buffered results share only the run's cancellation and grace period.
   Route sx diagnostics through the bounded writer even when ssh inherits
