@@ -104,7 +104,7 @@ func runSub(args []string, stdout, stderr io.Writer) int {
 		return code
 	}
 	if o.dryRun {
-		return previewRun(t, o.preset, o.sel, o.rest, o.command, o.script, o.asJSON, o.ndjson, stdout, stderr)
+		return o.previewRun(t, stdout, diag)
 	}
 	input, code := o.scriptInput(ctx, t, diag)
 	if code != 0 {
