@@ -11,32 +11,34 @@ import (
 	"github.com/malkafen/sx/internal/app"
 )
 
-func previewRun(t, preset string, sel app.Selection, rest, command []string, script, asJSON, ndjson bool, stdout, stderr io.Writer) int {
-	diag := runDiagnostics{stderr, asJSON || ndjson}
-	r := app.Request{Tenant: t, Preset: preset, Args: append([]string{"--"}, command...)}
-	if !sel.Active() {
-		r = commandRequest(t, preset, rest[0], rest[1:])
+func (o *runOptions) previewRequest(t string) app.Request {
+	if !o.sel.Active() {
+		return commandRequest(t, o.preset, o.rest[0], o.rest[1:])
 	}
-	routes, err := app.Preview(r, sel, script)
+	return app.Request{Tenant: t, Preset: o.preset, Args: append([]string{"--"}, o.command...)}
+}
+
+func (o *runOptions) previewRun(t string, stdout io.Writer, diag runDiagnostics) int {
+	routes, err := app.Preview(o.previewRequest(t), o.sel, o.script)
 	if err != nil {
 		return diag.fail("prepare_failed", err)
 	}
 	enc := json.NewEncoder(stdout)
-	if asJSON {
+	if o.asJSON {
 		err = enc.Encode(struct {
 			Tenant string      `json:"tenant"`
 			Count  int         `json:"count"`
 			Hosts  []app.Route `json:"hosts"`
 		}{t, len(routes), routes})
 	} else {
-		if !ndjson {
+		if !o.ndjson {
 			_, err = fmt.Fprintf(stdout, "%s: %d host(s)\n", t, len(routes))
 		}
 		for _, route := range routes {
 			if err != nil {
 				break
 			}
-			if ndjson {
+			if o.ndjson {
 				err = enc.Encode(route)
 				continue
 			}
@@ -62,7 +64,7 @@ func previewRun(t, preset string, sel app.Selection, rest, command []string, scr
 		}
 	}
 	if err != nil {
-		fmt.Fprintln(stderr, "sx:", err)
+		fmt.Fprintln(diag.Writer, "sx:", err)
 		return 1
 	}
 	return 0
