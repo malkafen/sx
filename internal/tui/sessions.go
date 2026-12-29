@@ -54,18 +54,20 @@ func (m *model) paneExited(p *pane) tea.Cmd {
 	if p.closing || (r.Authed && !p.s.HasCommand() && !r.Lost()) {
 		return tea.Batch(cp, m.closePane(p))
 	}
-	if r.Lost() {
-		return tea.Batch(cp, p.showFailure(lostMsg(p.label(), r)))
+	if r.Lost() || !r.Authed && !r.Cancelled {
+		return tea.Batch(cp, p.showFailure(connectionFailure(r)))
 	}
 	return cp
 }
 
-func lostMsg(label string, r app.Result) string {
-	msg := label + ": connection lost"
-	if why := r.LostWhy(); why != "" {
-		msg += " (" + why + ")"
+func connectionFailure(r app.Result) string {
+	if r.Lost() || r.Reason != "" {
+		return r.LostWhy()
 	}
-	return msg
+	if r.Err != nil {
+		return r.Err.Error()
+	}
+	return r.LastLine
 }
 
 // closePane removes a pane whose ssh has exited and reports the result;
@@ -109,7 +111,7 @@ func (m *model) reportPaneClose(p *pane, empty bool) tea.Cmd {
 	if p.s.Restored() {
 		p.closing = true // nothing ran: no result to report
 	} else {
-		cmd = m.connDone(p.s)
+		cmd = m.paneDone(p)
 	}
 	if p.closing {
 		name := p.label()
@@ -119,6 +121,14 @@ func (m *model) reportPaneClose(p *pane, empty bool) tea.Cmd {
 		m.setStatus(name+" closed", false)
 	}
 	return cmd
+}
+
+func (m *model) paneDone(p *pane) tea.Cmd {
+	if !p.s.Result.Authed && p.failure != nil {
+		m.restoreFilter()
+		return nil
+	}
+	return m.connDone(p.s)
 }
 
 // endPane asks ssh of a pane to exit; the pane closes when it has.

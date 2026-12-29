@@ -180,7 +180,7 @@ type paneFailure struct{ message string }
 
 func (p *pane) showFailure(msg string) tea.Cmd {
 	// Each timer owns one notice so a late tick cannot clear a newer retry.
-	f := &paneFailure{message: strings.Join(strings.Fields(ansi.Strip(msg)), " ")}
+	f := &paneFailure{message: p.failureReason(msg)}
 	p.failure = f
 	return tea.Tick(statusTTL, func(time.Time) tea.Msg {
 		return applyMsg(func(*model) tea.Cmd {
@@ -190,35 +190,39 @@ func (p *pane) showFailure(msg string) tea.Cmd {
 	})
 }
 
-const paneKeys = " · r reconnect · enter close "
+const paneKeys = "r reconnect · enter close"
+
+var stReconnect = stSel.Background(lipgloss.CompleteColor{TrueColor: "#502830", ANSI256: "52", ANSI: "1"})
 
 func (p *pane) statusRow(w int) string {
-	if p.failure == nil {
-		return stSel.Render(pad(p.finishedStatus(), w))
+	const suffix = " · " + paneKeys + " "
+	room := w - lipgloss.Width(suffix) - 1
+	if room <= 0 {
+		return stReconnect.Render(pad(paneKeys, w))
 	}
-	msg := p.failure.message
-	if msg == "" {
-		msg = p.label()
+	msg := p.label()
+	if reason := p.finishedStatus(); reason != "" {
+		msg += ": " + reason
 	}
-	room := w - lipgloss.Width(paneKeys) - 1
-	if cut := lipgloss.Width(msg) - room; cut > 0 && room > 0 {
+	if cut := lipgloss.Width(msg) - room; cut > 0 {
 		msg = "…" + ansi.TruncateLeft(msg, cut+1, "")
 	}
-	return stSel.Background(lipgloss.Color("124")).Render(pad(" "+msg+paneKeys, w))
+	return stReconnect.Render(pad(" "+msg+suffix, w))
 }
 
 func (p *pane) finishedStatus() string {
 	r := p.s.Result
-	msg := fmt.Sprintf("%s: exit %d", p.label(), r.Code)
 	switch {
+	case p.failure != nil:
+		return p.failure.message
 	case p.missing:
-		msg = p.label() + ": host not found"
+		return "host not found"
 	case p.s.Restored():
-		msg = p.label() + ": not connected"
-	case !r.Authed && r.LastLine != "":
-		msg = p.label() + ": " + r.LastLine
+		return "not connected"
+	case r.Lost() || !r.Authed:
+		return p.failureReason(connectionFailure(r))
 	}
-	return " " + msg + paneKeys
+	return fmt.Sprintf("exit %d", r.Code)
 }
 
 func (p *pane) showStatus(h int) bool {

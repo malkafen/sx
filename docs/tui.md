@@ -357,11 +357,13 @@ its neighbour). The host
 list comes only when the tenant has no tabs left. A remote command (`-- cmd`) or a failure keeps
 the pane with its output until Enter. The exit status has its own row. Use scroll mode to
 read earlier output or to see the output in a one-row pane. A dropped connection (ssh exits
-with 255 after login) also keeps the pane. A red row at the bottom of that pane shows
-`web1: connection lost (timeout) · r reconnect · enter close`. After 3.5 seconds the
-reason disappears, leaving `web1 · r reconnect · enter close` on red. Press `r` to
-reconnect in the same pane with the same options. Each failed retry shows its own
-reason for 3.5 seconds. These errors stay out of the tab bar and host list.
+with 255 after login) also keeps the pane. The reconnect row at the bottom of the pane
+always has a dark red background. A timeout shows
+`web1: connection timed out · r reconnect · enter close` for 3.5 seconds, then
+only `web1 · r reconnect · enter close` remains. Press `r` to reconnect in the same
+pane with the same options. If the server refuses the connection, the same row shows
+`web1: server refused the connection` alongside the keys for another 3.5 seconds.
+These errors stay out of the tab bar and host list.
 
 Detach, as in tmux or dtach: sx runs in the background (a server on
 `$XDG_RUNTIME_DIR/sx/server.sock`, the user's alone), the terminal only shows it. Prefix `d`

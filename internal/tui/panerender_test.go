@@ -78,8 +78,10 @@ func TestRenderFinishedPane(t *testing.T) {
 		{"exit", app.Result{Authed: true, Code: 7, LastLine: "ignored"}, false, false, "exit 7"},
 		{"missing", app.Result{}, true, true, "host not found"},
 		{"restored", app.Result{}, true, false, "not connected"},
-		{"lost", app.Result{Authed: true, Code: 255, Reason: "Broken pipe"}, false, false, "connection lost (broken pipe)"},
-		{"last line", app.Result{Code: 255, LastLine: "Permission denied"}, false, false, "Permission denied"},
+		{"lost", app.Result{Authed: true, Code: 255}, false, false, "connection lost"},
+		{"early attach", app.Result{Code: 255, Reason: "Connection closed by 192.0.2.1 port 22"}, false, false, "server closed the connection"},
+		{"early refusal", app.Result{Code: 255, Reason: "ssh: connect to host example.com port 22: Connection refused"}, false, false, "server refused the connection"},
+		{"last line", app.Result{Code: 255, LastLine: "ssh: connect to host example.com port 22: Connection refused"}, false, false, "server refused the connection"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			p := mkPane("example.com", false, 0)
@@ -93,11 +95,7 @@ func TestRenderFinishedPane(t *testing.T) {
 			p.scr.resize(80, 2)
 			_, _ = p.scr.Write([]byte("output"))
 			msg := " example.com: " + tc.want + " · r reconnect · enter close "
-			style := stSel
-			if tc.result.Lost() {
-				p.showFailure(lostMsg(p.label(), tc.result))
-				style = style.Background(lipgloss.Color("124"))
-			}
+			style := stSel.Background(lipgloss.Color("52"))
 			status := style.Render(fmt.Sprintf("%-80s", msg))
 			line := fmt.Sprintf("%-80s", "output")
 			if got := m.renderPane(tb, p, 80, 2); !slices.Equal(got, []string{line, status}) {
@@ -123,8 +121,9 @@ func TestFailedReconnectStaysInPane(t *testing.T) {
 	p.done, p.s.Result.Code = true, 255
 	m.setStatus("layout saved", false)
 	m.batch = &batch{n: 1, redo: p}
-	const reason = "Connection refused"
-	s := &app.Session{Host: "web", Result: app.Result{Host: "web", Code: 255, LastLine: reason}}
+	const reason = "server refused the connection"
+	const raw = "ssh: connect to host web.example.com port 22: Connection refused"
+	s := &app.Session{Host: "web", Result: app.Result{Host: "web", Code: 255, LastLine: raw}}
 	m.Update(applyMsg(func(m *model) tea.Cmd {
 		m.connStatus(s)
 		return m.connEnded(&connecting{})
@@ -140,7 +139,7 @@ func TestFailedReconnectStaysInPane(t *testing.T) {
 		}
 	}
 	m.connStatus(s)
-	checkStatus(t, m, "web: "+reason, true)
+	checkStatus(t, m, "web: "+raw, true)
 }
 
 func TestPaneFailureExpiry(t *testing.T) {
@@ -155,7 +154,7 @@ func TestPaneFailureExpiry(t *testing.T) {
 		retry := web.showFailure("web: ssh: connect to host web.example.com port 22: Connection refused")
 		run(m, original)
 		run(m, other)
-		if row := ansi.Strip(web.statusRow(54)); !strings.Contains(row, "Connection refused · r reconnect · enter close") || ansi.StringWidth(row) != 54 {
+		if row := ansi.Strip(web.statusRow(54)); !strings.Contains(row, "refused the connection · r reconnect · enter close") || ansi.StringWidth(row) != 54 {
 			t.Fatalf("retry lost its reason or keys: %q", row)
 		}
 		if row := strings.TrimSpace(ansi.Strip(db.statusRow(80))); row != "db · r reconnect · enter close" {
@@ -169,4 +168,88 @@ func TestPaneFailureExpiry(t *testing.T) {
 			t.Fatalf("expired retry: %q", row)
 		}
 	})
+}
+
+func TestReconnectRowColor(t *testing.T) {
+	profile := lipgloss.ColorProfile()
+	t.Cleanup(func() { lipgloss.SetColorProfile(profile) })
+	for _, tc := range []struct {
+		profile termenv.Profile
+		bg      string
+	}{
+		{termenv.TrueColor, "48;2;80;40;48"},
+		{termenv.ANSI256, "48;5;52"},
+		{termenv.ANSI, "41m"},
+	} {
+		lipgloss.SetColorProfile(tc.profile)
+		synctest.Test(t, func(t *testing.T) {
+			m, mk := guestModel(t)
+			p := mk("web", m.tenant).focus
+			p.s.Result.Code, p.done = 255, true
+			check := func(w int, want string) {
+				t.Helper()
+				row := p.statusRow(w)
+				if !strings.Contains(row, tc.bg) || ansi.StringWidth(row) != w || strings.TrimSpace(ansi.Strip(row)) != want {
+					t.Fatalf("want background %s, text %q, got %q", tc.bg, want, row)
+				}
+			}
+			check(80, "web: connection lost · r reconnect · enter close")
+			for _, reason := range []string{"timeout", "web: ssh: connect to host web.example.com port 22: Connection timed out"} {
+				expire := p.showFailure(reason)
+				check(80, "web: connection timed out · r reconnect · enter close")
+				check(26, "r reconnect · enter close")
+				run(m, expire)
+				check(80, "web · r reconnect · enter close")
+			}
+		})
+	}
+}
+
+func TestPaneFailureReasons(t *testing.T) {
+	p := mkPane("web", false, 255)
+	defer p.scr.close()
+	for input, want := range map[string]string{
+		"web: ssh: connect to host web.example.com port 22: No route to host": "server unreachable",
+		"ssh: Could not resolve hostname web.example.com: unknown host":       "could not resolve host name",
+		"web: user@example.com: Permission denied (publickey).":               "SSH authentication failed",
+		"Connection reset by 192.0.2.1 port 22":                               "server reset the connection",
+		"broken pipe":                                                         "connection lost while sending data",
+		"web (not saved): exit 255":                                           "connection lost",
+		"web: \x1b[31mHost key\r\nverification failed.\x1b[m":                 "Host key verification failed.",
+	} {
+		if got := p.failureReason(input); got != want {
+			t.Errorf("reason for %q: got %q, want %q", input, got, want)
+		}
+	}
+}
+
+func TestRestoreFailureStaysInPane(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		m, mk := guestModel(t)
+		p := mk("web", m.tenant).focus
+		p.done = true
+		p.s = app.Restored(app.Request{Target: "web"}, true)
+		m.batch = &batch{keep: true, redo: p, what: "restored 1 tab", n: 1}
+		m.failed("web: ssh: connect to host web.example.com port 22: Connection refused")
+		expire := m.connEnded(&connecting{})
+		checkStatus(t, m, "restored 1 tab · 0 of 1 panes connected", true)
+		if row := ansi.Strip(p.statusRow(80)); !strings.Contains(row, "web: server refused the connection") {
+			t.Fatalf("missing restore error: %q", row)
+		}
+		run(m, expire)
+		if row := strings.TrimSpace(ansi.Strip(p.statusRow(80))); row != "web · r reconnect · enter close" {
+			t.Fatalf("expired restore: %q", row)
+		}
+	})
+}
+
+func TestCloseFailedPaneDoesNotRepeatError(t *testing.T) {
+	m, mk := guestModel(t)
+	p := mk("web", m.tenant).focus
+	p.s.Result = app.Result{Code: 255, LastLine: "Connection refused"}
+	p.done = true
+	p.showFailure(p.s.Result.LastLine)
+	m.setStatus("layout saved", false)
+	m.closePane(p)
+	checkStatus(t, m, "layout saved", false)
 }

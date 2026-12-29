@@ -1242,12 +1242,12 @@ func TestConnectionLost(t *testing.T) {
 	tm.Type("before")
 	key(tm, tea.KeyEnter)
 	waitAll(t, tm, "got:before",
-		" lost.example: connection lost (closed by remote host) · r reconnect · enter close ")
+		" lost.example: server closed the connection · r reconnect · enter close ")
 	tm.Type("r")
 	waitFor(t, tm, "lost.example reconnected")
 	tm.Type("again")
 	key(tm, tea.KeyEnter)
-	waitAll(t, tm, "got:again", "connection lost (closed by remote host) · r reconnect")
+	waitAll(t, tm, "got:again", "server closed the connection · r reconnect")
 	checkLost := func(count int) {
 		t.Helper()
 		done := make(chan struct{})
@@ -1258,7 +1258,7 @@ func TestConnectionLost(t *testing.T) {
 			return nil
 		}))
 		<-done
-		if strings.Count(view, "connection lost") != count {
+		if strings.Count(view, "server closed the connection") != count {
 			t.Fatalf("expected %d disconnect messages:\n%s", count, view)
 		}
 	}

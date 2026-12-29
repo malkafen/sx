@@ -27,7 +27,7 @@ type batch struct {
 
 func (m *model) retryError(msg string) bool {
 	b := m.batch
-	if b == nil || b.keep || b.redo == nil {
+	if b == nil || b.redo == nil {
 		return false
 	}
 	b.fails = append(b.fails, msg)
@@ -48,22 +48,19 @@ func (m *model) failed(msg string) {
 
 // reportFails shows what did not connect in a batch of several hosts: one
 // failure in the status line, more also in a window, one line each.
-func (m *model) reportFails(b *batch) tea.Cmd {
-	switch n := len(b.fails); {
-	case n == 0:
-		return nil
-	case b.redo != nil:
-		return b.redo.showFailure(b.fails[0])
-	case n == 1:
+func (m *model) reportFails(b *batch) {
+	switch n := len(b.fails); n {
+	case 0:
+		return
+	case 1:
 		m.setStatus(b.fails[0], true)
-		return nil
+		return
 	default:
 		m.setStatus(fmt.Sprintf("%d of %d hosts not connected", n, b.n), true)
 	}
 	if m.ov == nil {
 		m.ov = &text{ttl: "not connected", lines: b.fails}
 	}
-	return nil
 }
 
 // open connects to the hosts; into tab t (split of its focused pane) or,
@@ -84,6 +81,11 @@ func (m *model) connEnded(c *connecting) tea.Cmd {
 	if b == nil {
 		return m.nextOpen()
 	}
+	var notice tea.Cmd
+	if b.redo != nil && len(b.fails) > 0 {
+		notice = b.redo.showFailure(b.fails[0])
+		b.fails = nil
+	}
 	if !c.aborted {
 		if len(b.reqs) > 0 {
 			r := b.reqs[0]
@@ -92,7 +94,7 @@ func (m *model) connEnded(c *connecting) tea.Cmd {
 		}
 		if p := m.nextReconnect(b); p != nil {
 			b.redo = p
-			return m.connect(p.s.Retry())
+			return tea.Batch(notice, m.connect(p.s.Retry()))
 		}
 	}
 	if b.keep {
@@ -100,7 +102,8 @@ func (m *model) connEnded(c *connecting) tea.Cmd {
 		m.brief = m.currentWarning == ""
 	}
 	m.batch = nil
-	return tea.Batch(m.reportFails(b), m.nextOpen())
+	m.reportFails(b)
+	return tea.Batch(notice, m.nextOpen())
 }
 
 func (m *model) nextReconnect(b *batch) *pane {
@@ -227,7 +230,7 @@ func (m *model) replacePane(old *pane, n *node, p *pane) tea.Cmd {
 	status, isErr := m.status, m.isErr
 	var cmd tea.Cmd
 	if !old.s.Restored() {
-		cmd = m.connDone(old.s) // the old session's report gives way to the new one
+		cmd = m.paneDone(old)
 	}
 	// a restore reports once at its end, see connEnded
 	if b := m.batch; b != nil && b.keep {
