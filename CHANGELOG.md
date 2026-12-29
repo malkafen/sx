@@ -6,6 +6,8 @@ history.
 
 ## [Unreleased]
 
+## [0.50.0] - 2026-12-29
+
 ### Added
 
 - Add the optional `ssh-with-sx` agent skill for Unison, offline previews and authorized SSH commands and file transfers.
@@ -327,7 +329,8 @@ history.
 - Opening several marked hosts reports every host that did not connect, not only the last one:
   more than one failure shows in a `not connected` window.
 
-[Unreleased]: https://github.com/malkafen/sx/compare/v0.49.0...HEAD
+[Unreleased]: https://github.com/malkafen/sx/compare/v0.50.0...HEAD
+[0.50.0]: https://github.com/malkafen/sx/compare/v0.49.0...v0.50.0
 [0.49.0]: https://github.com/malkafen/sx/compare/v0.48.0...v0.49.0
 [0.48.0]: https://github.com/malkafen/sx/compare/v0.47.0...v0.48.0
 [0.47.0]: https://github.com/malkafen/sx/compare/v0.46.0...v0.47.0
