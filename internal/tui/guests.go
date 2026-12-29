@@ -175,40 +175,8 @@ func (m *model) pinGuest(p *pane) {
 	}
 	m.pinned = append(m.pinned, p)
 	cur := m.tab()
-	addedHere := false
-	var changed []*tab
-	for _, t := range m.tabs {
-		if t == p.t || t.root == nil {
-			continue
-		}
-		added := t.root.find(p) == nil
-		if added {
-			m.insertGuest(t, p)
-			changed = append(changed, t)
-		} else if t.zoom {
-			t.zoom = false
-			changed = append(changed, t)
-		}
-		if t == cur && added {
-			addedHere = true
-		}
-	}
-	if cur != nil && cur != p.t && cur.root != nil && cur.root.find(p) != nil {
-		if addedHere {
-			cur.focus = p
-		}
-		m.guest = p
-		select {
-		case p.shown <- struct{}{}:
-		default:
-		}
-		m.relayout(cur)
-	} else {
-		for _, t := range changed {
-			m.relayout(t)
-		}
-		changed = nil
-	}
+	changed, addedHere := m.placePinnedGuest(cur, p)
+	m.showPinnedGuest(cur, p, addedHere)
 	for _, t := range changed {
 		if t != cur {
 			m.relayout(t)
