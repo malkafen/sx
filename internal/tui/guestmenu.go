@@ -89,71 +89,8 @@ func (m *model) guestMenu(t *tab, pin bool) *menu {
 			return nil
 		}}
 	}
-	for _, tn := range m.menuTenants() {
-		var tabs []*tab
-		for _, x := range tabsOf(m.tabs, tn) {
-			if x != t && len(x.own()) > 0 {
-				tabs = append(tabs, x)
-			}
-		}
-		if len(tabs) == 0 {
-			continue
-		}
-		u.items = append(u.items, menuItem{label: tn})
-		for i, x := range tabs {
-			branch, stem := "├", "│"
-			if i == len(tabs)-1 {
-				branch, stem = "└", " "
-			}
-			own := x.own()
-			name := fmt.Sprintf("%s %d %s", branch, x.num, x.name)
-			if len(own) == 1 {
-				if l := own[0].label(); l != x.name {
-					name += " · " + l
-				}
-				u.items = append(u.items, item(name, own[0]))
-				continue
-			}
-			u.items = append(u.items, menuItem{label: name})
-			for j, p := range own {
-				b := "├"
-				if j == len(own)-1 {
-					b = "└"
-				}
-				u.items = append(u.items, item(fmt.Sprintf("%s %s %s", stem, b, p.label()), p))
-			}
-		}
-	}
-	var ownPinned []*pane
-	for _, p := range m.pinned {
-		if p.t == t && m.alive(p) {
-			ownPinned = append(ownPinned, p)
-		}
-	}
-	if len(ownPinned) > 0 {
-		u.items = append(u.items, menuItem{label: "pinned in every tab"})
-		for i, p := range ownPinned {
-			b := "├"
-			if i == len(ownPinned)-1 {
-				b = "└"
-			}
-			u.items = append(u.items, menuItem{fmt.Sprintf("%s %s  %s", b, p.label(), pinMark), func(m *model) tea.Cmd {
-				if m.tab() != t || !m.alive(p) {
-					return nil
-				}
-				if pin {
-					m.unpinGuest(p)
-					return nil
-				}
-				t.focus = p
-				if t.zoom {
-					m.relayout(t)
-				}
-				m.pinnedSlip(p)
-				return nil
-			}})
-		}
-	}
+	m.appendGuestTree(u, t, item)
+	m.appendHomePins(u, t, pin)
 	u.items = append(u.items, menuItem{"+ a local shell in a new tab", func(m *model) tea.Cmd {
 		if m.tab() != t {
 			return nil
@@ -173,4 +110,80 @@ func (m *model) guestMenu(t *tab, pin bool) *menu {
 	}
 	u.cur = cur
 	return u
+}
+
+func (m *model) appendGuestTree(u *menu, t *tab, item func(string, *pane) menuItem) {
+	for _, tn := range m.menuTenants() {
+		var tabs []*tab
+		for _, x := range tabsOf(m.tabs, tn) {
+			if x != t && len(x.own()) > 0 {
+				tabs = append(tabs, x)
+			}
+		}
+		if len(tabs) == 0 {
+			continue
+		}
+		u.items = append(u.items, menuItem{label: tn})
+		for i, x := range tabs {
+			appendGuestTab(u, x, i == len(tabs)-1, item)
+		}
+	}
+}
+
+func appendGuestTab(u *menu, x *tab, last bool, item func(string, *pane) menuItem) {
+	branch, stem := "├", "│"
+	if last {
+		branch, stem = "└", " "
+	}
+	own := x.own()
+	name := fmt.Sprintf("%s %d %s", branch, x.num, x.name)
+	if len(own) == 1 {
+		if l := own[0].label(); l != x.name {
+			name += " · " + l
+		}
+		u.items = append(u.items, item(name, own[0]))
+		return
+	}
+	u.items = append(u.items, menuItem{label: name})
+	for j, p := range own {
+		b := "├"
+		if j == len(own)-1 {
+			b = "└"
+		}
+		u.items = append(u.items, item(fmt.Sprintf("%s %s %s", stem, b, p.label()), p))
+	}
+}
+
+func (m *model) appendHomePins(u *menu, t *tab, pin bool) {
+	var ownPinned []*pane
+	for _, p := range m.pinned {
+		if p.t == t && m.alive(p) {
+			ownPinned = append(ownPinned, p)
+		}
+	}
+	if len(ownPinned) == 0 {
+		return
+	}
+	u.items = append(u.items, menuItem{label: "pinned in every tab"})
+	for i, p := range ownPinned {
+		b := "├"
+		if i == len(ownPinned)-1 {
+			b = "└"
+		}
+		u.items = append(u.items, menuItem{fmt.Sprintf("%s %s  %s", b, p.label(), pinMark), func(m *model) tea.Cmd {
+			if m.tab() != t || !m.alive(p) {
+				return nil
+			}
+			if pin {
+				m.unpinGuest(p)
+				return nil
+			}
+			t.focus = p
+			if t.zoom {
+				m.relayout(t)
+			}
+			m.pinnedSlip(p)
+			return nil
+		}})
+	}
 }
