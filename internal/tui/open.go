@@ -29,7 +29,12 @@ type batch struct {
 // keeps the message for its end, as the next host replaces the status.
 func (m *model) failed(msg string) {
 	m.setStatus(msg, true)
-	if b := m.batch; b != nil && b.n > 1 && !b.keep {
+	b := m.batch
+	if b == nil || b.keep {
+		return
+	}
+	m.brief = b.redo != nil
+	if b.n > 1 {
 		b.fails = append(b.fails, msg)
 	}
 }

@@ -6,6 +6,10 @@ history.
 
 ## [Unreleased]
 
+### Fixed
+
+- Clear the tab bar error after 3.5 seconds when `r` fails to reconnect to an unavailable host.
+
 ## [0.50.0] - 2026-12-29
 
 ### Added

@@ -179,9 +179,9 @@ How connecting works:
 - A failed login keeps you in the TUI with the error in the status line, and nothing is saved.
   When several marked hosts are opened, the failures are reported once all are tried: one in
   the status line, more in a `not connected` window with a line per host.
-  Errors stay in the status line until the next message; other messages (such as `saved …`),
-  `connection lost` and slips of the prefix keys (`no key ^B q`, `no tab 3`) disappear after
-  3.5 seconds.
+  Most errors stay in the status line until the next message. Informational messages,
+  `connection lost`, failed SSH retries with `r` and prefix key mistakes (`no key ^B q`,
+  `no tab 3`) disappear after 3.5 seconds.
   While tabs are open a message shows for 3.5 seconds at the right end of the tab bar in place
   of the load, in plain muted text; a lasting error then stays there before the load (in the
   host list errors stay in its status line).
@@ -360,7 +360,9 @@ read earlier output or to see the output in a one-row pane. A dropped connection
 with 255 after login) also keeps the pane. The message
 `web1: connection lost (timeout) · r reconnect · enter close` includes ssh's
 reason in short (`closed by remote host`, `timeout`, `broken pipe`, …). `r` connects to the
-same host again, with the same options, in the same pane.
+same host again, with the same options, in the same pane. If SSH cannot reconnect, the
+error clears from the tab bar after 3.5 seconds. The pane keeps the original reason and
+the keys to retry or close it.
 
 Detach, as in tmux or dtach: sx runs in the background (a server on
 `$XDG_RUNTIME_DIR/sx/server.sock`, the user's alone), the terminal only shows it. Prefix `d`

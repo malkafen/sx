@@ -3,6 +3,8 @@ package tui
 import (
 	"strings"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 
@@ -66,6 +68,41 @@ func TestOpenSplitWithoutFocus(t *testing.T) {
 	if m.tab() != tb || tb.focus != p || len(tb.own()) != 2 || tb.root.a.p != first || tb.root.b.p != p {
 		t.Fatal("split did not keep the existing pane and focus the new one")
 	}
+}
+
+func TestFailedReconnectStatus(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		m, mk := guestModel(t)
+		tab := mk("web", m.tenant)
+		m.switchTab(m.tabIndex(tab))
+		p := tab.focus
+		p.done = true
+		p.s.Result.Code = 255
+		s := &app.Session{Host: "web", Result: app.Result{Host: "web", Code: 255, LastLine: "Connection refused"}}
+		const msg = "web: Connection refused"
+		fail := func(redo *pane) {
+			t.Helper()
+			m.batch = &batch{n: 1, redo: redo}
+			start := time.Now()
+			_, cmd := m.Update(applyMsg(func(m *model) tea.Cmd {
+				m.connStatus(s)
+				return m.connEnded(&connecting{})
+			}))
+			if cmd == nil || !strings.Contains(m.tabBar(), msg) {
+				t.Fatalf("missing failure or timer: %q", m.tabBar())
+			}
+			run(m, cmd)
+			if time.Since(start) != statusTTL {
+				t.Fatal("wrong status lifetime")
+			}
+		}
+		fail(p)
+		if strings.Contains(m.tabBar(), msg) || !strings.Contains(m.View(), "r reconnect") {
+			t.Fatalf("expected only the pane hint after expiry: %q", m.View())
+		}
+		fail(nil)
+		checkStatus(t, m, msg, true)
+	})
 }
 
 func TestReplacePaneFromAnotherTab(t *testing.T) {
