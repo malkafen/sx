@@ -61,47 +61,13 @@ func (m *model) guestMenu(t *tab, pin bool) *menu {
 			last = len(u.items)
 		}
 		return menuItem{label, func(m *model) tea.Cmd {
-			if m.tab() != t || !m.alive(p) {
-				return nil
-			}
-			if pin {
-				if m.isPinned(p) {
-					m.unpinGuest(p)
-				} else {
-					m.pinGuest(p)
-				}
-				return nil
-			}
-			switch {
-			case t.root.find(p) != nil:
-				if m.isPinned(p) {
-					t.focus = p
-					if t.zoom {
-						m.relayout(t)
-					}
-					m.pinnedSlip(p)
-				} else {
-					m.hideGuest(t, p)
-				}
-			default:
-				m.addGuest(t, p)
-			}
+			m.chooseGuest(t, p, pin)
 			return nil
 		}}
 	}
 	m.appendGuestTree(u, t, item)
 	m.appendHomePins(u, t, pin)
-	u.items = append(u.items, menuItem{"+ a local shell in a new tab", func(m *model) tea.Cmd {
-		if m.tab() != t {
-			return nil
-		}
-		cmd := m.open([]app.Request{{Tenant: m.tenant, Local: true}}, nil, false)
-		if m.batch != nil {
-			m.batch.guestOf = t
-			m.batch.pin = pin
-		}
-		return cmd
-	}})
+	u.items = append(u.items, guestShellItem(t, pin))
 	u.cur = guestCursor(u, focused, last)
 	return u
 }
@@ -182,12 +148,52 @@ func (m *model) appendHomePins(u *menu, t *tab, pin bool) {
 				m.unpinGuest(p)
 				return nil
 			}
-			t.focus = p
-			if t.zoom {
-				m.relayout(t)
-			}
-			m.pinnedSlip(p)
+			m.focusPinned(t, p)
 			return nil
 		}})
 	}
+}
+
+func (m *model) chooseGuest(t *tab, p *pane, pin bool) {
+	if m.tab() != t || !m.alive(p) {
+		return
+	}
+	if pin {
+		if m.isPinned(p) {
+			m.unpinGuest(p)
+		} else {
+			m.pinGuest(p)
+		}
+		return
+	}
+	switch {
+	case t.root.find(p) == nil:
+		m.addGuest(t, p)
+	case m.isPinned(p):
+		m.focusPinned(t, p)
+	default:
+		m.hideGuest(t, p)
+	}
+}
+
+func (m *model) focusPinned(t *tab, p *pane) {
+	t.focus = p
+	if t.zoom {
+		m.relayout(t)
+	}
+	m.pinnedSlip(p)
+}
+
+func guestShellItem(t *tab, pin bool) menuItem {
+	return menuItem{"+ a local shell in a new tab", func(m *model) tea.Cmd {
+		if m.tab() != t {
+			return nil
+		}
+		cmd := m.open([]app.Request{{Tenant: m.tenant, Local: true}}, nil, false)
+		if m.batch != nil {
+			m.batch.guestOf = t
+			m.batch.pin = pin
+		}
+		return cmd
+	}}
 }
