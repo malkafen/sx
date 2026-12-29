@@ -46,7 +46,7 @@ func (m *model) guestMenu(t *tab, pin bool) *menu {
 	if pin {
 		u.ttl = "pin a pane in every tab"
 	}
-	cur, last := -1, -1
+	focused, last := -1, -1
 	item := func(label string, p *pane) menuItem {
 		if t.root.find(p) != nil {
 			label += " ✓"
@@ -56,7 +56,7 @@ func (m *model) guestMenu(t *tab, pin bool) *menu {
 		}
 		switch {
 		case p == t.focus:
-			cur = len(u.items)
+			focused = len(u.items)
 		case p == m.guest:
 			last = len(u.items)
 		}
@@ -102,14 +102,18 @@ func (m *model) guestMenu(t *tab, pin bool) *menu {
 		}
 		return cmd
 	}})
-	if cur < 0 {
-		cur = last
-	}
-	if cur < 0 {
-		cur = u.next(-1, 1)
-	}
-	u.cur = cur
+	u.cur = guestCursor(u, focused, last)
 	return u
+}
+
+func guestCursor(u *menu, focused, last int) int {
+	if focused >= 0 {
+		return focused
+	}
+	if last >= 0 {
+		return last
+	}
+	return u.next(-1, 1)
 }
 
 func (m *model) appendGuestTree(u *menu, t *tab, item func(string, *pane) menuItem) {
