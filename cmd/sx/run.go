@@ -106,6 +106,10 @@ func runSub(args []string, stdout, stderr io.Writer) int {
 	if o.dryRun {
 		return o.previewRun(t, stdout, diag)
 	}
+	return o.execute(ctx, t, stdout, diag)
+}
+
+func (o *runOptions) execute(ctx context.Context, t string, stdout io.Writer, diag runDiagnostics) int {
 	input, code := o.scriptInput(ctx, t, diag)
 	if code != 0 {
 		return code
@@ -113,7 +117,7 @@ func runSub(args []string, stdout, stderr io.Writer) int {
 	stdin := o.commandStdin()
 	_ = sshconfig.SyncContext(ctx)
 	if o.plainCommand() {
-		return runCommand(ctx, t, o.preset, o.rest[0], o.rest[1:], time.Duration(o.timeout), int64(o.maxOut), stdout, stderr)
+		return runCommand(ctx, t, o.preset, o.rest[0], o.rest[1:], time.Duration(o.timeout), int64(o.maxOut), stdout, diag.Writer)
 	}
 	plan, code := runJobs(ctx, t, o.preset, o.sel, o.rest, o.command, o.script, diag)
 	if code != 0 {
@@ -129,7 +133,7 @@ func runSub(args []string, stdout, stderr io.Writer) int {
 	if code := plan.usePasswords(ctx, diag); code != 0 {
 		return code
 	}
-	return o.runPrepared(ctx, plan.jobs, input, stdin, stdout, stderr)
+	return o.runPrepared(ctx, plan.jobs, input, stdin, stdout, diag.Writer)
 }
 
 func parseRun(args []string, stdout, stderr io.Writer) (*runOptions, int) {
