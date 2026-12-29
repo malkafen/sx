@@ -132,40 +132,11 @@ func Exec(ctx context.Context, s Spec, stdin io.Reader, stdout, stderr io.Writer
 	// WaitDelay bounds escalation and os/exec's stdin copy only.
 	cmd.WaitDelay = timeoutGrace
 	// SIGTTIN and Ctrl+Z must stop the whole shell job so fg resumes it.
-	killGroup := !term.IsTerminal(int(os.Stdin.Fd()))
-	if killGroup {
+	state := execState{killGroup: !term.IsTerminal(int(os.Stdin.Fd()))}
+	if state.killGroup {
 		cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	}
-	var exited atomic.Bool
-	var mu sync.Mutex
-	var timedOut, sentSignal, reaping bool
-	var cleanup func()
-	cmd.Cancel = func() error {
-		mu.Lock()
-		defer mu.Unlock()
-		if exited.Load() {
-			return os.ErrProcessDone
-		}
-		sig := syscall.SIGTERM
-		if s, ok := context.Cause(ctx).(signalError); ok {
-			sig = s.Signal
-		}
-		var err error
-		if killGroup && !reaping {
-			err = syscall.Kill(-cmd.Process.Pid, sig)
-			if err == syscall.ESRCH {
-				return os.ErrProcessDone
-			}
-		} else {
-			if !reaping {
-				cleanup = terminalCleanup(cmd.Process.Pid)
-			}
-			err = cmd.Process.Signal(sig)
-		}
-		sentSignal = err == nil
-		timedOut = ctx.Err() == context.DeadlineExceeded && !errors.Is(err, os.ErrProcessDone)
-		return err
-	}
+	cmd.Cancel = func() error { return state.cancel(ctx, cmd) }
 	cmd.Env = append(os.Environ(), srv.Env(self)...)
 	cmd.Stdin = stdin
 	pipes, err := startWithOutput(ctx, cmd, stdout, stderr)
@@ -178,18 +149,59 @@ func Exec(ctx context.Context, s Spec, stdin io.Reader, stdout, stderr io.Writer
 		}
 		return 1, err
 	}
+	err = state.wait(ctx, cmd, pipes)
+	return execResult(ctx, err, pipes, state.timedOut, state.sentSignal)
+}
+
+type execState struct {
+	killGroup            bool
+	exited               atomic.Bool
+	mu                   sync.Mutex
+	reaping              bool
+	timedOut, sentSignal bool
+	cleanup              func()
+}
+
+func (e *execState) cancel(ctx context.Context, cmd *exec.Cmd) error {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.exited.Load() {
+		return os.ErrProcessDone
+	}
+	sig := syscall.SIGTERM
+	if s, ok := context.Cause(ctx).(signalError); ok {
+		sig = s.Signal
+	}
+	var err error
+	if e.killGroup && !e.reaping {
+		err = syscall.Kill(-cmd.Process.Pid, sig)
+		if err == syscall.ESRCH {
+			return os.ErrProcessDone
+		}
+	} else {
+		if !e.reaping {
+			e.cleanup = terminalCleanup(cmd.Process.Pid)
+		}
+		err = cmd.Process.Signal(sig)
+	}
+	e.sentSignal = err == nil
+	e.timedOut = ctx.Err() == context.DeadlineExceeded && !errors.Is(err, os.ErrProcessDone)
+	return err
+}
+
+func (e *execState) wait(ctx context.Context, cmd *exec.Cmd, pipes []*outputPipe) error {
 	var wg sync.WaitGroup
 	for _, p := range pipes {
-		wg.Go(func() { p.copy(ctx, &exited) })
+		wg.Go(func() { p.copy(ctx, &e.exited) })
 	}
 	// Keep the leader waitable until the last group signal. Reaping it
 	// earlier would allow its ID to be reused during a slow drain.
 	waitErr := waitForExit(cmd.Process.Pid)
-	mu.Lock()
-	reaping = true
-	exited.Store(waitErr == nil)
-	mu.Unlock()
-	if killGroup && waitErr == nil {
+	e.mu.Lock()
+	e.reaping = true
+	e.exited.Store(waitErr == nil)
+	e.mu.Unlock()
+	if e.killGroup && waitErr == nil {
 		if ctx.Err() == nil && slices.ContainsFunc(pipes, (*outputPipe).hasWriter) {
 			wg.Wait()
 		}
@@ -197,13 +209,13 @@ func Exec(ctx context.Context, s Spec, stdin io.Reader, stdout, stderr io.Writer
 			_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
 		}
 	}
-	err = cmd.Wait()
-	if cleanup != nil {
-		cleanup()
+	err := cmd.Wait()
+	if e.cleanup != nil {
+		e.cleanup()
 	}
-	exited.Store(true)
+	e.exited.Store(true)
 	wg.Wait()
-	return execResult(ctx, err, pipes, timedOut, sentSignal)
+	return err
 }
 
 func execResult(ctx context.Context, err error, pipes []*outputPipe, timedOut, sentSignal bool) (int, error) {
