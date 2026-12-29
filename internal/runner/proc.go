@@ -203,6 +203,10 @@ func Exec(ctx context.Context, s Spec, stdin io.Reader, stdout, stderr io.Writer
 	}
 	exited.Store(true)
 	wg.Wait()
+	return execResult(ctx, err, pipes, timedOut, sentSignal)
+}
+
+func execResult(ctx context.Context, err error, pipes []*outputPipe, timedOut, sentSignal bool) (int, error) {
 	// Wait returns Canceled if the program exited 0 after the signal.
 	if errors.Is(err, exec.ErrWaitDelay) || errors.Is(err, context.Canceled) {
 		err = nil
@@ -218,6 +222,10 @@ func Exec(ctx context.Context, s Spec, stdin io.Reader, stdout, stderr io.Writer
 			err = p.err
 		}
 	}
+	return commandExit(err, sentSignal)
+}
+
+func commandExit(err error, sentSignal bool) (int, error) {
 	code, signaled, err := exitCode(err)
 	// After login OpenSSH catches the signal and exits 255.
 	if signaled || code == 255 && sentSignal {
