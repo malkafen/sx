@@ -94,6 +94,10 @@ func (t *tail) Write(p []byte) (int, error) {
 // sshEnd are the starts of the messages ssh prints when a connection ends
 // on its own (clientloop.c, packet.c, ssh.c).
 var sshEnd = []string{
+	"ssh: connect to host ",
+	"ssh: Could not resolve hostname ",
+	"Connection timed out during ",
+	"Connection timed out while ",
 	"Connection to ",
 	"Connection closed by ",
 	"Connection reset by ",

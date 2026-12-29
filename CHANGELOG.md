@@ -6,6 +6,10 @@ history.
 
 ## [Unreleased]
 
+### Changed
+
+- Give the reconnect row a consistent dark red background and show common SSH errors in plain language.
+
 ## [0.50.1] - 2026-12-29
 
 ### Fixed

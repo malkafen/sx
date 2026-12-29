@@ -38,6 +38,8 @@ func (r Result) LostWhy() string {
 	switch {
 	case l == "" || strings.HasPrefix(l, "Connection to ") && strings.HasSuffix(l, " closed"):
 		return ""
+	case strings.HasPrefix(l, "ssh: Could not resolve hostname "):
+		return "could not resolve host name"
 	case strings.Contains(low, "closed by"):
 		return "closed by remote host"
 	case strings.Contains(low, "reset"):
