@@ -3,9 +3,14 @@ package tui
 import (
 	"fmt"
 	"slices"
+	"strings"
 	"testing"
+	"testing/synctest"
+	"time"
 
+	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/muesli/termenv"
 
 	"github.com/malkafen/sx/internal/app"
@@ -60,6 +65,10 @@ func TestRenderSplitStyles(t *testing.T) {
 }
 
 func TestRenderFinishedPane(t *testing.T) {
+	profile := lipgloss.ColorProfile()
+	t.Cleanup(func() { lipgloss.SetColorProfile(profile) })
+	lipgloss.SetColorProfile(termenv.ANSI256)
+
 	for _, tc := range []struct {
 		name              string
 		result            app.Result
@@ -84,7 +93,12 @@ func TestRenderFinishedPane(t *testing.T) {
 			p.scr.resize(80, 2)
 			_, _ = p.scr.Write([]byte("output"))
 			msg := " example.com: " + tc.want + " · r reconnect · enter close "
-			status := stSel.Render(fmt.Sprintf("%-80s", msg))
+			style := stSel
+			if tc.result.Lost() {
+				p.showFailure(lostMsg(p.label(), tc.result))
+				style = style.Background(lipgloss.Color("124"))
+			}
+			status := style.Render(fmt.Sprintf("%-80s", msg))
 			line := fmt.Sprintf("%-80s", "output")
 			if got := m.renderPane(tb, p, 80, 2); !slices.Equal(got, []string{line, status}) {
 				t.Errorf("two rows: %q, want output and %q", got, status)
@@ -99,4 +113,60 @@ func TestRenderFinishedPane(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestFailedReconnectStaysInPane(t *testing.T) {
+	m, mk := guestModel(t)
+	web, db := mk("web", m.tenant), mk("db", m.tenant)
+	m.switchTab(m.tabIndex(web))
+	p := web.focus
+	p.done, p.s.Result.Code = true, 255
+	m.setStatus("layout saved", false)
+	m.batch = &batch{n: 1, redo: p}
+	const reason = "Connection refused"
+	s := &app.Session{Host: "web", Result: app.Result{Host: "web", Code: 255, LastLine: reason}}
+	m.Update(applyMsg(func(m *model) tea.Cmd {
+		m.connStatus(s)
+		return m.connEnded(&connecting{})
+	}))
+	checkStatus(t, m, "layout saved", false)
+	if view := ansi.Strip(m.View()); !strings.Contains(view, "web: "+reason+" · r reconnect · enter close") || strings.Count(view, reason) != 1 {
+		t.Fatalf("retry failure outside pane or missing: %q", view)
+	}
+	for _, i := range []int{m.tabIndex(db), 0} {
+		m.switchTab(i)
+		if view := m.View(); strings.Contains(view, reason) || strings.Contains(view, "connection lost") {
+			t.Fatalf("disconnect visible on tab %d: %q", i, view)
+		}
+	}
+	m.connStatus(s)
+	checkStatus(t, m, "web: "+reason, true)
+}
+
+func TestPaneFailureExpiry(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		m, mk := guestModel(t)
+		web, db := mk("web", m.tenant).focus, mk("db", m.tenant).focus
+		web.done, db.done = true, true
+		original := web.showFailure("web: connection lost")
+		other := db.showFailure("db: connection lost")
+		time.Sleep(time.Second)
+		start := time.Now()
+		retry := web.showFailure("web: ssh: connect to host web.example.com port 22: Connection refused")
+		run(m, original)
+		run(m, other)
+		if row := ansi.Strip(web.statusRow(54)); !strings.Contains(row, "Connection refused · r reconnect · enter close") || ansi.StringWidth(row) != 54 {
+			t.Fatalf("retry lost its reason or keys: %q", row)
+		}
+		if row := strings.TrimSpace(ansi.Strip(db.statusRow(80))); row != "db · r reconnect · enter close" {
+			t.Fatalf("expired disconnect: %q", row)
+		}
+		run(m, retry)
+		if elapsed := time.Since(start); elapsed != 3500*time.Millisecond {
+			t.Fatalf("retry message lasted %v", elapsed)
+		}
+		if row := strings.TrimSpace(ansi.Strip(web.statusRow(80))); row != "web · r reconnect · enter close" {
+			t.Fatalf("expired retry: %q", row)
+		}
+	})
 }

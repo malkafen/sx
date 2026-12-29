@@ -3,6 +3,11 @@ package tui
 import (
 	"fmt"
 	"strings"
+	"time"
+
+	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
+	"github.com/charmbracelet/x/ansi"
 )
 
 // render draws the tree of t into exactly w×h cells.
@@ -166,27 +171,54 @@ func (m *model) renderPane(t *tab, p *pane, w, h int) []string {
 		out[i] = pad(l, w)
 	}
 	if p.showStatus(h) {
-		msg := p.finishedStatus()
-		out[len(out)-1] = stSel.Render(pad(msg, w))
+		out[len(out)-1] = p.statusRow(w)
 	}
 	return out
+}
+
+type paneFailure struct{ message string }
+
+func (p *pane) showFailure(msg string) tea.Cmd {
+	// Each timer owns one notice so a late tick cannot clear a newer retry.
+	f := &paneFailure{message: strings.Join(strings.Fields(ansi.Strip(msg)), " ")}
+	p.failure = f
+	return tea.Tick(statusTTL, func(time.Time) tea.Msg {
+		return applyMsg(func(*model) tea.Cmd {
+			f.message = ""
+			return nil
+		})
+	})
+}
+
+const paneKeys = " · r reconnect · enter close "
+
+func (p *pane) statusRow(w int) string {
+	if p.failure == nil {
+		return stSel.Render(pad(p.finishedStatus(), w))
+	}
+	msg := p.failure.message
+	if msg == "" {
+		msg = p.label()
+	}
+	room := w - lipgloss.Width(paneKeys) - 1
+	if cut := lipgloss.Width(msg) - room; cut > 0 && room > 0 {
+		msg = "…" + ansi.TruncateLeft(msg, cut+1, "")
+	}
+	return stSel.Background(lipgloss.Color("124")).Render(pad(" "+msg+paneKeys, w))
 }
 
 func (p *pane) finishedStatus() string {
 	r := p.s.Result
 	msg := fmt.Sprintf("%s: exit %d", p.label(), r.Code)
-	keys := " · r reconnect · enter close "
 	switch {
 	case p.missing:
 		msg = p.label() + ": host not found"
 	case p.s.Restored():
 		msg = p.label() + ": not connected"
-	case r.Lost():
-		msg = lostMsg(p.label(), r)
 	case !r.Authed && r.LastLine != "":
 		msg = p.label() + ": " + r.LastLine
 	}
-	return " " + msg + keys
+	return " " + msg + paneKeys
 }
 
 func (p *pane) showStatus(h int) bool {

@@ -107,7 +107,9 @@ func (c *connecting) wait() tea.Cmd {
 func (m *model) connect(r app.Request) tea.Cmd {
 	s, err := app.Prepare(r)
 	if err != nil {
-		m.setErr(err)
+		if !m.retryError(err.Error()) {
+			m.setErr(err)
+		}
 		m.restoreFilter()
 		return m.connEnded(&connecting{})
 	}
@@ -389,7 +391,10 @@ func (m *model) connStatus(s *app.Session) {
 		}
 		m.failed(label + ": " + line)
 	case r.Lost():
-		m.setLost(label, r)
+		if r.Err != nil {
+			m.setStatus(r.Err.Error(), true)
+		}
+		return
 	case r.Saved:
 		msg := savedMsg(r.Host, r.JumpSaved)
 		if r.Code != 0 {

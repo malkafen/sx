@@ -339,8 +339,11 @@ func TestReconnectDeletedHost(t *testing.T) {
 	if err := app.RemoveHost("lab", name); err != nil {
 		t.Fatal(err)
 	}
-	if cmd := m.reconnect(p); cmd != nil || !p.missing || m.conn != nil || m.batch != nil || m.status != name+": host not found" {
+	if cmd := m.reconnect(p); cmd == nil || !p.missing || m.conn != nil || m.batch != nil || m.status != "" {
 		t.Fatalf("missing %v, status %q", p.missing, m.status)
+	}
+	if got := p.statusRow(80); !strings.Contains(got, name+": host not found") {
+		t.Fatalf("missing host: %q", got)
 	}
 	if _, err := app.Prepare(s.Retry()); err == nil {
 		t.Fatal("retry accepted the deleted name as an address")
@@ -378,7 +381,7 @@ func TestRestoreHostGone(t *testing.T) {
 	if last := ansi.Strip(m.renderPane(m.tabs[0], ps[0], 60, 3)[2]); !strings.Contains(last, "gone.shell: host not found · r reconnect · enter close") {
 		t.Fatalf("hint %q", last)
 	}
-	if m.reconnect(ps[0]) != nil || m.batch != nil || m.status != "gone.shell: host not found" {
+	if m.reconnect(ps[0]) == nil || m.batch != nil || m.status != "" || !strings.Contains(ps[0].statusRow(80), "gone.shell: host not found") {
 		t.Fatalf("r: %q", m.status)
 	}
 	if err := app.AddHost("lab", config.Host{Name: "gone.shell", Host: "gone.shell"}); err != nil {
