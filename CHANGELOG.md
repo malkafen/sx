@@ -6,6 +6,8 @@ history.
 
 ## [Unreleased]
 
+## [0.50.1] - 2026-12-29
+
 ### Fixed
 
 - Show disconnect and retry errors only in the affected pane. After 3.5 seconds the red row keeps the host name and the reconnect and close keys.
@@ -333,7 +335,8 @@ history.
 - Opening several marked hosts reports every host that did not connect, not only the last one:
   more than one failure shows in a `not connected` window.
 
-[Unreleased]: https://github.com/malkafen/sx/compare/v0.50.0...HEAD
+[Unreleased]: https://github.com/malkafen/sx/compare/v0.50.1...HEAD
+[0.50.1]: https://github.com/malkafen/sx/compare/v0.50.0...v0.50.1
 [0.50.0]: https://github.com/malkafen/sx/compare/v0.49.0...v0.50.0
 [0.49.0]: https://github.com/malkafen/sx/compare/v0.48.0...v0.49.0
 [0.48.0]: https://github.com/malkafen/sx/compare/v0.47.0...v0.48.0
