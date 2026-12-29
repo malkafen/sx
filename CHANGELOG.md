@@ -6,6 +6,8 @@ history.
 
 ## [Unreleased]
 
+## [0.50.2] - 2026-12-29
+
 ### Changed
 
 - Give the reconnect row a consistent dark red background and show common SSH errors in plain language.
@@ -339,7 +341,8 @@ history.
 - Opening several marked hosts reports every host that did not connect, not only the last one:
   more than one failure shows in a `not connected` window.
 
-[Unreleased]: https://github.com/malkafen/sx/compare/v0.50.1...HEAD
+[Unreleased]: https://github.com/malkafen/sx/compare/v0.50.2...HEAD
+[0.50.2]: https://github.com/malkafen/sx/compare/v0.50.1...v0.50.2
 [0.50.1]: https://github.com/malkafen/sx/compare/v0.50.0...v0.50.1
 [0.50.0]: https://github.com/malkafen/sx/compare/v0.49.0...v0.50.0
 [0.49.0]: https://github.com/malkafen/sx/compare/v0.48.0...v0.49.0
