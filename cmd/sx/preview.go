@@ -23,33 +23,39 @@ func (o *runOptions) previewRun(t string, stdout io.Writer, diag runDiagnostics)
 	if err != nil {
 		return diag.fail("prepare_failed", err)
 	}
-	enc := json.NewEncoder(stdout)
-	if o.asJSON {
-		err = enc.Encode(struct {
-			Tenant string      `json:"tenant"`
-			Count  int         `json:"count"`
-			Hosts  []app.Route `json:"hosts"`
-		}{t, len(routes), routes})
-	} else {
-		if !o.ndjson {
-			_, err = fmt.Fprintf(stdout, "%s: %d host(s)\n", t, len(routes))
-		}
-		for _, route := range routes {
-			if err != nil {
-				break
-			}
-			if o.ndjson {
-				err = enc.Encode(route)
-				continue
-			}
-			_, err = fmt.Fprintf(stdout, "%s  vault=%t\n", previewRoute(route), route.NeedsVault)
-		}
-	}
-	if err != nil {
+	if err := o.writePreview(t, routes, stdout); err != nil {
 		fmt.Fprintln(diag.Writer, "sx:", err)
 		return 1
 	}
 	return 0
+}
+
+func (o *runOptions) writePreview(t string, routes []app.Route, stdout io.Writer) error {
+	enc := json.NewEncoder(stdout)
+	if o.asJSON {
+		return enc.Encode(struct {
+			Tenant string      `json:"tenant"`
+			Count  int         `json:"count"`
+			Hosts  []app.Route `json:"hosts"`
+		}{t, len(routes), routes})
+	}
+	if o.ndjson {
+		for _, route := range routes {
+			if err := enc.Encode(route); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	if _, err := fmt.Fprintf(stdout, "%s: %d host(s)\n", t, len(routes)); err != nil {
+		return err
+	}
+	for _, route := range routes {
+		if _, err := fmt.Fprintf(stdout, "%s  vault=%t\n", previewRoute(route), route.NeedsVault); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func previewRoute(route app.Route) string {
