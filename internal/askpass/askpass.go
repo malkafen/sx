@@ -14,6 +14,7 @@ import (
 	"crypto/subtle"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net"
 	"os"
@@ -102,25 +103,43 @@ func MatchPrompt(prompt, user, host string) bool {
 	return p == a+"'s password:" || p == "("+a+") Password:"
 }
 
+func socketDir() (string, error) {
+	base := paths.RuntimeDir()
+	if err := fsutil.EnsureDir(base); err != nil && !errors.Is(err, syscall.ENAMETOOLONG) {
+		return "", err
+	}
+	// Keep the runtime path portable to macOS. The temporary socket
+	// can use the local sun_path capacity minus the terminating NUL.
+	locations := []struct {
+		parent string
+		limit  int
+	}{
+		{base, 103},
+		{os.TempDir(), len(syscall.RawSockaddrUnix{}.Path) - 1},
+	}
+	for _, loc := range locations {
+		dir, err := os.MkdirTemp(loc.parent, "askpass-")
+		if errors.Is(err, syscall.ENAMETOOLONG) {
+			continue
+		}
+		if err != nil {
+			return "", err
+		}
+		if len(filepath.Join(dir, "s")) <= loc.limit {
+			return dir, nil
+		}
+		if err := os.RemoveAll(dir); err != nil {
+			return "", err
+		}
+	}
+	return os.MkdirTemp("/tmp", "askpass-")
+}
+
 // Start creates the socket. ask may be nil.
 func Start(creds []Cred, ask AskFunc) (*Server, error) {
-	base := paths.RuntimeDir()
-	if err := fsutil.EnsureDir(base); err != nil {
-		return nil, err
-	}
-	dir, err := os.MkdirTemp(base, "askpass-")
+	dir, err := socketDir()
 	if err != nil {
 		return nil, err
-	}
-	// macOS has a 104-byte sun_path, including the terminating NUL.
-	if len(filepath.Join(dir, "s")) > 103 {
-		if err := os.RemoveAll(dir); err != nil {
-			return nil, err
-		}
-		dir, err = os.MkdirTemp(os.TempDir(), "askpass-")
-		if err != nil {
-			return nil, err
-		}
 	}
 	if err := os.Chmod(dir, 0o700); err != nil {
 		os.RemoveAll(dir)

@@ -6,6 +6,10 @@ history.
 
 ## [Unreleased]
 
+### Fixed
+
+- Start askpass even when both the runtime directory and `TMPDIR` make the socket path too long.
+
 ## [0.50.2] - 2026-12-29
 
 ### Changed

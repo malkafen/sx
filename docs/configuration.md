@@ -208,8 +208,9 @@ authentication in `hosts.yaml`. If the inventory write fails, the password
 is already in the vault. Fix the write error and use ctrl+p to set it again
 or delete the saved password.
 
-Askpass uses a private runtime directory, falling back to the system temporary directory
-when the socket path is too long.
+Askpass creates a private directory (mode `0700`) for its socket under the
+runtime directory. If the socket path is too long, sx tries the system
+temporary directory (`TMPDIR` when set), then `/tmp`.
 
 ## Tenant and host names
 

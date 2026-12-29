@@ -55,11 +55,9 @@ func TestIsPasswordPrompt(t *testing.T) {
 	}
 }
 
-func TestStartLongRuntimePath(t *testing.T) {
-	t.Setenv("HOME", filepath.Join(t.TempDir(), strings.Repeat("h", 120)))
-	t.Setenv("XDG_RUNTIME_DIR", "")
-	t.Setenv("XDG_CACHE_HOME", "")
-	if len(filepath.Join(paths.RuntimeDir(), "askpass-123456789", "s")) <= 103 {
+func checkFallbackSocket(t *testing.T, parent string) {
+	t.Helper()
+	if len(paths.RuntimeDir()) <= 103 {
 		t.Fatal("test runtime path is not long enough")
 	}
 	s, err := Start(nil, nil)
@@ -67,10 +65,10 @@ func TestStartLongRuntimePath(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer s.Close()
-	if filepath.Dir(s.dir) != os.TempDir() {
-		t.Errorf("socket directory %q is not under the temporary directory", s.dir)
+	if filepath.Dir(s.dir) != parent {
+		t.Errorf("socket directory %q is not under %q", s.dir, parent)
 	}
-	if len(s.sock) > 103 {
+	if len(s.sock) >= len(syscall.RawSockaddrUnix{}.Path) {
 		t.Errorf("socket path is too long: %d bytes", len(s.sock))
 	}
 	info, err := os.Stat(s.dir)
