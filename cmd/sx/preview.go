@@ -42,25 +42,7 @@ func (o *runOptions) previewRun(t string, stdout io.Writer, diag runDiagnostics)
 				err = enc.Encode(route)
 				continue
 			}
-			var parts []string
-			for _, h := range append(route.Jumps, route.Hop) {
-				addr := net.JoinHostPort(h.Host, strconv.Itoa(h.Port))
-				if h.User != "" {
-					addr = h.User + "@" + addr
-				}
-				if h.Name != "" {
-					addr = h.Name + " " + addr
-				}
-				if h.Preset != "" {
-					addr += " @" + h.Preset
-				}
-				parts = append(parts, addr)
-			}
-			line := strings.Join(parts, " -> ")
-			if route.Override != "" {
-				line += " --preset " + route.Override
-			}
-			_, err = fmt.Fprintf(stdout, "%s  vault=%t\n", line, route.NeedsVault)
+			_, err = fmt.Fprintf(stdout, "%s  vault=%t\n", previewRoute(route), route.NeedsVault)
 		}
 	}
 	if err != nil {
@@ -68,4 +50,26 @@ func (o *runOptions) previewRun(t string, stdout io.Writer, diag runDiagnostics)
 		return 1
 	}
 	return 0
+}
+
+func previewRoute(route app.Route) string {
+	var parts []string
+	for _, h := range append(route.Jumps, route.Hop) {
+		addr := net.JoinHostPort(h.Host, strconv.Itoa(h.Port))
+		if h.User != "" {
+			addr = h.User + "@" + addr
+		}
+		if h.Name != "" {
+			addr = h.Name + " " + addr
+		}
+		if h.Preset != "" {
+			addr += " @" + h.Preset
+		}
+		parts = append(parts, addr)
+	}
+	line := strings.Join(parts, " -> ")
+	if route.Override != "" {
+		line += " --preset " + route.Override
+	}
+	return line
 }
