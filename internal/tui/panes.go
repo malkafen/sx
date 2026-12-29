@@ -24,6 +24,7 @@ type pane struct {
 	text        []string  // a restored pane's saved lines, saved again as they are
 	textAt      time.Time // when they were captured
 	textShow    bool      // text not shown yet: written at the first relayout with the window's size
+	failure     *paneFailure
 	st          paneStats
 	gone        chan struct{}
 	shown       chan struct{} // its tab was shown (capacity 1)

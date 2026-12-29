@@ -179,8 +179,8 @@ How connecting works:
 - A failed login keeps you in the TUI with the error in the status line, and nothing is saved.
   When several marked hosts are opened, the failures are reported once all are tried: one in
   the status line, more in a `not connected` window with a line per host.
-  Errors stay in the status line until the next message; other messages (such as `saved …`),
-  `connection lost` and slips of the prefix keys (`no key ^B q`, `no tab 3`) disappear after
+  Login errors stay in the status line until the next message. Other messages such as
+  `saved …` and slips of the prefix keys (`no key ^B q`, `no tab 3`) disappear after
   3.5 seconds.
   While tabs are open a message shows for 3.5 seconds at the right end of the tab bar in place
   of the load, in plain muted text; a lasting error then stays there before the load (in the
@@ -357,10 +357,11 @@ its neighbour). The host
 list comes only when the tenant has no tabs left. A remote command (`-- cmd`) or a failure keeps
 the pane with its output until Enter. The exit status has its own row. Use scroll mode to
 read earlier output or to see the output in a one-row pane. A dropped connection (ssh exits
-with 255 after login) also keeps the pane. The message
-`web1: connection lost (timeout) · r reconnect · enter close` includes ssh's
-reason in short (`closed by remote host`, `timeout`, `broken pipe`, …). `r` connects to the
-same host again, with the same options, in the same pane.
+with 255 after login) also keeps the pane. A red row at the bottom of that pane shows
+`web1: connection lost (timeout) · r reconnect · enter close`. After 3.5 seconds the
+reason disappears, leaving `web1 · r reconnect · enter close` on red. Press `r` to
+reconnect in the same pane with the same options. Each failed retry shows its own
+reason for 3.5 seconds. These errors stay out of the tab bar and host list.
 
 Detach, as in tmux or dtach: sx runs in the background (a server on
 `$XDG_RUNTIME_DIR/sx/server.sock`, the user's alone), the terminal only shows it. Prefix `d`

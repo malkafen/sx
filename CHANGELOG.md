@@ -6,6 +6,10 @@ history.
 
 ## [Unreleased]
 
+### Fixed
+
+- Show disconnect and retry errors only in the affected pane. After 3.5 seconds the red row keeps the host name and the reconnect and close keys.
+
 ## [0.50.0] - 2026-12-29
 
 ### Added

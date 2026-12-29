@@ -1248,27 +1248,24 @@ func TestConnectionLost(t *testing.T) {
 	tm.Type("again")
 	key(tm, tea.KeyEnter)
 	waitAll(t, tm, "got:again", "connection lost (closed by remote host) · r reconnect")
-	expire := func() (before, after, view string) {
+	checkLost := func(count int) {
+		t.Helper()
 		done := make(chan struct{})
+		var view string
 		tm.Send(applyMsg(func(m *model) tea.Cmd {
 			defer close(done)
-			before = m.status
-			m.Update(statusExpireMsg{m.statusGen})
-			after, view = m.status, ansi.Strip(m.View())
+			view = ansi.Strip(m.View())
 			return nil
 		}))
 		<-done
-		return before, after, view
+		if strings.Count(view, "connection lost") != count {
+			t.Fatalf("expected %d disconnect messages:\n%s", count, view)
+		}
 	}
-	const lost = "lost.example: connection lost (closed by remote host)"
-	if before, after, view := expire(); before != lost || after != "" || !strings.Contains(view, lost+" · r reconnect") {
-		t.Fatalf("open pane: status %q, then %q\n%s", before, after, view)
-	}
+	checkLost(1)
 	key(tm, tea.KeyEnter)
-	waitAll(t, tm, "search:", lost)
-	if before, after, view := expire(); before != lost || after != "" || strings.Contains(view, "connection lost") {
-		t.Fatalf("closed pane: status %q, then %q\n%s", before, after, view)
-	}
+	waitFor(t, tm, "search:")
+	checkLost(0)
 	if hostsOf(t, "lab").Find("lost.example") == nil {
 		t.Fatal("a lost session that logged in is not saved")
 	}

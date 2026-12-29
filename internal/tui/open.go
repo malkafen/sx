@@ -25,9 +25,21 @@ type batch struct {
 	pin     bool     // the new tab's pane is pinned in every tab
 }
 
+func (m *model) retryError(msg string) bool {
+	b := m.batch
+	if b == nil || b.keep || b.redo == nil {
+		return false
+	}
+	b.fails = append(b.fails, msg)
+	return true
+}
+
 // failed reports a host that did not connect; a batch of several hosts
 // keeps the message for its end, as the next host replaces the status.
 func (m *model) failed(msg string) {
+	if m.retryError(msg) {
+		return
+	}
 	m.setStatus(msg, true)
 	if b := m.batch; b != nil && b.n > 1 && !b.keep {
 		b.fails = append(b.fails, msg)
@@ -36,19 +48,22 @@ func (m *model) failed(msg string) {
 
 // reportFails shows what did not connect in a batch of several hosts: one
 // failure in the status line, more also in a window, one line each.
-func (m *model) reportFails(b *batch) {
+func (m *model) reportFails(b *batch) tea.Cmd {
 	switch n := len(b.fails); {
 	case n == 0:
-		return
+		return nil
+	case b.redo != nil:
+		return b.redo.showFailure(b.fails[0])
 	case n == 1:
 		m.setStatus(b.fails[0], true)
-		return
+		return nil
 	default:
 		m.setStatus(fmt.Sprintf("%d of %d hosts not connected", n, b.n), true)
 	}
 	if m.ov == nil {
 		m.ov = &text{ttl: "not connected", lines: b.fails}
 	}
+	return nil
 }
 
 // open connects to the hosts; into tab t (split of its focused pane) or,
@@ -85,8 +100,7 @@ func (m *model) connEnded(c *connecting) tea.Cmd {
 		m.brief = m.currentWarning == ""
 	}
 	m.batch = nil
-	m.reportFails(b)
-	return m.nextOpen()
+	return tea.Batch(m.reportFails(b), m.nextOpen())
 }
 
 func (m *model) nextReconnect(b *batch) *pane {
@@ -197,8 +211,7 @@ func (m *model) reconnect(p *pane) tea.Cmd {
 		return nil
 	}
 	if p.missing = hostGone(p); p.missing {
-		m.setStatus(p.label()+": host not found", true)
-		return nil
+		return p.showFailure(p.label() + ": host not found")
 	}
 	m.batch = &batch{n: 1, redo: p}
 	return m.connect(p.s.Retry())
