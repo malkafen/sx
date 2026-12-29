@@ -234,7 +234,9 @@ func TestExecIdlePipe(t *testing.T) {
 		var out bytes.Buffer
 		code, err := Exec(ctx, s, r, &out, &out)
 		r.Close()
-		fds := []unix.PollFd{{Fd: int32(w.Fd())}}
+		// Darwin needs an event mask to report a hangup. POLLOUT would
+		// also wake for a writable pipe while the reader is still alive.
+		fds := []unix.PollFd{{Fd: int32(w.Fd()), Events: unix.POLLIN}}
 		for {
 			_, err := unix.Poll(fds, 1000)
 			if err == unix.EINTR {
