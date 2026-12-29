@@ -84,11 +84,7 @@ func TestStartLongRuntimePath(t *testing.T) {
 }
 
 func TestStartShortRuntimePath(t *testing.T) {
-	runtime := t.TempDir()
-	t.Setenv("XDG_RUNTIME_DIR", runtime)
-	if len(filepath.Join(paths.RuntimeDir(), "askpass-123456789", "s")) > 103 {
-		t.Skip("test runtime directory exceeds the portable socket path limit")
-	}
+	t.Setenv("XDG_RUNTIME_DIR", shortRuntimeDir(t))
 	s, err := Start(nil, nil)
 	if err != nil {
 		t.Fatal(err)
