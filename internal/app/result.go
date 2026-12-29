@@ -69,7 +69,7 @@ func (s *Session) Finish() Result {
 	s.finish.Do(func() {
 		<-s.exited
 		res := &s.Result
-		code, answered, typed, err := s.proc.Result()
+		code, answers, err := s.proc.Result()
 		s.proc.Close()
 		res.Code = code
 		res.LastLine = s.output.get()
@@ -82,7 +82,7 @@ func (s *Session) Finish() Result {
 			res.Authed = !res.Cancelled
 			return
 		}
-		s.judgeLogin(answered, typed)
+		s.judgeLogin(answers.Stored, answers.Typed)
 		s.saveLogin()
 		if res.Host != "" && !res.Cancelled {
 			s.record(history.Record{

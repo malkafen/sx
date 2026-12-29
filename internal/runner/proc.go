@@ -299,13 +299,18 @@ func size(rows, cols int) *pty.Winsize {
 // Done is closed when ssh has exited.
 func (p *Proc) Done() <-chan struct{} { return p.done }
 
-// Result returns the exit code, the number of prompts answered from stored
-// passwords and the password the human typed (if any). Call after Done.
-func (p *Proc) Result() (code, answered int, typed string, err error) {
+// PasswordAnswers describes the password prompts handled by askpass.
+type PasswordAnswers struct {
+	Stored int    // number of prompts answered from stored passwords
+	Typed  string // last password entered by the user, if any
+}
+
+// Result returns the exit code, password answers and wait error. Call after Done.
+func (p *Proc) Result() (int, PasswordAnswers, error) {
 	if p.srv == nil {
-		return p.code, 0, "", p.err
+		return p.code, PasswordAnswers{}, p.err
 	}
-	return p.code, p.srv.Answered(), p.srv.Typed(), p.err
+	return p.code, PasswordAnswers{Stored: p.srv.Answered(), Typed: p.srv.Typed()}, p.err
 }
 
 // Close releases the pty and the askpass server. Call after Done.
