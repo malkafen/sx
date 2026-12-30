@@ -14,6 +14,10 @@ func (m *model) saveAtLogin(s *app.Session) {
 	if name != "" || unsaved && s.Host != "" || len(s.Result.GroupsAdded) > 0 {
 		m.reload(s.Host)
 	}
+	m.loginSaveStatus(s, name, err)
+}
+
+func (m *model) loginSaveStatus(s *app.Session, name string, err error) {
 	switch {
 	case err != nil && !app.IsWarning(err):
 		m.setStatus(err.Error(), true)
