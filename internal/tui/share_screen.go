@@ -156,38 +156,55 @@ const (
 // Ordinary main-screen scrolls preserve absolute row numbers. A restricted
 // scroll region or alternate screen can move rows without preserving them.
 func (s *screen) shareControl(state parser.State, action parser.Action, c byte) shareOp {
-	margins := s.activeShareMargins()
-	scoped := margins.vertical || margins.horizontal || s.vt.IsAltScreen()
 	if action == parser.ExecuteAction {
-		if c == ansi.RI {
-			return shareMove
-		}
-		if scoped && (c == ansi.IND || c == ansi.LF || c == ansi.VT || c == ansi.FF) {
-			if margins.vertical || margins.horizontal {
-				return shareMove
-			}
-			return shareIndex
-		}
-		return shareStable
+		return s.shareExecute(c)
 	}
 	switch state {
 	case parser.CsiEntryState, parser.CsiParamState, parser.CsiIntermediateState:
-		switch s.scan.Command() {
-		case 'r', 's', ansi.Command('?', 0, 'h'), ansi.Command('?', 0, 'l'):
-			return shareBoundary
-		case 'J':
-			if mode, _ := s.scan.Param(0, 0); mode == 2 || mode == 3 {
+		return s.shareCSI()
+	case parser.EscapeState:
+		switch c {
+		case 'M', 'c':
+			return shareMove
+		case 'D':
+			margins := s.activeShareMargins()
+			if margins.vertical || margins.horizontal || s.vt.IsAltScreen() {
 				return shareMove
 			}
-		case 'L', 'M', 'S', 'T':
-			return shareMove
-		case 'b':
-			return shareRepeat
 		}
-	case parser.EscapeState:
-		if c == 'M' || c == 'c' || c == 'D' && scoped {
+	}
+	return shareStable
+}
+
+func (s *screen) shareExecute(c byte) shareOp {
+	if c == ansi.RI {
+		return shareMove
+	}
+	if !indexControl(c) {
+		return shareStable
+	}
+	margins := s.activeShareMargins()
+	if margins.vertical || margins.horizontal {
+		return shareMove
+	}
+	if s.vt.IsAltScreen() {
+		return shareIndex
+	}
+	return shareStable
+}
+
+func (s *screen) shareCSI() shareOp {
+	switch s.scan.Command() {
+	case 'r', 's', ansi.Command('?', 0, 'h'), ansi.Command('?', 0, 'l'):
+		return shareBoundary
+	case 'J':
+		if mode, _ := s.scan.Param(0, 0); mode == 2 || mode == 3 {
 			return shareMove
 		}
+	case 'L', 'M', 'S', 'T':
+		return shareMove
+	case 'b':
+		return shareRepeat
 	}
 	return shareStable
 }
