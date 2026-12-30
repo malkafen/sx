@@ -132,3 +132,35 @@ func TestScreenReserveWhileScrolling(t *testing.T) {
 	s.reserveStatus()
 	checkRows(t, s.lines(true), "2", "3")
 }
+
+func TestScreenScrollPositionAfterResizeAndExit(t *testing.T) {
+	s := newScreen(8, 5)
+	defer s.close()
+	writeScreen(t, s, numbered(1, 8))
+	check := func(wantOn bool, wantOffset, wantTotal, wantPage int) {
+		t.Helper()
+		on, offset, total, page := s.scrollPos()
+		if on != wantOn || offset != wantOffset || total != wantTotal || page != wantPage {
+			t.Fatalf("scroll position = %t %d/%d page %d, want %t %d/%d page %d",
+				on, offset, total, page, wantOn, wantOffset, wantTotal, wantPage)
+		}
+	}
+	s.setScroll(true)
+	check(true, 0, 3, 4)
+	s.resize(8, 3)
+	check(true, 2, 5, 2)
+	s.reserveStatus()
+	check(true, 3, 6, 1)
+	s.resize(8, 1)
+	check(true, 4, 7, 1)
+	s.scrollBy(-10)
+	s.resize(8, 5)
+	check(true, 0, 4, 3)
+	s.resize(8, 1)
+	check(true, 3, 7, 1)
+	s.setScroll(false)
+	s.resize(8, 8)
+	check(false, 0, 3, 6)
+	s.resize(8, 1)
+	check(false, 4, 7, 1)
+}
