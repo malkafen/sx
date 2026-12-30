@@ -29,21 +29,30 @@ func (m *model) tab() *tab {
 	return nil
 }
 
-func (m *model) syncFocus() {
-	var next *pane
-	if t := m.tab(); t != nil && m.ov == nil && !m.blurred && t.focus != nil && t.focus.scr != nil {
-		next = t.focus
+func (m *model) focusTarget() *pane {
+	t := m.tab()
+	if t == nil || m.ov != nil || m.blurred || t.focus == nil || t.focus.scr == nil {
+		return nil
 	}
+	return t.focus
+}
+
+func (m *model) paneInTabs(p *pane) bool {
+	for _, t := range m.tabs {
+		if t.root.find(p) != nil {
+			return true
+		}
+	}
+	return false
+}
+
+func (m *model) syncFocus() {
+	next := m.focusTarget()
 	if next == m.focused {
 		return
 	}
-	if m.focused != nil {
-		for _, t := range m.tabs {
-			if t.root.find(m.focused) != nil {
-				m.focused.scr.focus(false)
-				break
-			}
-		}
+	if m.focused != nil && m.paneInTabs(m.focused) {
+		m.focused.scr.focus(false)
 	}
 	m.focused = next
 	if next != nil {
