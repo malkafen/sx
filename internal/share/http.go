@@ -144,16 +144,20 @@ func (sh *Share) screen(w http.ResponseWriter, r *http.Request, p Pane, gen uint
 		"cursor": cur, "alt": t.Alt, "seq": t.Seq, "lines": t.Lines})
 }
 
+func lineCount(v string) (int, bool) {
+	if v == "" {
+		return defLines, true
+	}
+	n, err := strconv.Atoi(v)
+	return n, err == nil && n > 0
+}
+
 func (sh *Share) lines(w http.ResponseWriter, r *http.Request, p Pane, gen uint64) {
 	q := r.URL.Query()
-	n := defLines
-	if v := q.Get("n"); v != "" {
-		k, err := strconv.Atoi(v)
-		if err != nil || k < 1 {
-			http.Error(w, "sx: n is a number of lines", http.StatusBadRequest)
-			return
-		}
-		n = k
+	n, ok := lineCount(q.Get("n"))
+	if !ok {
+		http.Error(w, "sx: n is a number of lines", http.StatusBadRequest)
+		return
 	}
 	var t Text
 	reset, skipped := false, 0
