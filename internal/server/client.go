@@ -105,6 +105,10 @@ func Attach(c net.Conn, in *os.File, out io.Writer, open []byte) (Result, error)
 			}
 		}
 	}()
+	return f.receiveOutput(out)
+}
+
+func (f *frameConn) receiveOutput(out io.Writer) (Result, error) {
 	for {
 		t, p, err := f.recv()
 		if err != nil {
