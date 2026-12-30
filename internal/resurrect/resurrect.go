@@ -172,6 +172,10 @@ func (s *Store) Load() (*Snapshot, error) {
 	if err != nil {
 		return nil, err
 	}
+	return s.loadNewest(files, id)
+}
+
+func (s *Store) loadNewest(files []snapFile, id age.Identity) (*Snapshot, error) {
 	for i := len(files) - 1; i >= 0; i-- {
 		snap, err := s.read(files[i].path, id)
 		if err != nil {
