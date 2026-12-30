@@ -170,7 +170,7 @@ func TestConditionalCopySnapshot(t *testing.T) {
 	SCPProg = SSHProg
 	t.Cleanup(func() { SCPProg = old })
 	var out, stderr bytes.Buffer
-	code, err := s.Copy(t.Context(), []string{"lab.web"}, nil, &out, &stderr, false)
+	code, err := s.Copy(t.Context(), []string{"lab.web"}, nil, CopyOptions{Stdout: &out, Stderr: &stderr})
 	if err != nil || code != 0 {
 		t.Fatalf("copy: exit %d, %v: %s", code, err, stderr.String())
 	}
