@@ -93,7 +93,8 @@ func BenchmarkRunAll(b *testing.B) {
 			capture := mode == "captured"
 			b.ReportAllocs()
 			for b.Loop() {
-				rows := o.runAll(b.Context(), plan.jobs, nil, nil, capture, nil, io.Discard, io.Discard)
+				streams := runStreams{stdout: io.Discard, stderr: io.Discard}
+				rows := o.runAll(b.Context(), plan.jobs, streams, capture, nil)
 				for _, row := range rows {
 					if row.Exit != 0 {
 						b.Fatalf("%s: exit %d, %s", row.Host, row.Exit, row.Error)

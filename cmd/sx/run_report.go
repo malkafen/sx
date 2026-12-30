@@ -13,14 +13,15 @@ import (
 	"github.com/malkafen/sx/internal/app"
 )
 
-func (o *runOptions) runPrepared(ctx context.Context, jobs []app.Prepared, input []byte, stdin io.Reader, stdout, stderr io.Writer) int {
+func (o *runOptions) runPrepared(ctx context.Context, jobs []app.Prepared, streams runStreams) int {
+	stdout, stderr := streams.stdout, streams.stderr
 	var emit func(*runResult)
 	var emitErr error
 	capture := o.asJSON || o.ndjson || o.diff || o.compact
 	if o.ndjson || (o.compact && !o.asJSON && !o.diff && !o.mode.summary) {
 		emit = o.emitter(stdout, stderr, &emitErr)
 	}
-	results := o.runAll(ctx, jobs, input, stdin, capture, emit, stdout, stderr)
+	results := o.runAll(ctx, jobs, streams, capture, emit)
 	emitErr = o.writeResults(stdout, stderr, results, emitErr)
 	pipeErr := closedPipe(ctx)
 	interrupted := ctx.Err() != nil && pipeErr == nil
