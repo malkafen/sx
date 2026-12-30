@@ -342,7 +342,8 @@ func TestMatchedAddressVaultBindings(t *testing.T) {
 	if err := app.SetPassword("lab", master, "gateway", "first"); err != nil {
 		t.Fatal(err)
 	}
-	plan, err := prepareRun(t.Context(), "lab", "", app.Selection{}, []string{"192.0.2.2", "--", "true"}, nil)
+	o := runOptions{rest: []string{"192.0.2.2", "--", "true"}}
+	plan, err := o.prepareRun(t.Context(), "lab")
 	if err != nil {
 		t.Fatal(err)
 	}
