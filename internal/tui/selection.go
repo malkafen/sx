@@ -34,14 +34,7 @@ func (m *model) selectAt(p *pane, x, y int) tea.Cmd {
 		return nil
 	}
 	pt := point{x, y}
-	samePane := m.pressTab.Value() == t && m.pressScr.Value() == p.scr
-	if samePane && m.clicks > 0 && m.clicks < 3 && pt == m.pressPt && time.Since(m.pressAt) < doubleClick {
-		m.clicks++
-	} else {
-		m.clicks = 1
-	}
-	m.pressTab, m.pressScr = weak.Make(t), weak.Make(p.scr)
-	m.pressPt, m.pressAt = pt, time.Now()
+	m.recordClick(t, p, pt)
 	switch m.clicks {
 	case 2:
 		if p.scr.selWord(row, col) {
@@ -55,6 +48,17 @@ func (m *model) selectAt(p *pane, x, y int) tea.Cmd {
 	m.drag, m.dragAt = p, pt
 	p.scr.selStart(row, col)
 	return nil
+}
+
+func (m *model) recordClick(t *tab, p *pane, pt point) {
+	samePane := m.pressTab.Value() == t && m.pressScr.Value() == p.scr
+	if samePane && m.clicks > 0 && m.clicks < 3 && pt == m.pressPt && time.Since(m.pressAt) < doubleClick {
+		m.clicks++
+	} else {
+		m.clicks = 1
+	}
+	m.pressTab, m.pressScr = weak.Make(t), weak.Make(p.scr)
+	m.pressPt, m.pressAt = pt, time.Now()
 }
 
 // dragStep moves the head of the selection to the pointer. Above or below
