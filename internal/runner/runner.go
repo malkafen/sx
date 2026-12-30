@@ -217,11 +217,12 @@ func ProbeG(ctx context.Context, prog string, args []string) (info GInfo, ok boo
 		k, v, _ := strings.Cut(sc.Text(), " ")
 		switch k {
 		case "controlpath":
-			if v != "" && v != "none" {
-				info.ControlPath = paths.Expand(v)
-				if st, err := os.Stat(paths.Expand(v)); err == nil {
-					info.MuxActive = st.Mode()&os.ModeSocket != 0
-				}
+			if v == "" || v == "none" {
+				continue
+			}
+			info.ControlPath = paths.Expand(v)
+			if st, err := os.Stat(paths.Expand(v)); err == nil {
+				info.MuxActive = st.Mode()&os.ModeSocket != 0
 			}
 		case "connecttimeout":
 			info.ConnectTimeout = v != "none"
