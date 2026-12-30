@@ -62,15 +62,7 @@ func (s *Session) saveLocked() (string, error) {
 	if base == "" {
 		base = defaultHostName(a.host, a.port)
 	}
-	jump, jumpSaved := a.jump, ""
-	var warn error
-	if jump == "" && a.foreignJmp != "" {
-		if name, jerr := saveForeignJump(f, a.foreignJmp); jerr == nil {
-			jump, jumpSaved = name, name
-		} else {
-			warn = &Warning{fmt.Errorf("jump %s not saved: add it as a host and set it with ctrl+e", a.foreignJmp)}
-		}
-	}
+	jump, jumpSaved, warn := a.saveJump(f)
 	h := a.rawHost()
 	h.Name, h.Jump, h.Groups = f.FreeName(base), jump, slices.Clone(s.req.Groups)
 	h.Direct = a.direct
@@ -158,6 +150,17 @@ func (s *Session) applyGroupsLocked() error {
 	}
 	s.Result.GroupsAdded = added
 	return err
+}
+
+func (a *adhoc) saveJump(f *config.HostsFile) (jump, saved string, warn error) {
+	if a.jump != "" || a.foreignJmp == "" {
+		return a.jump, "", nil
+	}
+	name, err := saveForeignJump(f, a.foreignJmp)
+	if err != nil {
+		return "", "", &Warning{fmt.Errorf("jump %s not saved: add it as a host and set it with ctrl+e", a.foreignJmp)}
+	}
+	return name, name, nil
 }
 
 // saveForeignJump saves raw (a -J value that parseAdhoc could not resolve
