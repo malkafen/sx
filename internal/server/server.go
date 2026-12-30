@@ -184,8 +184,12 @@ func Serve(sock string, cmd *exec.Cmd) (int, error) {
 			go s.serveClient(f)
 		}
 	}()
+	return s.waitAndExit(outDone)
+}
+
+func (s *server) waitAndExit(outDone <-chan struct{}) (int, error) {
 	code := 0
-	if err := cmd.Wait(); err != nil {
+	if err := s.cmd.Wait(); err != nil {
 		var ee *exec.ExitError
 		if !errors.As(err, &ee) {
 			return 1, err
