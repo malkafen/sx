@@ -64,16 +64,6 @@ func (m *model) pruneAsks() (removedShown bool) {
 }
 
 func (m *model) askSSH(c *connecting, p *app.Prompt) tea.Cmd {
-	back := func(m *model, o overlay) {
-		m.asks = slices.DeleteFunc(m.asks, func(a sshAsk) bool { return a.o == o })
-		if len(m.asks) > 0 && m.ov == o {
-			m.ov = m.asks[0].o
-		} else if m.conn == c {
-			m.ov = c
-		} else {
-			m.close(o)
-		}
-	}
 	lines := textLines(p.Text)
 	switch p.Kind {
 	case app.PromptNotice:
@@ -83,43 +73,72 @@ func (m *model) askSSH(c *connecting, p *app.Prompt) tea.Cmd {
 		}
 		return nil
 	case app.PromptYesNo:
-		// ssh accepts yes, no or the expected fingerprint: a visible input.
-		pr := newPrompt("connecting to "+c.label, "yes / no / fingerprint", false)
-		pr.text = lines
-		pr.submit = func(m *model, v string) tea.Cmd {
-			ans, ok := yesNo(v)
-			if !ok {
-				pr.err = fmt.Sprintf("%q: type yes, no or the fingerprint (SHA256:…)", v)
-				return nil
-			}
-			p.Answer(ans)
-			back(m, pr)
-			return nil
-		}
-		pr.cancel = func(m *model) tea.Cmd {
-			p.Answer("no")
-			if m.conn == c {
-				c.abort()
-			}
-			back(m, pr)
-			return nil
-		}
-		m.ask(c, p, pr)
-		return textinput.Blink
+		m.ask(c, p, sshHostKeyPrompt(c, p, lines))
 	case app.PromptConfirm:
-		cf := &confirm{ttl: "connecting to " + c.label, text: lines}
-		cf.yes = func(m *model) tea.Cmd { p.Answer(""); back(m, cf); return nil }
-		cf.no = func(m *model) tea.Cmd {
-			p.Refuse()
-			if m.conn == c {
-				c.abort()
-			}
-			back(m, cf)
+		m.ask(c, p, sshConfirmation(c, p, lines))
+		return nil
+	default:
+		m.ask(c, p, sshSecretPrompt(c, p, lines))
+	}
+	return textinput.Blink
+}
+
+func (m *model) finishAsk(c *connecting, o overlay) {
+	m.asks = slices.DeleteFunc(m.asks, func(a sshAsk) bool { return a.o == o })
+	if len(m.asks) > 0 && m.ov == o {
+		m.ov = m.asks[0].o
+	} else if m.conn == c {
+		m.ov = c
+	} else {
+		m.close(o)
+	}
+}
+
+func (m *model) cancelAsk(c *connecting, o overlay) {
+	if m.conn == c {
+		c.abort()
+	}
+	m.finishAsk(c, o)
+}
+
+func sshHostKeyPrompt(c *connecting, p *app.Prompt, lines []string) *prompt {
+	// ssh accepts yes, no or the expected fingerprint: a visible input.
+	pr := newPrompt("connecting to "+c.label, "yes / no / fingerprint", false)
+	pr.text = lines
+	pr.submit = func(m *model, v string) tea.Cmd {
+		ans, ok := yesNo(v)
+		if !ok {
+			pr.err = fmt.Sprintf("%q: type yes, no or the fingerprint (SHA256:…)", v)
 			return nil
 		}
-		m.ask(c, p, cf)
+		p.Answer(ans)
+		m.finishAsk(c, pr)
 		return nil
 	}
+	pr.cancel = func(m *model) tea.Cmd {
+		p.Answer("no")
+		m.cancelAsk(c, pr)
+		return nil
+	}
+	return pr
+}
+
+func sshConfirmation(c *connecting, p *app.Prompt, lines []string) *confirm {
+	cf := &confirm{ttl: "connecting to " + c.label, text: lines}
+	cf.yes = func(m *model) tea.Cmd {
+		p.Answer("")
+		m.finishAsk(c, cf)
+		return nil
+	}
+	cf.no = func(m *model) tea.Cmd {
+		p.Refuse()
+		m.cancelAsk(c, cf)
+		return nil
+	}
+	return cf
+}
+
+func sshSecretPrompt(c *connecting, p *app.Prompt, lines []string) *prompt {
 	label := strings.TrimSuffix(strings.TrimSpace(lines[len(lines)-1]), ":")
 	pr := newPrompt("connecting to "+c.label, label, true)
 	if len(lines) > 1 {
@@ -131,19 +150,15 @@ func (m *model) askSSH(c *connecting, p *app.Prompt) tea.Cmd {
 	c.asked[p.Text] = true
 	pr.submit = func(m *model, v string) tea.Cmd {
 		p.Answer(v)
-		back(m, pr)
+		m.finishAsk(c, pr)
 		return nil
 	}
 	pr.cancel = func(m *model) tea.Cmd {
 		p.Refuse()
-		if m.conn == c {
-			c.abort()
-		}
-		back(m, pr)
+		m.cancelAsk(c, pr)
 		return nil
 	}
-	m.ask(c, p, pr)
-	return textinput.Blink
+	return pr
 }
 
 // yesNo normalises an answer to ssh's "(yes/no/[fingerprint])" question.
