@@ -38,7 +38,7 @@ func TestStoppedTerminalDiagnostic(t *testing.T) {
 	<-h.ctx.Done()
 	done := make(chan int, 1)
 	go func() {
-		done <- h.commandExit(ctx, "web1", time.Millisecond, runner.ExitTimeout, runner.ErrTimeout, errOut)
+		done <- h.commandExit(ctx, "web1", runner.ExitTimeout, runner.ErrTimeout, errOut)
 	}()
 	select {
 	case code := <-done:

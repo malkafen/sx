@@ -148,7 +148,7 @@ func (c copyCommand) run(ctx context.Context, tenant string, ops []string, stdou
 	defer h.stop()
 	stdout, stderr = h.streams(0)
 	code, err := s.Copy(h.ctx, scpArgs, pw, app.CopyOptions{Stdout: stdout, Stderr: stderr, Interactive: interactive})
-	return h.commandExit(ctx, s.Label(), time.Duration(c.timeout), code, err, stderr)
+	return h.commandExit(ctx, s.Label(), code, err, stderr)
 }
 
 func (c copyCommand) scpArgs(s *app.CopySession, ops []string, remotes []copyRemote) []string {

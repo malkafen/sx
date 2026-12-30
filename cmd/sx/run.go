@@ -117,7 +117,9 @@ func (o *runOptions) execute(ctx context.Context, t string, stdout io.Writer, di
 	stdin := o.commandStdin()
 	_ = sshconfig.SyncContext(ctx)
 	if o.plainCommand() {
-		return runCommand(ctx, t, o.preset, o.rest[0], o.rest[1:], time.Duration(o.timeout), int64(o.maxOut), stdout, diag.Writer)
+		req := commandRequest(t, o.preset, o.rest[0], o.rest[1:])
+		limits := commandLimits{timeout: time.Duration(o.timeout), maxOut: int64(o.maxOut)}
+		return runCommand(ctx, req, limits, stdout, diag.Writer)
 	}
 	plan, code := o.runJobs(ctx, t, diag)
 	if code != 0 {
