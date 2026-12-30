@@ -91,6 +91,15 @@ func TestCanWatchAuth(t *testing.T) {
 		want bool
 	}{
 		{nil, true},
+		{[]string{"", "-", "verbose"}, true},
+		{[]string{"-", "-q"}, false},
+		{[]string{"-y"}, false},
+		{[]string{"-tEfile"}, false},
+		{[]string{"-ivqE"}, true},
+		{[]string{"-i", "-v"}, false},
+		{[]string{"-o", "-v"}, false},
+		{[]string{"-o"}, true},
+		{[]string{"-toLoGlEvEl=INFO"}, false},
 		{[]string{"-i", "k", "-t"}, true},
 		{[]string{"-v"}, false},
 		{[]string{"-tv"}, false},
@@ -188,4 +197,98 @@ func TestWatchLogBacksOff(t *testing.T) {
 	got := append([]time.Duration(nil), waits...)
 	mu.Unlock()
 	t.Fatalf("polls after the login: %v", got)
+}
+
+func TestWatchLogFragments(t *testing.T) {
+	f, err := os.CreateTemp(t.TempDir(), "log")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	appendLog := func(s string) {
+		t.Helper()
+		if _, err := f.WriteString(s); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	polls, tick := controlLogPolls(t)
+	appendLog("first\r\nAuthenti")
+	var out strings.Builder
+	w := WatchLog(f.Name(), &out, func(line string) { out.WriteString("<" + line + ">") })
+	stop := sync.OnceFunc(w.Stop)
+	defer stop()
+
+	waitForBusyPoll(t, polls)
+	appendLog("cated to example.com\r\nAuthenticated to other\nAuthenticating to host\nlast\r")
+	tick <- time.Now()
+	waitForBusyPoll(t, polls)
+	appendLog("\n\nAuthenticated to partial")
+	stop()
+
+	const want = "first\r\n<Authenticated to example.com>last\r\n\r\nAuthenticated to partial\r\n"
+	if got := out.String(); got != want {
+		t.Fatalf("output and callbacks %q, want %q", got, want)
+	}
+}
+
+func controlLogPolls(t *testing.T) (<-chan time.Duration, chan<- time.Time) {
+	t.Helper()
+	after, busyFor := pollAfter, pollBusyFor
+	t.Cleanup(func() { pollAfter, pollBusyFor = after, busyFor })
+	pollBusyFor = time.Hour
+	polls := make(chan time.Duration, 2)
+	tick := make(chan time.Time, 1)
+	pollAfter = func(d time.Duration) <-chan time.Time {
+		polls <- d
+		return tick
+	}
+	return polls, tick
+}
+
+func waitForBusyPoll(t *testing.T, polls <-chan time.Duration) {
+	t.Helper()
+	select {
+	case d := <-polls:
+		if d != pollBusy {
+			t.Fatalf("poll interval %v, want %v", d, pollBusy)
+		}
+	case <-time.After(30 * time.Second):
+		t.Fatal("log watcher did not poll")
+	}
+}
+
+func TestWatchLogFinalAuth(t *testing.T) {
+	const line = "Authenticated to example.com"
+	for _, tc := range []struct {
+		name, input, output string
+		auth                []string
+	}{
+		{"complete", line + "\n", "", []string{line}},
+		{"partial", line, line + "\r\n", nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f, err := os.CreateTemp(t.TempDir(), "log")
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer f.Close()
+
+			polls, _ := controlLogPolls(t)
+			var out strings.Builder
+			var auth []string
+			w := WatchLog(f.Name(), &out, func(line string) { auth = append(auth, line) })
+			stop := sync.OnceFunc(w.Stop)
+			defer stop()
+
+			waitForBusyPoll(t, polls)
+			if _, err := f.WriteString(tc.input); err != nil {
+				t.Fatal(err)
+			}
+			stop()
+			if !reflect.DeepEqual(auth, tc.auth) || out.String() != tc.output {
+				t.Fatalf("auth %q, output %q", auth, out.String())
+			}
+		})
+	}
 }
