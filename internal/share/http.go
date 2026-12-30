@@ -330,17 +330,20 @@ Paths (GET), JSON unless format=text:
      means sharing has ended.
 After a pause new output is readable. Lines written during it, and partial
 lines that may hold such output, stay "` + HiddenLine + `".
-
-Shared panes:
 `)
+	writeHelpPanes(&b, ps)
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	_, _ = w.Write([]byte(b.String()))
+}
+
+func writeHelpPanes(b *strings.Builder, ps []Pane) {
+	b.WriteString("\nShared panes:\n")
 	for _, p := range ps {
-		fmt.Fprintf(&b, "  pane=%d  %s  (tab %s, %s)\n", p.ID, p.Host, p.Tab, p.State)
+		fmt.Fprintf(b, "  pane=%d  %s  (tab %s, %s)\n", p.ID, p.Host, p.Tab, p.State)
 	}
 	if len(ps) == 0 {
 		b.WriteString("  none now\n")
 	}
-	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-	_, _ = w.Write([]byte(b.String()))
 }
 
 func writeJSON(w http.ResponseWriter, v any) {
