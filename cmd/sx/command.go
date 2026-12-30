@@ -85,12 +85,17 @@ func blankCommand(cmd []string) bool {
 	return strings.TrimSpace(strings.Join(cmd, "")) == ""
 }
 
-func runCommand(ctx context.Context, t, preset, target string, args []string, timeout time.Duration, maxOut int64, stdout, stderr io.Writer) int {
+type commandLimits struct {
+	timeout time.Duration
+	maxOut  int64
+}
+
+func runCommand(ctx context.Context, req app.Request, limits commandLimits, stdout, stderr io.Writer) int {
 	fail := func(err error) int {
 		fmt.Fprintln(stderr, "sx:", err)
 		return failureCode(err)
 	}
-	s, err := app.PrepareContext(ctx, commandRequest(t, preset, target, args))
+	s, err := app.PrepareContext(ctx, req)
 	if err != nil {
 		return fail(err)
 	}
@@ -107,18 +112,18 @@ func runCommand(ctx context.Context, t, preset, target string, args []string, ti
 			return fail(err)
 		}
 	}
-	h := hostContext(ctx, timeout, stdout, stderr)
+	h := hostContext(ctx, limits.timeout, stdout, stderr)
 	defer h.stop()
-	stdout, stderr = h.streams(maxOut)
-	out, errOut, done := capped(maxOut, stdout, stderr)
+	stdout, stderr = h.streams(limits.maxOut)
+	out, errOut, done := capped(limits.maxOut, stdout, stderr)
 	code, err := s.Run(h.ctx, os.Stdin, out, errOut, interactive)
 	if c := done(); c != "" {
 		fmt.Fprintln(stderr, strings.Replace(c, "sx: ", "sx: "+s.Label()+": ", 1))
 	}
-	return h.commandExit(ctx, s.Label(), timeout, code, err, stderr)
+	return h.commandExit(ctx, s.Label(), code, err, stderr)
 }
 
-func (h *hostOutput) commandExit(ctx context.Context, label string, timeout time.Duration, code int, err error, stderr io.Writer) int {
+func (h *hostOutput) commandExit(ctx context.Context, label string, code int, err error, stderr io.Writer) int {
 	stderr = h.diagnostics(stderr)
 	if err := closedPipe(ctx); err != nil {
 		fmt.Fprintln(h.stderr, "sx:", err)
@@ -129,7 +134,7 @@ func (h *hostOutput) commandExit(ctx context.Context, label string, timeout time
 	case errors.Is(err, runner.ErrInterrupted), errors.Is(err, runner.ErrOutputInterrupted):
 		fmt.Fprintln(stderr, "sx:", err)
 	case errors.Is(err, runner.ErrTimeout):
-		fmt.Fprintf(stderr, "sx: %s: timed out after %s\n", label, timeout)
+		fmt.Fprintf(stderr, "sx: %s: timed out after %s\n", label, h.timeout)
 	case err != nil:
 		fmt.Fprintln(stderr, "sx:", err)
 		return failureCode(err)

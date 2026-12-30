@@ -150,6 +150,7 @@ func (w *pipeWriter) write(fd int, p []byte, stopOnCancel bool) (int, error) {
 
 type hostOutput struct {
 	ctx            context.Context
+	timeout        time.Duration
 	stdout, stderr io.Writer
 	stop           func()
 	failed         atomic.Bool
@@ -220,7 +221,7 @@ func sameOutput(a, b io.Writer) bool {
 // The host deadline covers the probe, ssh and the final buffered text line.
 // Captured results use the original run writers.
 func hostContext(ctx context.Context, timeout time.Duration, stdout, stderr io.Writer) *hostOutput {
-	h := &hostOutput{ctx: ctx, stop: func() {}}
+	h := &hostOutput{ctx: ctx, timeout: timeout, stop: func() {}}
 	var wait context.Context
 	var stop context.CancelFunc
 	if timeout > 0 && ctx.Err() == nil {

@@ -211,7 +211,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 		if code != 0 {
 			return code
 		}
-		return runCommand(ctx, t, preset, rest[0], rest[1:], 0, 0, stdout, stderr)
+		return runCommand(ctx, commandRequest(t, preset, rest[0], rest[1:]), commandLimits{}, stdout, stderr)
 	}
 	t := config.CurrentTenant(tenant)
 	if err := config.ValidateTenant(t); err != nil {
