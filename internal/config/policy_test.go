@@ -58,6 +58,29 @@ func TestPolicyInvalid(t *testing.T) {
 	}
 }
 
+func TestPolicyRuleErrorOrder(t *testing.T) {
+	r := Rule{Mode: ModeAllow, Allow: []string{"a|b"}, CP: "bad", CPPaths: []string{"tmp"}, MaxHosts: -1}
+	checkError(t, r.validate(), "allow patterns need mode readonly")
+
+	r.Mode = ModeReadonly
+	checkError(t, r.validate(), `invalid pattern "a|b": use plain words and * as a whole word`)
+
+	r.Allow = []string{"uptime"}
+	checkError(t, r.validate(), `invalid cp "bad": use none, download, upload or both`)
+
+	r.CP = ""
+	checkError(t, r.validate(), "cp_paths needs cp download, upload or both")
+
+	r.CP = CopyDownload
+	checkError(t, r.validate(), `invalid cp_paths entry "tmp": use a clean absolute path`)
+
+	r.CPPaths = []string{"/tmp"}
+	checkError(t, r.validate(), "max_hosts needs a number from 1")
+
+	r.MaxHosts = 1
+	checkError(t, r.validate(), "")
+}
+
 func TestPolicyYAML(t *testing.T) {
 	for policy, want := range map[string]string{
 		"policy: {tenant: {cp: download, cp_paths: [null]}}":           "line 5: cp_paths",
