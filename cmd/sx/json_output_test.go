@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"io"
 	"strings"
 	"testing"
 	"unicode/utf8"
@@ -50,6 +51,33 @@ func (failingOutput) Write([]byte) (int, error) { return 0, errors.New("write fa
 func TestJSONOutputWriteError(t *testing.T) {
 	if err := writeJSONResult(failingOutput{}, &runResult{}, false); err == nil {
 		t.Fatal("missing write error")
+	}
+}
+
+func TestJSONResultStopsAtFirstError(t *testing.T) {
+	check := func(r runResult, pretty bool) {
+		t.Helper()
+		var count previewWriter
+		if err := writeJSONResult(&count, &r, pretty); err != nil || count.writes == 0 {
+			t.Fatalf("initial write: %d writes, error %v", count.writes, err)
+		}
+		for i := 1; i <= count.writes; i++ {
+			w := &previewWriter{failAt: i}
+			if err := writeJSONResult(w, &r, pretty); err != io.ErrClosedPipe || w.writes != i {
+				t.Fatalf("exit %d, pretty %t, fail at %d: got %d writes, error %v", r.Exit, pretty, i, w.writes, err)
+			}
+		}
+	}
+	var out outputChunks
+	_, _ = out.Write(bytes.Repeat([]byte("x"), outputChunkSize+1))
+	for _, pretty := range []bool{false, true} {
+		check(runResult{
+			Host: "web", Exit: 124, outData: &out, Stderr: "error", TimedOut: true, Truncated: true,
+			Error: "timed out", ErrorKind: "timeout", Stage: "run",
+		}, pretty)
+		check(runResult{
+			hosts: []string{"a", "b"}, Exit: 255, ErrorKind: "ssh_or_remote_exit", Stage: "ssh", SSHHint: "auth_failed",
+		}, pretty)
 	}
 }
 
