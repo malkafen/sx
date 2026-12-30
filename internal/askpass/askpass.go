@@ -274,6 +274,10 @@ func ClientMain(args []string) int {
 		fmt.Println(resp.Answer)
 		return 0
 	}
+	return askTerminal(prompt, kind)
+}
+
+func askTerminal(prompt, kind string) int {
 	tty, err := os.OpenFile("/dev/tty", os.O_RDWR, 0)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "sx: askpass needs a terminal")
