@@ -23,6 +23,33 @@ func TestParseAndUsage(t *testing.T) {
 	}
 }
 
+func TestParseSampleFields(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		out  string
+		want Sample
+	}{
+		{"empty", "", Sample{}},
+		{"partial", "\nunknown 1\nup\ncpu\nMemTotal:\ndf\nMemAvailable: 3", Sample{MemAvail: 3}},
+		{"invalid uptime", "up 7\nup\nup bad\nup 0\nup -1\nMemAvailable: 3", Sample{Uptime: 7 * time.Second, MemAvail: 3}},
+		{"overflowing uptime", "up 7\nup 1e999", Sample{Uptime: 7 * time.Second}},
+		{"non-numeric uptime", "up 7\nup NaN", Sample{Uptime: 7 * time.Second}},
+		{"last uptime", "up 7\nup bad\nup 0.25", Sample{Uptime: 250 * time.Millisecond}},
+		{"short cpu", "cpu 3 2 1 4", Sample{CPUBusy: 6, CPUTotal: 10}},
+		{"guest ticks", "cpu 1 2 3 4 5 6 7 8 9 10", Sample{CPUBusy: 27, CPUTotal: 36}},
+		{"invalid cpu", "cpu 3 2 1 4\ncpu 3 bad", Sample{}},
+		{"invalid memory", "MemTotal: 10\nMemAvailable: 2\nMemTotal: bad\nMemAvailable:", Sample{}},
+		{"short disk", "df 100 75 25 75% /\ndf 3 2 1 /", Sample{DiskUsed: 75, DiskAvail: 25}},
+		{"invalid disk", "df fs 100 75 25 75% /\ndf fs 100 bad 12 - /", Sample{DiskAvail: 12}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := Parse([]byte(tc.out)); got != tc.want {
+				t.Fatalf("Parse(%q) = %+v, want %+v", tc.out, got, tc.want)
+			}
+		})
+	}
+}
+
 func TestFormatUptime(t *testing.T) {
 	for d, want := range map[time.Duration]string{
 		42 * time.Minute:              "42m",
