@@ -353,6 +353,29 @@ t.send(M + ENTER)
 ok(t.expect(r"PW-2", 30), "command on target with the stored password")
 ok(t.wait() == 0, "command with a tty exits with its code")
 
+for wrong in (1, 2, 3):
+    t = TUI("-t", "global", "target", "--", "echo", "RETRY-$((1+1))")
+    prompt = "sx: master password: "
+    expected = prompt
+    ok(t.expect(re.escape(prompt)), "command prompts for the master password")
+    for attempt in range(1, min(wrong, 2) + 1):
+        t.send("wrong-master-xyz" + ENTER)
+        retry = f"sx: wrong master password, attempts left: {3 - attempt}"
+        ok(t.expect(re.escape(retry) + r"\r?\n" + re.escape(prompt)), retry)
+        expected += "\n" + retry + "\n" + prompt
+    if wrong == 3:
+        t.send("wrong-master-xyz" + ENTER)
+        result, status = "sx: wrong master password", 2
+    else:
+        t.send(M + ENTER)
+        result, status = "RETRY-2", 0
+    ok(t.expect(re.escape(result) + r"\r?\n", 30), f"command result (wrong attempts: {wrong})")
+    ok(t.wait() == status, f"command exits {status} (wrong attempts: {wrong})")
+    t.drain()
+    os.close(t.fd)
+    ok(t.raw.replace("\r\n", "\n") == expected + "\n" + result + "\n",
+       f"exact prompts and hidden input (wrong attempts: {wrong})")
+
 y = hosts("global").replace("jump: bastion", "preset: vpn")
 y += "\ndefaults: {user: keyuser}\npresets:\n  vpn: {jump: bastion}\n  direct: {direct: true}\n"
 open(f"{CFG}/tenants/global/hosts.yaml", "w").write(y)
