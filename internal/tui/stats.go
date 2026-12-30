@@ -127,30 +127,34 @@ func (m *model) statsUpdate(msg tea.Msg) (tea.Cmd, bool) {
 		}
 		return nil, true
 	case statsMsg:
-		st := &msg.p.st
-		st.busy = false
-		if msg.err != nil {
-			st.ok = false
-			return nil, true
-		}
-		if msg.smp.Uptime > 0 {
-			st.up, st.upAt = msg.smp.Uptime, time.Now()
-		}
-		first := st.prev.CPUTotal == 0
-		cpu := st.use.CPU
-		st.use = msg.smp.Usage(st.prev)
-		if st.use.CPU < 0 && st.ok {
-			st.use.CPU = cpu // the counters went back: keep the last value
-		}
-		st.prev, st.ok = msg.smp, true
-		if first && msg.smp.CPUTotal > 0 && m.stats {
-			// the CPU needs a second sample: take it soon
-			p := msg.p
-			return tea.Tick(time.Second, func(time.Time) tea.Msg { return statsNowMsg{p} }), true
-		}
-		return nil, true
+		return m.applyStats(msg), true
 	}
 	return nil, false
+}
+
+func (m *model) applyStats(msg statsMsg) tea.Cmd {
+	st := &msg.p.st
+	st.busy = false
+	if msg.err != nil {
+		st.ok = false
+		return nil
+	}
+	if msg.smp.Uptime > 0 {
+		st.up, st.upAt = msg.smp.Uptime, time.Now()
+	}
+	first := st.prev.CPUTotal == 0
+	cpu := st.use.CPU
+	st.use = msg.smp.Usage(st.prev)
+	if st.use.CPU < 0 && st.ok {
+		st.use.CPU = cpu // the counters went back: keep the last value
+	}
+	st.prev, st.ok = msg.smp, true
+	if first && msg.smp.CPUTotal > 0 && m.stats {
+		// the CPU needs a second sample: take it soon
+		p := msg.p
+		return tea.Tick(time.Second, func(time.Time) tea.Msg { return statsNowMsg{p} })
+	}
+	return nil
 }
 
 // statsFocus samples a newly focused pane at once instead of at the next
