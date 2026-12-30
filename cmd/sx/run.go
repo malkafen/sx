@@ -119,7 +119,7 @@ func (o *runOptions) execute(ctx context.Context, t string, stdout io.Writer, di
 	if o.plainCommand() {
 		return runCommand(ctx, t, o.preset, o.rest[0], o.rest[1:], time.Duration(o.timeout), int64(o.maxOut), stdout, diag.Writer)
 	}
-	plan, code := runJobs(ctx, t, o.preset, o.sel, o.rest, o.command, o.script, diag)
+	plan, code := o.runJobs(ctx, t, diag)
 	if code != 0 {
 		return code
 	}

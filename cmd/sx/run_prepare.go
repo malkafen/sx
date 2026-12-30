@@ -85,12 +85,12 @@ type runPlan struct {
 // runJobs prepares the sessions: the selected hosts, else the target
 // in rest[0] with its ssh options, and checks the policy for all of them. A
 // script runs without a pty.
-func runJobs(ctx context.Context, t, preset string, sel app.Selection, rest, command []string, script bool, diag runDiagnostics) (*runPlan, int) {
-	plan, err := prepareRun(ctx, t, preset, sel, rest, command)
+func (o *runOptions) runJobs(ctx context.Context, t string, diag runDiagnostics) (*runPlan, int) {
+	plan, err := o.prepareRun(ctx, t)
 	if err != nil {
 		return nil, diag.fail("prepare_failed", err)
 	}
-	need, err := plan.setupSessions(script)
+	need, err := plan.setupSessions(o.script)
 	if err != nil {
 		return nil, diag.fail("prepare_failed", err)
 	}
@@ -102,17 +102,17 @@ func runJobs(ctx context.Context, t, preset string, sel app.Selection, rest, com
 	return plan, 0
 }
 
-func prepareRun(ctx context.Context, t, preset string, sel app.Selection, rest, command []string) (*runPlan, error) {
+func (o *runOptions) prepareRun(ctx context.Context, t string) (*runPlan, error) {
 	plan := &runPlan{}
-	if !sel.Active() {
-		s, err := app.PrepareContext(ctx, commandRequest(t, preset, rest[0], rest[1:]))
+	if !o.sel.Active() {
+		s, err := app.PrepareContext(ctx, commandRequest(t, o.preset, o.rest[0], o.rest[1:]))
 		if err != nil {
 			return nil, err
 		}
 		plan.jobs = []app.Prepared{{Host: s.Label(), Session: s}}
 	} else {
 		var err error
-		plan.jobs, plan.snapshot, err = app.PrepareGroup(t, preset, sel, command)
+		plan.jobs, plan.snapshot, err = app.PrepareGroup(t, o.preset, o.sel, o.command)
 		if err != nil {
 			return nil, err
 		}

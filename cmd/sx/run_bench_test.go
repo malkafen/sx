@@ -78,8 +78,8 @@ func BenchmarkRunAll(b *testing.B) {
 	if err := config.SaveHosts("lab", &f); err != nil {
 		b.Fatal(err)
 	}
-	o := runOptions{parallel: 10, sel: app.Selection{Groups: []string{"web"}}}
-	plan, code := runJobs(b.Context(), "lab", "", o.sel, nil, []string{"uptime"}, false, runDiagnostics{Writer: io.Discard})
+	o := runOptions{parallel: 10, sel: app.Selection{Groups: []string{"web"}}, command: []string{"uptime"}}
+	plan, code := o.runJobs(b.Context(), "lab", runDiagnostics{Writer: io.Discard})
 	if code != 0 || len(plan.jobs) != len(f.Hosts) {
 		b.Fatalf("exit %d, invalid plan", code)
 	}
