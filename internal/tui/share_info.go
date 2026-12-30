@@ -26,7 +26,27 @@ func (s *shareInfo) update(m *model, msg tea.Msg) tea.Cmd {
 	if !ok {
 		return nil
 	}
-	switch qwerty(k).String() {
+	key := qwerty(k).String()
+	switch key {
+	case "enter", "c", "y":
+		return s.copyInstructions(m)
+	case "p":
+		m.pauseShare(s.a, !s.a.paused)
+	case "s":
+		m.close(s)
+		m.stopShare(s.a, "")
+		return tea.EnableMouseCellMotion
+	case "esc", "q", "ctrl+c":
+		m.close(s)
+		return tea.EnableMouseCellMotion
+	default:
+		s.scroll(m, key)
+	}
+	return nil
+}
+
+func (s *shareInfo) scroll(m *model, key string) {
+	switch key {
 	case "up", "k", "ctrl+k":
 		s.top = max(0, s.top-1)
 	case "down", "j", "ctrl+j":
@@ -39,36 +59,28 @@ func (s *shareInfo) update(m *model, msg tea.Msg) tea.Cmd {
 		s.top = 0
 	case "end", "G":
 		s.top = 1 << 30
-	case "enter", "c", "y":
-		m.close(s)
-		if !slices.Contains(m.shares, s.a) {
-			return tea.EnableMouseCellMotion
-		}
-		at, text := clipSeq.Add(1), s.agentText()
-		cp := func() tea.Msg {
-			ok, err := copyNewer(at, text)
-			return applyMsg(func(m *model) tea.Cmd {
-				switch {
-				case err != nil:
-					m.setStatus("copy failed: "+err.Error(), true)
-				case ok:
-					m.setStatus("copied: give it to the agent", false)
-				}
-				return nil
-			})
-		}
-		return tea.Batch(cp, tea.EnableMouseCellMotion)
-	case "p":
-		m.pauseShare(s.a, !s.a.paused)
-	case "s":
-		m.close(s)
-		m.stopShare(s.a, "")
-		return tea.EnableMouseCellMotion
-	case "esc", "q", "ctrl+c":
-		m.close(s)
+	}
+}
+
+func (s *shareInfo) copyInstructions(m *model) tea.Cmd {
+	m.close(s)
+	if !slices.Contains(m.shares, s.a) {
 		return tea.EnableMouseCellMotion
 	}
-	return nil
+	at, text := clipSeq.Add(1), s.agentText()
+	cp := func() tea.Msg {
+		ok, err := copyNewer(at, text)
+		return applyMsg(func(m *model) tea.Cmd {
+			switch {
+			case err != nil:
+				m.setStatus("copy failed: "+err.Error(), true)
+			case ok:
+				m.setStatus("copied: give it to the agent", false)
+			}
+			return nil
+		})
+	}
+	return tea.Batch(cp, tea.EnableMouseCellMotion)
 }
 
 func (s *shareInfo) view(w, h int) []string {
