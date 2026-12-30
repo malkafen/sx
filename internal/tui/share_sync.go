@@ -13,42 +13,12 @@ import (
 // whose pane or tab has closed.
 func (m *model) syncShares() tea.Cmd {
 	for _, a := range slices.Clone(m.shares) {
-		var ps []*pane
-		switch {
-		case m.tabIndex(a.t) < 0 || a.t.root == nil:
-		case a.p == nil:
-			ps = a.t.own()
-		case a.t.root.find(a.p) != nil:
-			ps = []*pane{a.p}
-		}
+		ps := m.sharedPanes(a)
 		if len(ps) == 0 {
 			m.stopShare(a, " (closed)")
 			continue
 		}
-		out := make([]share.Pane, 0, len(ps))
-		for _, p := range ps {
-			id, ok := a.ids[p]
-			if !ok {
-				a.next++
-				id = a.next
-				a.ids[p] = id
-				a.sources[p] = p.scr.share(a.paused)
-			}
-			out = append(out, share.Pane{ID: id, Host: p.label(), Tab: fmt.Sprintf("%d %s", a.t.num, a.t.name),
-				State: paneState(p), Src: a.sources[p]})
-		}
-		for p := range a.ids {
-			if !slices.Contains(ps, p) {
-				delete(a.ids, p)
-				a.sources[p].release()
-				delete(a.sources, p)
-			}
-		}
-
-		if w := a.what(); w != a.was || !samePanes(out, a.last) {
-			a.sh.SetPanes(w, out)
-			a.last, a.was = out, w
-		}
+		a.syncPanes(ps)
 	}
 	if info, ok := m.ov.(*shareInfo); ok && !slices.Contains(m.shares, info.a) {
 		m.close(info)
@@ -56,6 +26,46 @@ func (m *model) syncShares() tea.Cmd {
 		return tea.EnableMouseCellMotion
 	}
 	return nil
+}
+
+func (m *model) sharedPanes(a *agentShare) []*pane {
+	if m.tabIndex(a.t) < 0 || a.t.root == nil {
+		return nil
+	}
+	if a.p == nil {
+		return a.t.own()
+	}
+	if a.t.root.find(a.p) == nil {
+		return nil
+	}
+	return []*pane{a.p}
+}
+
+func (a *agentShare) syncPanes(ps []*pane) {
+	out := make([]share.Pane, 0, len(ps))
+	for _, p := range ps {
+		id, ok := a.ids[p]
+		if !ok {
+			a.next++
+			id = a.next
+			a.ids[p] = id
+			a.sources[p] = p.scr.share(a.paused)
+		}
+		out = append(out, share.Pane{ID: id, Host: p.label(), Tab: fmt.Sprintf("%d %s", a.t.num, a.t.name),
+			State: paneState(p), Src: a.sources[p]})
+	}
+	for p := range a.ids {
+		if !slices.Contains(ps, p) {
+			delete(a.ids, p)
+			a.sources[p].release()
+			delete(a.sources, p)
+		}
+	}
+
+	if w := a.what(); w != a.was || !samePanes(out, a.last) {
+		a.sh.SetPanes(w, out)
+		a.last, a.was = out, w
+	}
 }
 
 func samePanes(a, b []share.Pane) bool {
