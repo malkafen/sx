@@ -201,3 +201,45 @@ func TestShareDefaultLineCount(t *testing.T) {
 		}
 	}
 }
+
+func TestShareHelpPanes(t *testing.T) {
+	web := Pane{ID: 3, Host: "web", Tab: "2 web", State: "live", Src: &fake{}}
+	db := Pane{ID: 1, Host: "db", Tab: "3 db", State: "not connected", Src: &fake{}}
+	const webLine = "  pane=3  web  (tab 2 web, live)\n"
+	const dbLine = "  pane=1  db  (tab 3 db, not connected)\n"
+	for _, tc := range []struct {
+		panes       []Pane
+		param, list string
+	}{
+		{nil, "", "  none now\n"},
+		{[]Pane{web}, "", webLine},
+		{[]Pane{web, db}, "pane=1&", webLine + dbLine},
+	} {
+		sh := shareForRequest(tc.panes...)
+		w := httptest.NewRecorder()
+		r := shareRequest("test", "", "")
+		r.Host = "example.com:8123"
+		sh.srv.handle(w, r)
+		if w.Code != http.StatusOK || w.Result().Header.Get("Content-Type") != "text/plain; charset=utf-8" {
+			t.Fatalf("help: %d %v", w.Code, w.Header())
+		}
+		help, list, found := strings.Cut(w.Body.String(), "\n\nShared panes:\n")
+		if !found || list != tc.list {
+			t.Errorf("%d panes: got list %q, want %q", len(tc.panes), list, tc.list)
+		}
+		if strings.Contains(help, "pane=N picks a pane") != (tc.param != "") {
+			t.Errorf("%d panes: wrong pane selection hint", len(tc.panes))
+		}
+		for _, path := range []string{
+			"panes",
+			"screen?" + tc.param + "format=text",
+			"lines?" + tc.param + "n=200",
+			"lines?" + tc.param + "from=N",
+			"wait?" + tc.param + "seq=S",
+		} {
+			if !strings.Contains(help, "curl -s 'http://example.com:8123/test/"+path+"'\n") {
+				t.Errorf("%d panes: missing command for %s", len(tc.panes), path)
+			}
+		}
+	}
+}
