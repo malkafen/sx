@@ -276,19 +276,18 @@ func (s *server) setClientLocked(f *frameConn) {
 	}
 }
 
-func (s *server) serveClient(f *frameConn) {
-	defer f.c.Close()
+func (s *server) attachClient(f *frameConn) bool {
 	t, p, err := f.recv()
 	if err != nil || t != fHello {
-		return
+		return false
 	}
 	rows, cols, ok := parseSize(p)
 	if !ok {
-		return
+		return false
 	}
 	open := p[4:]
 	if len(CtlOpen)+len(open)+1 > CtlLineMax {
-		return
+		return false
 	}
 	s.mu.Lock()
 	s.dropLocked("attached from another terminal")
@@ -305,6 +304,14 @@ func (s *server) serveClient(f *frameConn) {
 	s.resize(rows, cols, true)
 	if len(open) > 0 && !strings.Contains(string(open), "\n") {
 		_, _ = s.ctl.Write([]byte(CtlOpen + string(open) + "\n"))
+	}
+	return true
+}
+
+func (s *server) serveClient(f *frameConn) {
+	defer f.c.Close()
+	if !s.attachClient(f) {
+		return
 	}
 	for {
 		t, p, err := f.recv()
