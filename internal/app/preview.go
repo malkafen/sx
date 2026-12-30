@@ -58,24 +58,28 @@ func Preview(r Request, sel Selection, script bool) ([]Route, error) {
 			return nil, err
 		}
 		sessions = append(sessions, s)
-		route := Route{NeedsVault: s.NeedsVault(), Jumps: []Hop{}}
-		chain := s.chain
-		if s.addr != nil {
-			route.Hop = hop(f.ResolveHost(s.addr.rawHost()))
-		} else {
-			route.Hop = hop(*chain[0])
-			chain = chain[1:]
-			if s.named {
-				route.Override = r.Preset
-			}
-		}
-		for _, h := range slices.Backward(chain) {
-			route.Jumps = append(route.Jumps, hop(*h))
-		}
-		routes = append(routes, route)
+		routes = append(routes, s.previewRoute(f))
 	}
 	if err := CheckRun(sessions, script); err != nil {
 		return nil, err
 	}
 	return routes, nil
+}
+
+func (s *Session) previewRoute(f *config.HostsFile) Route {
+	route := Route{NeedsVault: s.NeedsVault(), Jumps: []Hop{}}
+	chain := s.chain
+	if s.addr != nil {
+		route.Hop = hop(f.ResolveHost(s.addr.rawHost()))
+	} else {
+		route.Hop = hop(*chain[0])
+		chain = chain[1:]
+		if s.named {
+			route.Override = s.req.Preset
+		}
+	}
+	for _, h := range slices.Backward(chain) {
+		route.Jumps = append(route.Jumps, hop(*h))
+	}
+	return route
 }
