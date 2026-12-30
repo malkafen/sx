@@ -54,29 +54,8 @@ func decodePolicy(n *yaml.Node, v any, keys ...string) error {
 		if k.Kind != yaml.ScalarNode || k.ShortTag() != "!!str" || !slices.Contains(keys, k.Value) {
 			return fmt.Errorf("line %d: unsupported policy key %q", k.Line, k.Value)
 		}
-		if val.ShortTag() == "!!null" || val.Kind == yaml.ScalarNode && val.Value == "" {
-			return fmt.Errorf("line %d: policy key %q has no value", k.Line, k.Value)
-		}
-		switch k.Value {
-		case "groups", "hosts":
-			if err := checkNamedRules(k.Value, val); err != nil {
-				return err
-			}
-		case "allow", "deny", "cp_paths":
-			if val.Kind != yaml.SequenceNode || val.ShortTag() != "!!seq" || len(val.Content) == 0 {
-				return fmt.Errorf("line %d: %s needs a non-empty list", k.Line, k.Value)
-			}
-			for _, item := range val.Content {
-				s := policyValue(item)
-				if s.Kind != yaml.ScalarNode || s.ShortTag() != "!!str" || strings.TrimSpace(s.Value) == "" {
-					return fmt.Errorf("line %d: %s needs non-empty strings", item.Line, k.Value)
-				}
-			}
-		case "max_hosts":
-			var hosts int
-			if val.ShortTag() != "!!int" || val.Decode(&hosts) != nil || hosts < 1 {
-				return fmt.Errorf("line %d: max_hosts needs a number from 1", k.Line)
-			}
+		if err := checkPolicyValue(k, val); err != nil {
+			return err
 		}
 	}
 	err := n.Decode(v)
@@ -84,4 +63,35 @@ func decodePolicy(n *yaml.Node, v any, keys ...string) error {
 		return errors.New(e.Errors[0])
 	}
 	return err
+}
+
+func checkPolicyValue(k, val *yaml.Node) error {
+	if val.ShortTag() == "!!null" || val.Kind == yaml.ScalarNode && val.Value == "" {
+		return fmt.Errorf("line %d: policy key %q has no value", k.Line, k.Value)
+	}
+	switch k.Value {
+	case "groups", "hosts":
+		return checkNamedRules(k.Value, val)
+	case "allow", "deny", "cp_paths":
+		return checkPolicyList(k, val)
+	case "max_hosts":
+		var hosts int
+		if val.ShortTag() != "!!int" || val.Decode(&hosts) != nil || hosts < 1 {
+			return fmt.Errorf("line %d: max_hosts needs a number from 1", k.Line)
+		}
+	}
+	return nil
+}
+
+func checkPolicyList(k, val *yaml.Node) error {
+	if val.Kind != yaml.SequenceNode || val.ShortTag() != "!!seq" || len(val.Content) == 0 {
+		return fmt.Errorf("line %d: %s needs a non-empty list", k.Line, k.Value)
+	}
+	for _, item := range val.Content {
+		s := policyValue(item)
+		if s.Kind != yaml.ScalarNode || s.ShortTag() != "!!str" || strings.TrimSpace(s.Value) == "" {
+			return fmt.Errorf("line %d: %s needs non-empty strings", item.Line, k.Value)
+		}
+	}
+	return nil
 }
