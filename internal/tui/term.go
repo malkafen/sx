@@ -312,14 +312,24 @@ func (s *screen) scrollBy(n int) {
 
 func (s *screen) clampTop() { s.top = max(s.added-len(s.hist), min(s.liveTop(), s.top)) }
 
+type scrollPosition struct {
+	on                  bool
+	offset, total, page int
+}
+
 // scrollPos tells whether the scroll mode is on, how many lines the view is
 // above the live screen, the lines in history and the page size.
-func (s *screen) scrollPos() (on bool, off, n, page int) {
+func (s *screen) scrollPos() scrollPosition {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.clampTop()
 	live := s.liveTop()
-	return s.scroll, live - s.top, len(s.hist) + live - s.added, max(1, s.viewRows()-1)
+	return scrollPosition{
+		on:     s.scroll,
+		offset: live - s.top,
+		total:  len(s.hist) + live - s.added,
+		page:   max(1, s.viewRows()-1),
+	}
 }
 
 func (s *screen) alt() bool {

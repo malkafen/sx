@@ -227,8 +227,7 @@ func (p *pane) finishedStatus() string {
 
 func (p *pane) showStatus(h int) bool {
 	if p.done && h == 1 {
-		on, _, _, _ := p.scr.scrollPos()
-		return !on
+		return !p.scr.scrollPos().on
 	}
 	return p.done && h > 0
 }

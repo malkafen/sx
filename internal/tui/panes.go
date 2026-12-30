@@ -76,16 +76,16 @@ func (m *model) areas(t *tab) map[*pane]rect {
 
 // scrollLabel is the indicator of a pane in scroll mode, empty otherwise.
 func (p *pane) scrollLabel() string {
-	on, off, n, _ := p.scr.scrollPos()
-	if !on {
+	pos := p.scr.scrollPos()
+	if !pos.on {
 		return ""
 	}
-	return fmt.Sprintf("scroll %d/%d · q quit · ↑↓ pgup pgdn", off, n)
+	return fmt.Sprintf("scroll %d/%d · q quit · ↑↓ pgup pgdn", pos.offset, pos.total)
 }
 
 // scrollKey reports whether the key ended scroll mode.
 func (p *pane) scrollKey(k tea.KeyMsg) bool {
-	_, _, _, page := p.scr.scrollPos()
+	page := p.scr.scrollPos().page
 	const all = 1 << 30
 	switch k.String() {
 	case "up", "k":
@@ -114,15 +114,15 @@ func (p *pane) scrollKey(k tea.KeyMsg) bool {
 // scrollLine scrolls a pane a line into its history (up) or back, leaving
 // the scroll mode at the bottom; a remote alternate screen does not scroll.
 func (p *pane) scrollLine(up bool) {
-	on, off, n, _ := p.scr.scrollPos()
+	pos := p.scr.scrollPos()
 	switch {
-	case on && up:
+	case pos.on && up:
 		p.scr.scrollBy(1)
-	case on && off <= 1:
+	case pos.on && pos.offset <= 1:
 		p.scr.setScroll(false)
-	case on:
+	case pos.on:
 		p.scr.scrollBy(-1)
-	case up && n > 0 && !p.scr.alt():
+	case up && pos.total > 0 && !p.scr.alt():
 		p.scr.setScroll(true)
 		p.scr.scrollBy(1)
 	}

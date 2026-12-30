@@ -169,7 +169,7 @@ func TestScrollMode(t *testing.T) {
 
 	press(tea.KeyMsg{Type: tea.KeyCtrlB})
 	press(tea.KeyMsg{Type: tea.KeyPgUp}) // enters a page up
-	if _, off, _, _ := s.scrollPos(); off != 4 {
+	if off := s.scrollPos().offset; off != 4 {
 		t.Fatalf("prefix pgup: %d", off)
 	}
 
@@ -201,13 +201,13 @@ func TestScrollModeFastKeys(t *testing.T) {
 	_, _ = p.scr.Write([]byte(numbered(1, 45)))
 	m.key(tea.KeyMsg{Type: tea.KeyCtrlB})
 	m.key(digitKey("[kkk"))
-	if on, off, _, _ := p.scr.scrollPos(); !on || off != 3 {
-		t.Fatalf("kkk: scroll %v, offset %d", on, off)
+	if pos := p.scr.scrollPos(); !pos.on || pos.offset != 3 {
+		t.Fatalf("kkk: scroll %v, offset %d", pos.on, pos.offset)
 	}
 	m.key(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("kqecho"), Paste: true})
 	m.key(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("kqecho"), Alt: true})
-	if on, off, _, _ := p.scr.scrollPos(); !on || off != 3 {
-		t.Fatalf("paste or alt: scroll %v, offset %d", on, off)
+	if pos := p.scr.scrollPos(); !pos.on || pos.offset != 3 {
+		t.Fatalf("paste or alt: scroll %v, offset %d", pos.on, pos.offset)
 	}
 	m.key(digitKey("qecho"))
 	in.take(t, "echo")
@@ -218,7 +218,7 @@ func TestScrollModeFastKeys(t *testing.T) {
 	p.done = true
 	p.scr.setScroll(true)
 	m.key(digitKey("qq"))
-	if on, _, _, _ := p.scr.scrollPos(); on || m.tab() != tb {
+	if p.scr.scrollPos().on || m.tab() != tb {
 		t.Fatal("leaving scroll mode should keep the exited pane open")
 	}
 }
@@ -246,7 +246,7 @@ func TestPanePassthrough(t *testing.T) {
 	if !p1.passthrough || p2.passthrough || m.status != "passthrough on: F12 back" {
 		t.Fatalf("flags %v %v, status %q", p1.passthrough, p2.passthrough, m.status)
 	}
-	if on, _, _, _ := p1.scr.scrollPos(); on {
+	if p1.scr.scrollPos().on {
 		t.Fatal("enabling passthrough did not leave scroll mode")
 	}
 	press(tea.KeyCtrlB)
@@ -329,8 +329,8 @@ func TestWheel(t *testing.T) {
 	}
 	pos := func(want int, on bool) {
 		t.Helper()
-		if o, off, _, _ := s.scrollPos(); o != on || on && off != want {
-			t.Fatalf("scroll %v %d, want %v %d", o, off, on, want)
+		if got := s.scrollPos(); got.on != on || on && got.offset != want {
+			t.Fatalf("scroll %v %d, want %v %d", got.on, got.offset, on, want)
 		}
 	}
 
@@ -744,8 +744,8 @@ func TestSelectDrag(t *testing.T) {
 	}
 	pos := func(want int, on bool) {
 		t.Helper()
-		if o, off, _, _ := s.scrollPos(); o != on || on && off != want {
-			t.Fatalf("scroll %v %d, want %v %d", o, off, on, want)
+		if got := s.scrollPos(); got.on != on || on && got.offset != want {
+			t.Fatalf("scroll %v %d, want %v %d", got.on, got.offset, on, want)
 		}
 	}
 
@@ -886,7 +886,7 @@ func TestSelectEdges(t *testing.T) {
 	if mouse(tea.MouseActionMotion, 1, 5) == nil { // the last row of the terminal
 		t.Fatal("the last row did not start scrolling down")
 	}
-	if _, off, _, _ := s.scrollPos(); off != 2 {
+	if off := s.scrollPos().offset; off != 2 {
 		t.Fatalf("offset %d, want 2", off)
 	}
 	runAll(m, mouse(tea.MouseActionRelease, 1, 5))

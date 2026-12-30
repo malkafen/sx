@@ -103,7 +103,7 @@ func (m *model) sendDrag(p *pane, e tea.MouseMsg) {
 	if !ok || c.w <= 0 || c.h <= 0 {
 		return
 	}
-	if on, _, _, _ := p.scr.scrollPos(); !on {
+	if !p.scr.scrollPos().on {
 		p.scr.sendMouse(e, max(0, min(c.w-1, e.X-c.x)), max(0, min(c.h-1, e.Y-1-c.y)))
 	}
 }
@@ -137,7 +137,7 @@ func (m *model) mousePane(t *tab, x, y int) *pane {
 	if p == nil || p.done || !p.scr.mouseOn() {
 		return nil
 	}
-	if on, _, _, _ := p.scr.scrollPos(); on {
+	if p.scr.scrollPos().on {
 		return nil
 	}
 	return p
@@ -327,17 +327,17 @@ func (m *model) wheelList(up bool) {
 }
 
 func (p *pane) wheel(up bool, key tea.KeyMsg) {
-	on, off, n, _ := p.scr.scrollPos()
+	pos := p.scr.scrollPos()
 	switch {
-	case on && up:
+	case pos.on && up:
 		p.scr.scrollBy(wheelStep)
-	case on && off <= wheelStep:
+	case pos.on && pos.offset <= wheelStep:
 		p.scr.setScroll(false)
-	case on:
+	case pos.on:
 		p.scr.scrollBy(-wheelStep)
 	case p.scr.alt():
 		p.wheelAlt(key)
-	case up && n > 0:
+	case up && pos.total > 0:
 		p.scr.setScroll(true)
 		p.scr.scrollBy(wheelStep)
 	}
