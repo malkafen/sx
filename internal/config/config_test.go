@@ -217,20 +217,20 @@ func TestParseAddress(t *testing.T) {
 		"root@example.com":    {"root", "example.com", 0},
 	}
 	for in, w := range cases {
-		u, h, p, err := ParseAddress(in)
-		if err != nil || u != w[0] || h != w[1] || p != w[2] {
-			t.Errorf("%s -> %q %q %d %v", in, u, h, p, err)
+		addr, err := ParseAddress(in)
+		if err != nil || addr.User != w[0] || addr.Host != w[1] || addr.Port != w[2] {
+			t.Errorf("%s -> %q %q %d %v", in, addr.User, addr.Host, addr.Port, err)
 		}
 	}
 	for _, in := range []string{
 		"h:0", "u@h:0", "h:65536", "[2001:db8::1]:0", "[2001:db8::1]:65536",
 		"", "u@h:99999", "u@h:x", "[2001:db8::1]suffix", "user@[2001:db8::1]suffix", "[2001:db8::1]:"} {
-		if _, _, _, err := ParseAddress(in); err == nil {
+		if _, err := ParseAddress(in); err == nil {
 			t.Errorf("%q: expected error", in)
 		}
 	}
 	for in, want := range map[string]string{"@host": "empty user", "user@@host": "invalid user"} {
-		if _, _, _, err := ParseAddress(in); err == nil || !strings.Contains(err.Error(), want) {
+		if _, err := ParseAddress(in); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%q: error = %v, want %q", in, err, want)
 		}
 	}

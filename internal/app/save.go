@@ -165,13 +165,13 @@ func (s *Session) applyGroupsLocked() error {
 // anything config.ParseAddress cannot parse as a single [user@]host[:port],
 // in particular a multi-hop "a,b" jump list.
 func saveForeignJump(f *config.HostsFile, raw string) (string, error) {
-	user, host, port, ok := parseJumpAddr(raw)
+	h, ok := parseJumpAddr(raw)
 	if !ok {
 		return "", fmt.Errorf("invalid jump address %q", raw)
 	}
-	base := defaultHostName(host, port)
+	h.Name = f.FreeName(defaultHostName(h.Host, h.Port))
 	// A raw -J hop did not inherit the target tenant's connection settings.
-	h := config.Host{Name: f.FreeName(base), Host: host, Port: port, User: user, NoDefaults: true}
+	h.NoDefaults = true
 	if err := h.Validate(); err != nil {
 		return "", err
 	}

@@ -287,16 +287,16 @@ func (f *hostForm) host() (config.Host, int, error) {
 		h.Port = n
 	}
 	if strings.ContainsAny(h.Host, "@:") {
-		u, hn, p, err := config.ParseAddress(h.Host)
+		addr, err := config.ParseAddress(h.Host)
 		if err != nil {
 			return h, fAddress, err
 		}
-		h.Host = hn
-		if u != "" {
-			h.User = u
+		h.Host = addr.Host
+		if addr.User != "" {
+			h.User = addr.User
 		}
-		if p != 0 {
-			h.Port = p
+		if addr.Port != 0 {
+			h.Port = addr.Port
 		}
 	}
 	if h.Host == "" {
