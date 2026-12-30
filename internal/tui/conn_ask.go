@@ -18,48 +18,49 @@ type sshAsk struct {
 }
 
 func (m *model) ask(c *connecting, p *app.Prompt, o overlay) {
-	if !m.askShown() && (m.ov == nil || m.conn != nil && m.ov == m.conn) {
+	if m.canShowAsk() {
 		m.ov = o
 	}
 	m.asks = append(m.asks, sshAsk{c, p, o})
 }
 
-func (m *model) askShown() bool {
+func (m *model) canShowAsk() bool {
 	for _, a := range m.asks {
 		if m.ov == a.o {
-			return true
+			return false
 		}
 	}
-	return false
+	return m.ov == nil || m.conn != nil && m.ov == m.conn
 }
 
-// showAsk refuses the questions of logins and panes that are gone and puts
-// the first one left back on screen when another window replaced it and
-// only the connecting window or nothing is shown now: ssh would wait for
-// an answer forever.
+// Another window can displace a question while ssh still waits for its answer.
 func (m *model) showAsk() {
-	live := m.asks[:0]
-	removedShown := false
-	for _, a := range m.asks {
-		p := m.paneOf(a.c)
-		if m.conn == a.c || p != nil && !p.done {
-			live = append(live, a)
-		} else {
-			a.p.Refuse()
-			if m.ov == a.o {
-				m.ov = nil
-				removedShown = true
-			}
-		}
-	}
-	clear(m.asks[len(live):])
-	m.asks = live
-	if len(m.asks) > 0 && !m.askShown() && (m.ov == nil || (m.conn != nil && m.ov == m.conn)) {
+	removedShown := m.pruneAsks()
+	if len(m.asks) > 0 && m.canShowAsk() {
 		m.ov = m.asks[0].o
 	}
 	if removedShown && m.ov == nil && m.conn != nil {
 		m.ov = m.conn
 	}
+}
+
+func (m *model) pruneAsks() (removedShown bool) {
+	live := m.asks[:0]
+	for _, a := range m.asks {
+		p := m.paneOf(a.c)
+		if m.conn == a.c || p != nil && !p.done {
+			live = append(live, a)
+			continue
+		}
+		a.p.Refuse()
+		if m.ov == a.o {
+			m.ov = nil
+			removedShown = true
+		}
+	}
+	clear(m.asks[len(live):])
+	m.asks = live
+	return removedShown
 }
 
 func (m *model) askSSH(c *connecting, p *app.Prompt) tea.Cmd {
