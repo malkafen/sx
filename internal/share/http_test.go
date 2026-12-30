@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 )
@@ -128,5 +129,75 @@ func TestSharePaneList(t *testing.T) {
 		`{"cols":80,"host":"db","pane":1,"rows":24,"seq":2,"state":"exited","tab":"two"}],"shared":"tab"}` + "\n"
 	if w.Code != http.StatusOK || w.Body.String() != want || w.Result().Header.Get("Content-Type") != "application/json" {
 		t.Fatalf("panes: %d %q %v", w.Code, w.Body.String(), w.Header())
+	}
+}
+
+func TestShareInvalidLineRange(t *testing.T) {
+	const badCount = "sx: n is a number of lines\n"
+	const badFrom = "sx: from is a line number, the next of the last answer\n"
+	for _, tc := range []struct{ query, want string }{
+		{"?n=bad&from=-1", badCount},
+		{"?n=0&from=1", badCount},
+		{"?n=-1", badCount},
+		{"?from=bad", badFrom},
+		{"?n=1&from=-1", badFrom},
+	} {
+		src := &listedPane{}
+		sh := shareForRequest(Pane{ID: 1, Src: src})
+		w := httptest.NewRecorder()
+		sh.srv.handle(w, shareRequest("test", "lines", tc.query))
+		if w.Code != http.StatusBadRequest || w.Body.String() != tc.want || len(src.requests) != 0 {
+			t.Errorf("%s: got %d %q, reads %v", tc.query, w.Code, w.Body.String(), src.requests)
+		}
+	}
+}
+
+type growingPane struct{ listedPane }
+
+func (p *growingPane) Text(from int) Text {
+	t := p.listedPane.Text(from)
+	p.add("new")
+	return t
+}
+
+func TestShareLineRangeText(t *testing.T) {
+	for _, tc := range []struct {
+		query      string
+		reads      []int
+		body, next string
+	}{
+		{"n=1", []int{0}, "b\n", "2"},
+		{"from=0&n=1", []int{0}, "h0\nh1\na\nb\n", "2"},
+		{"from=1&n=1", []int{1}, "h1\na\nb\n", "2"},
+		{"from=2", []int{2}, "a\nb\n", "2"},
+		{"from=3&n=1", []int{3, 0}, "h0\nh1\nnew\na\nb\n", "3"},
+		{"from=7&n=1", []int{7, 0}, "h0\nh1\nnew\na\nb\n", "3"},
+	} {
+		src := &growingPane{}
+		src.hist, src.screen = []string{"h0", "h1"}, []string{"a", "b"}
+		sh := shareForRequest(Pane{ID: 1, Src: src})
+		w := httptest.NewRecorder()
+		sh.srv.handle(w, shareRequest("test", "lines", "?format=text&"+tc.query))
+		if !slices.Equal(src.requests, tc.reads) {
+			t.Errorf("%s: reads %v, want %v", tc.query, src.requests, tc.reads)
+		}
+		h := w.Result().Header
+		if w.Code != http.StatusOK || w.Body.String() != tc.body ||
+			h.Get("Sx-Next") != tc.next || h.Get("Content-Type") != "text/plain; charset=utf-8" {
+			t.Errorf("%s: got %d %q, headers %v", tc.query, w.Code, w.Body.String(), h)
+		}
+	}
+}
+
+func TestShareDefaultLineCount(t *testing.T) {
+	src := &fake{hist: make([]string, 200), screen: []string{"live"}}
+	src.hist[0] = "outside the last 200 lines"
+	sh := shareForRequest(Pane{ID: 1, Src: src})
+	for _, query := range []string{"?format=text", "?format=text&n="} {
+		w := httptest.NewRecorder()
+		sh.srv.handle(w, shareRequest("test", "lines", query))
+		if w.Code != http.StatusOK || w.Body.String() != strings.Repeat("\n", 199)+"live\n" {
+			t.Errorf("%s: got %d %q", query, w.Code, w.Body.String())
+		}
 	}
 }
