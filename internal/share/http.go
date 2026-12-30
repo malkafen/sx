@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -192,8 +193,13 @@ func (sh *Share) lines(w http.ResponseWriter, r *http.Request, p Pane, gen uint6
 		"seq": t.Seq, "reset": reset, "skipped": skipped, "lines": t.Lines})
 }
 
-func (sh *Share) wait(w http.ResponseWriter, r *http.Request, p Pane, gen uint64) {
-	q := r.URL.Query()
+type waitOptions struct {
+	timeout, quiet time.Duration
+	seq            uint64
+	hasSeq         bool
+}
+
+func parseWait(q url.Values) (waitOptions, bool) {
 	secs := func(name string, def, hi time.Duration) (time.Duration, bool) {
 		v := q.Get(name)
 		if v == "" {
@@ -207,19 +213,25 @@ func (sh *Share) wait(w http.ResponseWriter, r *http.Request, p Pane, gen uint64
 	}
 	timeout, ok1 := secs("timeout", defWait, maxWait)
 	quiet, ok2 := secs("quiet", defQuiet, maxQuiet)
-	var want uint64
+	v := q.Get("seq")
+	opts := waitOptions{timeout: timeout, quiet: quiet, hasSeq: v != ""}
 	var err error
-	if v := q.Get("seq"); v != "" {
-		want, err = strconv.ParseUint(v, 10, 64)
+	if opts.hasSeq {
+		opts.seq, err = strconv.ParseUint(v, 10, 64)
 	}
-	if !ok1 || !ok2 || err != nil {
+	return opts, ok1 && ok2 && err == nil
+}
+
+func (sh *Share) wait(w http.ResponseWriter, r *http.Request, p Pane, gen uint64) {
+	opts, ok := parseWait(r.URL.Query())
+	if !ok {
 		http.Error(w, "sx: timeout and quiet are seconds, seq the seq of an answer", http.StatusBadRequest)
 		return
 	}
-	end := time.NewTimer(timeout)
+	end := time.NewTimer(opts.timeout)
 	defer end.Stop()
 	cur, ch := p.Src.Wait()
-	changed := q.Get("seq") != "" && cur != want
+	changed := opts.hasSeq && cur != opts.seq
 	if !changed {
 		select {
 		case <-ch:
@@ -232,26 +244,36 @@ func (sh *Share) wait(w http.ResponseWriter, r *http.Request, p Pane, gen uint64
 			return
 		}
 	}
-	for changed {
-		_, ch = p.Src.Wait()
+	if changed && !sh.waitQuiet(w, r, p.Src, opts.quiet, end.C) {
+		return
+	}
+	sh.writeWaitResult(w, r, p, gen, changed)
+}
+
+func (sh *Share) waitQuiet(w http.ResponseWriter, r *http.Request, src Source, quiet time.Duration, end <-chan time.Time) bool {
+	for {
+		_, ch := src.Wait()
 		t := time.NewTimer(quiet)
 		select {
 		case <-ch:
 			t.Stop()
 			continue
 		case <-t.C:
-		case <-end.C:
+		case <-end:
 		case <-sh.done:
 			t.Stop()
 			http.NotFound(w, r)
-			return
+			return false
 		case <-r.Context().Done():
 			t.Stop()
-			return
+			return false
 		}
-		break
+		return true
 	}
-	cur, _ = p.Src.Wait()
+}
+
+func (sh *Share) writeWaitResult(w http.ResponseWriter, r *http.Request, p Pane, gen uint64, changed bool) {
+	cur, _ := p.Src.Wait()
 	ps := sh.state().panes
 	if !sh.unchanged(w, r, gen) {
 		return
