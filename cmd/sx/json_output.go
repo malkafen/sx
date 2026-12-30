@@ -26,80 +26,86 @@ func (c *outputChunks) Write(p []byte) (int, error) {
 	return n, nil
 }
 
+type jsonResultWriter struct {
+	dst io.Writer
+	err error
+}
+
+func (w *jsonResultWriter) write(s string) {
+	if w.err != nil {
+		return
+	}
+	n, err := io.WriteString(w.dst, s)
+	if err == nil && n != len(s) {
+		err = io.ErrShortWrite
+	}
+	w.err = err
+}
+
+func (w *jsonResultWriter) value(v any) {
+	if w.err != nil {
+		return
+	}
+	b, err := json.Marshal(v)
+	if err != nil {
+		w.err = err
+		return
+	}
+	w.write(string(b))
+}
+
+func (w *jsonResultWriter) stream(chunks *outputChunks, fallback string) {
+	if w.err == nil {
+		w.err = writeJSONString(w.dst, chunks, fallback)
+	}
+}
+
 func writeJSONResult(w io.Writer, r *runResult, pretty bool) error {
 	open, sep, colon, close := "{", ",", ":", "}"
 	if pretty {
 		open, sep, colon, close = "  {\n    ", ",\n    ", ": ", "\n  }"
 	}
-	var writeErr error
-	write := func(s string) {
-		if writeErr == nil {
-			var n int
-			n, writeErr = io.WriteString(w, s)
-			if writeErr == nil && n != len(s) {
-				writeErr = io.ErrShortWrite
-			}
-		}
-	}
-	value := func(v any) {
-		if writeErr == nil {
-			var b []byte
-			b, writeErr = json.Marshal(v)
-			if writeErr == nil {
-				write(string(b))
-			}
-		}
-	}
-	field := func(name string) { write(sep + `"` + name + `"` + colon) }
+	out := jsonResultWriter{dst: w}
+	field := func(name string) { out.write(sep + `"` + name + `"` + colon) }
 	if len(r.hosts) > 0 {
-		write(open + `"count"` + colon)
-		value(len(r.hosts))
+		out.write(open + `"count"` + colon)
+		out.value(len(r.hosts))
 		field("hosts")
-		value(r.hosts)
+		out.value(r.hosts)
 	} else {
-		write(open + `"host"` + colon)
-		value(r.Host)
+		out.write(open + `"host"` + colon)
+		out.value(r.Host)
 	}
 	field("exit")
-	value(r.Exit)
+	out.value(r.Exit)
 	field("stdout")
-	if writeErr == nil {
-		writeErr = writeJSONString(w, r.outData, r.Stdout)
-	}
+	out.stream(r.outData, r.Stdout)
 	field("stderr")
-	if writeErr == nil {
-		writeErr = writeJSONString(w, r.errData, r.Stderr)
-	}
+	out.stream(r.errData, r.Stderr)
 	if len(r.hosts) == 0 {
 		field("duration_ms")
-		value(r.DurationMs)
+		out.value(r.DurationMs)
 	}
 	if r.TimedOut {
 		field("timed_out")
-		write("true")
+		out.write("true")
 	}
 	if r.Truncated {
 		field("truncated")
-		write("true")
+		out.write("true")
 	}
-	if r.Error != "" {
-		field("error")
-		value(r.Error)
+	optionalString := func(name, value string) {
+		if value != "" {
+			field(name)
+			out.value(value)
+		}
 	}
-	if r.ErrorKind != "" {
-		field("error_kind")
-		value(r.ErrorKind)
-	}
-	if r.Stage != "" {
-		field("stage")
-		value(r.Stage)
-	}
-	if r.SSHHint != "" {
-		field("ssh_hint")
-		value(r.SSHHint)
-	}
-	write(close)
-	return writeErr
+	optionalString("error", r.Error)
+	optionalString("error_kind", r.ErrorKind)
+	optionalString("stage", r.Stage)
+	optionalString("ssh_hint", r.SSHHint)
+	out.write(close)
+	return out.err
 }
 
 func writeJSONResults(w io.Writer, results []runResult) error {
