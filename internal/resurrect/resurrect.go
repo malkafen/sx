@@ -111,35 +111,43 @@ func (s *Store) Save(snap *Snapshot) (bool, error) {
 	if s.has && h == s.last && s.intact() {
 		return false, s.prune()
 	}
-	b, err := json.Marshal(snap)
+	data, err := s.encode(snap)
 	if err != nil {
-		return false, err
-	}
-	id, err := s.key(true)
-	if err != nil {
-		return false, err
-	}
-	var buf bytes.Buffer
-	w, err := age.Encrypt(&buf, id.Recipient())
-	if err != nil {
-		return false, err
-	}
-	if _, err := w.Write(b); err != nil {
-		return false, err
-	}
-	if err := w.Close(); err != nil {
 		return false, err
 	}
 	name, err := s.nextPath(snap.Saved)
 	if err != nil {
 		return false, err
 	}
-	if err := fsutil.WriteAtomic(name, buf.Bytes(), 0o600); err != nil {
+	if err := fsutil.WriteAtomic(name, data, 0o600); err != nil {
 		return false, err
 	}
 	s.last = h
 	s.remember(name)
 	return true, s.prune()
+}
+
+func (s *Store) encode(snap *Snapshot) ([]byte, error) {
+	b, err := json.Marshal(snap)
+	if err != nil {
+		return nil, err
+	}
+	id, err := s.key(true)
+	if err != nil {
+		return nil, err
+	}
+	var buf bytes.Buffer
+	w, err := age.Encrypt(&buf, id.Recipient())
+	if err != nil {
+		return nil, err
+	}
+	if _, err := w.Write(b); err != nil {
+		return nil, err
+	}
+	if err := w.Close(); err != nil {
+		return nil, err
+	}
+	return buf.Bytes(), nil
 }
 
 // Load returns the newest snapshot that decrypts and is valid; broken ones
