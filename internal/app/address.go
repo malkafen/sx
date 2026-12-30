@@ -95,14 +95,7 @@ func (a *adhoc) jumpHost(f *config.HostsFile, t, raw string, addr config.Host) (
 	}
 	tenant, name, ok := strings.Cut(strings.TrimPrefix(addr.Host, "_"), ".")
 	if ok && config.ValidateTenant(tenant) == nil && config.Alias(tenant, name) == addr.Host {
-		hosts := f
-		if tenant != t {
-			hosts = a.foreign[tenant]
-			if hosts == nil {
-				// Like ssh_config generation, omit broken tenants.
-				hosts, _ = config.LoadHosts(tenant)
-			}
-		}
+		hosts := a.jumpInventory(f, t, tenant)
 		if hosts != nil {
 			if h := hosts.Find(name); h != nil {
 				return hosts, tenant, hosts.ResolveHost(*h)
@@ -115,6 +108,18 @@ func (a *adhoc) jumpHost(f *config.HostsFile, t, raw string, addr config.Host) (
 		}
 	}
 	return f, t, addr
+}
+
+func (a *adhoc) jumpInventory(f *config.HostsFile, current, tenant string) *config.HostsFile {
+	if tenant == current {
+		return f
+	}
+	if hosts := a.foreign[tenant]; hosts != nil {
+		return hosts
+	}
+	// Like ssh_config generation, omit broken tenants.
+	hosts, _ := config.LoadHosts(tenant)
+	return hosts
 }
 
 func (a *adhoc) parseJump(f *config.HostsFile, t, val string) (string, error) {
