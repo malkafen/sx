@@ -49,8 +49,8 @@ func TestScreenScrollAcrossWideRows(t *testing.T) {
 		{-9, 0, []string{"cd", "end", "!"}},
 	} {
 		s.scrollBy(tc.delta)
-		if on, off, n, page := s.scrollPos(); !on || off != tc.offset || n != 3 || page != 2 {
-			t.Fatalf("scroll by %d: %t, offset %d, history %d, page %d", tc.delta, on, off, n, page)
+		if pos := s.scrollPos(); !pos.on || pos.offset != tc.offset || pos.total != 3 || pos.page != 2 {
+			t.Fatalf("scroll by %d: %t, offset %d, history %d, page %d", tc.delta, pos.on, pos.offset, pos.total, pos.page)
 		}
 		checkRows(t, s.lines(true), tc.rows...)
 	}
@@ -139,10 +139,10 @@ func TestScreenScrollPositionAfterResizeAndExit(t *testing.T) {
 	writeScreen(t, s, numbered(1, 8))
 	check := func(wantOn bool, wantOffset, wantTotal, wantPage int) {
 		t.Helper()
-		on, offset, total, page := s.scrollPos()
-		if on != wantOn || offset != wantOffset || total != wantTotal || page != wantPage {
+		pos := s.scrollPos()
+		if pos.on != wantOn || pos.offset != wantOffset || pos.total != wantTotal || pos.page != wantPage {
 			t.Fatalf("scroll position = %t %d/%d page %d, want %t %d/%d page %d",
-				on, offset, total, page, wantOn, wantOffset, wantTotal, wantPage)
+				pos.on, pos.offset, pos.total, pos.page, wantOn, wantOffset, wantTotal, wantPage)
 		}
 	}
 	s.setScroll(true)

@@ -11,8 +11,8 @@ import (
 
 func checkPaneScroll(t *testing.T, p *pane, wantOn bool, wantOff int) {
 	t.Helper()
-	if on, off, _, _ := p.scr.scrollPos(); on != wantOn || off != wantOff {
-		t.Fatalf("scroll %v offset %d, want %v offset %d", on, off, wantOn, wantOff)
+	if pos := p.scr.scrollPos(); pos.on != wantOn || pos.offset != wantOff {
+		t.Fatalf("scroll %v offset %d, want %v offset %d", pos.on, pos.offset, wantOn, wantOff)
 	}
 }
 
@@ -135,7 +135,7 @@ func TestWheelAlternateScreen(t *testing.T) {
 			p.done = done
 			for _, b := range []tea.MouseButton{tea.MouseButtonWheelDown, tea.MouseButtonWheelUp} {
 				m.wheel(tea.MouseMsg{X: 21, Y: 1, Action: tea.MouseActionPress, Button: b})
-				if on, _, _, _ := p.scr.scrollPos(); on {
+				if p.scr.scrollPos().on {
 					t.Fatalf("alternate screen scrolled, done %v", done)
 				}
 			}

@@ -207,7 +207,7 @@ func TestScreenResizeAltAndReports(t *testing.T) {
 	s.resize(10, 3)
 	in.take(t, ansi.InBandResize(3, 10, 0, 0))
 	_, _ = s.Write([]byte("\x1b[?1049l"))
-	if _, _, n, _ := s.scrollPos(); n != 0 {
+	if n := s.scrollPos().total; n != 0 {
 		t.Fatalf("alternate screen added %d lines", n)
 	}
 }
@@ -234,15 +234,15 @@ func TestScreenHistory(t *testing.T) {
 	row := func(y int) string { return strings.TrimSpace(ansi.Strip(s.lines(false)[y])) }
 
 	s.setScroll(true)
-	if on, off, n, page := s.scrollPos(); !on || off != 0 || n != 191 || page != 9 || row(9) != "200" {
-		t.Fatalf("enter: %v %d %d %d %q", on, off, n, page, row(9))
+	if pos := s.scrollPos(); !pos.on || pos.offset != 0 || pos.total != 191 || pos.page != 9 || row(9) != "200" {
+		t.Fatalf("enter: %v %d %d %d %q", pos.on, pos.offset, pos.total, pos.page, row(9))
 	}
 	s.scrollBy(9)
 	if row(0) != "182" || row(9) != "191" {
 		t.Fatalf("page up: %q", s.lines(false))
 	}
 	_, _ = s.Write([]byte("\r\n" + numbered(201, 202))) // new output does not move the view
-	if _, off, _, _ := s.scrollPos(); row(0) != "182" || row(9) != "191" || off != 11 {
+	if off := s.scrollPos().offset; row(0) != "182" || row(9) != "191" || off != 11 {
 		t.Fatalf("frozen: %d %q", off, s.lines(false))
 	}
 	s.scrollBy(1 << 30)
@@ -258,8 +258,8 @@ func TestScreenHistory(t *testing.T) {
 	s.setScroll(true)
 	s.scrollBy(1 << 30)
 	oldest := strconv.Itoa(6000 - 10 - histMax + 1)
-	if _, off, n, _ := s.scrollPos(); n != histMax || off != histMax || row(0) != oldest {
-		t.Fatalf("bounded: %d %d %q", off, n, row(0))
+	if pos := s.scrollPos(); pos.total != histMax || pos.offset != histMax || row(0) != oldest {
+		t.Fatalf("bounded: %d %d %q", pos.offset, pos.total, row(0))
 	}
 	s.resize(2, 1) // narrower and lower than the history lines
 	if got := s.lines(false); len(got) != 1 || ansi.Strip(got[0]) != oldest[:2] {
@@ -272,7 +272,7 @@ func TestScreenAltScreenKeepsNoHistory(t *testing.T) {
 	defer s.close()
 	s.connect(&syncBuf{})
 	_, _ = s.Write([]byte("\x1b[?1049h" + numbered(1, 50) + "\x1b[2J\x1b[?1049l"))
-	if _, _, n, _ := s.scrollPos(); n != 0 {
+	if n := s.scrollPos().total; n != 0 {
 		t.Fatalf("alternate screen added %d lines", n)
 	}
 }

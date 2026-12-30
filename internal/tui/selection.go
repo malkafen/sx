@@ -76,7 +76,7 @@ func (m *model) dragStep(tick bool) tea.Cmd {
 	if _, sh := m.sessionSize(); c.y+c.h >= sh {
 		below = c.h - 1 // nothing is below the pane: its last row scrolls down
 	}
-	on, _, _, _ := p.scr.scrollPos()
+	on := p.scr.scrollPos().on
 	switch {
 	case row < 0:
 		p.scrollLine(true)

@@ -215,7 +215,7 @@ func (m *model) sessionKey(t *tab, k tea.KeyMsg) tea.Cmd {
 	if p == nil {
 		return nil
 	}
-	if on, _, _, _ := p.scr.scrollPos(); on && (!p.passthrough || p.done) {
+	if p.scr.scrollPos().on && (!p.passthrough || p.done) {
 		var send bool
 		k, send = p.scrollInput(k)
 		if !send {
