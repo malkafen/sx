@@ -300,15 +300,24 @@ func (sh *Share) LastRead() time.Time {
 	return sh.read
 }
 
-func (sh *Share) state() (string, []Pane, bool, uint64) {
+type shareState struct {
+	what     string
+	panes    []Pane
+	paused   bool
+	pauseGen uint64
+}
+
+func (sh *Share) state() shareState {
 	sh.mu.Lock()
 	defer sh.mu.Unlock()
-	return sh.what, sh.panes, sh.paused, sh.pauseGen
+	return shareState{
+		what: sh.what, panes: sh.panes,
+		paused: sh.paused, pauseGen: sh.pauseGen,
+	}
 }
 
 func (sh *Share) pane(id int) (Pane, bool) {
-	_, ps, _, _ := sh.state()
-	for _, p := range ps {
+	for _, p := range sh.state().panes {
 		if p.ID == id {
 			return p, true
 		}
