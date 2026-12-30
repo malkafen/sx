@@ -1,6 +1,7 @@
 package config
 
 import (
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -148,10 +149,11 @@ func TestAddressParts(t *testing.T) {
 		{"user@[::1]:65536", "", "", 0, `invalid port in "[::1]:65536"`},
 	} {
 		t.Run(tc.in, func(t *testing.T) {
-			user, host, port, err := ParseAddress(tc.in)
+			got, err := ParseAddress(tc.in)
 			checkError(t, err, tc.want)
-			if user != tc.user || host != tc.host || port != tc.port {
-				t.Errorf("got (%q, %q, %d), want (%q, %q, %d)", user, host, port, tc.user, tc.host, tc.port)
+			want := Host{User: tc.user, Host: tc.host, Port: tc.port}
+			if !reflect.DeepEqual(got, want) {
+				t.Errorf("got %+v, want %+v", got, want)
 			}
 		})
 	}

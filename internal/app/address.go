@@ -32,13 +32,13 @@ type adhoc struct {
 // tenant host, or a saved host at the same address as a foreign one, is
 // rewritten to its alias in the returned options.
 func parseAdhoc(f *config.HostsFile, t, target string, opts []string) (*adhoc, []string, error) {
-	user, host, port, err := config.ParseAddress(target)
+	addr, err := config.ParseAddress(target)
 	if err != nil {
 		return nil, nil, err
 	}
-	a := &adhoc{user: user, host: host, dest: host}
-	if user != "" {
-		a.dest = user + "@" + host
+	a := &adhoc{user: addr.User, host: addr.Host, dest: addr.Host}
+	if addr.User != "" {
+		a.dest = addr.User + "@" + addr.Host
 	}
 	out, err := a.parseOptions(f, t, opts)
 	if err != nil {
@@ -46,9 +46,9 @@ func parseAdhoc(f *config.HostsFile, t, target string, opts []string) (*adhoc, [
 	}
 	// ssh does not split host:port, so the address port goes to -p; an
 	// explicit -p wins, as -l wins over user@.
-	if port != 0 && a.port == 0 {
-		a.port = port
-		out = append([]string{"-p", strconv.Itoa(port)}, out...)
+	if addr.Port != 0 && a.port == 0 {
+		a.port = addr.Port
+		out = append([]string{"-p", strconv.Itoa(addr.Port)}, out...)
 	}
 	probe := config.Host{Name: "probe", Host: a.host, User: a.user, Port: a.port}
 	if err := probe.Validate(); err != nil {
@@ -144,23 +144,23 @@ func (a *adhoc) parseJump(f *config.HostsFile, t, val string) (string, error) {
 // jump is set instead when a host of the tenant t is the whole list.
 func (a *adhoc) parseHop(f *config.HostsFile, t string, hops []string, i int) (jump string, err error) {
 	raw := hops[i]
-	user, host, port, err := config.ParseAddress(raw)
+	addr, err := config.ParseAddress(raw)
 	if err != nil {
 		return "", fmt.Errorf("invalid jump %q", raw)
 	}
-	hosts, tenant, base := a.jumpHost(f, t, raw, config.Host{Host: host, User: user, Port: port})
+	hosts, tenant, base := a.jumpHost(f, t, raw, addr)
 	if base.Name == "" {
-		a.literal = append(a.literal, host)
+		a.literal = append(a.literal, addr.Host)
 		a.jumps = append(a.jumps, &base)
-		if port == 0 && strings.Contains(host, ":") {
+		if addr.Port == 0 && strings.Contains(addr.Host, ":") {
 			hops[i] = Addr(&base)
 		}
 		return "", nil
 	}
-	h := config.Preset{User: user, Port: port}.Apply(base)
+	h := config.Preset{User: addr.User, Port: addr.Port}.Apply(base)
 	if !base.HasAddress(h.User, h.Host, h.Port) {
 		h.Auth = "key"
-		a.jumpLogin(tenant, user, base)
+		a.jumpLogin(tenant, addr.User, base)
 	} else {
 		hops[i] = config.Alias(tenant, h.Name)
 		if len(hops) == 1 && tenant == t {
@@ -298,10 +298,10 @@ func (a *adhoc) applyPort(val string) error {
 
 // parseJumpAddr parses raw as a single [user@]host[:port] jump address,
 // rejecting a multi-hop "a,b" list and anything config.ParseAddress rejects.
-func parseJumpAddr(raw string) (user, host string, port int, ok bool) {
+func parseJumpAddr(raw string) (config.Host, bool) {
 	if strings.Contains(raw, ",") {
-		return "", "", 0, false
+		return config.Host{}, false
 	}
-	user, host, port, err := config.ParseAddress(raw)
-	return user, host, port, err == nil
+	addr, err := config.ParseAddress(raw)
+	return addr, err == nil
 }

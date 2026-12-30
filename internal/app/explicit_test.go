@@ -205,12 +205,12 @@ func TestNumericAliasRoutes(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			_, hop, _, err := config.ParseAddress(got["proxyjump"])
+			hop, err := config.ParseAddress(got["proxyjump"])
 			if err != nil || len(route.Jumps) != 1 {
 				t.Fatalf("ssh jump %q, preview %+v", got["proxyjump"], route)
 			}
 			jump := route.Jumps[0]
-			if addr := hopAddress(t, s, hop); addr != fmt.Sprintf("%s:%d", jump.Host, jump.Port) {
+			if addr := hopAddress(t, s, hop.Host); addr != fmt.Sprintf("%s:%d", jump.Host, jump.Port) {
 				t.Errorf("%s -J %s: ssh jumps via %s, preview %+v", tc.target, tc.jump, addr, jump)
 			}
 		}

@@ -123,26 +123,28 @@ func (h *Host) validateOptions() error {
 	return nil
 }
 
-// ParseAddress parses [user@]host[:port]; IPv6 as [addr]:port.
-func ParseAddress(s string) (user, host string, port int, err error) {
-	user, s, err = splitUser(s)
+// ParseAddress parses [user@]host[:port], with IPv6 as [addr]:port.
+// Only User, Host and Port are set. An omitted port is zero.
+func ParseAddress(s string) (Host, error) {
+	user, s, err := splitUser(s)
 	if err != nil {
-		return "", "", 0, err
+		return Host{}, err
 	}
 	host, suffix, err := splitPortSuffix(s)
 	if err != nil {
-		return "", "", 0, err
+		return Host{}, err
 	}
+	var port int
 	if suffix != "" {
 		port, err = strconv.Atoi(suffix[1:])
 		if err != nil || port < 1 || port > 65535 {
-			return "", "", 0, fmt.Errorf("invalid port in %q", s)
+			return Host{}, fmt.Errorf("invalid port in %q", s)
 		}
 	}
 	if host == "" {
-		return "", "", 0, fmt.Errorf("empty host in %q", s)
+		return Host{}, fmt.Errorf("empty host in %q", s)
 	}
-	return user, host, port, nil
+	return Host{User: user, Host: host, Port: port}, nil
 }
 
 func splitUser(s string) (user, address string, err error) {
