@@ -87,9 +87,9 @@ func prepare(r Request, f *config.HostsFile, baseArgs func(...string) ([]string,
 	if r.Target == "" {
 		return nil, fmt.Errorf("nothing to connect to")
 	}
-	var err error
 	standalone := f == nil
 	if standalone {
+		var err error
 		f, err = config.LoadHosts(r.Tenant)
 		if err != nil {
 			return nil, err
@@ -98,21 +98,7 @@ func prepare(r Request, f *config.HostsFile, baseArgs func(...string) ([]string,
 	opts, command := runner.SplitSSHArgs(r.Args)
 	s := &Session{req: r, command: command, watch: runner.CanWatchAuth(opts)}
 
-	preset, ok := f.Presets[r.Preset]
-	if r.Preset != "" && !ok {
-		return nil, fmt.Errorf("unknown preset %q", r.Preset)
-	}
-	var extra config.Preset
-	var jump string
-	saved := f.Find(r.Target)
-	if saved != nil {
-		if standalone && strings.EqualFold(r.Target, saved.Host) {
-			s.matched = f
-		}
-		extra, jump, err = s.prepareSaved(f, saved, preset, opts)
-	} else {
-		extra, jump, err = s.prepareAddress(f, preset, opts)
-	}
+	extra, jump, err := s.prepareTarget(f, opts, standalone)
 	if err != nil {
 		return nil, err
 	}
@@ -125,6 +111,21 @@ func prepare(r Request, f *config.HostsFile, baseArgs func(...string) ([]string,
 	}
 	s.rules = policyRules(f, s)
 	return s, nil
+}
+
+func (s *Session) prepareTarget(f *config.HostsFile, opts []string, standalone bool) (config.Preset, string, error) {
+	preset, ok := f.Presets[s.req.Preset]
+	if s.req.Preset != "" && !ok {
+		return config.Preset{}, "", fmt.Errorf("unknown preset %q", s.req.Preset)
+	}
+	saved := f.Find(s.req.Target)
+	if saved == nil {
+		return s.prepareAddress(f, preset, opts)
+	}
+	if standalone && strings.EqualFold(s.req.Target, saved.Host) {
+		s.matched = f
+	}
+	return s.prepareSaved(f, saved, preset, opts)
 }
 
 func (s *Session) prepareSaved(f *config.HostsFile, saved *config.Host, preset config.Preset, opts []string) (config.Preset, string, error) {
