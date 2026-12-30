@@ -95,7 +95,23 @@ func (r Rule) validate() error {
 		return errors.New("the rule is empty")
 	}
 	eff := r.effective()
-	switch eff.Mode {
+	if err := r.validateMode(eff.Mode); err != nil {
+		return err
+	}
+	if err := r.validatePatterns(); err != nil {
+		return err
+	}
+	if err := eff.validateCopy(); err != nil {
+		return err
+	}
+	if r.MaxHosts < 0 {
+		return errors.New("max_hosts needs a number from 1")
+	}
+	return nil
+}
+
+func (r Rule) validateMode(mode string) error {
+	switch mode {
 	case ModeDeny:
 		if r.CP != "" || r.MaxHosts != 0 || len(r.Allow)+len(r.Deny)+len(r.CPPaths) > 0 {
 			return errors.New("mode deny goes without other keys")
@@ -111,6 +127,10 @@ func (r Rule) validate() error {
 	default:
 		return fmt.Errorf("invalid mode %q: use deny, readonly or allow", r.Mode)
 	}
+	return nil
+}
+
+func (r Rule) validatePatterns() error {
 	for _, p := range slices.Concat(r.Allow, r.Deny) {
 		words := splitWords(p)
 		if len(words) == 0 {
@@ -122,21 +142,22 @@ func (r Rule) validate() error {
 			}
 		}
 	}
-	switch eff.CP {
+	return nil
+}
+
+func (r Rule) validateCopy() error {
+	switch r.CP {
 	case CopyNone, CopyDownload, CopyUpload, CopyBoth:
 	default:
 		return fmt.Errorf("invalid cp %q: use none, download, upload or both", r.CP)
 	}
-	if len(r.CPPaths) > 0 && eff.CP == CopyNone {
+	if len(r.CPPaths) > 0 && r.CP == CopyNone {
 		return errors.New("cp_paths needs cp download, upload or both")
 	}
 	for _, p := range r.CPPaths {
 		if !path.IsAbs(p) || path.Clean(p) != p || unsafePath(p) {
 			return fmt.Errorf("invalid cp_paths entry %q: use a clean absolute path", p)
 		}
-	}
-	if r.MaxHosts < 0 {
-		return errors.New("max_hosts needs a number from 1")
 	}
 	return nil
 }
