@@ -201,7 +201,7 @@ func (s *screen) writeRun(p []byte, text bool, op shareOp, ground bool) {
 	}
 	if len(s.shared) > 0 {
 		op = s.shareOpAfterWrite(pos, op)
-		s.updateShared(top, pos.Y, alt, text, op, ground)
+		s.updateShared(sharePosition{top: top, y: pos.Y, alt: alt}, text, op, ground)
 	}
 	if prints {
 		s.recordWraps(first, alt)

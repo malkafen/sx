@@ -103,31 +103,55 @@ func (s *sharedScreen) hasPrivateRows(alt bool, top int) bool {
 	return false
 }
 
+type sharePosition struct {
+	top, y int
+	alt    bool
+}
+
 // updateShared is called after an operation with the previous scrollback end
 // and cursor. Unknown row movements can retain private text at any position.
-func (s *screen) updateShared(top, y int, alt, text bool, op shareOp, ground bool) {
+func (s *screen) updateShared(before sharePosition, text bool, op shareOp, ground bool) {
 	end := s.added + s.vt.ScrollbackLen()
+	ambiguous := op == shareMove || op == shareRepeat
 	for _, src := range s.shared {
 		private := src.paused || src.pending || op == shareRepeat && src.didPause
-		ambiguous := op == shareMove || op == shareRepeat
 		if src.pending && ground {
 			src.pending = false
 		}
-		if private || ambiguous && src.hasPrivateRows(alt, top) {
-			for line := top; line < end; line++ {
-				src.private[line] = true
-			}
+		if ambiguous {
+			src.maskMovedRows(before, end, private)
+		} else if private {
+			src.maskWrite(before, end, text)
 		}
-		if ambiguous && (private || src.hasPrivateRows(alt, top) || src.hasPrivateRows(s.vt.IsAltScreen(), end)) {
-			src.maskScreen()
-		} else if private && text {
-			for row := top + y; row <= end+s.vt.CursorPosition().Y; row++ {
-				if alt {
-					src.private[-1-(row-top)] = true
-				} else {
-					src.private[row] = true
-				}
-			}
+	}
+}
+
+func (s *sharedScreen) maskMovedRows(before sharePosition, end int, private bool) {
+	movingPrivate := private || s.hasPrivateRows(before.alt, before.top)
+	if movingPrivate {
+		s.maskHistory(before.top, end)
+	}
+	if movingPrivate || s.hasPrivateRows(s.vt.IsAltScreen(), end) {
+		s.maskScreen()
+	}
+}
+
+func (s *sharedScreen) maskHistory(top, end int) {
+	for line := top; line < end; line++ {
+		s.private[line] = true
+	}
+}
+
+func (s *sharedScreen) maskWrite(before sharePosition, end int, text bool) {
+	s.maskHistory(before.top, end)
+	if !text {
+		return
+	}
+	for row := before.top + before.y; row <= end+s.vt.CursorPosition().Y; row++ {
+		if before.alt {
+			s.private[-1-(row-before.top)] = true
+		} else {
+			s.private[row] = true
 		}
 	}
 }
