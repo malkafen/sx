@@ -25,8 +25,8 @@ func TestRunContextMergedPipe(t *testing.T) {
 	alias := os.NewFile(uintptr(fd), "alias")
 	defer alias.Close()
 
-	ctx, out, diag, stop := runContext(w, alias)
-	checkOutputBinding(t, out.(*pipeWriter), w)
+	ctx, streams, stop := runContext(w, alias)
+	checkOutputBinding(t, streams.stdout.(*pipeWriter), w)
 	if ctx.Err() != nil {
 		t.Error("run context canceled before stop")
 	}
@@ -34,10 +34,10 @@ func TestRunContextMergedPipe(t *testing.T) {
 	if ctx.Err() != context.Canceled {
 		t.Fatal("run context still active")
 	}
-	if out != diag {
+	if streams.stdout != streams.stderr {
 		t.Fatal("separate writers for duplicated pipe")
 	}
-	checkRunFiles(t, out.(*pipeWriter), w)
+	checkRunFiles(t, streams.stdout.(*pipeWriter), w)
 	if _, err := alias.Stat(); err != nil {
 		t.Fatalf("duplicate closed: %v", err)
 	}
@@ -70,8 +70,8 @@ func TestRunContextSeparateOutputs(t *testing.T) {
 
 func checkSeparateOutputs(t *testing.T, stdout, stderr *os.File) {
 	t.Helper()
-	_, out, diag, stop := runContext(stdout, stderr)
-	a, b := out.(*pipeWriter), diag.(*pipeWriter)
+	_, streams, stop := runContext(stdout, stderr)
+	a, b := streams.stdout.(*pipeWriter), streams.stderr.(*pipeWriter)
 	checkOutputBinding(t, a, stdout)
 	checkOutputBinding(t, b, stderr)
 	stop()
@@ -126,9 +126,9 @@ func TestRunContextTerminal(t *testing.T) {
 
 func checkTerminalBinding(t *testing.T, stdout, stderr *os.File) {
 	t.Helper()
-	_, out, diag, stop := runContext(stdout, stderr)
+	_, streams, stop := runContext(stdout, stderr)
 	stop()
-	a, b := out.(*pipeWriter), diag.(*pipeWriter)
+	a, b := streams.stdout.(*pipeWriter), streams.stderr.(*pipeWriter)
 	if a == b || a.file != stdout || b.file != stderr {
 		t.Fatal("terminal writers must keep their original destinations")
 	}
