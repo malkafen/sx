@@ -43,50 +43,56 @@ Vault master password without a terminal: SX_MASTER.
 // remoteRe matches host:path; a host has no slash.
 var remoteRe = regexp.MustCompile(`(?s)^([^/:]+):(.*)$`)
 
+type copyCommand struct {
+	preset              string
+	recursive, preserve bool
+	timeout             timeoutFlag
+}
+
+func copyUsageError(stderr io.Writer, msg string) int {
+	fmt.Fprintf(stderr, "sx cp: %s\n%s", msg, synopsis(cpUsage))
+	return exitUsage
+}
+
 func cpSub(args []string, stdout, stderr io.Writer) int {
 	ctx, stdout, stderr, stop := runContext(stdout, stderr)
 	defer stop()
 	fs := flag.NewFlagSet("sx cp", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
-	var preset string
-	registerPreset(fs, &preset)
+	var c copyCommand
 	var tenant string
-	var recursive, preserve bool
-	var timeout timeoutFlag
-	registerTimeout(fs, &timeout)
+	registerPreset(fs, &c.preset)
+	registerTimeout(fs, &c.timeout)
 	registerTenant(fs, &tenant)
-	fs.BoolVar(&recursive, "r", false, "")
-	fs.BoolVar(&preserve, "p", false, "")
-	usageErr := func(msg string) int {
-		fmt.Fprintf(stderr, "sx cp: %s\n%s", msg, synopsis(cpUsage))
-		return exitUsage
-	}
+	fs.BoolVar(&c.recursive, "r", false, "")
+	fs.BoolVar(&c.preserve, "p", false, "")
 	if err := fs.Parse(args); err != nil {
 		if err == flag.ErrHelp {
 			fmt.Fprint(stdout, cpUsage)
 			return 0
 		}
-		return usageErr(flagMsg(err))
+		return copyUsageError(stderr, flagMsg(err))
 	}
 	ops := fs.Args()
 	if len(ops) < 2 {
-		return usageErr("a source and a target are needed")
+		return copyUsageError(stderr, "a source and a target are needed")
 	}
 	opts := tenantOptions{createGlobal: true, syncMissing: true}
 	t, code := commandTenant(ctx, tenant, opts, runDiagnostics{Writer: stderr})
 	if code != 0 {
 		return code
 	}
-	fail := func(err error) int {
-		fmt.Fprintln(stderr, "sx:", err)
-		return failureCode(err)
-	}
+	return c.run(ctx, t, ops, stdout, stderr)
+}
+
+type copyRemote struct {
+	i    int
+	path string
+}
+
+func copyRemotes(ops []string) (string, []copyRemote, error) {
 	host := ""
-	type remote struct {
-		i    int
-		path string
-	}
-	var remotes []remote
+	var remotes []copyRemote
 	for i, op := range ops {
 		m := remoteRe.FindStringSubmatch(op)
 		if m == nil {
@@ -94,15 +100,27 @@ func cpSub(args []string, stdout, stderr io.Writer) int {
 		}
 		q := m[1]
 		if host != "" && q != host {
-			return fail(fmt.Errorf("one remote host per copy: %s and %s", host, q))
+			return "", nil, fmt.Errorf("one remote host per copy: %s and %s", host, q)
 		}
 		host = q
-		remotes = append(remotes, remote{i, m[2]})
+		remotes = append(remotes, copyRemote{i, m[2]})
+	}
+	return host, remotes, nil
+}
+
+func (c copyCommand) run(ctx context.Context, tenant string, ops []string, stdout, stderr io.Writer) int {
+	fail := func(err error) int {
+		fmt.Fprintln(stderr, "sx:", err)
+		return failureCode(err)
+	}
+	host, remotes, err := copyRemotes(ops)
+	if err != nil {
+		return fail(err)
 	}
 	if host == "" {
-		return usageErr("no remote path: write it as host:path")
+		return copyUsageError(stderr, "no remote path: write it as host:path")
 	}
-	s, err := app.PrepareCopy(ctx, t, preset, host)
+	s, err := app.PrepareCopy(ctx, tenant, c.preset, host)
 	if err == context.Canceled {
 		return fail(runner.ErrNotRun)
 	}
@@ -125,20 +143,24 @@ func cpSub(args []string, stdout, stderr io.Writer) int {
 			return fail(err)
 		}
 	}
+	scpArgs := c.scpArgs(s, ops, remotes)
+	h := hostContext(ctx, time.Duration(c.timeout), stdout, stderr)
+	defer h.stop()
+	stdout, stderr = h.streams(0)
+	code, err := s.Copy(h.ctx, scpArgs, pw, app.CopyOptions{Stdout: stdout, Stderr: stderr, Interactive: interactive})
+	return h.commandExit(ctx, s.Label(), time.Duration(c.timeout), code, err, stderr)
+}
+
+func (c copyCommand) scpArgs(s *app.CopySession, ops []string, remotes []copyRemote) []string {
 	var scpArgs []string
-	if recursive {
+	if c.recursive {
 		scpArgs = append(scpArgs, "-r")
 	}
-	if preserve {
+	if c.preserve {
 		scpArgs = append(scpArgs, "-p")
 	}
 	for _, r := range remotes {
 		ops[r.i] = s.RemotePath(r.path)
 	}
-	scpArgs = append(append(scpArgs, "--"), ops...)
-	h := hostContext(ctx, time.Duration(timeout), stdout, stderr)
-	defer h.stop()
-	stdout, stderr = h.streams(0)
-	code, err = s.Copy(h.ctx, scpArgs, pw, app.CopyOptions{Stdout: stdout, Stderr: stderr, Interactive: interactive})
-	return h.commandExit(ctx, s.Label(), time.Duration(timeout), code, err, stderr)
+	return append(append(scpArgs, "--"), ops...)
 }
