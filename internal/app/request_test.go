@@ -18,12 +18,12 @@ func TestSplitLineErrorState(t *testing.T) {
 		{"direct", "-nweb +prod -p 22 @vpn", "direct", "use one @preset"},
 	} {
 		r := Request{Preset: tc.preset}
-		name, groups, rest, err := r.SplitLine(strings.Fields(tc.line))
+		parts, err := r.SplitLine(strings.Fields(tc.line))
 		if err == nil || err.Error() != tc.wantErr || r.Preset != tc.wantPreset {
 			t.Errorf("%q: preset %q, error %v", tc.line, r.Preset, err)
 		}
-		if name != "" || groups != nil || rest != nil {
-			t.Errorf("%q: partial result %q, %q, %q", tc.line, name, groups, rest)
+		if parts.Name != "" || parts.Groups != nil || parts.Rest != nil {
+			t.Errorf("%q: partial result %q, %q, %q", tc.line, parts.Name, parts.Groups, parts.Rest)
 		}
 	}
 }
@@ -31,12 +31,12 @@ func TestSplitLineErrorState(t *testing.T) {
 func TestSplitLineLastName(t *testing.T) {
 	args := strings.Fields("-nfirst -J @gate @vpn +web -n second -- echo -n @direct +db")
 	var r Request
-	name, groups, rest, err := r.SplitLine(args)
-	if err != nil || r.Preset != "vpn" || name != "second" || !slices.Equal(groups, []string{"web"}) {
-		t.Fatalf("preset %q, name %q, groups %q, error %v", r.Preset, name, groups, err)
+	parts, err := r.SplitLine(args)
+	if err != nil || r.Preset != "vpn" || parts.Name != "second" || !slices.Equal(parts.Groups, []string{"web"}) {
+		t.Fatalf("preset %q, name %q, groups %q, error %v", r.Preset, parts.Name, parts.Groups, err)
 	}
-	if want := strings.Fields("-J @gate -- echo -n @direct +db"); !slices.Equal(rest, want) {
-		t.Fatalf("SSH arguments %q, want %q", rest, want)
+	if want := strings.Fields("-J @gate -- echo -n @direct +db"); !slices.Equal(parts.Rest, want) {
+		t.Fatalf("SSH arguments %q, want %q", parts.Rest, want)
 	}
 }
 

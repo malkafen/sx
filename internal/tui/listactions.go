@@ -26,12 +26,12 @@ func (m *model) openSelection(marks []string) tea.Cmd {
 		}
 	} else if r := m.target(); r != nil {
 		if !r.SavedOnly {
-			name, gs, rest, err := r.SplitLine(r.Args)
+			parts, err := r.SplitLine(r.Args)
 			if err != nil {
 				m.setErr(err)
 				return nil
 			}
-			r.Name, r.Groups, r.Args = name, gs, rest
+			r.Name, r.Groups, r.Args = parts.Name, parts.Groups, parts.Rest
 		}
 		reqs = []app.Request{*r}
 	} else {

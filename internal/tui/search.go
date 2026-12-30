@@ -48,7 +48,7 @@ func (m *model) searchCompletion() completion {
 		return completion{}
 	}
 	kind, names := "preset", m.presets
-	var used []string
+	var parts app.LineParts
 	if mark == "+" {
 		kind, names = "group", m.groups
 		if j := strings.LastIndexByte(word, ','); j >= 0 {
@@ -56,11 +56,11 @@ func (m *model) searchCompletion() completion {
 			prefix = word[j+1:]
 		}
 		var r app.Request
-		_, used, _, _ = r.SplitLine(fields[1:])
+		parts, _ = r.SplitLine(fields[1:])
 	}
 	c := completion{kind: kind}
 	for _, name := range names {
-		if strings.HasPrefix(name, prefix) && !slices.Contains(used, name) {
+		if strings.HasPrefix(name, prefix) && !slices.Contains(parts.Groups, name) {
 			if len(c.matches) == 0 {
 				c.suffix = name[len(prefix):]
 			}

@@ -1956,7 +1956,7 @@ func TestConnectionSettings(t *testing.T) {
 		t.Fatal(m.filter.Value())
 	}
 	r := m.target()
-	if _, _, _, err := r.SplitLine(r.Args); err != nil || r.Preset != "vpn" {
+	if _, err := r.SplitLine(r.Args); err != nil || r.Preset != "vpn" {
 		t.Fatalf("%+v %v", r, err)
 	}
 	f = newHostForm("new host", "lab", "", config.Host{Name: "web", Host: "192.0.2.1"})

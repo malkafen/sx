@@ -30,32 +30,42 @@ type Request struct {
 // LocalLabel names a local shell session.
 const LocalLabel = "local"
 
+// LineParts holds the optional host name, groups and remaining SSH arguments.
+type LineParts struct {
+	Name   string
+	Groups []string
+	Rest   []string
+}
+
 // SplitLine sets the requested @preset and separates -n and +groups from
-// the SSH arguments without changing the remote command.
-func (r *Request) SplitLine(args []string) (name string, groups, rest []string, err error) {
+// the SSH arguments without changing the remote command. On error it returns
+// zero LineParts and keeps any preset already set on r.
+func (r *Request) SplitLine(args []string) (LineParts, error) {
+	var parts LineParts
 	i := 0
 	for i < len(args) {
 		a := args[i]
 		if v, ok := strings.CutPrefix(a, "@"); ok {
 			if err := r.setPreset(v); err != nil {
-				return "", nil, nil, err
+				return LineParts{}, err
 			}
 			i++
 			continue
 		}
 		if v, ok := strings.CutPrefix(a, "-n"); ok {
-			name, i, err = parseName(v, args, i)
+			var err error
+			parts.Name, i, err = parseName(v, args, i)
 			if err != nil {
-				return "", nil, nil, err
+				return LineParts{}, err
 			}
 			continue
 		}
 		if len(a) > 1 && a[0] == '+' {
 			gs, err := config.ParseGroups(a[1:])
 			if err != nil {
-				return "", nil, nil, err
+				return LineParts{}, err
 			}
-			groups, _ = addGroups(groups, gs)
+			parts.Groups, _ = addGroups(parts.Groups, gs)
 			i++
 			continue
 		}
@@ -63,10 +73,11 @@ func (r *Request) SplitLine(args []string) (name string, groups, rest []string, 
 		if n == 0 {
 			break
 		}
-		rest = append(rest, args[i:i+n]...)
+		parts.Rest = append(parts.Rest, args[i:i+n]...)
 		i += n
 	}
-	return name, groups, append(rest, args[i:]...), nil
+	parts.Rest = append(parts.Rest, args[i:]...)
+	return parts, nil
 }
 
 func (r *Request) setPreset(v string) error {
@@ -118,7 +129,7 @@ func localRequest(tenant string) Request {
 // without connecting. Only a saved host can be used as a jump in the form.
 func DraftHost(tenant, target string, args []string) (config.Host, error) {
 	var r Request
-	name, groups, rest, err := r.SplitLine(args)
+	parts, err := r.SplitLine(args)
 	if err != nil {
 		return config.Host{}, err
 	}
@@ -126,7 +137,7 @@ func DraftHost(tenant, target string, args []string) (config.Host, error) {
 	if err != nil {
 		return config.Host{}, err
 	}
-	opts, _ := runner.SplitSSHArgs(rest)
+	opts, _ := runner.SplitSSHArgs(parts.Rest)
 	if err := validateFormOptions(opts); err != nil {
 		return config.Host{}, err
 	}
@@ -141,7 +152,7 @@ func DraftHost(tenant, target string, args []string) (config.Host, error) {
 	if err := config.ValidateStoredIdentity(h.Identity); err != nil {
 		return config.Host{}, err
 	}
-	h.Name, h.Groups, h.Preset = name, groups, r.Preset
+	h.Name, h.Groups, h.Preset = parts.Name, parts.Groups, r.Preset
 	return h, nil
 }
 
