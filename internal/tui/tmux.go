@@ -40,30 +40,34 @@ func tmuxVia(pfx config.Prefix) string {
 		if p, err := config.ParsePrefix(name); err != nil || p.Byte != pfx.Byte {
 			continue
 		}
-		send := "send-prefix"
-		if opt == "prefix2" {
-			send += " -2"
+		return tmuxSendKey(pfx, opt, name)
+	}
+	return ""
+}
+
+func tmuxSendKey(pfx config.Prefix, opt, name string) string {
+	send := "send-prefix"
+	if opt == "prefix2" {
+		send += " -2"
+	}
+	sends := func(key string) (bound, ok bool) {
+		out, err := tmux("list-keys", "-T", "prefix", key)
+		if err != nil {
+			return false, false
 		}
-		sends := func(key string) (bound, ok bool) {
-			out, err := tmux("list-keys", "-T", "prefix", key)
-			if err != nil {
-				return false, false
-			}
-			return true, strings.HasSuffix(out, " "+send)
-		}
-		switch bound, ok := sends("b"); {
-		case ok:
+		return true, strings.HasSuffix(out, " "+send)
+	}
+	switch bound, ok := sends("b"); {
+	case ok:
+		return "b"
+	case !bound:
+		args := append([]string{"bind-key", "-T", "prefix", "b"}, strings.Fields(send)...)
+		if _, err := tmux(args...); err == nil {
 			return "b"
-		case !bound:
-			args := append([]string{"bind-key", "-T", "prefix", "b"}, strings.Fields(send)...)
-			if _, err := tmux(args...); err == nil {
-				return "b"
-			}
 		}
-		if _, ok := sends(name); ok {
-			return pfx.Key
-		}
-		return ""
+	}
+	if _, ok := sends(name); ok {
+		return pfx.Key
 	}
 	return ""
 }
