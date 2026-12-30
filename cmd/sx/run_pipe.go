@@ -47,24 +47,30 @@ func (w *pipeWriter) Write(p []byte) (int, error) {
 }
 
 func (w *pipeWriter) writeLocked(p []byte) (int, error) {
-	if w.tty && w.wait.Err() != nil && w.terminalRemaining() <= 0 {
+	if !w.acquireGate() {
 		return 0, runner.ErrOutputInterrupted
-	}
-	select {
-	case w.gate <- struct{}{}:
-	default:
-		select {
-		case w.gate <- struct{}{}:
-		case <-w.wait.Done():
-			if !w.tty || !w.waitTerminalGate() {
-				return 0, runner.ErrOutputInterrupted
-			}
-		}
 	}
 	if w.tty || w.guarded {
 		return w.writeGuarded(p)
 	}
 	return w.writeFile(p, false)
+}
+
+func (w *pipeWriter) acquireGate() bool {
+	if w.tty && w.wait.Err() != nil && w.terminalRemaining() <= 0 {
+		return false
+	}
+	select {
+	case w.gate <- struct{}{}:
+		return true
+	default:
+	}
+	select {
+	case w.gate <- struct{}{}:
+		return true
+	case <-w.wait.Done():
+		return w.tty && w.waitTerminalGate()
+	}
 }
 
 func (w *pipeWriter) writeFile(p []byte, stopOnCancel bool) (int, error) {
@@ -96,6 +102,34 @@ func (w *pipeWriter) pollWait() (time.Duration, bool) {
 	return min(150*time.Millisecond, w.terminalRemaining()), true
 }
 
+func (w *pipeWriter) waitWritable(fds []unix.PollFd, stopOnCancel bool) (readyOnly bool, err error) {
+	for {
+		wait, final := w.pollWait()
+		if wait < 0 {
+			return false, runner.ErrOutputInterrupted
+		}
+		ready, err := unix.Poll(fds, int(wait.Milliseconds()))
+		if err == unix.EINTR {
+			continue
+		}
+		if err != nil {
+			return false, err
+		}
+		if ready == 0 {
+			if final {
+				return false, runner.ErrOutputInterrupted
+			}
+			continue
+		}
+		// A reader can resume for the next host after the waiting caller
+		// has already reported this host's timeout.
+		if stopOnCancel && w.wait.Err() != nil {
+			return false, runner.ErrOutputInterrupted
+		}
+		return wait == 0, nil
+	}
+}
+
 func (w *pipeWriter) write(fd int, p []byte, stopOnCancel bool) (int, error) {
 	// PIPE_BUF keeps pipe writes atomic. On blocking descriptors a larger
 	// write could also stall after POLLOUT even without competing writers.
@@ -106,27 +140,9 @@ func (w *pipeWriter) write(fd int, p []byte, stopOnCancel bool) (int, error) {
 	fds := []unix.PollFd{{Fd: int32(fd), Events: unix.POLLOUT}}
 	n := 0
 	for n < len(p) {
-		wait, final := w.pollWait()
-		if wait < 0 {
-			return n, runner.ErrOutputInterrupted
-		}
-		ready, err := unix.Poll(fds, int(wait.Milliseconds()))
-		if err == unix.EINTR {
-			continue
-		}
+		readyOnly, err := w.waitWritable(fds, stopOnCancel)
 		if err != nil {
 			return n, err
-		}
-		if ready == 0 {
-			if final {
-				return n, runner.ErrOutputInterrupted
-			}
-			continue
-		}
-		// A reader can resume for the next host after the waiting caller
-		// has already reported this host's timeout.
-		if stopOnCancel && w.wait.Err() != nil {
-			return n, runner.ErrOutputInterrupted
 		}
 		var k int
 		if w.socket {
@@ -135,7 +151,7 @@ func (w *pipeWriter) write(fd int, p []byte, stopOnCancel bool) (int, error) {
 			k, err = unix.Write(fd, p[n:min(n+pipeBuf, len(p))])
 		}
 		if err == unix.EINTR || err == unix.EAGAIN {
-			if wait == 0 {
+			if readyOnly {
 				return n, runner.ErrOutputInterrupted
 			}
 			continue
