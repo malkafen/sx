@@ -37,42 +37,42 @@ func (s *Server) handle(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	sh.touch()
-	what, ps, paused, pauseGen := sh.state()
-	if paused {
+	state := sh.state()
+	if state.paused {
 		http.Error(w, "sx: the user paused sharing; try again later", http.StatusLocked)
 		return
 	}
 	op := r.PathValue("op")
 	if op == "" {
-		s.help(w, r, what, ps)
+		s.help(w, r, state.what, state.panes)
 		return
 	}
 	if op == "panes" {
 		out := []map[string]any{}
-		for _, p := range ps {
+		for _, p := range state.panes {
 			t := p.Src.Text(math.MaxInt)
 			out = append(out, map[string]any{"pane": p.ID, "host": p.Host, "tab": p.Tab, "state": p.State,
 				"cols": t.Cols, "rows": t.Rows, "seq": t.Seq})
 		}
-		writeJSON(w, map[string]any{"shared": what, "panes": out})
+		writeJSON(w, map[string]any{"shared": state.what, "panes": out})
 		return
 	}
 	if op != "screen" && op != "lines" && op != "wait" {
 		http.Error(w, "sx: unknown path; the share's URL lists the paths", http.StatusNotFound)
 		return
 	}
-	p, err := pick(ps, r.URL.Query().Get("pane"))
+	p, err := pick(state.panes, r.URL.Query().Get("pane"))
 	if err != nil {
 		http.Error(w, "sx: "+err.Error(), http.StatusBadRequest)
 		return
 	}
 	switch op {
 	case "screen":
-		sh.screen(w, r, p, pauseGen)
+		sh.screen(w, r, p, state.pauseGen)
 	case "lines":
-		sh.lines(w, r, p, pauseGen)
+		sh.lines(w, r, p, state.pauseGen)
 	case "wait":
-		sh.wait(w, r, p, pauseGen)
+		sh.wait(w, r, p, state.pauseGen)
 	}
 }
 
@@ -244,7 +244,7 @@ func (sh *Share) wait(w http.ResponseWriter, r *http.Request, p Pane, gen uint64
 		break
 	}
 	cur, _ = p.Src.Wait()
-	_, ps, _, _ := sh.state()
+	ps := sh.state().panes
 	if !sh.unchanged(w, r, gen) {
 		return
 	}
