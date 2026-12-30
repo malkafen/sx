@@ -7,7 +7,6 @@ import (
 	"io"
 	"strings"
 	"testing"
-	"unicode/utf8"
 )
 
 func TestJSONOutputChunks(t *testing.T) {
@@ -97,18 +96,13 @@ func TestJSONStringMatchesJSONEncoder(t *testing.T) {
 		if err := writeJSONString(&got, &chunks, ""); err != nil {
 			t.Fatal(err)
 		}
-		want, err := json.Marshal(input)
+		// The stream writes a literal U+FFFD per malformed byte. Marshal
+		// escapes invalid bytes as \ufffd when given the raw input.
+		want, err := json.Marshal(string([]rune(input)))
 		if err != nil {
 			t.Fatal(err)
 		}
-		var actual, expected string
-		if err := json.Unmarshal(got.Bytes(), &actual); err != nil {
-			t.Fatal(err)
-		}
-		if err := json.Unmarshal(want, &expected); err != nil {
-			t.Fatal(err)
-		}
-		if actual != expected || (utf8.ValidString(input) && !bytes.Equal(got.Bytes(), want)) {
+		if !bytes.Equal(got.Bytes(), want) {
 			t.Fatal("JSON string differs from encoding/json")
 		}
 	}
