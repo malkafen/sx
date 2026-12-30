@@ -133,68 +133,9 @@ func writeJSONString(w io.Writer, c *outputChunks, fallback string) error {
 	if _, err := io.WriteString(w, `"`); err != nil {
 		return err
 	}
-	buf := make([]byte, 0, outputChunkSize)
-	flush := func() error {
-		if len(buf) == 0 {
-			return nil
-		}
-		n, err := w.Write(buf)
-		if err == nil && n != len(buf) {
-			err = io.ErrShortWrite
-		}
-		buf = buf[:0]
-		return err
-	}
-	writePart := func(p []byte) error {
-		const hex = "0123456789abcdef"
-		for i := 0; i < len(p); {
-			if cap(buf)-len(buf) < 6 {
-				if err := flush(); err != nil {
-					return err
-				}
-			}
-			c := p[i]
-			if c < utf8.RuneSelf {
-				switch c {
-				case '\\', '"':
-					buf = append(buf, '\\', c)
-				case '\n':
-					buf = append(buf, '\\', 'n')
-				case '\r':
-					buf = append(buf, '\\', 'r')
-				case '\t':
-					buf = append(buf, '\\', 't')
-				case '\b':
-					buf = append(buf, '\\', 'b')
-				case '\f':
-					buf = append(buf, '\\', 'f')
-				default:
-					if c < 0x20 || c == '<' || c == '>' || c == '&' {
-						buf = append(buf, '\\', 'u', '0', '0', hex[c>>4], hex[c&15])
-					} else {
-						buf = append(buf, c)
-					}
-				}
-				i++
-				continue
-			}
-			r, n := utf8.DecodeRune(p[i:])
-			switch {
-			case r == utf8.RuneError && n == 1:
-				buf = append(buf, 0xef, 0xbf, 0xbd)
-			case r == '\u2028':
-				buf = append(buf, `\u2028`...)
-			case r == '\u2029':
-				buf = append(buf, `\u2029`...)
-			default:
-				buf = append(buf, p[i:i+n]...)
-			}
-			i += n
-		}
-		return nil
-	}
+	out := jsonStringWriter{dst: w, buf: make([]byte, 0, outputChunkSize)}
 	if c == nil {
-		if err := writePart([]byte(fallback)); err != nil {
+		if err := out.writePart([]byte(fallback)); err != nil {
 			return err
 		}
 	} else {
@@ -208,18 +149,81 @@ func writeJSONString(w io.Writer, c *outputChunks, fallback string) error {
 				held = nil
 			}
 			end := len(p) - partial(p)
-			if err := writePart(p[:end]); err != nil {
+			if err := out.writePart(p[:end]); err != nil {
 				return err
 			}
 			held = append(held, p[end:]...)
 		}
-		if err := writePart(held); err != nil {
+		if err := out.writePart(held); err != nil {
 			return err
 		}
 	}
-	if err := flush(); err != nil {
+	if err := writeJSONBuffer(w, out.buf); err != nil {
 		return err
 	}
 	_, err := io.WriteString(w, `"`)
 	return err
+}
+
+type jsonStringWriter struct {
+	dst io.Writer
+	buf []byte
+}
+
+func writeJSONBuffer(w io.Writer, buf []byte) error {
+	if len(buf) == 0 {
+		return nil
+	}
+	n, err := w.Write(buf)
+	if err == nil && n != len(buf) {
+		err = io.ErrShortWrite
+	}
+	return err
+}
+
+func (s *jsonStringWriter) writePart(p []byte) error {
+	buf := s.buf
+	for i := 0; i < len(p); {
+		if cap(buf)-len(buf) < 6 {
+			if err := writeJSONBuffer(s.dst, buf); err != nil {
+				return err
+			}
+			buf = buf[:0]
+		}
+		c := p[i]
+		if c < utf8.RuneSelf {
+			buf = appendJSONASCII(buf, c)
+			i++
+			continue
+		}
+		r, n := utf8.DecodeRune(p[i:])
+		switch {
+		case r == utf8.RuneError && n == 1:
+			buf = append(buf, 0xef, 0xbf, 0xbd)
+		case r == '\u2028':
+			buf = append(buf, `\u2028`...)
+		case r == '\u2029':
+			buf = append(buf, `\u2029`...)
+		default:
+			buf = append(buf, p[i:i+n]...)
+		}
+		i += n
+	}
+	s.buf = buf
+	return nil
+}
+
+var jsonShortEscape = [utf8.RuneSelf]byte{
+	'\\': '\\', '"': '"', '\n': 'n', '\r': 'r', '\t': 't', '\b': 'b', '\f': 'f',
+}
+
+func appendJSONASCII(buf []byte, c byte) []byte {
+	const hex = "0123456789abcdef"
+	if escape := jsonShortEscape[c]; escape != 0 {
+		return append(buf, '\\', escape)
+	}
+	if c < 0x20 || c == '<' || c == '>' || c == '&' {
+		return append(buf, '\\', 'u', '0', '0', hex[c>>4], hex[c&15])
+	}
+	return append(buf, c)
 }
