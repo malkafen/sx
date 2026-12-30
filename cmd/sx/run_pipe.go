@@ -280,9 +280,9 @@ func (h *hostOutput) result(code int, err error) (int, error) {
 	return code, err
 }
 
-// runContext is runner.SignalContext, also canceled by a write to out or errOut
+// runContext is runner.SignalContext, also canceled by a write to stdout or stderr
 // whose reader is gone.
-func runContext(stdout, stderr io.Writer) (ctx context.Context, out, errOut io.Writer, stop func()) {
+func runContext(stdout, stderr io.Writer) (context.Context, runStreams, func()) {
 	ctx, stopSignals := runner.SignalContext()
 	ctx, cancel := context.WithCancelCause(ctx)
 	// Without Notify the Go runtime kills sx on EPIPE from stdout or stderr. The
@@ -306,25 +306,8 @@ func runContext(stdout, stderr io.Writer) (ctx context.Context, out, errOut io.W
 			wait: wait, stopWaiting: stopWait, cancel: cancel,
 		}
 	}
-	out, errOut = stdout, stderr
-	so, se := pipeInfo(stdout), pipeInfo(stderr)
-	if so != nil {
-		out = wrap(stdout, so)
-	}
-	if se != nil {
-		// One writer makes exec use one pipe, which keeps the order for 2>&1.
-		if so != nil && se.Mode()&os.ModeCharDevice == 0 && os.SameFile(so, se) {
-			errOut = out
-		} else {
-			e := wrap(stderr, se)
-			// /dev/tty and the underlying terminal can have different inodes.
-			if p, ok := out.(*pipeWriter); ok && p.tty && e.tty {
-				e.gate = p.gate
-			}
-			errOut = e
-		}
-	}
-	return ctx, out, errOut, func() {
+	streams := bindOutputs(stdout, stderr, wrap)
+	return ctx, streams, func() {
 		stopWait()
 		for _, f := range opened {
 			f.Close()
@@ -333,6 +316,29 @@ func runContext(stdout, stderr io.Writer) (ctx context.Context, out, errOut io.W
 		cancel(nil)
 		stopSignals()
 	}
+}
+
+func bindOutputs(stdout, stderr io.Writer, wrap func(io.Writer, os.FileInfo) *pipeWriter) runStreams {
+	streams := runStreams{stdout: stdout, stderr: stderr}
+	so, se := pipeInfo(stdout), pipeInfo(stderr)
+	if so != nil {
+		streams.stdout = wrap(stdout, so)
+	}
+	if se == nil {
+		return streams
+	}
+	// One writer makes exec use one pipe, which keeps the order for 2>&1.
+	if so != nil && se.Mode()&os.ModeCharDevice == 0 && os.SameFile(so, se) {
+		streams.stderr = streams.stdout
+		return streams
+	}
+	e := wrap(stderr, se)
+	// /dev/tty and the underlying terminal can have different inodes.
+	if p, ok := streams.stdout.(*pipeWriter); ok && p.tty && e.tty {
+		e.gate = p.gate
+	}
+	streams.stderr = e
+	return streams
 }
 
 // pipeInfo returns nil unless w is a pipe, socket or terminal.

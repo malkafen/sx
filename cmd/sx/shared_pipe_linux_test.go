@@ -26,7 +26,7 @@ func sharedPipeWriteAfterPoll(t *testing.T, nonblocking bool) {
 	if err := unix.SetNonblock(fd, nonblocking); err != nil {
 		t.Fatal(err)
 	}
-	_, out, _, stop := runContext(w, io.Discard)
+	_, streams, stop := runContext(w, io.Discard)
 	defer stop()
 	if flags, err := unix.FcntlInt(uintptr(fd), unix.F_GETFL, 0); err != nil || (flags&unix.O_NONBLOCK != 0) != nonblocking {
 		t.Fatalf("caller's initial flags %#x, %v", flags, err)
@@ -37,7 +37,7 @@ func sharedPipeWriteAfterPoll(t *testing.T, nonblocking bool) {
 	}
 	// A competing writer restores blocking mode on the shared descriptor.
 	fillPipe(t, w)
-	writer := out.(*pipeWriter)
+	writer := streams.stdout.(*pipeWriter)
 	if writer.guarded {
 		check, err := os.OpenFile(fmt.Sprintf("/proc/self/fd/%d", fd), os.O_WRONLY|unix.O_NONBLOCK, 0)
 		if err == nil {
@@ -87,11 +87,11 @@ func TestPipeCallerFlags(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		_, out, diag, stop := runContext(w, w)
-		if out != diag {
+		_, streams, stop := runContext(w, w)
+		if streams.stdout != streams.stderr {
 			t.Error("merged pipe has separate writers")
 		}
-		_, err = out.Write([]byte("x"))
+		_, err = streams.stdout.Write([]byte("x"))
 		stop()
 		if err != nil {
 			t.Fatal(err)

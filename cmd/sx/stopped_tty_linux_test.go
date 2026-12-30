@@ -27,9 +27,9 @@ func TestStoppedTerminalDiagnostic(t *testing.T) {
 	}
 	defer unix.IoctlSetInt(int(tty.Fd()), unix.TCXONC, unix.TCOON)
 
-	ctx, out, stderr, stop := runContext(io.Discard, tty)
+	ctx, streams, stop := runContext(io.Discard, tty)
 	defer stop()
-	h := hostContext(ctx, time.Millisecond, out, stderr)
+	h := hostContext(ctx, time.Millisecond, streams.stdout, streams.stderr)
 	defer h.stop()
 	_, errOut := h.streams(0)
 	if errOut != tty {
@@ -63,12 +63,12 @@ func TestStoppedTerminalScriptDiagnostic(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer unix.IoctlSetInt(int(tty.Fd()), unix.TCXONC, unix.TCOON)
-	ctx, out, stderr, stop := runContext(tty, tty)
+	ctx, streams, stop := runContext(tty, tty)
 	defer stop()
-	if out.(*pipeWriter).gate != stderr.(*pipeWriter).gate {
+	if streams.stdout.(*pipeWriter).gate != streams.stderr.(*pipeWriter).gate {
 		t.Error("separate gates for the same tty")
 	}
-	h := hostContext(ctx, time.Millisecond, out, stderr)
+	h := hostContext(ctx, time.Millisecond, streams.stdout, streams.stderr)
 	defer h.stop()
 	_, errOut := h.streams(0)
 	<-h.ctx.Done()
@@ -94,9 +94,9 @@ func TestTerminalBlockedDuringWrite(t *testing.T) {
 	}
 	defer master.Close()
 	defer tty.Close()
-	ctx, out, stderr, stop := runContext(tty, io.Discard)
+	ctx, streams, stop := runContext(tty, io.Discard)
 	defer stop()
-	h := hostContext(ctx, time.Millisecond, out, stderr)
+	h := hostContext(ctx, time.Millisecond, streams.stdout, streams.stderr)
 	defer h.stop()
 	done := make(chan error, 1)
 	go func() {
@@ -128,9 +128,9 @@ func TestTerminalAliasGate(t *testing.T) {
 			t.Fatal(err)
 		}
 		defer alias.Close()
-		_, out, errOut, stop := runContext(os.Stdin, alias)
+		_, streams, stop := runContext(os.Stdin, alias)
 		defer stop()
-		if out.(*pipeWriter).gate != errOut.(*pipeWriter).gate {
+		if streams.stdout.(*pipeWriter).gate != streams.stderr.(*pipeWriter).gate {
 			t.Fatal("separate gates for the same tty via /dev/tty")
 		}
 		return

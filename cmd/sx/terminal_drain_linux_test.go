@@ -36,14 +36,14 @@ func TestTerminalDrainAfterSignal(t *testing.T) {
 			}
 			defer master.Close()
 			defer tty.Close()
-			_, out, stderr, stop := runContext(tty, tty)
+			_, streams, stop := runContext(tty, tty)
 			defer stop()
 			// Killing an unresponsive ssh can use up the entire signal grace.
-			out.(*pipeWriter).stopWaiting()
+			streams.stdout.(*pipeWriter).stopWaiting()
 			text := strings.Repeat("x", tc.size)
 			done := make(chan error, 1)
 			go func() {
-				done <- writeJSONResults(out, []runResult{{Host: "web1", Stdout: text}})
+				done <- writeJSONResults(streams.stdout, []runResult{{Host: "web1", Stdout: text}})
 			}()
 			var got bytes.Buffer
 			read := make(chan struct{})
@@ -69,7 +69,7 @@ func TestTerminalDrainAfterSignal(t *testing.T) {
 			}
 			if err != nil {
 				opts := runOptions{asJSON: true}
-				opts.runExit(stderr, nil, true, err)
+				opts.runExit(streams.stderr, nil, true, err)
 			}
 			tty.Close()
 			<-read
@@ -149,13 +149,13 @@ func TestTerminalDiagnosticWaitsForGate(t *testing.T) {
 	}
 	defer master.Close()
 	defer tty.Close()
-	ctx, out, stderr, stop := runContext(tty, tty)
+	ctx, streams, stop := runContext(tty, tty)
 	defer stop()
-	h := hostContext(ctx, time.Millisecond, out, stderr)
+	h := hostContext(ctx, time.Millisecond, streams.stdout, streams.stderr)
 	defer h.stop()
 	<-h.ctx.Done()
 	h.stderr.(*pipeWriter).stopWaiting()
-	gate := out.(*pipeWriter).gate
+	gate := streams.stdout.(*pipeWriter).gate
 	gate <- struct{}{}
 	time.AfterFunc(10*time.Millisecond, func() { <-gate })
 	const msg = "web1 | sx: timed out after 1s"
@@ -175,15 +175,15 @@ func TestTerminalGateWaitIsBounded(t *testing.T) {
 	}
 	defer master.Close()
 	defer tty.Close()
-	_, out, stderr, stop := runContext(tty, tty)
+	_, streams, stop := runContext(tty, tty)
 	defer stop()
-	w := out.(*pipeWriter)
+	w := streams.stdout.(*pipeWriter)
 	w.gate <- struct{}{}
 	defer func() { <-w.gate }()
 	w.stopWaiting()
 	start := time.Now()
 	for range 30 {
-		for _, dst := range []io.Writer{stderr, terminalReport(stderr)} {
+		for _, dst := range []io.Writer{streams.stderr, terminalReport(streams.stderr)} {
 			if _, err := io.WriteString(dst, "x"); err != runner.ErrOutputInterrupted {
 				t.Fatal(err)
 			}

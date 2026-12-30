@@ -55,8 +55,9 @@ func copyUsageError(stderr io.Writer, msg string) int {
 }
 
 func cpSub(args []string, stdout, stderr io.Writer) int {
-	ctx, stdout, stderr, stop := runContext(stdout, stderr)
+	ctx, streams, stop := runContext(stdout, stderr)
 	defer stop()
+	stdout, stderr = streams.stdout, streams.stderr
 	fs := flag.NewFlagSet("sx cp", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	var c copyCommand

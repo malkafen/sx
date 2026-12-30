@@ -91,8 +91,9 @@ type runOptions struct {
 }
 
 func runSub(args []string, stdout, stderr io.Writer) int {
-	ctx, stdout, stderr, stop := runContext(stdout, stderr)
+	ctx, streams, stop := runContext(stdout, stderr)
 	defer stop()
+	stdout, stderr = streams.stdout, streams.stderr
 	o, code := parseRun(args, stdout, stderr)
 	if o == nil {
 		return code

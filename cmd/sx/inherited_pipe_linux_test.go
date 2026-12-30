@@ -22,9 +22,9 @@ func TestSharedPipeWithoutReopen(t *testing.T) {
 	if err := w.Chmod(0); err != nil {
 		t.Fatal(err)
 	}
-	_, _, diag, stop := runContext(io.Discard, w)
+	_, streams, stop := runContext(io.Discard, w)
 	defer stop()
-	writer := diag.(*pipeWriter)
+	writer := streams.stderr.(*pipeWriter)
 	if writer.file != w {
 		// A privileged process can reopen the pipe despite its mode.
 		writer = &pipeWriter{file: w, guarded: true, gate: writer.gate, wait: writer.wait, stopWaiting: writer.stopWaiting}
@@ -64,9 +64,9 @@ func TestPipeReadyAfterGrace(t *testing.T) {
 	}
 	defer r.Close()
 	defer w.Close()
-	_, out, _, stop := runContext(w, io.Discard)
+	_, streams, stop := runContext(w, io.Discard)
 	defer stop()
-	writer := *out.(*pipeWriter)
+	writer := *streams.stdout.(*pipeWriter)
 	writer.file, writer.guarded = w, true
 	writer.stopWaiting()
 	results := []runResult{{Host: "web1", Exit: 124, TimedOut: true}, {Host: "web2", Stdout: "ok"}}

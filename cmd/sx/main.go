@@ -142,14 +142,14 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return exitUsage
 	}
 	if list {
-		ctx, stdout, stderr, stop := runContext(stdout, stderr)
+		ctx, streams, stop := runContext(stdout, stderr)
 		defer stop()
 		if name != "" || groups != "" {
-			fmt.Fprintln(stderr, "sx: -n and -g are not for -l")
+			fmt.Fprintln(streams.stderr, "sx: -n and -g are not for -l")
 			return exitUsage
 		}
 		query := strings.TrimSpace(filter + " " + strings.Join(rest, " "))
-		return listHosts(ctx, tenant, query, stdout, runDiagnostics{stderr, asJSON})
+		return listHosts(ctx, tenant, query, streams.stdout, runDiagnostics{streams.stderr, asJSON})
 	}
 	command := false
 	if len(rest) > 0 {
@@ -193,9 +193,9 @@ func run(args []string, stdout, stderr io.Writer) int {
 	}
 	ctx := context.Background()
 	if command {
-		var stop func()
-		ctx, stdout, stderr, stop = runContext(stdout, stderr)
+		runCtx, streams, stop := runContext(stdout, stderr)
 		defer stop()
+		ctx, stdout, stderr = runCtx, streams.stdout, streams.stderr
 	}
 	if err := secure.NoDump(); err != nil {
 		fmt.Fprintln(stderr, "sx: warning:", err)
