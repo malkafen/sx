@@ -58,11 +58,7 @@ func Parse(out []byte) Sample {
 		}
 		switch f[0] {
 		case "up":
-			if len(f) > 1 {
-				if sec, err := strconv.ParseFloat(f[1], 64); err == nil && sec > 0 {
-					s.Uptime = time.Duration(sec * float64(time.Second))
-				}
-			}
+			s.parseUptime(f)
 		case "cpu":
 			s.CPUBusy, s.CPUTotal = cpu(f[1:])
 		case "MemTotal:":
@@ -78,6 +74,15 @@ func Parse(out []byte) Sample {
 		}
 	}
 	return s
+}
+
+func (s *Sample) parseUptime(f []string) {
+	if len(f) < 2 {
+		return
+	}
+	if sec, err := strconv.ParseFloat(f[1], 64); err == nil && sec > 0 {
+		s.Uptime = time.Duration(sec * float64(time.Second))
+	}
 }
 
 // cpu sums the first line of /proc/stat: user nice system idle iowait irq
