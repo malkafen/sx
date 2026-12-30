@@ -29,24 +29,31 @@ type completion struct {
 	suffix  string
 }
 
+func completionWord(line string) (string, []string) {
+	i := strings.LastIndexByte(line, ' ')
+	if i <= 0 || i+1 == len(line) {
+		return "", nil
+	}
+	word := line[i+1:]
+	if (word[0] != '@' && word[0] != '+') || strings.Contains(line, " -- ") || app.ExactQuery(line) {
+		return "", nil
+	}
+	fields := strings.Fields(line[:i])
+	if len(fields) == 0 {
+		return "", nil
+	}
+	return word, fields
+}
+
 func (m *model) searchCompletion() completion {
 	if !m.typing {
 		return completion{}
 	}
-	line := m.filter.Value()
-	i := strings.LastIndexByte(line, ' ')
-	if i <= 0 || i+1 == len(line) {
+	word, fields := completionWord(m.filter.Value())
+	if word == "" {
 		return completion{}
 	}
-	word := line[i+1:]
 	mark, prefix := word[:1], word[1:]
-	if (mark != "@" && mark != "+") || strings.Contains(line, " -- ") || app.ExactQuery(line) {
-		return completion{}
-	}
-	fields := strings.Fields(line[:i])
-	if len(fields) == 0 {
-		return completion{}
-	}
 	kind, names := "preset", m.presets
 	var parts app.LineParts
 	if mark == "+" {
