@@ -219,20 +219,24 @@ func (s *server) relayOutput() {
 		n, err := s.pty.Read(buf)
 		if n > 0 {
 			s.mu.Lock()
-			switch {
-			case s.cur != nil:
-				if s.cur.send(fData, buf[:n]) != nil {
-					s.cur.c.Close()
-					s.setClientLocked(nil)
-				}
-			case !s.seen && len(s.pending)+n <= pendingMax:
-				s.pending = append(s.pending, buf[:n]...)
-			}
+			s.forwardOutputLocked(buf[:n])
 			s.mu.Unlock()
 		}
 		if err != nil {
 			return
 		}
+	}
+}
+
+func (s *server) forwardOutputLocked(p []byte) {
+	switch {
+	case s.cur != nil:
+		if s.cur.send(fData, p) != nil {
+			s.cur.c.Close()
+			s.setClientLocked(nil)
+		}
+	case !s.seen && len(s.pending)+len(p) <= pendingMax:
+		s.pending = append(s.pending, p...)
 	}
 }
 
