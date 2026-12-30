@@ -22,19 +22,9 @@ func (p Prefix) Label() string {
 // ParsePrefix reads a control key: ctrl+b, C-b or ^b; letters except h, i and
 // m (backspace, tab and enter on most terminals), \ ] ^ _ @ and space.
 func ParsePrefix(s string) (Prefix, error) {
-	k, ok := "", false
-	low := strings.ToLower(strings.TrimSpace(s))
-	for _, p := range []string{"ctrl+", "ctrl-", "c-", "^"} {
-		if rest, found := strings.CutPrefix(low, p); found && rest != "" {
-			k, ok = rest, true
-			break
-		}
-	}
-	if !ok {
+	k := controlKeyName(s)
+	if k == "" {
 		return Prefix{}, fmt.Errorf("invalid prefix %q: use a control key like ctrl+b", s)
-	}
-	if k == "space" {
-		k = "@"
 	}
 	if len(k) != 1 || !(k[0] >= 'a' && k[0] <= 'z' || strings.Contains(`\]^_@`, k)) || strings.Contains("him", k) {
 		return Prefix{}, fmt.Errorf("invalid prefix %q: use ctrl+ with a letter (not h, i, m) or one of \\ ] ^ _ @ space", s)
@@ -44,6 +34,21 @@ func ParsePrefix(s string) (Prefix, error) {
 		c -= 'a' - 'A'
 	}
 	return Prefix{Key: "ctrl+" + k, Byte: c & 0x1f}, nil
+}
+
+func controlKeyName(s string) string {
+	low := strings.ToLower(strings.TrimSpace(s))
+	for _, p := range []string{"ctrl+", "ctrl-", "c-", "^"} {
+		rest, found := strings.CutPrefix(low, p)
+		if !found {
+			continue
+		}
+		if rest == "space" {
+			return "@"
+		}
+		return rest
+	}
+	return ""
 }
 
 // LoadPrefix returns the prefix of config.yaml (key prefix), DefaultPrefix
