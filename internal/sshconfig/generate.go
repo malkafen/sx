@@ -56,10 +56,8 @@ func listValue(key, value string) string {
 	}
 	switch key {
 	case "SetEnv":
-		for _, arg := range args {
-			if !strings.Contains(arg, "=") || strings.HasPrefix(arg, "#") {
-				return q(value)
-			}
+		if !envAssignments(args) {
+			return q(value)
 		}
 	case "UserKnownHostsFile":
 		if len(args) > 1 && !allQuoted && !rootedPaths(args) {
@@ -67,6 +65,15 @@ func listValue(key, value string) string {
 		}
 	}
 	return joinArgs(args, `"`, false)
+}
+
+func envAssignments(args []string) bool {
+	for _, arg := range args {
+		if !strings.Contains(arg, "=") || strings.HasPrefix(arg, "#") {
+			return false
+		}
+	}
+	return true
 }
 
 func forwardValue(value string) string {
