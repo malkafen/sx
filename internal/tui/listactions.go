@@ -18,26 +18,13 @@ func (m *model) enter() tea.Cmd {
 }
 
 func (m *model) openSelection(marks []string) tea.Cmd {
-	var reqs []app.Request
 	m.retype = ""
-	if len(marks) > 0 {
-		for _, name := range marks {
-			reqs = append(reqs, app.Request{Tenant: m.tenant, Target: name, SavedOnly: true})
-		}
-	} else if r := m.target(); r != nil {
-		if !r.SavedOnly {
-			parts, err := r.SplitLine(r.Args)
-			if err != nil {
-				m.setErr(err)
-				return nil
-			}
-			r.Name, r.Groups, r.Args = parts.Name, parts.Groups, parts.Rest
-		}
-		reqs = []app.Request{*r}
-	} else {
+	reqs, err := m.selectionRequests(marks)
+	if err != nil {
+		m.setErr(err)
 		return nil
 	}
-	if !m.pinSelection(reqs, len(marks) > 0) {
+	if len(reqs) == 0 || !m.pinSelection(reqs, len(marks) > 0) {
 		return nil
 	}
 	if !reqs[0].SavedOnly {
@@ -54,6 +41,28 @@ func (m *model) openSelection(marks []string) tea.Cmd {
 		}
 	}
 	return m.open(reqs, t, wide)
+}
+
+func (m *model) selectionRequests(marks []string) ([]app.Request, error) {
+	if len(marks) > 0 {
+		var reqs []app.Request
+		for _, name := range marks {
+			reqs = append(reqs, app.Request{Tenant: m.tenant, Target: name, SavedOnly: true})
+		}
+		return reqs, nil
+	}
+	r := m.target()
+	if r == nil {
+		return nil, nil
+	}
+	if !r.SavedOnly {
+		parts, err := r.SplitLine(r.Args)
+		if err != nil {
+			return nil, err
+		}
+		r.Name, r.Groups, r.Args = parts.Name, parts.Groups, parts.Rest
+	}
+	return []app.Request{*r}, nil
 }
 
 func (m *model) pinSelection(reqs []app.Request, marked bool) bool {
