@@ -92,35 +92,17 @@ func (m *model) statsUpdate(msg tea.Msg) (tea.Cmd, bool) {
 	switch msg := msg.(type) {
 	case awayMsg:
 		m.away = bool(msg)
-		if t := m.tab(); !m.away && m.stats && t != nil && t.focus != nil {
-			return m.sample(t.focus), true
+		if p := m.statsPane(); m.stats && p != nil {
+			return m.sample(p), true
 		}
 		return nil, true
 	case uptimeMsg:
-		m.uptime = msg.s
-		var cmd tea.Cmd
-		if t := m.tab(); !m.stats && !m.away && t != nil && t.focus != nil {
-			cmd = m.sample(t.focus) // the uptime alone
-		}
-		return tea.Batch(cmd, tea.Tick(uptimeEvery, func(time.Time) tea.Msg { return readUptime() })), true
+		return m.updateUptime(msg.s), true
 	case statsTickMsg:
 		if msg.gen != m.statsGen {
 			return nil, true
 		}
-		var cmd tea.Cmd
-		if t := m.tab(); !m.away && t != nil && t.focus != nil {
-			p := t.focus
-			switch {
-			case m.stats:
-				cmd = m.sample(p)
-			case p.st.upAt.IsZero() && p.st.tries < uptimeTries:
-				// the load is off: only until the uptime is known, e.g.
-				// once the ControlMaster of a new session is up
-				p.st.tries++
-				cmd = m.sample(p)
-			}
-		}
-		return tea.Batch(cmd, m.statsTick()), true
+		return tea.Batch(m.periodicSample(), m.statsTick()), true
 	case statsNowMsg:
 		if m.stats {
 			return m.sample(msg.p), true
@@ -130,6 +112,37 @@ func (m *model) statsUpdate(msg tea.Msg) (tea.Cmd, bool) {
 		return m.applyStats(msg), true
 	}
 	return nil, false
+}
+
+func (m *model) statsPane() *pane {
+	if t := m.tab(); !m.away && t != nil {
+		return t.focus
+	}
+	return nil
+}
+
+func (m *model) updateUptime(uptime string) tea.Cmd {
+	m.uptime = uptime
+	var cmd tea.Cmd
+	if p := m.statsPane(); !m.stats && p != nil {
+		cmd = m.sample(p) // the uptime alone
+	}
+	return tea.Batch(cmd, tea.Tick(uptimeEvery, func(time.Time) tea.Msg { return readUptime() }))
+}
+
+func (m *model) periodicSample() tea.Cmd {
+	p := m.statsPane()
+	if p == nil {
+		return nil
+	}
+	if !m.stats {
+		// A new session's ControlMaster may take several ticks to become ready.
+		if !p.st.upAt.IsZero() || p.st.tries >= uptimeTries {
+			return nil
+		}
+		p.st.tries++
+	}
+	return m.sample(p)
 }
 
 func (m *model) applyStats(msg statsMsg) tea.Cmd {
