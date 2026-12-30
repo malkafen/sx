@@ -75,3 +75,37 @@ func TestPackLineSize(t *testing.T) {
 		t.Errorf("unpacked into a line of capacity %d, want %d", cap(got), len(l))
 	}
 }
+
+func TestPackLineStyleRuns(t *testing.T) {
+	a := uv.Link{URL: "https://example.com", Params: "id=a"}
+	b := uv.Link{URL: a.URL, Params: "id=b"}
+	bold := uv.Style{Attrs: uv.AttrBold}
+	h := packLine(uv.Line{
+		{Content: "p", Width: 1},
+		{Content: "a", Width: 1, Link: a},
+		{Content: "b", Width: 1, Link: a},
+		{Content: "c", Width: 1, Link: a, Style: bold},
+		{Content: "d", Width: 1},
+		{Content: "e", Width: 1},
+		{Content: "f", Width: 1, Link: a},
+		{Content: "g", Width: 1, Link: b},
+		{Content: "h", Width: 1, Link: a},
+		{Content: "i", Width: 1, Style: bold},
+	})
+	want := []byte{
+		'p',
+		opStyle, 6, 0, 0, colNone, colNone, colNone, 1, 'a', 'b',
+		opStyle, 6, 0, uv.AttrBold, colNone, colNone, colNone, 1, 'c',
+		opStyle, 0, 'd', 'e',
+		opStyle, 6, 0, 0, colNone, colNone, colNone, 1, 'f',
+		opStyle, 6, 0, 0, colNone, colNone, colNone, 2, 'g',
+		opStyle, 6, 0, 0, colNone, colNone, colNone, 3, 'h',
+		opStyle, 6, 0, uv.AttrBold, colNone, colNone, colNone, 0, 'i',
+	}
+	if h.cells != string(want) {
+		t.Errorf("packed cells = % x, want % x", h.cells, want)
+	}
+	if links := []uv.Link{a, b, a}; !reflect.DeepEqual(h.links, links) {
+		t.Errorf("links = %+v, want %+v", h.links, links)
+	}
+}
