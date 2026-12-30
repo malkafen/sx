@@ -473,13 +473,13 @@ func TestSplitLine(t *testing.T) {
 		{[]string{"-n", "web1", "-p", "2222", "+prod"}, "web1", []string{"prod"}, []string{"-p", "2222"}},
 		{[]string{"-nweb1", "--", "ls", "-n", "x"}, "web1", nil, []string{"--", "ls", "-n", "x"}},
 	} {
-		n, g, rest, err := new(Request).SplitLine(c.args)
-		if err != nil || n != c.name || !slices.Equal(g, c.groups) || !slices.Equal(rest, c.rest) {
-			t.Errorf("SplitLine(%q) = %q, %q, %q, %v", c.args, n, g, rest, err)
+		parts, err := new(Request).SplitLine(c.args)
+		if err != nil || parts.Name != c.name || !slices.Equal(parts.Groups, c.groups) || !slices.Equal(parts.Rest, c.rest) {
+			t.Errorf("SplitLine(%q) = %q, %q, %q, %v", c.args, parts.Name, parts.Groups, parts.Rest, err)
 		}
 	}
 	for _, bad := range [][]string{{"+ok", "+no/pe"}, {"-n", "no/pe"}, {"+a", "-n"}} {
-		if _, _, _, err := new(Request).SplitLine(bad); err == nil {
+		if _, err := new(Request).SplitLine(bad); err == nil {
 			t.Errorf("SplitLine(%q) accepted", bad)
 		}
 	}
