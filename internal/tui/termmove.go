@@ -175,11 +175,7 @@ func (s *screen) writeRows(p []byte, top, y int, op shareOp) int {
 		if moved == 0 {
 			return top + y
 		}
-		wraps := s.wrapped
-		if s.vt.IsAltScreen() {
-			wraps = s.altWrap
-		}
-		s.wrapHeader(wraps, top, y, r.top)
+		s.wrapHeader(s.activeWraps(), top, y, r.top)
 		if partial {
 			return top + r.end - 1
 		}
