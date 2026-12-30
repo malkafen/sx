@@ -40,6 +40,21 @@ func (r Result) LostWhy() string {
 		return ""
 	case strings.HasPrefix(l, "ssh: Could not resolve hostname "):
 		return "could not resolve host name"
+	}
+	if reason := disconnectReason(low); reason != "" {
+		return reason
+	}
+	if i := strings.LastIndex(l, ": "); i >= 0 {
+		l = l[i+2:]
+	}
+	if len(l) > 32 {
+		return ""
+	}
+	return strings.ToLower(l)
+}
+
+func disconnectReason(low string) string {
+	switch {
 	case strings.Contains(low, "closed by"):
 		return "closed by remote host"
 	case strings.Contains(low, "reset"):
@@ -51,13 +66,7 @@ func (r Result) LostWhy() string {
 	case strings.Contains(low, "disconnect"):
 		return "disconnected"
 	}
-	if i := strings.LastIndex(l, ": "); i >= 0 {
-		l = l[i+2:]
-	}
-	if len(l) > 32 {
-		return ""
-	}
-	return strings.ToLower(l)
+	return ""
 }
 
 // Finish waits for ssh to exit, saves a new address after a successful
