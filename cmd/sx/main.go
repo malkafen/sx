@@ -148,11 +148,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 			fmt.Fprintln(stderr, "sx: -n and -g are not for -l")
 			return exitUsage
 		}
-		t, code := commandTenant(ctx, tenant, tenantOptions{syncMissing: true}, runDiagnostics{stderr, asJSON})
-		if code != 0 {
-			return code
-		}
-		return listHosts(ctx, t, strings.TrimSpace(filter+" "+strings.Join(rest, " ")), asJSON, stdout, stderr)
+		query := strings.TrimSpace(filter + " " + strings.Join(rest, " "))
+		return listHosts(ctx, tenant, query, stdout, runDiagnostics{stderr, asJSON})
 	}
 	command := false
 	if len(rest) > 0 {
