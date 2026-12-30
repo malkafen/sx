@@ -3,6 +3,7 @@ package tui
 import (
 	"testing"
 	"testing/synctest"
+	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 )
@@ -212,6 +213,88 @@ func TestPointerClicksAcrossPanes(t *testing.T) {
 		m.tab().focus = second
 		if cmd := m.selectAt(second, 1, 1); cmd != nil || second.scr.hasSel() || m.clicks != 1 {
 			t.Fatal("a click in the remaining pane copied a word")
+		}
+	})
+}
+
+func TestPointerClickInterval(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		m, p, _ := mousePanes(t)
+		writeScreen(t, p.scr, "hello world")
+		m.selectAt(p, 1, 1)
+		m.endDrag()
+		time.Sleep(399 * time.Millisecond)
+		if cmd := m.selectAt(p, 1, 1); cmd == nil || p.scr.selText() != "hello" {
+			t.Fatal("second click did not select the word")
+		}
+		time.Sleep(399 * time.Millisecond)
+		if cmd := m.selectAt(p, 1, 1); cmd == nil || p.scr.selText() != "hello world" {
+			t.Fatal("third click did not select the line")
+		}
+		checkNewDrag := func() {
+			t.Helper()
+			if cmd := m.selectAt(p, 1, 1); cmd != nil || m.clicks != 1 || m.drag != p || p.scr.hasSel() {
+				t.Fatal("expected a new drag")
+			}
+			m.dragAt = point{4, 1}
+			m.dragStep(false)
+			if got := p.scr.selText(); got != "ello" {
+				t.Fatalf("drag selected %q, want ello", got)
+			}
+			if m.endDrag() == nil {
+				t.Fatal("releasing the drag did not queue a copy")
+			}
+		}
+		time.Sleep(399 * time.Millisecond)
+		checkNewDrag()
+		time.Sleep(400 * time.Millisecond)
+		checkNewDrag()
+	})
+}
+
+func TestPointerClicksOnGuest(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		m, p, _ := mousePanes(t)
+		other := mkPane("next.example.com", true, 0)
+		t.Cleanup(other.scr.close)
+		other.t = &tab{num: 2, root: &node{p: other}, focus: other}
+		m.tabs = append(m.tabs, other.t)
+		m.insertGuest(other.t, p)
+		other.t.zoom, other.t.focus = true, p
+		writeScreen(t, p.scr, "hello world")
+		m.selectAt(p, 1, 1)
+		m.endDrag()
+		m.active = 2
+		if cmd := m.selectAt(p, 1, 1); cmd != nil || m.clicks != 1 || m.drag != p {
+			t.Fatal("click on the guest continued a click in its home tab")
+		}
+		m.endDrag()
+		if cmd := m.selectAt(p, 1, 1); cmd == nil || p.scr.selText() != "hello" {
+			t.Fatal("second click on the guest did not select the word")
+		}
+	})
+}
+
+func TestPointerClickOnExitStatus(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		m, left, right := mousePanes(t)
+		writeScreen(t, left.scr, "hello world")
+		writeScreen(t, right.scr, "world")
+		right.done = true
+		m.selectAt(left, 1, 1)
+		m.endDrag()
+		left.scr.selLine(0)
+		right.scr.selLine(0)
+		at := m.pressAt
+		time.Sleep(100 * time.Millisecond)
+		if cmd := m.selectAt(right, 22, 5); cmd != nil || m.drag != nil || left.scr.hasSel() || right.scr.hasSel() {
+			t.Fatal("status click must clear selections without starting a drag")
+		}
+		if !m.pressAt.Equal(at) {
+			t.Fatal("status click changed the time of the previous click")
+		}
+		if cmd := m.selectAt(left, 1, 1); cmd == nil || left.scr.selText() != "hello" {
+			t.Fatal("status click interrupted the previous word selection")
 		}
 	})
 }
