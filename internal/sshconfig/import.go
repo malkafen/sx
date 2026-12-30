@@ -37,16 +37,7 @@ func Parse(r io.Reader) ([]Imported, []string) {
 		lk := strings.ToLower(key)
 		switch lk {
 		case "host":
-			block.inMatch = false
-			clear(block.seen)
-			cur = nil
-			for _, pat := range args {
-				if strings.ContainsAny(pat, "*?!") {
-					continue
-				}
-				out = append(out, Imported{Host: config.Host{Name: pat, Host: pat}})
-				cur = append(cur, len(out)-1)
-			}
+			out, cur = block.start(out, args)
 			continue
 		case "match":
 			block.inMatch = true
@@ -68,6 +59,20 @@ func Parse(r io.Reader) ([]Imported, []string) {
 type hostBlock struct {
 	seen    map[string]bool
 	inMatch bool
+}
+
+func (b *hostBlock) start(out []Imported, patterns []string) ([]Imported, []int) {
+	b.inMatch = false
+	clear(b.seen)
+	var cur []int
+	for _, pat := range patterns {
+		if strings.ContainsAny(pat, "*?!") {
+			continue
+		}
+		out = append(out, Imported{Host: config.Host{Name: pat, Host: pat}})
+		cur = append(cur, len(out)-1)
+	}
+	return out, cur
 }
 
 func (b *hostBlock) apply(out []Imported, cur []int, key, lk string, args []string) {
