@@ -40,22 +40,36 @@ func (m *model) connStatus(s *app.Session) {
 		m.failed(label + ": " + r.Err.Error())
 	case r.Err != nil && !app.IsWarning(r.Err):
 		m.setStatus(r.Err.Error(), true)
-	case r.Cancelled && !r.Authed:
-		m.setStatus(label+": cancelled", false)
 	case !r.Authed:
-		line := r.LastLine
-		if line == "" {
-			line = fmt.Sprintf("exit %d", r.Code)
-		}
-		if r.Host == "" {
-			label += " (not saved)" // before the reason: a long line gets cut
-		}
-		m.failed(label + ": " + line)
+		m.loginFailureStatus(label, r)
 	case r.Lost():
 		if r.Err != nil {
 			m.setStatus(r.Err.Error(), true)
 		}
 		return
+	default:
+		m.closedStatus(label, s.Existing, r)
+	}
+	m.appendConnWarning(r.Err)
+}
+
+func (m *model) loginFailureStatus(label string, r app.Result) {
+	if r.Cancelled {
+		m.setStatus(label+": cancelled", false)
+		return
+	}
+	line := r.LastLine
+	if line == "" {
+		line = fmt.Sprintf("exit %d", r.Code)
+	}
+	if r.Host == "" {
+		label += " (not saved)" // before the reason: a long line gets cut
+	}
+	m.failed(label + ": " + line)
+}
+
+func (m *model) closedStatus(label, existing string, r app.Result) {
+	switch {
 	case r.Saved:
 		msg := savedMsg(r.Host, r.JumpSaved)
 		if r.Code != 0 {
@@ -64,14 +78,17 @@ func (m *model) connStatus(s *app.Session) {
 		m.setStatus(msg, r.Code == 255)
 	case r.Code != 0:
 		m.setStatus(fmt.Sprintf("%s: exit %d", label, r.Code), r.Code == 255)
-	case s.Existing != "":
-		m.setStatus(existingMsg(s.Existing), false)
+	case existing != "":
+		m.setStatus(existingMsg(existing), false)
 	case len(r.GroupsAdded) > 0:
 		m.setStatus(label+" closed; added to groups "+strings.Join(r.GroupsAdded, ", "), false)
 	default:
 		m.setStatus(label+" closed", false)
 	}
-	if r.Err != nil && app.IsWarning(r.Err) {
-		m.setStatus(m.status+"; "+r.Err.Error(), true)
+}
+
+func (m *model) appendConnWarning(err error) {
+	if err != nil && app.IsWarning(err) {
+		m.setStatus(m.status+"; "+err.Error(), true)
 	}
 }
