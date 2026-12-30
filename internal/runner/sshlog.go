@@ -19,7 +19,7 @@ func AuthLogArgs(path string) []string {
 // may be added without changing what the user asked for.
 func CanWatchAuth(opts []string) bool {
 	for i, o := range opts {
-		if len(o) < 2 || o[0] != '-' {
+		if !strings.HasPrefix(o, "-") {
 			continue
 		}
 		for j := 1; j < len(o); j++ {
