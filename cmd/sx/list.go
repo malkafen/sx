@@ -24,29 +24,23 @@ type listedHost struct {
 	Policy   []config.ScopedRule `json:"policy,omitempty"`
 }
 
-func listHosts(ctx context.Context, t, filter string, asJSON bool, stdout, stderr io.Writer) int {
+func listHosts(ctx context.Context, tenant, filter string, stdout io.Writer, diag runDiagnostics) int {
+	t, code := commandTenant(ctx, tenant, tenantOptions{syncMissing: true}, diag)
+	if code != 0 {
+		return code
+	}
 	f, err := sshconfig.SyncTenant(ctx, t)
 	if err == context.Canceled {
 		err = runner.ErrNotRun
 	}
 	if err != nil {
-		fmt.Fprintln(stderr, "sx:", err)
+		fmt.Fprintln(diag.Writer, "sx:", err)
 		return exitNotRun
 	}
 	hosts := app.Filter(filter, app.HostViews(t, f))
-	if asJSON {
-		out := make([]listedHost, 0, len(hosts))
-		for _, h := range hosts {
-			l := listedHost{Tenant: t, Alias: h.Alias, Address: app.Addr(&h.Host), Host: h.Host, Policy: f.RulesFor(h.Host)}
-			if !h.LastUsed.IsZero() {
-				l.LastUsed = &h.LastUsed
-			}
-			out = append(out, l)
-		}
-		enc := json.NewEncoder(stdout)
-		enc.SetIndent("", "  ")
-		if err := enc.Encode(out); err != nil {
-			fmt.Fprintln(stderr, "sx:", err)
+	if diag.json {
+		if err := writeHostListJSON(stdout, t, f, hosts); err != nil {
+			fmt.Fprintln(diag.Writer, "sx:", err)
 			return 1
 		}
 		return 0
@@ -61,11 +55,25 @@ func listHosts(ctx context.Context, t, filter string, asJSON bool, stdout, stder
 	w.Flush()
 	for _, l := range strings.Split(strings.TrimSuffix(b.String(), "\n"), "\n") {
 		if _, err := fmt.Fprintln(stdout, strings.TrimRight(l, " ")); err != nil {
-			fmt.Fprintln(stderr, "sx:", err)
+			fmt.Fprintln(diag.Writer, "sx:", err)
 			return 1
 		}
 	}
 	return 0
+}
+
+func writeHostListJSON(stdout io.Writer, t string, f *config.HostsFile, hosts []app.HostView) error {
+	out := make([]listedHost, 0, len(hosts))
+	for _, h := range hosts {
+		l := listedHost{Tenant: t, Alias: h.Alias, Address: app.Addr(&h.Host), Host: h.Host, Policy: f.RulesFor(h.Host)}
+		if !h.LastUsed.IsZero() {
+			l.LastUsed = &h.LastUsed
+		}
+		out = append(out, l)
+	}
+	enc := json.NewEncoder(stdout)
+	enc.SetIndent("", "  ")
+	return enc.Encode(out)
 }
 
 func dash(s string) string {
