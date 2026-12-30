@@ -68,6 +68,13 @@ func (s *screen) indexWraps(reverse bool) {
 	}
 }
 
+func (s *screen) activeWraps() map[int]int {
+	if s.vt.IsAltScreen() {
+		return s.altWrap
+	}
+	return s.wrapped
+}
+
 // moveWraps mirrors x/vt's row rotation. Scrolling the top of a full-width
 // region on the main screen sends the removed lines to scrollback instead.
 func (s *screen) moveWraps(first, delta int) {
@@ -75,24 +82,14 @@ func (s *screen) moveWraps(first, delta int) {
 	if first < r.top || first >= r.end || delta == 0 {
 		return
 	}
-	wraps := s.wrapped
-	if s.vt.IsAltScreen() {
-		wraps = s.altWrap
-	}
+	wraps := s.activeWraps()
 	if len(wraps) == 0 && s.regionWrap == 0 {
 		return
 	}
 	base := s.added + s.vt.ScrollbackLen()
 	delta = max(first-r.end, min(delta, r.end-first))
 	if s.activeShareMargins().horizontal {
-		if !s.vt.IsAltScreen() {
-			s.regionWrap = 0
-		}
-		// Partial-width moves split rows. Their original joins are no longer reliable.
-		delete(wraps, base+first-1)
-		for y := first; y < r.end; y++ {
-			delete(wraps, base+y)
-		}
+		s.discardPartialWraps(wraps, base, first, r.end)
 		return
 	}
 	if first == r.top && !s.vt.IsAltScreen() {
@@ -103,6 +100,16 @@ func (s *screen) moveWraps(first, delta int) {
 		s.regionWrap = 0
 	}
 	moveJoins(wraps, base+first, base+r.end, delta)
+}
+
+// Partial-width moves split rows. Their original joins are no longer reliable.
+func (s *screen) discardPartialWraps(wraps map[int]int, base, first, end int) {
+	if !s.vt.IsAltScreen() {
+		s.regionWrap = 0
+	}
+	for y := first - 1; y < end; y++ {
+		delete(wraps, base+y)
+	}
 }
 
 func moveJoins(wraps map[int]int, start, end, delta int) {
