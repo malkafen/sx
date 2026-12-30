@@ -97,27 +97,15 @@ func WatchLog(path string, w io.Writer, onAuth func(line string)) *LogWatcher {
 		defer f.Close()
 		r := bufio.NewReader(f)
 		var partial string
-		authed, final := false, false
-		var authedAt time.Time
+		output := logOutput{w: w, onAuth: onAuth}
+		final := false
 		for {
 			line, err := r.ReadString('\n')
 			partial += line
 			if err == nil {
 				l := strings.TrimRight(partial, "\r\n")
 				partial = ""
-				hide := false
-				for _, p := range verboseOnly {
-					if strings.HasPrefix(l, p) {
-						hide = true
-					}
-				}
-				if strings.HasPrefix(l, "Authenticated to ") && !authed {
-					authed, authedAt = true, time.Now()
-					onAuth(l)
-				}
-				if !hide {
-					_, _ = io.WriteString(w, l+"\r\n")
-				}
+				output.writeLine(l)
 				continue
 			}
 			if final {
@@ -126,15 +114,7 @@ func WatchLog(path string, w io.Writer, onAuth func(line string)) *LogWatcher {
 				}
 				return
 			}
-			// A log file cannot be waited on: ssh appends to it when it
-			// has something to say. Before the login, and for a moment
-			// after it (the known-hosts warnings), lines follow each other
-			// closely; then ssh is quiet for the whole session, and 10 polls
-			// a second per session are wasted CPU.
-			wait := pollBusy
-			if authed && time.Since(authedAt) > pollBusyFor {
-				wait = pollQuiet
-			}
+			wait := output.pollInterval()
 			select {
 			case <-lw.done:
 				final = true // drain what ssh wrote before exiting
@@ -149,4 +129,36 @@ func WatchLog(path string, w io.Writer, onAuth func(line string)) *LogWatcher {
 func (lw *LogWatcher) Stop() {
 	close(lw.done)
 	lw.wg.Wait()
+}
+
+type logOutput struct {
+	w        io.Writer
+	onAuth   func(string)
+	authed   bool
+	authedAt time.Time
+}
+
+func (o *logOutput) writeLine(line string) {
+	hide := false
+	for _, prefix := range verboseOnly {
+		if strings.HasPrefix(line, prefix) {
+			hide = true
+		}
+	}
+	if strings.HasPrefix(line, "Authenticated to ") && !o.authed {
+		o.authed, o.authedAt = true, time.Now()
+		o.onAuth(line)
+	}
+	if !hide {
+		_, _ = io.WriteString(o.w, line+"\r\n")
+	}
+}
+
+// SSH can still emit known-hosts warnings just after login. Poll less often
+// once that initial burst has passed.
+func (o *logOutput) pollInterval() time.Duration {
+	if o.authed && time.Since(o.authedAt) > pollBusyFor {
+		return pollQuiet
+	}
+	return pollBusy
 }
