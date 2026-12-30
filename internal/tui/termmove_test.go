@@ -73,6 +73,7 @@ func TestSelectionRegionHistory(t *testing.T) {
 		{"01234TAIL\n\x1b[2;5H\x1b[K\x1b[3;1H\n", "01234TAIL"},
 		{"01234TAIL\n\x1b[2;1H\x1b[J\x1b[3;1H\n", "01234\n"},
 		{"01234TAIL\n\x1b[J\n", "01234TAIL"},
+		{"01234TAIL\n\x1b[?1049h\x1b[?69h\x1b[2;5s\x1b[S\x1b[?1049l\n", "01234TAIL"},
 		{"01234TAIL\x1b[2S", "01234TAIL"},
 		{"abcdefghijklmnopqrst", "abcdefghij"},
 		{"01234TAIL\n\x1b[2;1H\x1b[L\x1b[S", "01234\n"},
@@ -175,5 +176,52 @@ func TestSelectionOutsideHorizontalMargins(t *testing.T) {
 				t.Errorf("%q %q: selected %q", prefix, op, got)
 			}
 		}
+	}
+}
+
+func TestSelectionBelowOversizedScroll(t *testing.T) {
+	for _, chunk := range []string{"whole", "byte", "random"} {
+		s := newScreen(5, 6)
+		defer s.close()
+		writeChunks(t, s, "\x1b[4;1H01234TAIL\x1b[2;3r\x1b[99S", chunk)
+		s.selStart(3, 0)
+		s.selTo(4, 3)
+		if got := s.selText(); got != "01234TAIL" {
+			t.Errorf("%s: selected %q", chunk, got)
+		}
+	}
+}
+
+func TestScreenFirstWrittenRow(t *testing.T) {
+	const long = "abcdefghijklmnopqrstuvwxy"
+	for _, tc := range []struct {
+		name, setup, text string
+		op                shareOp
+		first             int
+	}{
+		{"main", "\x1b[4;1H", "abcdef", shareStable, 5},
+		{"alternate without scroll", "\x1b[?1049h\x1b[4;1H", "abc", shareMove, 5},
+		{"alternate scroll", "\x1b[?1049h\x1b[4;1H", "abcdef", shareMove, 4},
+		{"alternate repeat", "\x1b[?1049h\x1b[4;1Hx\x1b[8", "b", shareRepeat, 4},
+		{"alternate header", "\x1b[?1049h\x1b[2;4r\x1b[3;1H", long, shareMove, 3},
+		{"partial width", "\x1b[?69h\x1b[2;5s\x1b[H", long, shareMove, 5},
+		{"short scroll", "\x1b[2;4r\x1b[4;1H", "abcdef", shareMove, 5},
+		{"fixed header", "\x1b[2;3r\x1b[3;1H", long, shareMove, 7},
+		{"no header", "\x1b[1;3r\x1b[3;1H", long, shareMove, 4},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := newScreen(5, 4)
+			defer s.close()
+			writeScreen(t, s, numbered(1, 6)+tc.setup)
+			emulating.Lock()
+			defer emulating.Unlock()
+			s.mu.Lock()
+			defer s.mu.Unlock()
+			top := s.added + s.vt.ScrollbackLen()
+			y := s.vt.CursorPosition().Y
+			if got := s.writeRows([]byte(tc.text), top, y, tc.op); got != tc.first {
+				t.Fatalf("first row = %d, want %d", got, tc.first)
+			}
+		})
 	}
 }
