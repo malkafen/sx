@@ -440,7 +440,8 @@ echo last
 	defer w.Close()
 	jobs := []app.Prepared{{Host: "web1", Session: s}}
 	o := runOptions{parallel: 1}
-	results := o.runAll(t.Context(), jobs, nil, nil, false, nil, w, io.Discard)
+	streams := runStreams{stdout: w, stderr: io.Discard}
+	results := o.runAll(t.Context(), jobs, streams, false, nil)
 	if got := results[0]; got.Exit != 1 || got.ErrorKind != "output_interrupted" || got.Stage != "run" {
 		t.Errorf("result %+v", got)
 	}

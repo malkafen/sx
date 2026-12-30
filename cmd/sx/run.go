@@ -133,7 +133,8 @@ func (o *runOptions) execute(ctx context.Context, t string, stdout io.Writer, di
 	if code := plan.usePasswords(ctx, diag); code != 0 {
 		return code
 	}
-	return o.runPrepared(ctx, plan.jobs, input, stdin, stdout, diag.Writer)
+	streams := runStreams{script: input, stdin: stdin, stdout: stdout, stderr: diag.Writer}
+	return o.runPrepared(ctx, plan.jobs, streams)
 }
 
 func parseRun(args []string, stdout, stderr io.Writer) (*runOptions, int) {

@@ -36,7 +36,20 @@ type runResult struct {
 	writeErr         error
 }
 
-func (o *runOptions) runAll(ctx context.Context, jobs []app.Prepared, input []byte, stdin io.Reader, capture bool, emit func(*runResult), stdout, stderr io.Writer) []runResult {
+type runStreams struct {
+	script         []byte
+	stdin          io.Reader
+	stdout, stderr io.Writer
+}
+
+func (s runStreams) input() io.Reader {
+	if s.script != nil {
+		return bytes.NewReader(s.script)
+	}
+	return s.stdin
+}
+
+func (o *runOptions) runAll(ctx context.Context, jobs []app.Prepared, streams runStreams, capture bool, emit func(*runResult)) []runResult {
 	mode, diff, prefix := o.mode, o.diff, o.sel.Active()
 	timeout, maxOut := time.Duration(o.timeout), int64(o.maxOut)
 	results := make([]runResult, len(jobs))
@@ -58,18 +71,14 @@ func (o *runOptions) runAll(ctx context.Context, jobs []app.Prepared, input []by
 		go func() {
 			defer wg.Done()
 			defer func() { <-sem }()
-			h := hostContext(ctx, timeout, stdout, stderr)
+			h := hostContext(ctx, timeout, streams.stdout, streams.stderr)
 			defer h.stop()
 			w := hostWriters{mode: mode, capture: capture, diff: diff, prefix: prefix}
 			out, errOut := w.streams(h, &mu, r, maxOut)
 			cout, cerr, done := capped(maxOut, out, errOut)
 			cout, cerr = w.wrap(cout, cerr)
 			start := time.Now()
-			in := stdin
-			if input != nil {
-				in = bytes.NewReader(input)
-			}
-			code, err := j.Session.Run(h.ctx, in, cout, cerr, false)
+			code, err := j.Session.Run(h.ctx, streams.input(), cout, cerr, false)
 			r.DurationMs = time.Since(start).Milliseconds()
 			w.finish(r, done(), errOut)
 			r.Exit, err = h.result(code, err)
