@@ -113,7 +113,7 @@ func (s *screen) fitGrid() {
 	s.regions = [2]rowRange{}
 	s.regionWrap = 0
 	if len(s.shared) > 0 {
-		s.updateShared(top, 0, alt, false, shareMove, false)
+		s.updateShared(sharePosition{top: top, alt: alt}, false, shareMove, false)
 	}
 }
 
