@@ -131,6 +131,30 @@ func TestParseGolden(t *testing.T) {
 	}
 }
 
+func TestImportHostBoundaries(t *testing.T) {
+	const source = `Host web db
+  Port invalid
+  Port 22
+Host * !web db?
+  User user
+  ServerAliveInterval 15
+Host api
+  Port 2222
+  User deploy
+Host
+  IdentityFile ignored
+`
+	hosts, warnings := Parse(strings.NewReader(source))
+	want := []Imported{
+		{Host: config.Host{Name: "web", Host: "web"}},
+		{Host: config.Host{Name: "db", Host: "db"}},
+		{Host: config.Host{Name: "api", Host: "api", Port: 2222, User: "deploy"}},
+	}
+	if !reflect.DeepEqual(hosts, want) || len(warnings) != 0 {
+		t.Fatalf("hosts %+v, warnings %v", hosts, warnings)
+	}
+}
+
 func TestImportForwardPaths(t *testing.T) {
 	for _, key := range []string{"LocalForward", "RemoteForward"} {
 		for _, value := range []string{
