@@ -111,26 +111,30 @@ func ExactQuery(q string) bool {
 func findWords(words []string, src []string) fuzzy.Matches {
 	ms := fuzzy.Matches{}
 	for i, s := range src {
-		low := strings.ToLower(s)
-		m := fuzzy.Match{Str: s, Index: i}
-		ok := true
-		for _, w := range words {
-			if exact, found := strings.CutPrefix(w, "'"); found {
-				ok = strings.Contains(low, strings.ToLower(exact))
-			} else if f := fuzzy.Find(w, []string{s}); len(f) > 0 {
-				m.Score += f[0].Score
-			} else {
-				ok = false
-			}
-			if !ok {
-				break
-			}
-		}
-		if ok {
-			ms = append(ms, m)
+		if score, ok := scoreWords(words, s); ok {
+			ms = append(ms, fuzzy.Match{Str: s, Index: i, Score: score})
 		}
 	}
 	return ms
+}
+
+func scoreWords(words []string, s string) (int, bool) {
+	low := strings.ToLower(s)
+	score := 0
+	for _, w := range words {
+		if exact, found := strings.CutPrefix(w, "'"); found {
+			if !strings.Contains(low, strings.ToLower(exact)) {
+				return 0, false
+			}
+			continue
+		}
+		matches := fuzzy.Find(w, []string{s})
+		if len(matches) == 0 {
+			return 0, false
+		}
+		score += matches[0].Score
+	}
+	return score, true
 }
 
 // Addr formats [user@]host[:port] (port only if not 22).
