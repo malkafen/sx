@@ -214,6 +214,10 @@ func (r ScopedRule) DenyRun(command []string, script bool, hosts int) string {
 	if script {
 		return r.Mode + ", no scripts"
 	}
+	return r.denyCommand(command)
+}
+
+func (r ScopedRule) denyCommand(command []string) string {
 	// ssh joins the arguments with spaces and the remote shell splits them
 	// again, so the words to match are not those of argv.
 	line := strings.Join(command, " ")
@@ -251,6 +255,10 @@ func (r ScopedRule) DenyCopy(upload bool, p string) string {
 	if r.CP != CopyBoth && r.CP != want {
 		return "cp " + r.CP
 	}
+	return r.denyCopyPath(p)
+}
+
+func (r ScopedRule) denyCopyPath(p string) string {
 	if r.CP == CopyBoth && len(r.CPPaths) == 0 && !r.limitsCommands() {
 		return ""
 	}
