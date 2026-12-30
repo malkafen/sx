@@ -50,13 +50,7 @@ func packLine(l uv.Line) histLine {
 		if prev == nil && !plain(c) || prev != nil && !sameStyle(prev, c) {
 			var st []byte
 			if !plain(c) {
-				link := 0
-				if c.Link != (uv.Link{}) {
-					if n := len(h.links); n == 0 || h.links[n-1] != c.Link {
-						h.links = append(h.links, c.Link)
-					}
-					link = len(h.links)
-				}
+				link := h.linkIndex(c.Link)
 				st = packStyle(make([]byte, 0, 32), &c.Style, link)
 			}
 			b = append(b, opStyle)
@@ -64,17 +58,30 @@ func packLine(l uv.Line) histLine {
 			b = append(b, st...)
 		}
 		prev = c
-		if c.Width == 1 && len(c.Content) == 1 && c.Content[0] >= 0x20 && c.Content[0] <= 0x7e {
-			b = append(b, c.Content[0])
-			continue
-		}
-		b = append(b, opCell)
-		b = binary.AppendVarint(b, int64(c.Width))
-		b = binary.AppendUvarint(b, uint64(len(c.Content)))
-		b = append(b, c.Content...)
+		b = appendCell(b, c)
 	}
 	h.cells = string(b)
 	return h
+}
+
+func (h *histLine) linkIndex(link uv.Link) int {
+	if link == (uv.Link{}) {
+		return 0
+	}
+	if n := len(h.links); n == 0 || h.links[n-1] != link {
+		h.links = append(h.links, link)
+	}
+	return len(h.links)
+}
+
+func appendCell(b []byte, c *uv.Cell) []byte {
+	if c.Width == 1 && len(c.Content) == 1 && c.Content[0] >= 0x20 && c.Content[0] <= 0x7e {
+		return append(b, c.Content[0])
+	}
+	b = append(b, opCell)
+	b = binary.AppendVarint(b, int64(c.Width))
+	b = binary.AppendUvarint(b, uint64(len(c.Content)))
+	return append(b, c.Content...)
 }
 
 func plain(c *uv.Cell) bool {
