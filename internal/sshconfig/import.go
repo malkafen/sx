@@ -138,11 +138,15 @@ func (im *Imported) setOption(key, val string, args []string) {
 		}
 		return
 	}
-	if argumentList(c) {
+	h.Options[c] = importedOptionValue(c, val, args)
+}
+
+func importedOptionValue(key, val string, args []string) string {
+	if argumentList(key) {
 		// An unquoted list of relative paths looks like one path with spaces in YAML.
-		quoteAll := c == "UserKnownHostsFile" && len(args) > 1 && !rootedPaths(args)
+		quoteAll := key == "UserKnownHostsFile" && len(args) > 1 && !rootedPaths(args)
 		val = joinArgs(args, "'", quoteAll)
-	} else if c == "LocalForward" || c == "RemoteForward" {
+	} else if key == "LocalForward" || key == "RemoteForward" {
 		if joinArgs(args, "'", false) != val {
 			val = joinArgs(args, "'", true)
 		}
@@ -150,7 +154,7 @@ func (im *Imported) setOption(key, val string, args []string) {
 		val = strings.ReplaceAll(val, `\`, `\\`)
 		val = strings.ReplaceAll(val, `'`, `\'`)
 	}
-	h.Options[c] = val
+	return val
 }
 
 // maxLine is the longest ssh_config line Parse reads.
