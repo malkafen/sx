@@ -141,7 +141,9 @@ func (h *hostOutput) commandExit(ctx context.Context, label string, timeout time
 	return code
 }
 
-func readPasswords(ctx context.Context, hosts []string, interactive bool, load func(context.Context, string) (map[string]string, error)) (map[string]string, error) {
+type passwordLoader func(context.Context, string) (map[string]string, error)
+
+func readPasswords(ctx context.Context, hosts []string, interactive bool, load passwordLoader) (map[string]string, error) {
 	switch {
 	case ctx.Err() != nil:
 		return nil, runner.ErrNotRun
@@ -154,7 +156,10 @@ func readPasswords(ctx context.Context, hosts []string, interactive bool, load f
 	case !interactive:
 		return nil, fmt.Errorf("%s: master password needed: set %s or use a terminal", strings.Join(hosts, ", "), MasterEnv)
 	}
+	return readPasswordsFromTTY(ctx, load)
+}
 
+func readPasswordsFromTTY(ctx context.Context, load passwordLoader) (map[string]string, error) {
 	tty, err := os.OpenFile("/dev/tty", os.O_RDWR|unix.O_NONBLOCK, 0)
 	if err != nil {
 		return nil, err
