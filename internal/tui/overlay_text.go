@@ -27,8 +27,18 @@ func (t *text) update(m *model, msg tea.Msg) tea.Cmd {
 	if cmd, ok := eachRune(m, t, k); ok {
 		return cmd
 	}
+	switch key := qwerty(k).String(); key {
+	case "esc", "enter", "q", "?", "ctrl+c":
+		m.close(t)
+	default:
+		t.scrollKey(key)
+	}
+	return nil
+}
+
+func (t *text) scrollKey(key string) {
 	page := max(1, t.h)
-	switch qwerty(k).String() {
+	switch key {
 	case "up", "k", "ctrl+k":
 		t.top = max(0, t.top-1)
 	case "down", "j", "ctrl+j":
@@ -45,10 +55,7 @@ func (t *text) update(m *model, msg tea.Msg) tea.Cmd {
 		t.top = 0
 	case "end", "G":
 		t.top = t.maxTop()
-	case "esc", "enter", "q", "?", "ctrl+c":
-		m.close(t)
 	}
-	return nil
 }
 
 func (t *text) view(w, h int) []string {
