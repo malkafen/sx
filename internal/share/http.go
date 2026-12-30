@@ -57,6 +57,10 @@ func (s *Server) handle(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, map[string]any{"shared": state.what, "panes": out})
 		return
 	}
+	sh.servePane(w, r, op, state)
+}
+
+func (sh *Share) servePane(w http.ResponseWriter, r *http.Request, op string, state shareState) {
 	if op != "screen" && op != "lines" && op != "wait" {
 		http.Error(w, "sx: unknown path; the share's URL lists the paths", http.StatusNotFound)
 		return
