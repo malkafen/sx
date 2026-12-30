@@ -37,8 +37,14 @@ func PrepareCopy(ctx context.Context, t, preset, host string) (*CopySession, err
 // RemotePath is path on the session's host as an scp operand.
 func (s *CopySession) RemotePath(path string) string { return s.dest() + ":" + path }
 
+// CopyOptions sets the scp output streams and whether terminal prompts are allowed.
+type CopyOptions struct {
+	Stdout, Stderr io.Writer
+	Interactive    bool
+}
+
 // Copy runs scp with one configuration for password prompts, probes and all operands.
-func (s *CopySession) Copy(ctx context.Context, args []string, pw map[string]string, stdout, stderr io.Writer, interactive bool) (int, error) {
+func (s *CopySession) Copy(ctx context.Context, args []string, pw map[string]string, o CopyOptions) (int, error) {
 	if ctx.Err() == context.Canceled {
 		return 1, runner.ErrNotRun
 	}
@@ -62,7 +68,7 @@ func (s *CopySession) Copy(ctx context.Context, args []string, pw map[string]str
 	opts = append(opts, s.opts...)
 	code, err := s.exec(ctx, execSpec{
 		prog: SCPProg, op: "scp", args: append(opts, args...),
-		stdout: stdout, stderr: stderr, interactive: interactive,
+		stdout: o.Stdout, stderr: o.Stderr, interactive: o.Interactive,
 	})
 	if errors.Is(err, runner.ErrInterrupted) {
 		return code, nil

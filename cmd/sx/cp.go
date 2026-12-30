@@ -139,6 +139,6 @@ func cpSub(args []string, stdout, stderr io.Writer) int {
 	h := hostContext(ctx, time.Duration(timeout), stdout, stderr)
 	defer h.stop()
 	stdout, stderr = h.streams(0)
-	code, err = s.Copy(h.ctx, scpArgs, pw, stdout, stderr, interactive)
+	code, err = s.Copy(h.ctx, scpArgs, pw, app.CopyOptions{Stdout: stdout, Stderr: stderr, Interactive: interactive})
 	return h.commandExit(ctx, s.Label(), time.Duration(timeout), code, err, stderr)
 }
