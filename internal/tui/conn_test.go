@@ -49,6 +49,9 @@ exit "$SX_TEST_CODE"
 			t.Cleanup(func() {
 				_ = os.WriteFile(exitFile, nil, 0o600)
 				m.shutdown()
+				for _, p := range m.allPanes() {
+					p.scr.close()
+				}
 			})
 			m.connect(app.Request{Tenant: "lab", Target: "user@web.example", Args: tc.args})
 			c := m.conn
