@@ -26,11 +26,18 @@ func TestExitedSessionDismissesPrompt(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			setup(t, "lab")
-			exitFile := filepath.Join(t.TempDir(), "exit")
+			dir := t.TempDir()
+			readyFile := filepath.Join(dir, "ready")
+			exitFile := filepath.Join(dir, "exit")
+			t.Setenv("SX_TEST_READY", readyFile)
 			t.Setenv("SX_TEST_EXIT", exitFile)
 			t.Setenv("SX_TEST_CODE", tc.code)
 			ssh := `#!/bin/sh
 for arg in "$@"; do [ "$arg" = -G ] && { echo 'controlpath none'; exit 0; }; done
+while [ ! -f "$SX_TEST_READY" ]; do
+    [ -f "$SX_TEST_EXIT" ] && exit "$SX_TEST_CODE"
+    sleep 0.05
+done
 "$SSH_ASKPASS" 'Enter PIN:' >/dev/null &
 while [ ! -f "$SX_TEST_EXIT" ]; do sleep 0.05; done
 exit "$SX_TEST_CODE"
@@ -58,11 +65,18 @@ exit "$SX_TEST_CODE"
 					return app.Event{}
 				}
 			}
+			signal := func(file string) {
+				t.Helper()
+				if err := os.WriteFile(file, nil, 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
 			ev := next()
 			if !ev.Authed {
 				t.Fatalf("first event: %+v", ev)
 			}
 			m.Update(connEventMsg{c, ev})
+			signal(readyFile)
 			ev = next()
 			if ev.Prompt == nil {
 				t.Fatalf("second event: %+v", ev)
@@ -71,9 +85,7 @@ exit "$SX_TEST_CODE"
 			if _, ok := m.ov.(*prompt); !ok {
 				t.Fatalf("overlay %T, want prompt", m.ov)
 			}
-			if err := os.WriteFile(exitFile, nil, 0o600); err != nil {
-				t.Fatal(err)
-			}
+			signal(exitFile)
 			ev = next()
 			if !ev.Exited {
 				t.Fatalf("third event: %+v", ev)
