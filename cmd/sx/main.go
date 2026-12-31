@@ -144,6 +144,10 @@ func run(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stdout, "sx", installedVersion())
 		return 0
 	}
+	return opts.execute(args, stdout, stderr)
+}
+
+func (opts *rootOptions) execute(args []string, stdout, stderr io.Writer) int {
 	rest := opts.fs.Args()
 	if opts.preset != "" && (opts.list || len(rest) == 0) {
 		fmt.Fprintln(stderr, "sx: --preset needs a target")
@@ -163,6 +167,10 @@ func run(args []string, stdout, stderr io.Writer) int {
 		query := strings.TrimSpace(opts.filter + " " + strings.Join(rest, " "))
 		return listHosts(ctx, opts.tenant, query, streams.stdout, runDiagnostics{streams.stderr, opts.asJSON})
 	}
+	return opts.connect(args, stdout, stderr)
+}
+
+func (opts *rootOptions) connect(args []string, stdout, stderr io.Writer) int {
 	command, gs, code := validateTarget(opts.fs, opts.groups, stderr)
 	if code != 0 {
 		return code
@@ -184,8 +192,13 @@ func run(args []string, stdout, stderr io.Writer) int {
 		if code != 0 {
 			return code
 		}
+		rest := opts.fs.Args()
 		return runCommand(ctx, commandRequest(t, opts.preset, rest[0], rest[1:]), commandLimits{}, stdout, stderr)
 	}
+	return opts.openTUI(args, gs, stderr)
+}
+
+func (opts *rootOptions) openTUI(args, groups []string, stderr io.Writer) int {
 	t := config.CurrentTenant(opts.tenant)
 	if err := config.ValidateTenant(t); err != nil {
 		fmt.Fprintln(stderr, "sx:", err)
@@ -201,8 +214,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 	if err != nil {
 		fmt.Fprintf(stderr, "sx: %v; using %s\n", err, config.DefaultPrefix)
 	}
-	o := tui.Options{Tenant: t, Preset: opts.preset, Filter: opts.filter, Name: opts.name, Groups: gs, Prefix: pfx.Key, Stats: config.StatsEnabled()}
-	if len(rest) > 0 {
+	o := tui.Options{Tenant: t, Preset: opts.preset, Filter: opts.filter, Name: opts.name, Groups: groups, Prefix: pfx.Key, Stats: config.StatsEnabled()}
+	if rest := opts.fs.Args(); len(rest) > 0 {
 		o.Target, o.Args = rest[0], rest[1:]
 	}
 	return startTUI(args, opts.fs, o, stderr)
