@@ -214,23 +214,44 @@ func TestQuitDuringPartialMarker(t *testing.T) {
 	if _, err := wr.WriteString("\x1b[20"); err != nil {
 		t.Fatal(err)
 	}
-	done := make(chan error, 1)
+	type result struct {
+		n   int
+		err error
+	}
+	done := make(chan result, 1)
 	go func() {
 		var buf [4096]byte
-		_, err := r.Read(buf[:])
-		done <- err
+		n, err := r.Read(buf[:])
+		done <- result{n, err}
 	}()
-	waitForReader(t, &r)
+	waitForMarkerRead(t, &r)
 	if _, err := r.Read(nil); err != io.ErrClosedPipe {
 		t.Errorf("overlapping read: %v", err)
 	}
 	r.quitting.Store(true)
 	select {
-	case err := <-done:
-		if err != nil {
-			t.Fatal(err)
+	case got := <-done:
+		if got.n != 0 || got.err != nil {
+			t.Fatalf("shutdown read: got (%d, %v), want (0, nil)", got.n, got.err)
 		}
 	case <-time.After(500 * time.Millisecond):
 		t.Fatal("read outlived terminal shutdown")
 	}
+}
+
+func waitForMarkerRead(t *testing.T, r *pasteReader) {
+	t.Helper()
+	// Taking the reader lock here can make Read reject the first call as overlapping.
+	deadline := time.Now().Add(500 * time.Millisecond)
+	for time.Now().Before(deadline) {
+		ready, err := r.poll(1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !ready {
+			return
+		}
+		time.Sleep(time.Millisecond)
+	}
+	t.Fatal("reader did not consume the partial marker")
 }
