@@ -115,6 +115,20 @@ func (m *model) listEscapeHint(action string) string {
 	return "esc " + action
 }
 
+func (m *model) hostColumnWidths(inner int) (name, address, groups int) {
+	if m.nameMax == 0 {
+		m.nameMax, m.addrMax = 8, 12
+		for i := range m.shown {
+			h := &m.shown[i]
+			m.nameMax = max(m.nameMax, lipgloss.Width(h.Name))
+			m.addrMax = max(m.addrMax, lipgloss.Width(app.Addr(&h.Host)))
+		}
+	}
+	name, address = min(m.nameMax, inner/3), min(m.addrMax, inner/3)
+	groups = max(0, inner-2-name-address-4-9)
+	return name, address, groups
+}
+
 func (m *model) appendHostRows(body []string, inner int) ([]string, int) {
 	n := m.listHeight()
 	if m.cur < m.top {
@@ -124,16 +138,7 @@ func (m *model) appendHostRows(body []string, inner int) ([]string, int) {
 		m.top = m.cur - n + 1
 	}
 	m.top = max(0, min(m.top, len(m.shown)-n))
-	if m.nameMax == 0 {
-		m.nameMax, m.addrMax = 8, 12
-		for i := range m.shown {
-			h := &m.shown[i]
-			m.nameMax = max(m.nameMax, lipgloss.Width(h.Name))
-			m.addrMax = max(m.addrMax, lipgloss.Width(app.Addr(&h.Host)))
-		}
-	}
-	nameW, addrW := min(m.nameMax, inner/3), min(m.addrMax, inner/3)
-	rest := max(0, inner-2-nameW-addrW-4-9)
+	nameW, addrW, rest := m.hostColumnWidths(inner)
 	body = append(body, stHead.Render("  "+pad("NAME", nameW)+"  "+pad("ADDRESS", addrW)+"  "+pad("GROUPS", rest)+" "+fmt.Sprintf("%8s", "USED")))
 	list := len(body)
 	open := m.openHostNames()
