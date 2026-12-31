@@ -132,25 +132,27 @@ func (m *model) connect(r app.Request) tea.Cmd {
 		defer c.probe.Unlock()
 		return s.UsePasswordsContext(c.ctx, pw)
 	}, func(m *model, err error) tea.Cmd {
-		if errors.Is(err, errCancelled) {
-			c.aborted = true // esc at the master password stops a batch too
-		}
-		switch {
-		case c.aborted:
-			err = fmt.Errorf("cancelled")
-		case err != nil:
-		default:
-			return m.startConn(c, s)
-		}
-		m.endConn(c)
-		if c.aborted {
-			m.setStatus("not connected: "+err.Error(), true)
-		} else {
-			m.failed("not connected: " + err.Error())
-		}
-		m.restoreFilter()
-		return m.connEnded(c)
+		return m.finishLoginUnlock(c, s, err)
 	}))
+}
+
+func (m *model) finishLoginUnlock(c *connecting, s *app.Session, err error) tea.Cmd {
+	if errors.Is(err, errCancelled) {
+		c.aborted = true // esc at the master password stops a batch too
+	}
+	if c.aborted {
+		err = fmt.Errorf("cancelled")
+	} else if err == nil {
+		return m.startConn(c, s)
+	}
+	m.endConn(c)
+	if c.aborted {
+		m.setStatus("not connected: "+err.Error(), true)
+	} else {
+		m.failed("not connected: " + err.Error())
+	}
+	m.restoreFilter()
+	return m.connEnded(c)
 }
 
 func (m *model) startConn(c *connecting, s *app.Session) tea.Cmd {
