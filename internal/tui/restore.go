@@ -230,24 +230,26 @@ func (m *model) nextOpen() tea.Cmd {
 			return nil
 		}
 		m.openWait = false
-		if m.start.Target != "" {
-			if cmd := m.startTarget(); cmd != nil {
-				return cmd
-			}
-			continue
-		}
-		if len(m.opens) == 0 {
-			return nil
-		}
-		o := m.opens[0]
-		m.opens = m.opens[1:]
-		cmd := m.openNow(o)
-		if m.ov != nil && m.conn == nil {
-			m.openWait = true
-		}
-		if cmd != nil || m.openWait {
+		if cmd, stop := m.openOneRequest(); stop {
 			return cmd
 		}
 	}
 	return nil
+}
+
+func (m *model) openOneRequest() (tea.Cmd, bool) {
+	if m.start.Target != "" {
+		cmd := m.startTarget()
+		return cmd, cmd != nil
+	}
+	if len(m.opens) == 0 {
+		return nil, true
+	}
+	o := m.opens[0]
+	m.opens = m.opens[1:]
+	cmd := m.openNow(o)
+	if m.ov != nil && m.conn == nil {
+		m.openWait = true
+	}
+	return cmd, cmd != nil || m.openWait
 }
