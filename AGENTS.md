@@ -28,7 +28,8 @@
     risky code may stay above it, with the reason in the PR. Scope any such exception in
     `scripts/metrics` to the specific file, symbol, metric and maximum.
   - `make metrics` checks the "Refactor above" column on Go sources for all platforms. It skips
-    generated and third-party code. Count physical lines and named functions per file.
+    generated and third-party code, including local `.gomodcache` directories.
+    Count physical lines and named functions per file.
     Measure functions with Go bodies, including literals separately. Exclude method receivers.
     Nesting counts enclosing `if`, loops, `switch` and `select` statements. Complexity starts at
     one and adds one per `if`, loop, non-default case, `&&` or `||`.
