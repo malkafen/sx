@@ -123,17 +123,7 @@ func (m *model) restoreNode(sn *resurrect.Node, t *tab, parent *node, saved time
 func (m *model) applySnapshot(snap *resurrect.Snapshot) []*pane {
 	var orphans []*tab
 	for _, st := range snap.Tabs {
-		t := &tab{name: st.Name, tenant: st.TenantOf(), num: st.Num}
-		orphan := t.tenant != m.tenant && !app.TenantExists(t.tenant)
-		if orphan {
-			for _, sp := range st.Root.Panes() {
-				if !sp.Saved {
-					sp.Tenant = m.tenant
-				}
-			}
-		}
-		t.root = m.restoreNode(st.Root, t, nil, snap.Saved)
-		t.zoom = st.Zoom && t.root.p == nil
+		t, orphan := m.restoreTab(st, snap.Saved)
 		if orphan {
 			orphans = append(orphans, t)
 			continue
@@ -151,6 +141,25 @@ func (m *model) applySnapshot(snap *resurrect.Snapshot) []*pane {
 		m.relayout(t)
 	}
 	m.renumberTabs()
+	return m.reconnectQueue()
+}
+
+func (m *model) restoreTab(st resurrect.Tab, saved time.Time) (*tab, bool) {
+	t := &tab{name: st.Name, tenant: st.TenantOf(), num: st.Num}
+	orphan := t.tenant != m.tenant && !app.TenantExists(t.tenant)
+	if orphan {
+		for _, sp := range st.Root.Panes() {
+			if !sp.Saved {
+				sp.Tenant = m.tenant
+			}
+		}
+	}
+	t.root = m.restoreNode(st.Root, t, nil, saved)
+	t.zoom = st.Zoom && t.root.p == nil
+	return t, orphan
+}
+
+func (m *model) reconnectQueue() []*pane {
 	tabs := slices.Clone(m.tabs)
 	away := func(t *tab) int {
 		if t.tenant == m.tenant {
