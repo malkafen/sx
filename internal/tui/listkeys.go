@@ -96,7 +96,11 @@ func (m *model) listCommand(k tea.KeyMsg) tea.Cmd {
 	h := m.selected()
 	op := m.pending
 	m.pending = ""
-	switch key := k.String(); key {
+	key := k.String()
+	if m.moveInList(key, h) {
+		return nil
+	}
+	switch key {
 	case "d", "y":
 		m.listOperator(k, op, h)
 	case "p":
@@ -109,6 +113,18 @@ func (m *model) listCommand(k tea.KeyMsg) tea.Cmd {
 		m.search(true)
 	case "esc":
 		m.listEscape()
+	case "tab", "shift+tab":
+		m.cycleTenant(k)
+	case "enter":
+		return m.enter()
+	default:
+		return m.listAction(key, h)
+	}
+	return nil
+}
+
+func (m *model) moveInList(key string, h *app.HostView) bool {
+	switch key {
 	case " ":
 		if h != nil {
 			m.toggleMark(h.Name)
@@ -126,14 +142,10 @@ func (m *model) listCommand(k tea.KeyMsg) tea.Cmd {
 		m.cur = 0
 	case "end", "G":
 		m.cur = max(0, len(m.shown)-1)
-	case "tab", "shift+tab":
-		m.cycleTenant(k)
-	case "enter":
-		return m.enter()
 	default:
-		return m.listAction(key, h)
+		return false
 	}
-	return nil
+	return true
 }
 
 func (m *model) listOperator(k tea.KeyMsg, op string, h *app.HostView) {
