@@ -720,6 +720,7 @@ Features are frozen; these are ideas, not commitments:
 
 ```
 make                 # bin/sx (CGO_ENABLED=0, static)
+make metrics         # AGENTS.md limits (override the test baseline with METRICS_BASE=<ref>)
 make test vet cross  # unit tests, vet, linux/darwin amd64/arm64 (CI also: -race)
 make it              # Docker integration: bastion (key) -> target (password), pty, TUI;
                      # tmux.py: a remote tmux (TMUX_VERSIONS, default "apt 3.7c 3.8":
@@ -728,7 +729,10 @@ make it              # Docker integration: bastion (key) -> target (password), p
                      # restore.py: tabs and panes back after a restart, restore: false
 ```
 
-Without a local Go: `make GO="docker run --rm -u $(id -u) -v $PWD:/src -w /src
+For `make metrics`, fetch the latest `origin/main` first. CI uses the first parent of the
+checked-out commit (the target branch for a PR merge commit).
+
+Without a local Go: `make GO="docker run --rm -i -u $(id -u) -v $PWD:/src -w /src
 -e GOCACHE=/tmp/c -e GOMODCACHE=/tmp/m -e GOFLAGS=-buildvcs=false golang:1.25-alpine go"`.
 
 ## Risks

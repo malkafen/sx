@@ -13,11 +13,15 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
       - name: no private data
         run: scripts/check-private.sh
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
+      - name: Check Go metrics against AGENTS.md
+        run: make metrics METRICS_BASE=HEAD^
       - name: gofmt
         run: test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }
       - run: go vet ./...
