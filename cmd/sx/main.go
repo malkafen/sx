@@ -229,11 +229,15 @@ func run(args []string, stdout, stderr io.Writer) int {
 	if len(rest) > 0 {
 		o.Target, o.Args = rest[0], rest[1:]
 	}
+	return startTUI(args, fs, o, stderr)
+}
+
+func startTUI(args []string, fs *flag.FlagSet, o tui.Options, stderr io.Writer) int {
 	switch {
 	case underServer:
 		o.Control = os.NewFile(server.ControlFd, "sx-control")
 	case config.DetachEnabled() && os.Getenv(server.InsideEnv) == "":
-		explicit := len(rest) > 0
+		explicit := fs.NArg() > 0
 		fs.Visit(func(f *flag.Flag) {
 			switch f.Name {
 			case "t", "tenant", "f", "filter":
