@@ -203,76 +203,91 @@ func (m *model) appendVaultItems(u *menu) {
 
 func (m *model) toolsMenu() overlay {
 	t := m.tenant
-	u := &menu{ttl: "tools"}
-	u.items = append(u.items, menuItem{"import hosts from ~/.ssh/config into " + t, func(m *model) tea.Cmd {
-		res, err := app.ImportSSHConfig(t, "")
-		if err != nil && !app.IsWarning(err) {
-			m.setErr(err)
-			return nil
-		}
-		m.reload("")
-		lines := []string{fmt.Sprintf("added %d, skipped %d", len(res.Added), len(res.Skipped))}
-		if len(res.Added) > 0 {
-			lines = append(lines, "added: "+strings.Join(res.Added, ", "))
-		}
-		for _, sk := range res.Skipped {
-			lines = append(lines, "skipped: "+sk.Name+" ("+sk.Reason+")")
-		}
-		for _, w := range res.Warnings {
-			lines = append(lines, "warning: "+w)
-		}
-		if err != nil {
-			lines = append(lines, err.Error())
-		}
-		m.ov = &text{ttl: "import", lines: lines}
+	return &menu{ttl: "tools", items: []menuItem{
+		{"import hosts from ~/.ssh/config into " + t, func(m *model) tea.Cmd {
+			return m.importHosts(t)
+		}},
+		includeItem(t),
+		{"doctor", (*model).showDoctor},
+	}}
+}
+
+func (m *model) importHosts(t string) tea.Cmd {
+	res, err := app.ImportSSHConfig(t, "")
+	if err != nil && !app.IsWarning(err) {
+		m.setErr(err)
 		return nil
-	}})
-	if app.HasInclude() {
-		u.items = append(u.items, menuItem{"remove Include from ~/.ssh/config", func(m *model) tea.Cmd {
-			m.ov = &confirm{ttl: "Include", text: []string{"Remove the line", "  " + app.IncludeLine(), "from ~/.ssh/config? `ssh lab.web1` stops working. [y/N]"},
-				yes: func(m *model) tea.Cmd {
-					if err := app.RemoveInclude(); err != nil {
-						m.setErr(err)
-					} else {
-						m.setStatus("Include removed from ~/.ssh/config", false)
-					}
-					return nil
-				}}
-			return nil
-		}})
-	} else {
-		u.items = append(u.items, menuItem{"add Include to ~/.ssh/config", func(m *model) tea.Cmd {
-			m.ov = &confirm{ttl: "Include", text: []string{
-				"Add at the top of ~/.ssh/config (a backup is made):", "  " + app.IncludeLine(),
-				"Then plain ssh, scp and rsync know sx hosts (ssh " + t + ".web1). [y/N]"},
-				yes: func(m *model) tea.Cmd {
-					backup, err := app.AddInclude()
-					switch {
-					case err != nil:
-						m.setErr(err)
-					case backup != "":
-						m.setStatus("Include added; backup "+backup, false)
-					default:
-						m.setStatus("Include added to ~/.ssh/config", false)
-					}
-					return nil
-				}}
-			return nil
-		}})
 	}
-	u.items = append(u.items, menuItem{"doctor", func(m *model) tea.Cmd {
-		var lines []string
-		for _, c := range app.Doctor() {
-			mark := stOK.Render("ok  ")
-			if !c.OK {
-				mark = stErr.Render("warn")
-			}
-			lines = append(lines, fmt.Sprintf("%s %-12s %s", mark, c.Name, c.Detail))
-		}
-		m.ov = &text{ttl: "doctor", lines: lines}
+	m.reload("")
+	lines := []string{fmt.Sprintf("added %d, skipped %d", len(res.Added), len(res.Skipped))}
+	if len(res.Added) > 0 {
+		lines = append(lines, "added: "+strings.Join(res.Added, ", "))
+	}
+	for _, sk := range res.Skipped {
+		lines = append(lines, "skipped: "+sk.Name+" ("+sk.Reason+")")
+	}
+	for _, w := range res.Warnings {
+		lines = append(lines, "warning: "+w)
+	}
+	if err != nil {
+		lines = append(lines, err.Error())
+	}
+	m.ov = &text{ttl: "import", lines: lines}
+	return nil
+}
+
+func includeItem(t string) menuItem {
+	if app.HasInclude() {
+		return menuItem{"remove Include from ~/.ssh/config", func(m *model) tea.Cmd {
+			m.ov = &confirm{ttl: "Include", text: []string{
+				"Remove the line", "  " + app.IncludeLine(),
+				"from ~/.ssh/config? `ssh lab.web1` stops working. [y/N]",
+			}, yes: (*model).removeInclude}
+			return nil
+		}}
+	}
+	return menuItem{"add Include to ~/.ssh/config", func(m *model) tea.Cmd {
+		m.ov = &confirm{ttl: "Include", text: []string{
+			"Add at the top of ~/.ssh/config (a backup is made):", "  " + app.IncludeLine(),
+			"Then plain ssh, scp and rsync know sx hosts (ssh " + t + ".web1). [y/N]",
+		}, yes: (*model).addInclude}
 		return nil
-	}})
-	return u
+	}}
+}
+
+func (m *model) removeInclude() tea.Cmd {
+	if err := app.RemoveInclude(); err != nil {
+		m.setErr(err)
+	} else {
+		m.setStatus("Include removed from ~/.ssh/config", false)
+	}
+	return nil
+}
+
+func (m *model) addInclude() tea.Cmd {
+	backup, err := app.AddInclude()
+	switch {
+	case err != nil:
+		m.setErr(err)
+	case backup != "":
+		m.setStatus("Include added; backup "+backup, false)
+	default:
+		m.setStatus("Include added to ~/.ssh/config", false)
+	}
+	return nil
+}
+
+func (m *model) showDoctor() tea.Cmd {
+	var lines []string
+	for _, c := range app.Doctor() {
+		mark := stOK.Render("ok  ")
+		if !c.OK {
+			mark = stErr.Render("warn")
+		}
+		lines = append(lines, fmt.Sprintf("%s %-12s %s", mark, c.Name, c.Detail))
+	}
+	m.ov = &text{ttl: "doctor", lines: lines}
+	return nil
 }
 
 func (m *model) reloadForReview(name string) {
