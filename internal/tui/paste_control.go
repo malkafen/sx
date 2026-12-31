@@ -93,7 +93,7 @@ func (c *pasteControl) replyStart(b byte) bool {
 // An expanded paste opener also needs its matching seven-bit terminator.
 func (r *pasteReader) controlByte(dst []byte, b byte, expand bool) []byte {
 	c1 := r.marker.C1()
-	if b == ansi.CSI && c1 && r.control.bare() {
+	if b == ansi.CSI && c1 && r.control.beforeBody() {
 		dst = r.control.interruptControl(dst)
 	}
 	if b == ansi.ESC || b == ansi.CSI && c1 {
@@ -105,8 +105,9 @@ func (r *pasteReader) controlByte(dst []byte, b byte, expand bool) []byte {
 	return r.control.appendByte(dst, b, c1)
 }
 
-func (c *pasteControl) bare() bool {
-	return c.kind != 0 && !c.started && !c.esc
+// UV scans even a nonnumeric OSC for a terminator and can swallow a C1 CSI.
+func (c *pasteControl) beforeBody() bool {
+	return c.kind != 0 && !c.body && !c.esc
 }
 
 func (c *pasteControl) observe(src []byte) {

@@ -321,7 +321,8 @@ to panes.
 A bracketed paste goes to the focused input or pane. Pasting a shortcut does
 not trigger that shortcut in sx. In a pane, escape sequences within pasted
 text reach the remote application unchanged. Both seven-bit and eight-bit paste
-markers are recognized immediately after an Alt key such as Alt+].
+markers are recognized immediately after an Alt key such as Alt+]. The pane also
+receives ordinary text typed between Alt+] and the paste.
 
 Terminal hyperlinks keep the cursor aligned when a URL contains non-ASCII
 characters. The displayed link may use percent escapes for these characters.
