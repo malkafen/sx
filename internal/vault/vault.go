@@ -235,27 +235,8 @@ func withScrypt[T any](ctx context.Context, derive func() (T, error)) (T, error)
 		return zero, err
 	}
 	defer f.Close()
-	deadline := time.Now().Add(scryptWait)
-	for {
-		if err := ctx.Err(); err != nil {
-			return zero, err
-		}
-		err := unix.Flock(int(f.Fd()), unix.LOCK_EX|unix.LOCK_NB)
-		if err == nil {
-			break
-		}
-		if err != unix.EWOULDBLOCK && err != unix.EINTR {
-			return zero, err
-		}
-		left := time.Until(deadline)
-		if left <= 0 {
-			return zero, errors.New("vault busy: timed out waiting for scrypt")
-		}
-		select {
-		case <-ctx.Done():
-			return zero, ctx.Err()
-		case <-time.After(min(left, 25*time.Millisecond)):
-		}
+	if err := waitScryptLock(ctx, f); err != nil {
+		return zero, err
 	}
 	// Return scrypt's 256 MiB workspace before another process allocates its own.
 	if ctx.Done() == nil {
@@ -282,6 +263,31 @@ func withScrypt[T any](ctx context.Context, derive func() (T, error)) (T, error)
 			return zero, ctx.Err()
 		}
 		return result, deriveErr
+	}
+}
+
+func waitScryptLock(ctx context.Context, f *os.File) error {
+	deadline := time.Now().Add(scryptWait)
+	for {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		err := unix.Flock(int(f.Fd()), unix.LOCK_EX|unix.LOCK_NB)
+		if err == nil {
+			return nil
+		}
+		if err != unix.EWOULDBLOCK && err != unix.EINTR {
+			return err
+		}
+		left := time.Until(deadline)
+		if left <= 0 {
+			return errors.New("vault busy: timed out waiting for scrypt")
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(min(left, 25*time.Millisecond)):
+		}
 	}
 }
 
