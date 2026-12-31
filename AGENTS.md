@@ -25,7 +25,17 @@
 
   - Priorities: stability, correctness, simple maintenance, readability, then the metrics. No
     splitting or abstractions only to meet a number; flat `switch` tables, exported signatures and
-    risky code may stay above it, with the reason in the PR. Tests may be longer.
+    risky code may stay above it, with the reason in the PR. Scope any such exception in
+    `scripts/metrics` to the specific file, symbol, metric and maximum.
+  - `make metrics` checks the "Refactor above" column on Go sources for all platforms. It skips
+    generated and third-party code. Count physical lines and named functions per file.
+    Measure functions with Go bodies, including literals separately. Exclude method receivers.
+    Nesting counts enclosing `if`, loops, `switch` and `select` statements. Complexity starts at
+    one and adds one per `if`, loop, non-default case, `&&` or `||`.
+  - Test files and functions in `*_test.go` may be longer. For the other limits CI rejects new
+    or increased violations against the PR base, matched by file, symbol and metric. Match
+    literals by enclosing function and call or assignment, including the subtest name
+    expression for `t.Run`. Use source order to distinguish repeated matches.
   - Do not add to a file or function above the limit: put new code in a file of its own.
   - A refactoring keeps behaviour, including error texts and the order of side effects. Cover the
     code with tests first, move declarations unchanged in one PR and rewrite them in another.
@@ -46,8 +56,8 @@
   changelog section as notes and update the formula in `malkafen/homebrew-tap` (deploy key in
   secret `HOMEBREW_TAP_KEY`); `vX.Y.Z-rc.N` tags are prereleases and skip the tap. Check that
   the assets are downloadable.
-- **Checks before a PR:** `gofmt -l .` is empty, `go vet ./...`, `go test ./...`; for changes
-  in connecting, askpass or the TUI also `make it` (Docker).
+- **Checks before a PR:** Run `make metrics`, `go vet ./...` and `go test ./...`. Check that
+  `gofmt -l .` is empty. For changes in connecting, askpass or the TUI also run `make it` (Docker).
 - Without a local Go use the Docker form from `PLAN.md` ("Build and test").
 - **No personal data, ever.** Before every merge check the diff: no real
   IPs, host or user names, home paths, e-mails, tokens or passwords. Use placeholders:

@@ -1,9 +1,10 @@
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 LDFLAGS := -s -w -X main.version=$(VERSION)
 GO ?= go
+METRICS_BASE ?= origin/main
 export CGO_ENABLED = 0
 
-.PHONY: all sx test vet cross it clean
+.PHONY: all sx test vet metrics cross it clean
 
 all: sx
 
@@ -15,6 +16,11 @@ test:
 
 vet:
 	$(GO) vet ./...
+
+metrics: SHELL := /bin/bash
+metrics:
+	@set -o pipefail; git archive --format=zip -- "$(METRICS_BASE)" '*_test.go' | \
+	  $(GO) run ./scripts/metrics
 
 it: sx
 	test/integration/run.sh
