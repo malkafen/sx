@@ -142,64 +142,71 @@ func (f *hostForm) hints() string {
 
 func (f *hostForm) update(m *model, msg tea.Msg) tea.Cmd {
 	if k, ok := msg.(tea.KeyMsg); ok {
-		switch k.String() {
-		case "ctrl+v":
-			if f.focus != fAuth {
-				return m.pasteInto(&f.in[f.focus])
-			}
-		case "ctrl+d":
-			if f.settings && f.preset != "" {
-				f.deletePreset(m)
-				return nil
-			}
-		case "esc", "ctrl+c":
-			if f.dirty() {
-				m.ov = &confirm{ttl: "discard", text: []string{"Discard changes? [y/N]"},
-					yes: func(m *model) tea.Cmd { m.setStatus("not saved", false); return nil },
-					no:  func(m *model) tea.Cmd { m.ov = f; return nil },
-				}
-				return nil
-			}
-			m.close(f)
-			m.setStatus("not saved", false)
-			return nil
-		case "tab", "down":
-			f.setFocus(f.focus + 1)
-			return nil
-		case "shift+tab", "up":
-			f.setFocus(f.focus - 1)
-			return nil
-		case "enter":
-			if f.focus < f.last {
-				f.setFocus(f.focus + 1)
-				return nil
-			}
-			return f.save(m)
-		case "ctrl+s":
-			return f.save(m)
-		case " ", "left", "right":
-			if f.focus == fAuth {
-				f.toggleAuth()
-				return nil
-			}
-		case "k", "K":
-			if f.focus == fAuth {
-				f.in[fAuth].SetValue("key")
-				return nil
-			}
-		case "p", "P":
-			if f.focus == fAuth {
-				f.in[fAuth].SetValue("password")
-				return nil
-			}
+		key := k.String()
+		if cmd, handled := f.formKey(m, key); handled {
+			return cmd
 		}
 		if f.focus == fAuth {
+			f.authKey(key)
 			return nil // auth is a key/password choice, not free text
+		}
+		if key == "ctrl+v" {
+			return m.pasteInto(&f.in[f.focus])
 		}
 	}
 	var cmd tea.Cmd
 	f.in[f.focus], cmd = f.in[f.focus].Update(msg)
 	return cmd
+}
+
+func (f *hostForm) formKey(m *model, key string) (tea.Cmd, bool) {
+	switch key {
+	case "ctrl+d":
+		if !f.settings || f.preset == "" {
+			return nil, false
+		}
+		f.deletePreset(m)
+	case "esc", "ctrl+c":
+		f.cancelEdit(m)
+	case "tab", "down":
+		f.setFocus(f.focus + 1)
+	case "shift+tab", "up":
+		f.setFocus(f.focus - 1)
+	case "enter":
+		if f.focus < f.last {
+			f.setFocus(f.focus + 1)
+			return nil, true
+		}
+		return f.save(m), true
+	case "ctrl+s":
+		return f.save(m), true
+	default:
+		return nil, false
+	}
+	return nil, true
+}
+
+func (f *hostForm) cancelEdit(m *model) {
+	if f.dirty() {
+		m.ov = &confirm{ttl: "discard", text: []string{"Discard changes? [y/N]"},
+			yes: func(m *model) tea.Cmd { m.setStatus("not saved", false); return nil },
+			no:  func(m *model) tea.Cmd { m.ov = f; return nil },
+		}
+		return
+	}
+	m.close(f)
+	m.setStatus("not saved", false)
+}
+
+func (f *hostForm) authKey(key string) {
+	switch key {
+	case " ", "left", "right":
+		f.toggleAuth()
+	case "k", "K":
+		f.in[fAuth].SetValue("key")
+	case "p", "P":
+		f.in[fAuth].SetValue("password")
+	}
 }
 
 // toggleAuth switches auth between key and password; an empty (unset) value
