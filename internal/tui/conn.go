@@ -201,14 +201,18 @@ func (m *model) connEvent(msg connEventMsg) tea.Cmd {
 		m.saveAtLogin(c.s)
 		return tea.Batch(m.openPane(c), c.wait(), m.connEnded(c))
 	case ev.Exited:
-		m.endConn(c)
-		c.s.Finish()
-		if t := c.s.Tenant(); t != m.tenant && (m.batch == nil || !m.batch.keep && m.batch.redo == nil) {
-			m.enterTenant(t) // not for reconnects: a restore spans tenants, a pane stays in its tab
-		}
-		return tea.Batch(m.connDone(c.s), m.connEnded(c))
+		return m.loginExited(c)
 	case ev.Prompt != nil:
 		return tea.Batch(m.askSSH(c, ev.Prompt), c.wait())
 	}
 	return c.wait()
+}
+
+func (m *model) loginExited(c *connecting) tea.Cmd {
+	m.endConn(c)
+	c.s.Finish()
+	if t := c.s.Tenant(); t != m.tenant && (m.batch == nil || !m.batch.keep && m.batch.redo == nil) {
+		m.enterTenant(t) // not for reconnects: a restore spans tenants, a pane stays in its tab
+	}
+	return tea.Batch(m.connDone(c.s), m.connEnded(c))
 }
