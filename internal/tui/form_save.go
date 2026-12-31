@@ -22,29 +22,8 @@ func (f *hostForm) host() (config.Host, int, error) {
 	if h.Direct {
 		h.Jump = ""
 	}
-	h.Port = 0
-	if p := v(fPort); p != "" {
-		n, err := strconv.Atoi(p)
-		if err != nil || n < 1 || n > 65535 {
-			return h, fPort, fmt.Errorf("port must be 1-65535")
-		}
-		h.Port = n
-	}
-	if strings.ContainsAny(h.Host, "@:") {
-		addr, err := config.ParseAddress(h.Host)
-		if err != nil {
-			return h, fAddress, err
-		}
-		h.Host = addr.Host
-		if addr.User != "" {
-			h.User = addr.User
-		}
-		if addr.Port != 0 {
-			h.Port = addr.Port
-		}
-	}
-	if h.Host == "" {
-		return h, fAddress, fmt.Errorf("address is required")
+	if field, err := applyFormAddress(&h, v(fPort)); err != nil {
+		return h, field, err
 	}
 	if h.Name == "" {
 		h.Name = app.CopyName(f.tenant, h.Host)
@@ -63,6 +42,34 @@ func (f *hostForm) host() (config.Host, int, error) {
 		return h, fieldForError(err.Error()), err
 	}
 	return h, -1, nil
+}
+
+func applyFormAddress(h *config.Host, port string) (int, error) {
+	h.Port = 0
+	if port != "" {
+		n, err := strconv.Atoi(port)
+		if err != nil || n < 1 || n > 65535 {
+			return fPort, fmt.Errorf("port must be 1-65535")
+		}
+		h.Port = n
+	}
+	if strings.ContainsAny(h.Host, "@:") {
+		addr, err := config.ParseAddress(h.Host)
+		if err != nil {
+			return fAddress, err
+		}
+		h.Host = addr.Host
+		if addr.User != "" {
+			h.User = addr.User
+		}
+		if addr.Port != 0 {
+			h.Port = addr.Port
+		}
+	}
+	if h.Host == "" {
+		return fAddress, fmt.Errorf("address is required")
+	}
+	return -1, nil
 }
 
 // fieldForError maps a plain-text error from internal/config or internal/app
