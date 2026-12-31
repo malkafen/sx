@@ -102,34 +102,15 @@ func (m *model) scheduleTimers(cmd tea.Cmd) tea.Cmd {
 }
 
 func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	if m.windowUpdate(msg) {
+		return m, nil
+	}
+	if cmd, handled := m.sessionUpdate(msg); handled {
+		return m, cmd
+	}
 	switch msg := msg.(type) {
-	case tea.FocusMsg:
-		m.blurred = false
-		return m, nil
-	case tea.BlurMsg:
-		m.blurred = true
-		return m, nil
-	case tea.WindowSizeMsg:
-		m.resizeWindow(msg)
-		return m, nil
-	case holdTickMsg:
-		m.tickHold()
-		return m, nil
-	case openMsg:
-		return m, m.openRequest(msg.o)
-	case paneOutputMsg:
-		return m, m.paneOutput(msg.p)
-	case connEventMsg:
-		return m, m.connEvent(msg)
-	case connTickMsg:
-		return m, m.tickConnection(msg)
 	case applyMsg:
 		return m, msg(m)
-	case startMsg:
-		return m, m.begin()
-	case tmuxMsg:
-		m.via = msg.via
-		return m, nil
 	case tea.MouseMsg:
 		if m.frameTooSmall() {
 			return m, nil
@@ -137,19 +118,52 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.pointer(msg)
 	case dragTickMsg:
 		return m, m.tickDrag(msg)
-	case shareReadMsg:
-		return m, tea.Batch(m.watchReads(), tea.Tick(readLit, func(time.Time) tea.Msg { return shareTickMsg{} }))
-	case shareTickMsg:
-		return m, nil
-	case copiedMsg:
-		m.copyStatus(msg)
-		return m, nil
 	case tea.KeyMsg:
 		if cmd, handled := m.guardKey(msg); handled {
 			return m, cmd
 		}
 	}
 	return m, m.routeInput(msg)
+}
+
+func (m *model) windowUpdate(msg tea.Msg) bool {
+	switch msg := msg.(type) {
+	case tea.FocusMsg:
+		m.blurred = false
+	case tea.BlurMsg:
+		m.blurred = true
+	case tea.WindowSizeMsg:
+		m.resizeWindow(msg)
+	case holdTickMsg:
+		m.tickHold()
+	case tmuxMsg:
+		m.via = msg.via
+	case copiedMsg:
+		m.copyStatus(msg)
+	default:
+		return false
+	}
+	return true
+}
+
+func (m *model) sessionUpdate(msg tea.Msg) (tea.Cmd, bool) {
+	switch msg := msg.(type) {
+	case openMsg:
+		return m.openRequest(msg.o), true
+	case paneOutputMsg:
+		return m.paneOutput(msg.p), true
+	case connEventMsg:
+		return m.connEvent(msg), true
+	case connTickMsg:
+		return m.tickConnection(msg), true
+	case startMsg:
+		return m.begin(), true
+	case shareReadMsg:
+		return tea.Batch(m.watchReads(), tea.Tick(readLit, func(time.Time) tea.Msg { return shareTickMsg{} })), true
+	case shareTickMsg:
+		return nil, true
+	}
+	return nil, false
 }
 
 func (m *model) resizeWindow(msg tea.WindowSizeMsg) {
