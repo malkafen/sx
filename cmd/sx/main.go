@@ -83,6 +83,39 @@ func main() {
 	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
 }
 
+type rootOptions struct {
+	fs                   *flag.FlagSet
+	preset, tenant       string
+	filter, name, groups string
+	list, asJSON         bool
+}
+
+func (opts *rootOptions) parse(args []string) (showVersion bool, err error) {
+	fs := flag.NewFlagSet("sx", flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	opts.fs = fs
+	registerPreset(fs, &opts.preset)
+	registerTenant(fs, &opts.tenant)
+	for _, n := range []string{"f", "filter"} {
+		fs.StringVar(&opts.filter, n, "", "")
+	}
+	for _, n := range []string{"n", "name"} {
+		fs.StringVar(&opts.name, n, "", "")
+	}
+	for _, n := range []string{"g", "groups"} {
+		fs.StringVar(&opts.groups, n, "", "")
+	}
+	for _, n := range []string{"l", "list"} {
+		fs.BoolVar(&opts.list, n, false, "")
+	}
+	fs.BoolVar(&opts.asJSON, "json", false, "")
+	for _, n := range []string{"v", "version"} {
+		fs.BoolVar(&showVersion, n, false, "")
+	}
+	err = fs.Parse(args)
+	return showVersion, err
+}
+
 func run(args []string, stdout, stderr io.Writer) int {
 	if len(args) > 0 && (args[0] == "run" || args[0] == "cp") {
 		if err := secure.NoDump(); err != nil {
@@ -93,30 +126,9 @@ func run(args []string, stdout, stderr io.Writer) int {
 		}
 		return runSub(args[1:], stdout, stderr)
 	}
-	fs := flag.NewFlagSet("sx", flag.ContinueOnError)
-	fs.SetOutput(io.Discard)
-	var preset string
-	registerPreset(fs, &preset)
-	var tenant, filter, name, groups string
-	var showVersion, list, asJSON bool
-	registerTenant(fs, &tenant)
-	for _, n := range []string{"f", "filter"} {
-		fs.StringVar(&filter, n, "", "")
-	}
-	for _, n := range []string{"n", "name"} {
-		fs.StringVar(&name, n, "", "")
-	}
-	for _, n := range []string{"g", "groups"} {
-		fs.StringVar(&groups, n, "", "")
-	}
-	for _, n := range []string{"l", "list"} {
-		fs.BoolVar(&list, n, false, "")
-	}
-	fs.BoolVar(&asJSON, "json", false, "")
-	for _, n := range []string{"v", "version"} {
-		fs.BoolVar(&showVersion, n, false, "")
-	}
-	if err := fs.Parse(args); err != nil {
+	var opts rootOptions
+	showVersion, err := opts.parse(args)
+	if err != nil {
 		if err == flag.ErrHelp {
 			fmt.Fprint(stdout, usage)
 			return 0
@@ -132,26 +144,26 @@ func run(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stdout, "sx", installedVersion())
 		return 0
 	}
-	rest := fs.Args()
-	if preset != "" && (list || len(rest) == 0) {
+	rest := opts.fs.Args()
+	if opts.preset != "" && (opts.list || len(rest) == 0) {
 		fmt.Fprintln(stderr, "sx: --preset needs a target")
 		return exitUsage
 	}
-	if asJSON && !list {
+	if opts.asJSON && !opts.list {
 		fmt.Fprintln(stderr, "sx: --json goes with -l")
 		return exitUsage
 	}
-	if list {
+	if opts.list {
 		ctx, streams, stop := runContext(stdout, stderr)
 		defer stop()
-		if name != "" || groups != "" {
+		if opts.name != "" || opts.groups != "" {
 			fmt.Fprintln(streams.stderr, "sx: -n and -g are not for -l")
 			return exitUsage
 		}
-		query := strings.TrimSpace(filter + " " + strings.Join(rest, " "))
-		return listHosts(ctx, tenant, query, streams.stdout, runDiagnostics{streams.stderr, asJSON})
+		query := strings.TrimSpace(opts.filter + " " + strings.Join(rest, " "))
+		return listHosts(ctx, opts.tenant, query, streams.stdout, runDiagnostics{streams.stderr, opts.asJSON})
 	}
-	command, gs, code := validateTarget(fs, groups, stderr)
+	command, gs, code := validateTarget(opts.fs, opts.groups, stderr)
 	if code != 0 {
 		return code
 	}
@@ -168,13 +180,13 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return code
 	}
 	if command {
-		t, code := commandTenant(ctx, tenant, tenantOptions{createGlobal: true}, runDiagnostics{Writer: stderr})
+		t, code := commandTenant(ctx, opts.tenant, tenantOptions{createGlobal: true}, runDiagnostics{Writer: stderr})
 		if code != 0 {
 			return code
 		}
-		return runCommand(ctx, commandRequest(t, preset, rest[0], rest[1:]), commandLimits{}, stdout, stderr)
+		return runCommand(ctx, commandRequest(t, opts.preset, rest[0], rest[1:]), commandLimits{}, stdout, stderr)
 	}
-	t := config.CurrentTenant(tenant)
+	t := config.CurrentTenant(opts.tenant)
 	if err := config.ValidateTenant(t); err != nil {
 		fmt.Fprintln(stderr, "sx:", err)
 		return exitUsage
@@ -189,11 +201,11 @@ func run(args []string, stdout, stderr io.Writer) int {
 	if err != nil {
 		fmt.Fprintf(stderr, "sx: %v; using %s\n", err, config.DefaultPrefix)
 	}
-	o := tui.Options{Tenant: t, Preset: preset, Filter: filter, Name: name, Groups: gs, Prefix: pfx.Key, Stats: config.StatsEnabled()}
+	o := tui.Options{Tenant: t, Preset: opts.preset, Filter: opts.filter, Name: opts.name, Groups: gs, Prefix: pfx.Key, Stats: config.StatsEnabled()}
 	if len(rest) > 0 {
 		o.Target, o.Args = rest[0], rest[1:]
 	}
-	return startTUI(args, fs, o, stderr)
+	return startTUI(args, opts.fs, o, stderr)
 }
 
 func commandMode(rest []string, stderr io.Writer) (bool, int) {
