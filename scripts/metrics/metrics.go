@@ -103,8 +103,8 @@ func literalName(enclosing map[ast.Node]string, parents []ast.Node, child ast.No
 			return prefix + "." + name
 		}
 		if expr, ok := child.(ast.Expr); ok {
-			if label := expressionLabel(parent, expr); label != "" && label != "_" {
-				name = label + "." + name
+			if kind, label := expressionLabel(parent, expr); label != "" && label != "_" {
+				name = kind + "(" + label + ")." + name
 			}
 		}
 		child = parent
@@ -127,22 +127,22 @@ func receiverName(expr ast.Expr) string {
 	return name
 }
 
-func expressionLabel(parent ast.Node, expr ast.Expr) string {
+func expressionLabel(parent ast.Node, expr ast.Expr) (kind, label string) {
 	switch p := parent.(type) {
 	case *ast.CallExpr:
-		return callName(p, expr)
+		return "call", callName(p, expr)
 	case *ast.AssignStmt:
 		if i := slices.Index(p.Rhs, expr); i >= 0 && i < len(p.Lhs) {
-			return exprString(p.Lhs[i])
+			return "assign", exprString(p.Lhs[i])
 		}
 	case *ast.ValueSpec:
 		if i := slices.Index(p.Values, expr); i >= 0 && i < len(p.Names) {
-			return p.Names[i].Name
+			return "assign", p.Names[i].Name
 		}
 	case *ast.KeyValueExpr:
-		return exprString(p.Key)
+		return "key", exprString(p.Key)
 	}
-	return ""
+	return "", ""
 }
 
 func callName(call *ast.CallExpr, expr ast.Expr) string {
