@@ -17,17 +17,46 @@ func (m *model) listView() string {
 	if mark := m.shareMark(); mark != "" && !m.hasTabs() {
 		title += " " + mark
 	}
-	var body []string
 	if m.ov != nil {
-		h := m.overlayHeight()
-		ov := m.ov.view(inner, h)
-		for len(ov) < h {
-			ov = append(ov, "")
-		}
-		body = append(body, ov[:h]...)
-		body = append(body, m.statusLine())
-		return frame(w, title+stDim.Render(" · ")+stTitle.Render(m.ov.title()), "", body, m.ov.hints())
+		return m.overlayFrame(w, inner, title)
 	}
+	body, connects := m.listBody(inner)
+	right := m.hostCount()
+	hints := m.defaultListHints()
+	if n := len(m.marked); n > 0 {
+		right = fmt.Sprintf("%d marked · ", n) + right
+		hints = fmt.Sprintf("enter open %d in panes · space mark · %s", n, m.listEscapeHint("unmark"))
+	}
+	if m.picking != nil {
+		title += stDim.Render(" · ") + stTitle.Render("new pane in "+m.picking.t.name)
+		if len(m.marked) == 0 {
+			hints = "enter open in pane · space mark several · ! local shell · " + m.listEscapeHint("back")
+		}
+	}
+	if m.typing {
+		if connects {
+			hints = "enter connect · esc clear"
+		} else {
+			hints = "enter back to the list · ↑↓ move · esc clear"
+		}
+	}
+	return frame(w, title, right, body, m.availableListHints(hints))
+}
+
+func (m *model) overlayFrame(w, inner int, title string) string {
+	var body []string
+	h := m.overlayHeight()
+	ov := m.ov.view(inner, h)
+	for len(ov) < h {
+		ov = append(ov, "")
+	}
+	body = append(body, ov[:h]...)
+	body = append(body, m.statusLine())
+	return frame(w, title+stDim.Render(" · ")+stTitle.Render(m.ov.title()), "", body, m.ov.hints())
+}
+
+func (m *model) listBody(inner int) ([]string, bool) {
+	var body []string
 	setInputWidth(&m.filter, inner-lipgloss.Width(m.filter.Prompt)-1)
 	rule := stBorder.Render(strings.Repeat("─", inner))
 	body = append(body, inputView(m.filter))
@@ -51,6 +80,10 @@ func (m *model) listView() string {
 		body = append(body, rule)
 	}
 	body = append(body, m.detail(), m.statusLine())
+	return body, connects
+}
+
+func (m *model) hostCount() string {
 	right := fmt.Sprintf("%d hosts", len(m.all))
 	if len(m.all) == 1 {
 		right = "1 host"
@@ -58,6 +91,10 @@ func (m *model) listView() string {
 	if len(m.shown) != len(m.all) {
 		right = fmt.Sprintf("%d/%d hosts", len(m.shown), len(m.all))
 	}
+	return right
+}
+
+func (m *model) defaultListHints() string {
 	hints := "enter connect · / search · space mark"
 	if m.filter.Value() != "" {
 		hints += " · esc clear"
@@ -68,24 +105,7 @@ func (m *model) listView() string {
 	if len(m.shown) == 0 && m.filter.Value() != "" {
 		hints = "/ search · esc clear · ^q quit"
 	}
-	if n := len(m.marked); n > 0 {
-		right = fmt.Sprintf("%d marked · ", n) + right
-		hints = fmt.Sprintf("enter open %d in panes · space mark · %s", n, m.listEscapeHint("unmark"))
-	}
-	if m.picking != nil {
-		title += stDim.Render(" · ") + stTitle.Render("new pane in "+m.picking.t.name)
-		if len(m.marked) == 0 {
-			hints = "enter open in pane · space mark several · ! local shell · " + m.listEscapeHint("back")
-		}
-	}
-	if m.typing {
-		if connects {
-			hints = "enter connect · esc clear"
-		} else {
-			hints = "enter back to the list · ↑↓ move · esc clear"
-		}
-	}
-	return frame(w, title, right, body, m.availableListHints(hints))
+	return hints
 }
 
 func (m *model) listEscapeHint(action string) string {
