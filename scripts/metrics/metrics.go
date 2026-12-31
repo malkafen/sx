@@ -149,9 +149,15 @@ func callName(call *ast.CallExpr, expr ast.Expr) string {
 	if call.Fun == expr {
 		return ""
 	}
-	name := exprString(call.Fun)
-	if strings.HasSuffix(name, ".Run") && len(call.Args) == 2 && call.Args[1] == expr {
-		return name + "(" + exprString(call.Args[0]) + ")"
+	fun := ast.Unparen(call.Fun)
+	name := exprString(fun)
+	if sel, ok := fun.(*ast.SelectorExpr); ok && sel.Sel.Name == "Run" {
+		if len(call.Args) == 2 && call.Args[1] == expr {
+			return name + "(" + exprString(call.Args[0]) + ")"
+		}
+		if _, ptr := ast.Unparen(sel.X).(*ast.StarExpr); ptr && len(call.Args) == 3 && call.Args[2] == expr {
+			return name + "(" + exprString(call.Args[0]) + ", " + exprString(call.Args[1]) + ")"
+		}
 	}
 	return name + ".arg" + strconv.Itoa(slices.Index(call.Args, expr)+1)
 }

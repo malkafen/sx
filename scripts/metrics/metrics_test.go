@@ -165,6 +165,22 @@ func TestSubtestIdentity(t *testing.T) {
 	checkReport(t, base, source(subtest("new", 11)), 1)
 }
 
+func TestParenthesizedSubtest(t *testing.T) {
+	source := func(call, name string) string {
+		return fmt.Sprintf(`package p
+import "testing"
+func TestF(t *testing.T) {
+	%s%q, func(t *testing.T) { %s })
+}`, call, name, strings.Repeat("if true {}; ", 10))
+	}
+	base := baselineFor(t, source("t.Run(", "first"))
+	checkReport(t, base, source("((t.Run))(", "first"), 0)
+	for _, call := range []string{"(t.Run)(", "(*testing.T).Run(t, "} {
+		base := baselineFor(t, source(call, "first"))
+		checkReport(t, base, source(call, "second"), 1)
+	}
+}
+
 func checkReport(t *testing.T, base map[target]int, code string, want int) {
 	t.Helper()
 	issues, err := analyze("p_test.go", []byte(code))
