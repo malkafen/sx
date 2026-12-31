@@ -170,6 +170,19 @@ func cache(gen uint64, master string, fi os.FileInfo, d *Data) {
 	opened.mu.Unlock()
 }
 
+func cachedVault(master string, fi os.FileInfo) (*Data, uint64) {
+	opened.mu.Lock()
+	gen := opened.gen
+	if c := opened.data; c != nil && opened.master == master && os.SameFile(opened.file, fi) &&
+		opened.mod.Equal(fi.ModTime()) && opened.size == fi.Size() {
+		d := c.clone()
+		opened.mu.Unlock()
+		return d, gen
+	}
+	opened.mu.Unlock()
+	return nil, gen
+}
+
 // Open decrypts the vault. The decrypted vault is kept for as long as the
 // file and the master password are unchanged; callers get their own copy.
 func Open(master string) (*Data, error) {
@@ -188,16 +201,11 @@ func OpenContext(ctx context.Context, master string) (*Data, error) {
 	if err != nil {
 		return nil, err
 	}
-	opened.mu.Lock()
-	gen := opened.gen
-	if c := opened.data; c != nil && opened.master == master && os.SameFile(opened.file, fi) &&
-		opened.mod.Equal(fi.ModTime()) && opened.size == fi.Size() {
-		d := c.clone()
-		opened.mu.Unlock()
+	d, gen := cachedVault(master, fi)
+	if d != nil {
 		return d, nil
 	}
-	opened.mu.Unlock()
-	d, err := decrypt(ctx, master)
+	d, err = decrypt(ctx, master)
 	if err != nil {
 		return nil, err
 	}
