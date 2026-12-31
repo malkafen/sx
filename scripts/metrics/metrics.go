@@ -173,7 +173,7 @@ func (s *source) function(name string, start token.Pos, sig *ast.FuncType, body 
 			cc++
 		}
 		if control(n) {
-			depth = max(depth, controlDepth(parents)+1)
+			depth = max(depth, controlDepth(n, parents))
 		}
 		return true
 	})
@@ -181,14 +181,21 @@ func (s *source) function(name string, start token.Pos, sig *ast.FuncType, body 
 	s.check(name, line, complexity, cc)
 }
 
-func controlDepth(parents []ast.Node) int {
-	depth := 0
-	for _, n := range parents {
-		if control(n) {
+func controlDepth(child ast.Node, parents []ast.Node) int {
+	depth := 1
+	for _, parent := range slices.Backward(parents) {
+		if control(parent) && !isElseIf(parent, child) {
 			depth++
 		}
+		child = parent
 	}
 	return depth
+}
+
+func isElseIf(parent, child ast.Node) bool {
+	outer, ok := parent.(*ast.IfStmt)
+	inner, isIf := child.(*ast.IfStmt)
+	return ok && isIf && outer.Else == inner
 }
 
 func control(n ast.Node) bool {

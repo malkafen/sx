@@ -31,8 +31,9 @@
     generated and third-party code, including local `.gomodcache` directories.
     Count physical lines and named functions per file.
     Measure functions with Go bodies, including literals separately. Exclude method receivers.
-    Nesting counts enclosing `if`, loops, `switch` and `select` statements. Complexity starts at
-    one and adds one per `if`, loop, non-default case, `&&` or `||`.
+    Nesting counts enclosing `if`, loops, `switch` and `select` statements. An `if` and its
+    `else if` branches share one nesting level. Complexity starts at one and adds one per
+    `if` (including each `else if`), loop, non-default case, `&&` or `||`.
   - Test files and functions in `*_test.go` may be longer. For the other limits CI rejects new
     or increased violations against the PR base, matched by file, symbol and metric. Match
     literals by enclosing function and call or assignment, including the subtest name
