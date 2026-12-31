@@ -198,30 +198,6 @@ func (m *model) listAction(key string, h *app.HostView) tea.Cmd {
 		}
 		m.ov = newHostForm("new host · "+m.tenant, m.tenant, "", h)
 		return textinput.Blink
-	case "ctrl+e":
-		if h == nil {
-			return nil
-		}
-		return m.editHost(h.Name)
-	case "ctrl+y":
-		if h == nil {
-			return nil
-		}
-		c := h.Stored
-		c.Name = app.CopyName(m.tenant, h.Name)
-		m.ov = newHostForm("copy of "+h.Name, m.tenant, "", c)
-		return textinput.Blink
-	case "ctrl+d":
-		if h == nil {
-			return nil
-		}
-		m.ov = m.deleteConfirm(h, false)
-		return nil
-	case "ctrl+p":
-		if h == nil {
-			return nil
-		}
-		return m.passwordMenu(h)
 	case "ctrl+t":
 		m.ov = m.tenantMenu()
 		return nil
@@ -231,6 +207,27 @@ func (m *model) listAction(key string, h *app.HostView) tea.Cmd {
 	case "?", "f1":
 		m.ov = &text{ttl: "keys", lines: helpLines(false, m.prefixKey(), m.via)}
 		return nil
+	}
+	return m.selectedHostAction(key, h)
+}
+
+func (m *model) selectedHostAction(key string, h *app.HostView) tea.Cmd {
+	if h == nil {
+		return nil
+	}
+	switch key {
+	case "ctrl+e":
+		return m.editHost(h.Name)
+	case "ctrl+y":
+		c := h.Stored
+		c.Name = app.CopyName(m.tenant, h.Name)
+		m.ov = newHostForm("copy of "+h.Name, m.tenant, "", c)
+		return textinput.Blink
+	case "ctrl+d":
+		m.ov = m.deleteConfirm(h, false)
+		return nil
+	case "ctrl+p":
+		return m.passwordMenu(h)
 	}
 	return nil
 }
