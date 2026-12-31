@@ -16,6 +16,7 @@ history.
 
 ### Fixed
 
+- Preserve text typed after Alt+] when an eight-bit paste arrives in the same read.
 - Keep both the Alt key and the pasted text when an eight-bit paste immediately follows Alt+].
 - Keep combining marks on their base character at the right edge of a pane.
 - Keep Enter in the same input burst as a login cancellation from reconnecting.

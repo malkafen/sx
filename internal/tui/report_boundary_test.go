@@ -78,15 +78,17 @@ func TestAltTextSplitTerminator(t *testing.T) {
 func TestAltBeforeEightBitPaste(t *testing.T) {
 	const paste = "\x9b200~A\x9b201~"
 	for _, key := range "]PX^_" {
-		alt := "\x1b" + string(key)
-		t.Run(string(key), func(t *testing.T) {
-			raw := alt + paste + "q"
-			checkLoginReplay(t, loginInput(t, inputRecord(raw)), alt+"Aq")
-			for cut := 1; cut < len(raw); cut++ {
-				input := inputRecord(raw[:cut]) + inputRecord(raw[cut:])
-				checkLoginReplay(t, loginInput(t, input), alt+"Aq")
-			}
-		})
+		for _, text := range []string{"", "x", "abc"} {
+			prefix := "\x1b" + string(key) + text
+			t.Run(string(key)+text, func(t *testing.T) {
+				raw := prefix + paste + "q"
+				checkLoginReplay(t, loginInput(t, inputRecord(raw)), prefix+"Aq")
+				for cut := 1; cut < len(raw); cut++ {
+					input := inputRecord(raw[:cut]) + inputRecord(raw[cut:])
+					checkLoginReplay(t, loginInput(t, input), prefix+"Aq")
+				}
+			})
+		}
 	}
 }
 
