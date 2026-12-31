@@ -390,6 +390,7 @@ the list, selects the first match and scrolls to the top. Enter in the list neve
 submits the filter as an address. Press `/` to edit it.
 Reattaching with just `sx` keeps the current selection and any search in progress.
 Switching terminals cancels an unfinished bracketed paste and mouse drag.
+An attached client preserves Alt+[ before a split eight-bit paste marker.
 Some terminals send the same first byte for Escape, Alt combinations and pasted
 text. On those terminals, sx waits up to 250 ms after Escape or Alt+[ for a
 paste marker. Ordinary typing after 20 ms counts as a separate key. A complete
