@@ -16,6 +16,7 @@ history.
 
 ### Fixed
 
+- Keep both the Alt key and the pasted text when an eight-bit paste immediately follows Alt+].
 - Keep combining marks on their base character at the right edge of a pane.
 - Keep Enter in the same input burst as a login cancellation from reconnecting.
 - Keep long lines typed during login. Skip incomplete batches and pastes with a warning

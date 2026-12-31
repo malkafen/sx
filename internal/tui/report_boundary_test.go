@@ -6,6 +6,8 @@ import (
 	"testing/synctest"
 	"time"
 
+	uv "github.com/charmbracelet/ultraviolet"
+
 	"github.com/malkafen/sx/internal/bracket"
 )
 
@@ -70,5 +72,48 @@ func TestAltTextSplitTerminator(t *testing.T) {
 				t.Fatal("lost string terminator")
 			}
 		})
+	}
+}
+
+func TestAltBeforeEightBitPaste(t *testing.T) {
+	const paste = "\x9b200~A\x9b201~"
+	for _, key := range "]PX^_" {
+		alt := "\x1b" + string(key)
+		t.Run(string(key), func(t *testing.T) {
+			raw := alt + paste + "q"
+			checkLoginReplay(t, loginInput(t, inputRecord(raw)), alt+"Aq")
+			for cut := 1; cut < len(raw); cut++ {
+				input := inputRecord(raw[:cut]) + inputRecord(raw[cut:])
+				checkLoginReplay(t, loginInput(t, input), alt+"Aq")
+			}
+		})
+	}
+}
+
+func TestInterruptedEightBitPasteAfterAlt(t *testing.T) {
+	for _, key := range "]PX^_" {
+		alt := "\x1b" + string(key)
+		for _, fragment := range []string{"", "2", "20", "200"} {
+			var r pasteReader
+			wire := r.split(nil, []byte(alt+"\x9b"+fragment+"\x1b"))
+			events := legacyEvents(t, strings.NewReader(string(wire)))
+			want := <-legacyEvents(t, strings.NewReader(alt))
+			if got := <-events; got != want || len(events) != 0 {
+				t.Fatalf("Alt+%c before CSI %q produced extra or missing keys", key, fragment)
+			}
+		}
+	}
+}
+
+func TestEscapeBetweenAltAndEightBitPaste(t *testing.T) {
+	for _, key := range "]PX^_" {
+		alt := "\x1b" + string(key)
+		wire := readTerminal(t, alt+"\x1b\x9b200~A\x9b201~")
+		events := legacyEvents(t, strings.NewReader(wire))
+		want := <-legacyEvents(t, strings.NewReader(alt))
+		if <-events != want || <-events != (uv.KeyPressEvent{Code: uv.KeyEscape}) {
+			t.Fatalf("lost Alt+%c or Escape", key)
+		}
+		checkControlPaste(t, events)
 	}
 }
