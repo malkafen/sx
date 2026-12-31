@@ -76,32 +76,29 @@ func applyFormAddress(h *config.Host, port string) (int, error) {
 // to the field it is about, best effort since those errors are not
 // structured; returns -1 if no field can be determined.
 func fieldForError(msg string) int {
-	switch {
-	case strings.Contains(msg, "already exists"), strings.Contains(msg, "host name"):
-		return fName
-	case strings.Contains(msg, "address"):
-		return fAddress
-	case strings.Contains(msg, "port"):
-		return fPort
-	case strings.Contains(msg, "user"):
-		return fUser
-	case strings.Contains(msg, "identity"):
-		return fKey
-	case strings.Contains(msg, "jump"):
-		return fJump
-	case strings.Contains(msg, "preset"):
-		return fPreset
-	case strings.Contains(msg, "group"):
-		return fGroups
-	case strings.Contains(msg, "note"):
-		return fNote
-	case strings.Contains(msg, "auth"):
-		return fAuth
-	case strings.Contains(msg, "option"):
-		return fOptions
-	default:
-		return -1
+	fields := [...]struct {
+		text  string
+		field int
+	}{
+		{"already exists", fName},
+		{"host name", fName},
+		{"address", fAddress},
+		{"port", fPort},
+		{"user", fUser},
+		{"identity", fKey},
+		{"jump", fJump},
+		{"preset", fPreset},
+		{"group", fGroups},
+		{"note", fNote},
+		{"auth", fAuth},
+		{"option", fOptions},
 	}
+	for _, match := range fields {
+		if strings.Contains(msg, match.text) {
+			return match.field
+		}
+	}
+	return -1
 }
 
 func (f *hostForm) writeHost(m *model, h config.Host) error {
