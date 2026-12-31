@@ -175,8 +175,10 @@ func TestListClosedPipe(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer r.Close()
 	defer w.Close()
+	if err := r.Close(); err != nil {
+		t.Fatal(err)
+	}
 	var stderr bytes.Buffer
 	cmd := exec.Command(os.Args[0], "-test.run=^TestListClosedPipe$")
 	cmd.Env = append(os.Environ(), "SX_TEST_PIPE_ARGS=-l --json -t lab")
@@ -185,7 +187,6 @@ func TestListClosedPipe(t *testing.T) {
 		t.Fatal(err)
 	}
 	w.Close()
-	r.Close()
 	if err := cmd.Wait(); err == nil {
 		t.Fatal("sx exited 0 on closed list pipe")
 	}
