@@ -204,10 +204,9 @@ and shows the load; `stats: false` in `config.yaml` turns it off (and the Contro
 it). While sx runs detached nothing is read; attaching reads the focused pane at once. Without the load the uptime stays: the focused pane is read once, then every 5 minutes. It reads `⌨ cpu 12% mem 43% disk 71% ↑ 3d`; on a narrow terminal the load gives way. The
 `⌨` is the prefix: grey, lit while the prefix is armed (the next key is a command).
 
-Binary output (`cat /dev/urandom`, a wrong file in `less`) cannot break the screen: control
-characters in cells are shown as `�` and never reach your terminal, and sx turns the terminal's
-autowrap off while it runs, so a character your terminal draws wider than sx expects cuts the
-line at the edge instead of scrolling the tab bar away.
+When a program prints binary data, sx shows control characters in cells as
+`�`. The renderer controls wrapping at the edge of the screen to keep combining
+marks with their letters. Exit and detach restore terminal autowrap.
 
 ## Tabs and panes
 
@@ -312,7 +311,19 @@ pane has passthrough, and the bar shows `keys → web1 · F12 back`. It is ignor
 exited, and resumes if that pane reconnects. Enabling it leaves scroll mode; the mouse still
 scrolls and selects as usual, but keys go to ssh even if the mouse enters scroll mode again.
 
+The terminal recognizes Linux console F1–F5 and urxvt modified arrows and
+Home/End. The xterm reports `CSI 3;2~` and `CSI 2;3~` send Shift+Delete and
+Alt+Insert respectively. Keypad divide sends `/`. F13–F63 are not forwarded
+to panes.
+
 ## Scrollback, mouse and clipboard
+
+A bracketed paste goes to the focused input or pane. Pasting a shortcut does
+not trigger that shortcut in sx. In a pane, escape sequences within pasted
+text reach the remote application unchanged.
+
+Terminal hyperlinks keep the cursor aligned when a URL contains non-ASCII
+characters. The displayed link may use percent escapes for these characters.
 
 Scrollback: every pane keeps the last 1000 lines that scrolled off its screen (not those of
 full-screen programs such as vim or less). In scroll mode, unless passthrough is on, no key goes to ssh: ↑ ↓ / `k` `j` move
@@ -376,6 +387,31 @@ When you reattach with `-f` or sx uses an unknown host name as a filter, sx focu
 the list, selects the first match and scrolls to the top. Enter in the list never
 submits the filter as an address. Press `/` to edit it.
 Reattaching with just `sx` keeps the current selection and any search in progress.
+Switching terminals cancels an unfinished bracketed paste and mouse drag.
+Some terminals send the same first byte for Escape, Alt combinations and pasted
+text. On those terminals, sx waits up to 250 ms after Escape or Alt+[ for a
+paste marker. Ordinary typing after 20 ms counts as a separate key. A complete
+Escape key report needs no wait. When Ctrl+C or Escape cancels a login,
+sx ignores an immediately following Enter within 20 ms so it cannot open
+another connection. With legacy input, an unfinished seven-bit SOS or PM
+string can look like Alt+Shift+X or Alt+^ and ordinary text. sx keeps the
+typed text before the next key or paste. Longer partial markers and partial UTF-8
+sequences have a one-second deadline. When detach is enabled, sx discards a
+paste over 16 MiB including its closing marker and shows a warning.
+During login, sx queues up to 256 events and 16 MiB. If the queue overflows
+or the pane cannot take the whole batch at login, sx skips the batch and
+shows a warning so Enter cannot submit a partial command. The same applies
+when a paste is interrupted or login completes mid-paste. The TUI clears
+pending login input as soon as it processes a disconnect or client switch.
+Input already sent to the pane stays there, including a partially typed line.
+
+If a pane cannot take a key or a whole paste, sx warns you and pauses input to
+that pane. The same applies to the original live panes if a paste is too large
+or its destination changes before it ends. This prevents Enter from submitting
+a truncated line. Once the pane can read again, press Ctrl+C to interrupt
+the line and resume input, then retype the command. Other synchronized
+panes continue to receive keys, including Ctrl+C. If Ctrl+C is your prefix,
+press it twice to send the interrupt to the pane.
 
 Quitting sx (ctrl+q on the host list) ends the server and all live sessions. Panes showing the output
 of completed commands receive no further signals. sx started inside a local shell of sx

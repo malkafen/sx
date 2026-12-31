@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/malkafen/sx/internal/app"
@@ -86,12 +86,12 @@ func TestPaneFocusEvents(t *testing.T) {
 	p1.t = tb
 	tb.split(p1, p2, true)
 	m := &model{w: 80, h: 20, tabs: []*tab{tb}, active: 1}
-	press := func(k tea.KeyMsg) { m.Update(k) }
-	prefix := func(k tea.KeyMsg) { press(tea.KeyMsg{Type: tea.KeyCtrlB}); press(k) }
+	press := func(k tea.KeyPressMsg) { m.Update(k) }
+	prefix := func(k tea.KeyPressMsg) { press(tea.KeyPressMsg{Code: 'b', Mod: tea.ModCtrl}); press(k) }
 
 	m.Update(tea.FocusMsg{})
 	in1.take(t, "\x1b[I")
-	prefix(tea.KeyMsg{Type: tea.KeyRight})
+	prefix(tea.KeyPressMsg{Code: tea.KeyRight})
 	in1.take(t, "\x1b[O")
 	in2.take(t, "\x1b[I")
 	prefix(digitKey("o"))
@@ -99,26 +99,26 @@ func TestPaneFocusEvents(t *testing.T) {
 	in1.take(t, "\x1b[I")
 	m.Update(tea.BlurMsg{})
 	in1.take(t, "\x1b[O")
-	prefix(tea.KeyMsg{Type: tea.KeyRight})
+	prefix(tea.KeyPressMsg{Code: tea.KeyRight})
 	m.Update(tea.FocusMsg{})
 	in2.take(t, "\x1b[I")
-	prefix(tea.KeyMsg{Type: tea.KeyLeft})
+	prefix(tea.KeyPressMsg{Code: tea.KeyLeft})
 	in2.take(t, "\x1b[O")
 	in1.take(t, "\x1b[I")
 
 	prefix(digitKey("?"))
 	in1.take(t, "\x1b[O")
-	press(tea.KeyMsg{Type: tea.KeyEsc})
+	press(tea.KeyPressMsg{Code: tea.KeyEsc})
 	in1.take(t, "\x1b[I")
 	prefix(digitKey("0"))
 	in1.take(t, "\x1b[O")
 	prefix(digitKey("1"))
 	in1.take(t, "\x1b[I")
 
-	m.Update(tea.MouseMsg{X: 60, Y: 2, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
+	m.Update(tea.MouseClickMsg{X: 60, Y: 2, Button: tea.MouseLeft})
 	in1.take(t, "\x1b[O")
 	in2.take(t, "\x1b[I")
-	m.Update(tea.MouseMsg{X: 60, Y: 2, Button: tea.MouseButtonLeft, Action: tea.MouseActionRelease})
+	m.Update(tea.MouseReleaseMsg{X: 60, Y: 2, Button: tea.MouseLeft})
 	prefix(digitKey("z"))
 	prefix(digitKey("z"))
 	m.Update(tea.BlurMsg{})
@@ -146,43 +146,43 @@ func TestScrollMode(t *testing.T) {
 	p.t = tb
 	m := &model{w: 60, h: 6, tabs: []*tab{tb}, active: 1}
 	_, _ = s.Write([]byte(numbered(1, 30)))
-	press := func(k tea.KeyMsg) { m.key(k) }
-	runes := func(r string) tea.KeyMsg { return tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(r)} }
+	press := func(k tea.KeyPressMsg) { m.key(k) }
+	runes := func(r string) tea.KeyPressMsg { return tea.KeyPressMsg{Text: r} }
 
-	press(tea.KeyMsg{Type: tea.KeyCtrlB})
+	press(tea.KeyPressMsg{Code: 'b', Mod: tea.ModCtrl})
 	press(runes("["))
-	if v := ansi.Strip(m.View()); !strings.Contains(v, "scroll 0/25") || !strings.Contains(v, "30") {
+	if v := ansi.Strip(m.View().Content); !strings.Contains(v, "scroll 0/25") || !strings.Contains(v, "30") {
 		t.Fatalf("enter:\n%s", v)
 	}
 	press(runes("k"))
-	press(tea.KeyMsg{Type: tea.KeyPgUp})
+	press(tea.KeyPressMsg{Code: tea.KeyPgUp})
 	press(runes("x"))
-	if v := ansi.Strip(m.View()); !strings.Contains(v, "scroll 5/25") || !strings.Contains(v, "\n21") {
+	if v := ansi.Strip(m.View().Content); !strings.Contains(v, "scroll 5/25") || !strings.Contains(v, "\n21") {
 		t.Fatalf("scrolled:\n%s", v)
 	}
 	press(runes("q"))
 	press(runes("y"))
 	in.take(t, "y") // only the key typed after leaving reached ssh
-	if v := ansi.Strip(m.View()); strings.Contains(v, "scroll") || !strings.Contains(v, "\n26") {
+	if v := ansi.Strip(m.View().Content); strings.Contains(v, "scroll") || !strings.Contains(v, "\n26") {
 		t.Fatalf("live:\n%s", v)
 	}
 
-	press(tea.KeyMsg{Type: tea.KeyCtrlB})
-	press(tea.KeyMsg{Type: tea.KeyPgUp}) // enters a page up
+	press(tea.KeyPressMsg{Code: 'b', Mod: tea.ModCtrl})
+	press(tea.KeyPressMsg{Code: tea.KeyPgUp}) // enters a page up
 	if off := s.scrollPos().offset; off != 4 {
 		t.Fatalf("prefix pgup: %d", off)
 	}
 
 	m.pfx = config.Prefix{Key: "ctrl+a", Byte: 0x01}
 	press(runes("q"))
-	press(tea.KeyMsg{Type: tea.KeyCtrlB}) // no longer the prefix: goes to ssh
-	press(tea.KeyMsg{Type: tea.KeyCtrlA})
-	press(tea.KeyMsg{Type: tea.KeyCtrlA}) // the prefix twice sends it
-	press(tea.KeyMsg{Type: tea.KeyCtrlA})
+	press(tea.KeyPressMsg{Code: 'b', Mod: tea.ModCtrl}) // no longer the prefix: goes to ssh
+	press(tea.KeyPressMsg{Code: 'a', Mod: tea.ModCtrl})
+	press(tea.KeyPressMsg{Code: 'a', Mod: tea.ModCtrl}) // the prefix twice sends it
+	press(tea.KeyPressMsg{Code: 'a', Mod: tea.ModCtrl})
 	press(runes("b")) // as does the prefix and b, and и in the Russian layout
-	press(tea.KeyMsg{Type: tea.KeyCtrlA})
+	press(tea.KeyPressMsg{Code: 'a', Mod: tea.ModCtrl})
 	press(runes("и"))
-	press(tea.KeyMsg{Type: tea.KeyCtrlA})
+	press(tea.KeyPressMsg{Code: 'a', Mod: tea.ModCtrl})
 	press(runes("bc")) // typed quickly: the command b, then c to ssh
 	in.take(t, "\x02\x01\x01\x01\x01c")
 	if h := m.prefixHint(); h != "^A" {
@@ -199,13 +199,13 @@ func TestScrollModeFastKeys(t *testing.T) {
 	p.t = tb
 	m := &model{tabs: []*tab{tb}, active: 1}
 	_, _ = p.scr.Write([]byte(numbered(1, 45)))
-	m.key(tea.KeyMsg{Type: tea.KeyCtrlB})
+	m.key(tea.KeyPressMsg{Code: 'b', Mod: tea.ModCtrl})
 	m.key(digitKey("[kkk"))
 	if pos := p.scr.scrollPos(); !pos.on || pos.offset != 3 {
 		t.Fatalf("kkk: scroll %v, offset %d", pos.on, pos.offset)
 	}
-	m.key(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("kqecho"), Paste: true})
-	m.key(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("kqecho"), Alt: true})
+	m.Update(tea.PasteMsg{Content: "kqecho"})
+	m.key(tea.KeyPressMsg{Text: "kqecho", Mod: tea.ModAlt})
 	if pos := p.scr.scrollPos(); !pos.on || pos.offset != 3 {
 		t.Fatalf("paste or alt: scroll %v, offset %d", pos.on, pos.offset)
 	}
@@ -234,22 +234,22 @@ func TestPanePassthrough(t *testing.T) {
 	p1.t = tb
 	tb.split(p1, p2, true)
 	m := &model{w: 120, h: 6, tabs: []*tab{tb}, active: 1}
-	press := func(k tea.KeyType) { m.key(tea.KeyMsg{Type: k}) }
+	press := func(k tea.KeyPressMsg) { m.key(k) }
 	click := func(x int) {
-		m.update(tea.MouseMsg{X: x, Y: 2, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
-		m.update(tea.MouseMsg{X: x, Y: 2, Button: tea.MouseButtonLeft, Action: tea.MouseActionRelease})
+		m.update(tea.MouseClickMsg{X: x, Y: 2, Button: tea.MouseLeft})
+		m.update(tea.MouseReleaseMsg{X: x, Y: 2, Button: tea.MouseLeft})
 	}
 
 	p1.scr.setScroll(true)
-	press(tea.KeyCtrlB)
-	press(tea.KeyF12)
+	press(tea.KeyPressMsg{Code: 'b', Mod: tea.ModCtrl})
+	press(tea.KeyPressMsg{Code: tea.KeyF12})
 	if !p1.passthrough || p2.passthrough || m.status != "passthrough on: F12 back" {
 		t.Fatalf("flags %v %v, status %q", p1.passthrough, p2.passthrough, m.status)
 	}
 	if p1.scr.scrollPos().on {
 		t.Fatal("enabling passthrough did not leave scroll mode")
 	}
-	press(tea.KeyCtrlB)
+	press(tea.KeyPressMsg{Code: 'b', Mod: tea.ModCtrl})
 	in1.take(t, "\x02")
 	if m.prefix {
 		t.Fatal("prefix armed in passthrough")
@@ -259,11 +259,11 @@ func TestPanePassthrough(t *testing.T) {
 	if tb.focus != p2 {
 		t.Fatal("mouse did not focus the other pane")
 	}
-	press(tea.KeyCtrlB)
+	press(tea.KeyPressMsg{Code: 'b', Mod: tea.ModCtrl})
 	if !m.prefix {
 		t.Fatal("other pane did not handle prefix normally")
 	}
-	press(tea.KeyCtrlB)
+	press(tea.KeyPressMsg{Code: 'b', Mod: tea.ModCtrl})
 	in2.take(t, "\x02")
 	click(10)
 	if tb.focus != p1 {
@@ -271,19 +271,19 @@ func TestPanePassthrough(t *testing.T) {
 	}
 	p1.sync, p2.sync = true, true
 	p1.scr.setScroll(true) // the mouse can re-enter scroll mode
-	press(tea.KeyCtrlB)
+	press(tea.KeyPressMsg{Code: 'b', Mod: tea.ModCtrl})
 	in1.take(t, "\x02")
 	in2.take(t, "\x02")
-	press(tea.KeyF12)
+	press(tea.KeyPressMsg{Code: tea.KeyF12})
 	if p1.passthrough || m.status != "passthrough off" {
 		t.Fatalf("flag %v, status %q", p1.passthrough, m.status)
 	}
 	p1.scr.setScroll(false)
-	press(tea.KeyCtrlB)
+	press(tea.KeyPressMsg{Code: 'b', Mod: tea.ModCtrl})
 	if !m.prefix {
 		t.Fatal("prefix did not return after F12")
 	}
-	press(tea.KeyCtrlB)
+	press(tea.KeyPressMsg{Code: 'b', Mod: tea.ModCtrl})
 	in1.take(t, "\x02")
 	in2.take(t, "\x02")
 }
@@ -302,13 +302,13 @@ func TestExitedPaneIgnoresPassthrough(t *testing.T) {
 	if m.prefix || !p.passthrough {
 		t.Fatal("exited pane handled reconnect as passthrough")
 	}
-	m.key(tea.KeyMsg{Type: tea.KeyCtrlB})
+	m.key(tea.KeyPressMsg{Code: 'b', Mod: tea.ModCtrl})
 	m.key(digitKey("m"))
 	if m.active != 0 {
 		t.Fatal("exited pane did not handle the prefix")
 	}
 	m.switchTab(1)
-	m.key(tea.KeyMsg{Type: tea.KeyEnter})
+	m.key(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if len(m.tabs) != 0 {
 		t.Fatal("enter did not close the exited pane")
 	}
@@ -325,7 +325,7 @@ func TestWheel(t *testing.T) {
 	m := &model{w: 60, h: 6, tabs: []*tab{tb}, active: 1}
 	_, _ = s.Write([]byte(numbered(1, 30)))
 	wheel := func(b tea.MouseButton, y int) {
-		m.Update(tea.MouseMsg{X: 1, Y: y, Button: b, Action: tea.MouseActionPress})
+		m.Update(tea.MouseClickMsg{X: 1, Y: y, Button: b})
 	}
 	pos := func(want int, on bool) {
 		t.Helper()
@@ -334,27 +334,27 @@ func TestWheel(t *testing.T) {
 		}
 	}
 
-	wheel(tea.MouseButtonWheelDown, 2)
+	wheel(tea.MouseWheelDown, 2)
 	pos(0, false)
-	wheel(tea.MouseButtonWheelUp, 0) // the tab bar
+	wheel(tea.MouseWheelUp, 0) // the tab bar
 	pos(0, false)
-	wheel(tea.MouseButtonWheelUp, 2)
-	wheel(tea.MouseButtonWheelUp, 2)
+	wheel(tea.MouseWheelUp, 2)
+	wheel(tea.MouseWheelUp, 2)
 	pos(6, true)
-	wheel(tea.MouseButtonWheelDown, 2)
+	wheel(tea.MouseWheelDown, 2)
 	pos(3, true)
-	wheel(tea.MouseButtonWheelDown, 2) // the bottom leaves the mode
+	wheel(tea.MouseWheelDown, 2) // the bottom leaves the mode
 	pos(0, false)
 
 	_, _ = s.Write([]byte("\x1b[?1049h"))
-	wheel(tea.MouseButtonWheelUp, 2)
+	wheel(tea.MouseWheelUp, 2)
 	pos(0, false)
 	in.take(t, strings.Repeat("\x1b[A", wheelStep))
 
 	_, _ = s.Write([]byte("\x1b[?1049l\x1b[?1000h\x1b[?1006h"))
-	m.Update(tea.MouseMsg{X: 1, Y: 2, Button: tea.MouseButtonWheelUp, Action: tea.MouseActionPress, Alt: true})
+	m.Update(tea.MouseWheelMsg{X: 1, Y: 2, Button: tea.MouseWheelUp, Mod: tea.ModAlt})
 	pos(3, true)
-	wheel(tea.MouseButtonWheelDown, 2)
+	wheel(tea.MouseWheelDown, 2)
 	pos(0, false)
 	s.send("!")
 	in.take(t, "!")
@@ -375,34 +375,34 @@ func TestMouseForwarding(t *testing.T) {
 	m := &model{w: 20, h: 6, tabs: []*tab{tb}, active: 1}
 	_, _ = s.Write([]byte("hello\x1b[?1000h\x1b[?1006h"))
 	_, _ = other.Write([]byte("\x1b[?1000h\x1b[?1006h"))
-	event := func(action tea.MouseAction, button tea.MouseButton, x, y int, alt bool) tea.Cmd {
-		_, cmd := m.Update(tea.MouseMsg{Action: action, Button: button, X: x, Y: y, Alt: alt})
+	event := func(action mouseAction, button tea.MouseButton, x, y int, alt bool) tea.Cmd {
+		_, cmd := m.Update(mouseMessage(action, tea.Mouse{Button: button, X: x, Y: y, Mod: altMod(alt)}))
 		return cmd
 	}
-	event(tea.MouseActionPress, tea.MouseButtonLeft, 12, 2, false)
+	event(mousePress, tea.MouseLeft, 12, 2, false)
 	if tb.focus != p || m.drag != nil || s.hasSel() {
 		t.Fatal("remote press did not focus the pane or started a selection")
 	}
-	event(tea.MouseActionRelease, tea.MouseButtonLeft, 12, 2, false)
+	event(mouseRelease, tea.MouseLeft, 12, 2, false)
 	in.take(t, "\x1b[<0;2;2M\x1b[<0;2;2m")
-	event(tea.MouseActionPress, tea.MouseButtonWheelUp, 13, 3, false)
+	event(mousePress, tea.MouseWheelUp, 13, 3, false)
 	in.take(t, "\x1b[<64;3;3M")
-	event(tea.MouseActionMotion, tea.MouseButtonNone, 13, 3, false)
+	event(mouseMotion, tea.MouseNone, 13, 3, false)
 	s.send("!")
 	in.take(t, "!")
 
 	// A release over the tab bar belongs to the pane, not the tab bar.
-	event(tea.MouseActionPress, tea.MouseButtonLeft, 12, 2, false)
-	event(tea.MouseActionRelease, tea.MouseButtonNone, 0, 0, false)
+	event(mousePress, tea.MouseLeft, 12, 2, false)
+	event(mouseRelease, tea.MouseNone, 0, 0, false)
 	in.take(t, "\x1b[<0;2;2M\x1b[<0;1;1m")
 	if m.active != 1 {
 		t.Fatal("release switched tabs")
 	}
 
 	// A local selection stays local even if Alt is released during the drag.
-	event(tea.MouseActionPress, tea.MouseButtonLeft, 11, 1, true)
-	event(tea.MouseActionMotion, tea.MouseButtonLeft, 14, 1, false)
-	run(m, event(tea.MouseActionRelease, tea.MouseButtonLeft, 14, 1, false))
+	event(mousePress, tea.MouseLeft, 11, 1, true)
+	event(mouseMotion, tea.MouseLeft, 14, 1, false)
+	run(m, event(mouseRelease, tea.MouseLeft, 14, 1, false))
 	if *got != "hell" {
 		t.Fatalf("alt drag copied %q", *got)
 	}
@@ -410,27 +410,27 @@ func TestMouseForwarding(t *testing.T) {
 	in.take(t, "!")
 
 	s.setScroll(true)
-	event(tea.MouseActionPress, tea.MouseButtonLeft, 16, 1, false)
+	event(mousePress, tea.MouseLeft, 16, 1, false)
 	if m.drag != p {
 		t.Fatal("scroll mode did not start a local selection")
 	}
-	event(tea.MouseActionRelease, tea.MouseButtonLeft, 16, 1, false)
+	event(mouseRelease, tea.MouseLeft, 16, 1, false)
 	s.setScroll(false)
 
 	_, _ = s.Write([]byte("\x1b[?1000l\x1b[?1002h"))
-	event(tea.MouseActionPress, tea.MouseButtonLeft, 12, 2, false)
-	event(tea.MouseActionMotion, tea.MouseButtonLeft, 1, 20, false)
-	event(tea.MouseActionRelease, tea.MouseButtonLeft, 1, 20, false)
+	event(mousePress, tea.MouseLeft, 12, 2, false)
+	event(mouseMotion, tea.MouseLeft, 1, 20, false)
+	event(mouseRelease, tea.MouseLeft, 1, 20, false)
 	in.take(t, "\x1b[<0;2;2M\x1b[<32;1;5M\x1b[<0;1;5m")
 	other.send("!")
 	otherIn.take(t, "!")
 
 	_, _ = s.Write([]byte("\x1b[?1002l\x1b[?1003h"))
-	_, _ = m.Update(tea.MouseMsg{Action: tea.MouseActionMotion, Button: tea.MouseButtonNone, X: 13, Y: 3, Shift: true, Ctrl: true})
+	_, _ = m.Update(tea.MouseMotionMsg{Button: tea.MouseNone, X: 13, Y: 3, Mod: tea.ModShift | tea.ModCtrl})
 	in.take(t, "\x1b[<55;3;3M")
 	m.ov = &text{ttl: "keys"}
-	event(tea.MouseActionPress, tea.MouseButtonLeft, 12, 2, false)
-	event(tea.MouseActionRelease, tea.MouseButtonLeft, 12, 2, false)
+	event(mousePress, tea.MouseLeft, 12, 2, false)
+	event(mouseRelease, tea.MouseLeft, 12, 2, false)
 	s.send("!")
 	in.take(t, "!")
 }
@@ -440,7 +440,7 @@ func TestMouseTrackingModes(t *testing.T) {
 	defer s.close()
 	var in syncBuf
 	s.connect(&in)
-	motion := tea.MouseMsg{Action: tea.MouseActionMotion, Button: tea.MouseButtonNone, Shift: true, Ctrl: true}
+	motion := pointerReport(tea.MouseMotionMsg{Button: tea.MouseNone, Mod: tea.ModShift | tea.ModCtrl})
 	for _, mode := range []string{"9", "1000", "1002", "1003"} {
 		_, _ = s.Write([]byte("\x1b[?" + mode + "h\x1b[?1006h"))
 		if !s.mouseOn() {
@@ -467,7 +467,7 @@ func TestMouseTrackingModes(t *testing.T) {
 		t.Fatal("terminal reset left mouse tracking enabled")
 	}
 	_, _ = s.Write([]byte("\x1b[?1000h"))
-	s.sendMouse(tea.MouseMsg{Action: tea.MouseActionRelease, Button: tea.MouseButtonLeft}, 2, 1)
+	s.sendMouse(pointerReport(tea.MouseReleaseMsg{Button: tea.MouseLeft}), 2, 1)
 	in.take(t, "\x1b[M#\x23\x22")
 }
 
@@ -479,16 +479,16 @@ func TestClick(t *testing.T) {
 		m.all = append(m.all, app.HostView{Host: config.Host{Name: n, Host: "192.0.2.1"}})
 	}
 	m.shown = m.all
-	mouse := func(a tea.MouseAction, x, y int) {
-		m.Update(tea.MouseMsg{X: x, Y: y, Button: tea.MouseButtonLeft, Action: a})
+	mouse := func(a mouseAction, x, y int) {
+		m.Update(mouseMessage(a, tea.Mouse{X: x, Y: y, Button: tea.MouseLeft}))
 	}
 	click := func(x, y int) {
-		mouse(tea.MouseActionPress, x, y)
-		mouse(tea.MouseActionRelease, x, y)
+		mouse(mousePress, x, y)
+		mouse(mouseRelease, x, y)
 	}
 	rowOf := func(s string) int {
 		t.Helper()
-		for y, l := range strings.Split(ansi.Strip(m.View()), "\n") {
+		for y, l := range strings.Split(ansi.Strip(m.View().Content), "\n") {
 			if strings.Contains(l, s) {
 				return y
 			}
@@ -525,15 +525,15 @@ func TestClick(t *testing.T) {
 
 	bar := ansi.Strip(m.tabBar())
 	col := func(s string) int { return ansi.StringWidth(bar[:strings.Index(bar, s)]) }
-	mouse(tea.MouseActionPress, col("2 web"), 0)
-	mouse(tea.MouseActionMotion, col("2 web")+3, 0)
-	mouse(tea.MouseActionRelease, col("2 web")+3, 0)
+	mouse(mousePress, col("2 web"), 0)
+	mouse(mouseMotion, col("2 web")+3, 0)
+	mouse(mouseRelease, col("2 web")+3, 0)
 	if m.active != 1 {
 		t.Fatalf("a drag from a tab label switched to tab %d", m.active)
 	}
-	mouse(tea.MouseActionPress, col("2 web"), 0)
-	mouse(tea.MouseActionMotion, col("2 web")+1, 0) // a shaking hand
-	mouse(tea.MouseActionRelease, col("2 web")+1, 0)
+	mouse(mousePress, col("2 web"), 0)
+	mouse(mouseMotion, col("2 web")+1, 0) // a shaking hand
+	mouse(mouseRelease, col("2 web")+1, 0)
 	if m.active != 2 {
 		t.Fatalf("tab click: active %d", m.active)
 	}
@@ -577,7 +577,7 @@ func TestClick(t *testing.T) {
 
 	m.switchTab(1)
 	p1.scr.selLine(0)
-	mouse(tea.MouseActionPress, m.w-2, 5)
+	mouse(mousePress, m.w-2, 5)
 	if t1.focus != p2 || m.drag != p2 || p1.scr.hasSel() {
 		t.Fatalf("pane press: focus %v, drag %v, old selection %v", t1.focus == p2, m.drag == p2, p1.scr.hasSel())
 	}
@@ -738,8 +738,8 @@ func TestSelectDrag(t *testing.T) {
 	p.t = tb
 	m := &model{w: 20, h: 6, tabs: []*tab{tb}, active: 1}
 	_, _ = s.Write([]byte(numbered(1, 30))) // 25 lines of history
-	mouse := func(a tea.MouseAction, x, y int) tea.Cmd {
-		_, cmd := m.Update(tea.MouseMsg{X: x, Y: y, Button: tea.MouseButtonLeft, Action: a})
+	mouse := func(a mouseAction, x, y int) tea.Cmd {
+		_, cmd := m.Update(mouseMessage(a, tea.Mouse{X: x, Y: y, Button: tea.MouseLeft}))
 		return cmd
 	}
 	pos := func(want int, on bool) {
@@ -749,14 +749,14 @@ func TestSelectDrag(t *testing.T) {
 		}
 	}
 
-	if mouse(tea.MouseActionPress, 2, 2) != nil || mouse(tea.MouseActionRelease, 2, 2) != nil || s.hasSel() {
+	if mouse(mousePress, 2, 2) != nil || mouse(mouseRelease, 2, 2) != nil || s.hasSel() {
 		t.Fatal("a click selected or copied")
 	}
 
-	mouse(tea.MouseActionPress, 0, 3) // "28"
-	tick := mouse(tea.MouseActionMotion, 1, 0)
+	mouse(mousePress, 0, 3) // "28"
+	tick := mouse(mouseMotion, 1, 0)
 	pos(1, true)
-	if tick == nil || mouse(tea.MouseActionMotion, 1, 0) != nil {
+	if tick == nil || mouse(mouseMotion, 1, 0) != nil {
 		t.Fatal("scrolling above the pane needs one tick")
 	}
 	pos(2, true)
@@ -765,12 +765,12 @@ func TestSelectDrag(t *testing.T) {
 		t.Fatal("the tick did not go on")
 	}
 	pos(3, true)
-	mouse(tea.MouseActionMotion, 0, 2) // back inside: "24"
+	mouse(mouseMotion, 0, 2) // back inside: "24"
 	if run(m, tick) != nil {
 		t.Fatal("ticks go on with the pointer inside")
 	}
 	pos(3, true)
-	if run(m, mouse(tea.MouseActionRelease, 0, 2)); *got != "24\n25\n26\n27\n2" || m.status != "copied 13 characters" {
+	if run(m, mouse(mouseRelease, 0, 2)); *got != "24\n25\n26\n27\n2" || m.status != "copied 13 characters" {
 		t.Fatalf("copied %q, status %q", *got, m.status)
 	}
 	if l := s.lines(false); s.hasSel() || strings.Contains(l[1], "7m") {
@@ -781,24 +781,24 @@ func TestSelectDrag(t *testing.T) {
 	}
 
 	_, _ = s.Write([]byte("\r\n31"))
-	m.key(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("q")}) // a scroll key
-	m.key(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("x")})
+	m.key(tea.KeyPressMsg{Text: "q"}) // a scroll key
+	m.key(tea.KeyPressMsg{Text: "x"})
 	in.take(t, "x")
 
 	s.setScroll(true)
 	s.scrollBy(2)
-	mouse(tea.MouseActionPress, 0, 1)
-	mouse(tea.MouseActionMotion, 4, 6) // below the pane
+	mouse(mousePress, 0, 1)
+	mouse(mouseMotion, 4, 6) // below the pane
 	pos(1, true)
-	mouse(tea.MouseActionMotion, 4, 7)
+	mouse(mouseMotion, 4, 7)
 	pos(0, false) // the bottom leaves the scroll mode
-	run(m, mouse(tea.MouseActionRelease, 4, 7))
+	run(m, mouse(mouseRelease, 4, 7))
 	if *got != "25\n26\n27\n28\n29\n30\n31" {
 		t.Fatalf("drag down copied %q", *got)
 	}
 
 	m.ov = &text{ttl: "keys"}
-	if mouse(tea.MouseActionPress, 0, 1); m.drag != nil {
+	if mouse(mousePress, 0, 1); m.drag != nil {
 		t.Fatal("a press through an overlay started a selection")
 	}
 }
@@ -814,8 +814,8 @@ func TestSelectClicks(t *testing.T) {
 	m := &model{w: 20, h: 6, tabs: []*tab{tb}, active: 1}
 	_, _ = s.Write([]byte("hello world  \r\nnext"))
 	click := func(x, y int) tea.Cmd {
-		_, cmd := m.Update(tea.MouseMsg{X: x, Y: y, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
-		_, c2 := m.Update(tea.MouseMsg{X: x, Y: y, Button: tea.MouseButtonLeft, Action: tea.MouseActionRelease})
+		_, cmd := m.Update(tea.MouseClickMsg{X: x, Y: y, Button: tea.MouseLeft})
+		_, c2 := m.Update(tea.MouseReleaseMsg{X: x, Y: y, Button: tea.MouseLeft})
 		if c2 != nil {
 			t.Fatal("the release of a click copied")
 		}
@@ -875,21 +875,21 @@ func TestSelectEdges(t *testing.T) {
 	p.t = tb
 	m := &model{w: 40, h: 6, tabs: []*tab{tb}, active: 1}
 	_, _ = s.Write([]byte(numbered(1, 30)))
-	mouse := func(a tea.MouseAction, x, y int) tea.Cmd {
-		_, cmd := m.Update(tea.MouseMsg{X: x, Y: y, Button: tea.MouseButtonLeft, Action: a})
+	mouse := func(a mouseAction, x, y int) tea.Cmd {
+		_, cmd := m.Update(mouseMessage(a, tea.Mouse{X: x, Y: y, Button: tea.MouseLeft}))
 		return cmd
 	}
 
 	s.setScroll(true)
 	s.scrollBy(3)
-	mouse(tea.MouseActionPress, 0, 2)
-	if mouse(tea.MouseActionMotion, 1, 5) == nil { // the last row of the terminal
+	mouse(mousePress, 0, 2)
+	if mouse(mouseMotion, 1, 5) == nil { // the last row of the terminal
 		t.Fatal("the last row did not start scrolling down")
 	}
 	if off := s.scrollPos().offset; off != 2 {
 		t.Fatalf("offset %d, want 2", off)
 	}
-	runAll(m, mouse(tea.MouseActionRelease, 1, 5))
+	runAll(m, mouse(mouseRelease, 1, 5))
 	if *got != "24\n25\n26\n27\n28" {
 		t.Fatalf("copied %q", *got)
 	}
@@ -901,25 +901,25 @@ func TestSelectEdges(t *testing.T) {
 	}
 
 	*got = ""
-	mouse(tea.MouseActionPress, 0, 1)
-	mouse(tea.MouseActionMotion, 1, 2) // released over tmux's status line: no report
-	_, cmd := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("q")})
+	mouse(mousePress, 0, 1)
+	mouse(mouseMotion, 1, 2) // released over tmux's status line: no report
+	_, cmd := m.Update(tea.KeyPressMsg{Text: "q"})
 	runAll(m, cmd)
 	if *got == "" || m.drag != nil {
 		t.Fatalf("a key after a lost release: copied %q, drag %v", *got, m.drag != nil)
 	}
 	*got = ""
-	mouse(tea.MouseActionPress, 3, 1) // not a double click on the cell above
-	mouse(tea.MouseActionMotion, 1, 2)
-	runAll(m, mouse(tea.MouseActionPress, 5, 3))
+	mouse(mousePress, 3, 1) // not a double click on the cell above
+	mouse(mouseMotion, 1, 2)
+	runAll(m, mouse(mousePress, 5, 3))
 	if *got == "" {
 		t.Fatal("a press after a lost release copied nothing")
 	}
-	runAll(m, mouse(tea.MouseActionRelease, 5, 3))
+	runAll(m, mouse(mouseRelease, 5, 3))
 	*got = ""
-	mouse(tea.MouseActionPress, 7, 1)
-	mouse(tea.MouseActionMotion, 1, 2)
-	_, cmd = m.Update(tea.MouseMsg{X: 1, Y: 2, Button: tea.MouseButtonWheelUp, Action: tea.MouseActionPress})
+	mouse(mousePress, 7, 1)
+	mouse(mouseMotion, 1, 2)
+	_, cmd = m.Update(tea.MouseWheelMsg{X: 1, Y: 2, Button: tea.MouseWheelUp})
 	if runAll(m, cmd); *got == "" {
 		t.Fatal("the wheel after a lost release copied nothing")
 	}
@@ -973,9 +973,9 @@ func TestResizeKeys(t *testing.T) {
 	tb.split(p2, p3, false)
 	m.tabs, m.active = []*tab{tb}, 1
 	area := func(p *pane) rect { return m.areas(tb)[p] }
-	ctrl := map[string]tea.KeyType{"left": tea.KeyCtrlLeft, "right": tea.KeyCtrlRight, "up": tea.KeyCtrlUp, "down": tea.KeyCtrlDown}
+	ctrl := map[string]tea.KeyPressMsg{"left": tea.KeyPressMsg{Code: tea.KeyLeft, Mod: tea.ModCtrl}, "right": tea.KeyPressMsg{Code: tea.KeyRight, Mod: tea.ModCtrl}, "up": tea.KeyPressMsg{Code: tea.KeyUp, Mod: tea.ModCtrl}, "down": tea.KeyPressMsg{Code: tea.KeyDown, Mod: tea.ModCtrl}}
 
-	m.prefixCmd(tea.KeyMsg{Type: ctrl["right"]})
+	m.prefixCmd(ctrl["right"])
 	if a := area(p1); a.w != 41 || area(p2).x != 42 {
 		t.Fatalf("ctrl+right: %v %v", a, area(p2))
 	}
@@ -986,18 +986,18 @@ func TestResizeKeys(t *testing.T) {
 	if a := area(p1); a.w != 36 {
 		t.Fatalf("H: %v", a)
 	}
-	m.prefixCmd(tea.KeyMsg{Type: tea.KeyLeft, Alt: true})
+	m.prefixCmd(tea.KeyPressMsg{Code: tea.KeyLeft, Mod: tea.ModAlt})
 	if a := area(p1); a.w != 31 {
 		t.Fatalf("alt+left: %v", a)
 	}
-	m.prefixCmd(tea.KeyMsg{Type: ctrl["up"]}) // p1 has no split above or below
+	m.prefixCmd(ctrl["up"]) // p1 has no split above or below
 	if a := area(p1); a != (rect{0, 0, 31, 21}) {
 		t.Fatalf("ctrl+up on p1: %v", a)
 	}
 
 	// p3 below p2: up grows p3, left moves the border of p1 and p2|p3
 	tb.focus = p3
-	m.prefixCmd(tea.KeyMsg{Type: ctrl["up"]})
+	m.prefixCmd(ctrl["up"])
 	if a := area(p3); a.y != 10 || a.h != 11 || area(p2).h != 9 {
 		t.Fatalf("ctrl+up on p3: %v %v", a, area(p2))
 	}
@@ -1008,7 +1008,7 @@ func TestResizeKeys(t *testing.T) {
 
 	// a border stops a cell from the edge
 	for range 20 {
-		m.prefixCmd(tea.KeyMsg{Type: ctrl["down"]})
+		m.prefixCmd(ctrl["down"])
 	}
 	if a := area(p3); a.h != 1 || a.y != 20 {
 		t.Fatalf("ctrl+down at the edge: %v", a)
@@ -1016,7 +1016,7 @@ func TestResizeKeys(t *testing.T) {
 
 	// repeat: the next resize key within resizeRepeat needs no prefix; any
 	// other key ends it
-	m.key(tea.KeyMsg{Type: tea.KeyCtrlB})
+	m.key(tea.KeyPressMsg{Code: 'b', Mod: tea.ModCtrl})
 	m.key(digitKey("K"))
 	m.key(digitKey("K"))
 	if a := area(p3); a.h != 11 {
@@ -1056,51 +1056,51 @@ func TestDragBorder(t *testing.T) {
 	tb.split(p2, p3, false)
 	m.tabs, m.active = []*tab{tb}, 1
 	area := func(p *pane) rect { return m.areas(tb)[p] }
-	mouse := func(a tea.MouseAction, x, y int) {
-		b := tea.MouseButtonLeft
-		if a == tea.MouseActionRelease {
-			b = tea.MouseButtonNone
+	mouse := func(a mouseAction, x, y int) {
+		b := tea.MouseLeft
+		if a == mouseRelease {
+			b = tea.MouseNone
 		}
-		m.Update(tea.MouseMsg{X: x, Y: y, Button: b, Action: a})
+		m.Update(mouseMessage(a, tea.Mouse{X: x, Y: y, Button: b}))
 	}
 
-	mouse(tea.MouseActionPress, 40, 5) // the border of p1 and p2|p3
+	mouse(mousePress, 40, 5) // the border of p1 and p2|p3
 	if m.border == nil || tb.focus != p1 {
 		t.Fatal("press on a border starts no border drag")
 	}
-	mouse(tea.MouseActionMotion, 30, 7)
+	mouse(mouseMotion, 30, 7)
 	if a := area(p1); a.w != 30 || area(p2).x != 31 {
 		t.Fatalf("drag left: %v %v", a, area(p2))
 	}
-	mouse(tea.MouseActionMotion, 100, 7)
+	mouse(mouseMotion, 100, 7)
 	if a := area(p2); a.w != 1 || a.x != 80 {
 		t.Fatalf("drag past the edge: %v", a)
 	}
-	mouse(tea.MouseActionRelease, 50, 7)
+	mouse(mouseRelease, 50, 7)
 	if m.border != nil || area(p1).w != 50 {
 		t.Fatalf("release: %v %v", m.border, area(p1))
 	}
-	mouse(tea.MouseActionMotion, 20, 7) // no button held: nothing moves
+	mouse(mouseMotion, 20, 7) // no button held: nothing moves
 	if area(p1).w != 50 {
 		t.Fatal("motion after the release moved the border")
 	}
 
 	// the border between p2 and p3 (row 11 below the tab bar: y 11)
-	mouse(tea.MouseActionPress, 60, 11)
-	mouse(tea.MouseActionMotion, 60, 6)
-	mouse(tea.MouseActionRelease, 60, 6)
+	mouse(mousePress, 60, 11)
+	mouse(mouseMotion, 60, 6)
+	mouse(mouseRelease, 60, 6)
 	if a := area(p2); a.h != 5 || area(p3).y != 6 {
 		t.Fatalf("drag up: %v %v", a, area(p3))
 	}
 
 	// a press inside a pane is no border drag; zoomed, no border is shown
-	mouse(tea.MouseActionPress, 10, 5)
-	mouse(tea.MouseActionRelease, 10, 5)
+	mouse(mousePress, 10, 5)
+	mouse(mouseRelease, 10, 5)
 	if m.border != nil || tb.focus != p1 {
 		t.Fatal("press in a pane")
 	}
 	tb.zoom = true
-	mouse(tea.MouseActionPress, 50, 5)
+	mouse(mousePress, 50, 5)
 	if m.border != nil {
 		t.Fatal("border drag while zoomed")
 	}
@@ -1129,7 +1129,7 @@ func TestResizeEdges(t *testing.T) {
 	}
 
 	m.repeatTill = time.Time{}
-	m.key(tea.KeyMsg{Type: tea.KeyCtrlB})
+	m.key(tea.KeyPressMsg{Code: 'b', Mod: tea.ModCtrl})
 	m.key(digitKey("HH"))
 	if area(p1).w != 67 || m.prefix {
 		t.Fatalf("prefix HH: %v", area(p1))
@@ -1146,16 +1146,16 @@ func TestResizeEdges(t *testing.T) {
 		t.Fatalf("repeat HHx: %v %v", area(p1), m.ov)
 	}
 	// a resize with no split that way still starts the repeat
-	m.key(tea.KeyMsg{Type: tea.KeyCtrlB})
-	m.key(tea.KeyMsg{Type: tea.KeyCtrlUp})
+	m.key(tea.KeyPressMsg{Code: 'b', Mod: tea.ModCtrl})
+	m.key(tea.KeyPressMsg{Code: tea.KeyUp, Mod: tea.ModCtrl})
 	m.key(digitKey("H"))
 	if area(p1).w != 37 {
 		t.Fatalf("repeat after ctrl+up: %v", area(p1))
 	}
 
 	x := area(p2).x + 1
-	m.Update(tea.MouseMsg{X: x, Y: 5, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
-	m.Update(tea.MouseMsg{X: x, Y: 5, Action: tea.MouseActionRelease})
+	m.Update(tea.MouseClickMsg{X: x, Y: 5, Button: tea.MouseLeft})
+	m.Update(tea.MouseReleaseMsg{X: x, Y: 5})
 	if !m.repeatTill.IsZero() || tb.focus != p2 {
 		t.Fatal("a click keeps the repeat")
 	}
@@ -1176,19 +1176,19 @@ func TestDragBorderLost(t *testing.T) {
 	m.tabs, m.active = []*tab{tb}, 1
 	area := func(p *pane) rect { return m.areas(tb)[p] }
 	press := func() {
-		m.Update(tea.MouseMsg{X: 40, Y: 5, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
+		m.Update(tea.MouseClickMsg{X: 40, Y: 5, Button: tea.MouseLeft})
 		if m.border == nil {
 			t.Fatal("no border drag")
 		}
 	}
 
 	press()
-	m.Update(tea.MouseMsg{X: 40, Y: 5, Button: tea.MouseButtonWheelUp, Action: tea.MouseActionPress})
+	m.Update(tea.MouseWheelMsg{X: 40, Y: 5, Button: tea.MouseWheelUp})
 	if m.border != nil {
 		t.Fatal("wheel keeps the border drag")
 	}
 	press()
-	m.Update(tea.KeyMsg{Type: tea.KeyCtrlB})
+	m.Update(tea.KeyPressMsg{Code: 'b', Mod: tea.ModCtrl})
 	if m.border != nil {
 		t.Fatal("a key keeps the border drag")
 	}
@@ -1196,7 +1196,7 @@ func TestDragBorderLost(t *testing.T) {
 
 	press()
 	tb.remove(p1) // the split of p1 and p2|p3 becomes the one of p2 and p3
-	m.Update(tea.MouseMsg{X: 40, Y: 15, Button: tea.MouseButtonLeft, Action: tea.MouseActionMotion})
+	m.Update(tea.MouseMotionMsg{X: 40, Y: 15, Button: tea.MouseLeft})
 	if a := area(p2); a != (rect{0, 0, 81, 10}) {
 		t.Fatalf("drag moved the split of p2 and p3: %v", a)
 	}

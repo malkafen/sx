@@ -21,8 +21,8 @@ var ErrNoServer = errors.New("no sx server")
 // TUI repaints (alternate screen, hidden cursor, mouse, focus, bracketed paste)
 // and reset on detach (with the cursor shape a pane may have set).
 const (
-	modesOn  = "\x1b[?1049h\x1b[2J\x1b[H\x1b[?25l\x1b[?1002h\x1b[?1006h\x1b[?1004h\x1b[?2004h"
-	modesOff = "\x1b[?7h\x1b[?2004l\x1b[?1004l\x1b[?1006l\x1b[?1002l\x1b[0 q\x1b[?25h\x1b[?1049l"
+	modesOn  = "\x1b[?1049h\x1b[?7h\x1b[2J\x1b[H\x1b[?25l\x1b[?1002h\x1b[?1006h\x1b[?1004h\x1b[?2004h"
+	modesOff = "\x1b[?2026l\x1b[?7h\x1b[?2004l\x1b[?1004l\x1b[?1006l\x1b[?1002l\x1b[0 q\x1b[?25h\x1b[?1049l"
 )
 
 // Dial connects to a running server; ErrNoServer when there is none (a

@@ -9,9 +9,8 @@ import (
 	"testing"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
-	"github.com/charmbracelet/x/exp/teatest"
 
 	"github.com/malkafen/sx/internal/app"
 	"github.com/malkafen/sx/internal/config"
@@ -199,8 +198,7 @@ func TestRestoreReconnects(t *testing.T) {
 			t.Fatalf("%s opened during the restore", target)
 		}
 	}
-	tm := teatest.NewTestModel(t, m, teatest.WithInitialTermSize(110, 30))
-	t.Cleanup(func() { _ = tm.Quit() })
+	tm := startModel(t, m)
 	// lowest free numbers: c.shell, d.shell, e.shell opened in this order
 	waitAll(t, tm, " 1 c.shell ", " 2 work ", " 3 d.shell ", " 4 cmds ", " 5 e.shell ")
 	_ = tm.Quit()
@@ -403,7 +401,7 @@ func TestRestoreEscAtHostKey(t *testing.T) {
 	}
 	tm := start(t, Options{Tenant: "lab", Restore: newStoreAt(st)})
 	waitFor(t, tm, "yes / no / fingerprint")
-	key(tm, tea.KeyEsc)
+	tm.Send(tea.KeyPressMsg{Code: tea.KeyEsc})
 	waitFor(t, tm, "restored 1 tab · 0 of 2 panes connected")
 	_ = tm.Quit()
 	m := tm.FinalModel(t, finalOpt()).(*model)
@@ -437,7 +435,7 @@ func TestRestoreTenantAndEsc(t *testing.T) {
 	}
 	tm := start(t, Options{Tenant: "lab", Restore: newStoreAt(st)})
 	waitFor(t, tm, "master password: ")
-	key(tm, tea.KeyEsc)
+	tm.Send(tea.KeyPressMsg{Code: tea.KeyEsc})
 	waitFor(t, tm, "restored 1 tab · 0 of 3 panes connected")
 	_ = tm.Quit()
 	m := tm.FinalModel(t, finalOpt()).(*model)
@@ -495,13 +493,13 @@ func TestSaveDebounce(t *testing.T) {
 		t.Fatalf("saved %+v %v", snap, err)
 	}
 
-	cmd = m.prefixCmd(tea.KeyMsg{Type: tea.KeyCtrlS})
+	cmd = m.prefixCmd(tea.KeyPressMsg{Code: 's', Mod: tea.ModCtrl})
 	m.Update(cmd())
 	if m.status != "layout unchanged" {
 		t.Fatalf("ctrl+s: %q", m.status)
 	}
 	m.tabs[0].name = "db"
-	m.Update(m.prefixCmd(tea.KeyMsg{Type: tea.KeyCtrlS})())
+	m.Update(m.prefixCmd(tea.KeyPressMsg{Code: 's', Mod: tea.ModCtrl})())
 	if m.status != "layout saved" {
 		t.Fatalf("ctrl+s after a change: %q", m.status)
 	}
@@ -540,7 +538,7 @@ func TestNoRestoreWritesNothing(t *testing.T) {
 	if m.saveGen != 0 || m.save(false) != nil || m.saveNow() != nil {
 		t.Fatal("save without a store")
 	}
-	if m.prefixCmd(tea.KeyMsg{Type: tea.KeyCtrlS}) != nil || m.status != "layout saving is off" {
+	if m.prefixCmd(tea.KeyPressMsg{Code: 's', Mod: tea.ModCtrl}) != nil || m.status != "layout saving is off" {
 		t.Fatalf("ctrl+s: %q", m.status)
 	}
 	for _, f := range []string{paths.ResurrectDir(), paths.SessionKey()} {
@@ -729,7 +727,7 @@ func TestPrefixCtrlS(t *testing.T) {
 		t.Fatal(err)
 	}
 	m := &model{pfx: pfx}
-	if m.prefixCmd(tea.KeyMsg{Type: tea.KeyCtrlS}) != nil || m.status != "" {
+	if m.prefixCmd(tea.KeyPressMsg{Code: 's', Mod: tea.ModCtrl}) != nil || m.status != "" {
 		t.Fatalf("status %q", m.status)
 	}
 	help := strings.Join(helpLines(true, pfx, ""), "\n")

@@ -89,6 +89,36 @@ func (c *client) end(t *testing.T) Result {
 	return Result{}
 }
 
+func TestDetachOwner(t *testing.T) {
+	ctl, err := os.CreateTemp(t.TempDir(), "control")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ctl.Close()
+	s := &server{ordered: true, ctl: ctl, first: make(chan struct{})}
+	var current *observedClient
+	for range 2 {
+		c, peer := net.Pipe()
+		defer c.Close()
+		defer peer.Close()
+		current = &observedClient{relayClient: relayClient{Conn: c}}
+		if !s.attach(newFrameConn(current), 0, 0, nil) {
+			t.Fatal("attach failed")
+		}
+	}
+	invalid := []string{"detach 1", "detach", "detach 0", "detach 02", "detach +2", "detach 2 extra", "detach 3"}
+	for _, line := range invalid {
+		s.handleControl(line)
+		if current.closed || current.wrote {
+			t.Fatalf("%q affected the new client", line)
+		}
+	}
+	s.handleControl("detach 2")
+	if !current.closed || !current.wrote || s.cur != nil {
+		t.Fatal("current owner could not detach")
+	}
+}
+
 func TestServer(t *testing.T) {
 	dir := t.TempDir()
 	prog := filepath.Join(dir, "tui")
@@ -133,7 +163,7 @@ func TestServer(t *testing.T) {
 		t.Fatalf("takeover: %+v", r)
 	}
 	io.WriteString(c.in, "ctl\n")
-	c.wait(t, "GOT \r\n") // a takeover leaves the TUI shown
+	c.wait(t, "GOT attached|\r\n")
 	io.WriteString(c.in, "quit\n")
 	if r := c.end(t); r.Code != 7 || r.Detached != "" {
 		t.Fatalf("exit: %+v", r)

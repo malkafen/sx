@@ -5,7 +5,7 @@ import (
 	"testing"
 	"testing/synctest"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -97,19 +97,19 @@ func checkMouseEvents(t *testing.T, s *screen, sgr bool, mode mouseReports) {
 	var in strings.Builder
 	s.connect(&in)
 	for _, tc := range []struct {
-		event       tea.MouseMsg
+		event       pointerEvent
 		legacy, sgr string
 		send        bool
 	}{
-		{tea.MouseMsg{Action: tea.MouseActionPress, Button: tea.MouseButtonLeft}, "\x1b[M %#", "\x1b[<0;5;3M", true},
-		{tea.MouseMsg{Action: tea.MouseActionRelease, Button: tea.MouseButtonLeft}, "\x1b[M#%#", "\x1b[<0;5;3m", mode.release},
-		{tea.MouseMsg{Action: tea.MouseActionMotion, Button: tea.MouseButtonLeft}, "\x1b[M@%#", "\x1b[<32;5;3M", mode.drag},
-		{tea.MouseMsg{Action: tea.MouseActionMotion}, "\x1b[MC%#", "\x1b[<35;5;3M", mode.hover},
-		{tea.MouseMsg{Action: tea.MouseActionPress, Button: tea.MouseButtonWheelDown}, "\x1b[Ma%#", "\x1b[<65;5;3M", true},
-		{tea.MouseMsg{Button: tea.MouseButtonLeft, Shift: true}, "\x1b[M$%#", "\x1b[<4;5;3M", true},
-		{tea.MouseMsg{Button: tea.MouseButtonLeft, Alt: true}, "\x1b[M(%#", "\x1b[<8;5;3M", true},
-		{tea.MouseMsg{Button: tea.MouseButtonLeft, Ctrl: true}, "\x1b[M0%#", "\x1b[<16;5;3M", true},
-		{tea.MouseMsg{Button: tea.MouseButtonRight, Shift: true, Alt: true, Ctrl: true}, "\x1b[M>%#", "\x1b[<30;5;3M", true},
+		{pointerReport(tea.MouseClickMsg{Button: tea.MouseLeft}), "\x1b[M %#", "\x1b[<0;5;3M", true},
+		{pointerReport(tea.MouseReleaseMsg{Button: tea.MouseLeft}), "\x1b[M#%#", "\x1b[<0;5;3m", mode.release},
+		{pointerReport(tea.MouseMotionMsg{Button: tea.MouseLeft}), "\x1b[M@%#", "\x1b[<32;5;3M", mode.drag},
+		{pointerReport(tea.MouseMotionMsg{}), "\x1b[MC%#", "\x1b[<35;5;3M", mode.hover},
+		{pointerReport(tea.MouseWheelMsg{Button: tea.MouseWheelDown}), "\x1b[Ma%#", "\x1b[<65;5;3M", true},
+		{pointerReport(tea.MouseClickMsg{Button: tea.MouseLeft, Mod: tea.ModShift}), "\x1b[M$%#", "\x1b[<4;5;3M", true},
+		{pointerReport(tea.MouseClickMsg{Button: tea.MouseLeft, Mod: tea.ModAlt}), "\x1b[M(%#", "\x1b[<8;5;3M", true},
+		{pointerReport(tea.MouseClickMsg{Button: tea.MouseLeft, Mod: tea.ModCtrl}), "\x1b[M0%#", "\x1b[<16;5;3M", true},
+		{pointerReport(tea.MouseClickMsg{Button: tea.MouseRight, Mod: tea.ModShift | tea.ModAlt | tea.ModCtrl}), "\x1b[M>%#", "\x1b[<30;5;3M", true},
 	} {
 		s.sendMouse(tc.event, 4, 2)
 		synctest.Wait()
@@ -134,8 +134,8 @@ func TestScreenAltKeys(t *testing.T) {
 		var in strings.Builder
 		s.connect(&in)
 		s.selLine(0)
-		s.key(tea.KeyMsg{Type: tea.KeyCtrlC, Alt: true})
-		s.key(tea.KeyMsg{Type: tea.KeyUp, Alt: true})
+		s.key(tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl | tea.ModAlt})
+		s.key(tea.KeyPressMsg{Code: tea.KeyUp, Mod: tea.ModAlt})
 		synctest.Wait()
 		if got, want := in.String(), "\x1b\x03\x1b[1;3A"; got != want || s.hasSel() {
 			t.Fatalf("keys = %q, want %q, selected %t", got, want, s.hasSel())

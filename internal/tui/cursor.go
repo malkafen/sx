@@ -1,174 +1,157 @@
 package tui
 
 import (
-	"bytes"
-	"fmt"
-	"os"
 	"regexp"
 	"strconv"
 	"strings"
-	"sync"
+	"unicode/utf8"
 
-	"github.com/charmbracelet/bubbles/textinput"
+	"charm.land/bubbles/v2/textinput"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 )
 
-// The cursor is the terminal's own, as in tmux: it keeps the shape and
-// blinking the terminal is set up with, or the shape a pane's program asks
-// for (DECSCUSR). A view marks the cursor cell with cellMark; View turns the
-// first mark into a position mark at the start of the frame (withCursor),
-// and cursorOut, the program's output, moves the cursor there after each
-// frame. The marks are APC strings: zero width for the renderer, and
-// stripped before they reach the terminal.
+var cellRe = regexp.MustCompile("\x1b_sxc;([0-6])(;1)?\x1b\\\\")
 
-var (
-	cellRe = regexp.MustCompile("\x1b_sxc;[0-6]\x1b\\\\")
-	posRe  = regexp.MustCompile("\x1b_sxp(?:;([0-9]+);([0-9]+);([0-6]))?\x1b\\\\")
-)
+const continuationMark = "\x1b_sxc;0;1\x1b\\"
 
-// cellMark marks the cursor cell; shape is the DECSCUSR value, 0 for the
-// terminal's default.
+// The zero-width mark follows a cell through clipping and pane layout.
 func cellMark(shape int) string {
 	return "\x1b_sxc;" + strconv.Itoa(shape) + "\x1b\\"
 }
 
-// withCursor strips the cell marks of v and puts the position of the first
-// one (or none: hidden) in front of v.
-func withCursor(v string) string {
-	pos := "\x1b_sxp\x1b\\"
-	if loc := cellRe.FindStringIndex(v); loc != nil {
-		head := v[:loc[0]]
-		y := strings.Count(head, "\n")
-		x := ansi.StringWidth(head[strings.LastIndex(head, "\n")+1:])
-		pos = fmt.Sprintf("\x1b_sxp;%d;%d;%s\x1b\\", y, x, v[loc[1]-3:loc[1]-2])
-		v = cellRe.ReplaceAllString(v, "")
+func withCursor(s string) tea.View {
+	loc := cellRe.FindStringSubmatchIndex(s)
+	if loc == nil {
+		return tea.NewView(s)
 	}
-	return pos + v
+	head := s[:loc[0]]
+	y := strings.Count(head, "\n")
+	x := ansi.StringWidth(head[strings.LastIndex(head, "\n")+1:])
+	shape := int(s[loc[2]] - '0')
+	if loc[4] >= 0 {
+		x++
+	}
+	v := tea.NewView(cellRe.ReplaceAllString(s, ""))
+	v.Cursor = tea.NewCursor(x, y)
+	// Bubble Tea encodes a steady shape as 2*(shape+1). DECSCUSR 0
+	// selects the user's terminal default, before the explicit block styles.
+	v.Cursor.Shape = tea.CursorShape((shape+1)/2 - 1)
+	v.Cursor.Blink = shape%2 == 1
+	return v
 }
 
 func setInputWidth(in *textinput.Model, width int) {
-	if in.Width == width {
+	if in.Width() == width {
 		return
 	}
-	// Bubbles only adjusts the visible range when the cursor crosses
-	// its edge. A width change alone leaves the old range in place.
+	// SetWidth alone doesn't recompute the visible range.
 	pos := in.Position()
-	in.Width = width
+	in.SetWidth(width)
 	in.CursorEnd()
 	if pos != in.Position() {
 		in.SetCursor(pos)
 	}
 }
 
+func newInput() textinput.Model {
+	in := textinput.New()
+	in.SetVirtualCursor(false)
+	styles := in.Styles()
+	styles.Focused.Placeholder = lipgloss.NewStyle().Foreground(uiColor(240, 8))
+	styles.Blurred.Placeholder = styles.Focused.Placeholder
+	styles.Focused.Prompt = styles.Focused.Text
+	styles.Blurred.Prompt = styles.Focused.Text
+	styles.Blurred.Text = styles.Focused.Text
+	in.SetStyles(styles)
+	return in
+}
+
 func inputView(in textinput.Model) string {
+	styles := in.Styles().Blurred
 	if in.Focused() {
-		mark := func(s string) string { return cellMark(0) + s }
-		in.Cursor.TextStyle = in.Cursor.TextStyle.Transform(mark)
-		in.PlaceholderStyle = in.PlaceholderStyle.Transform(mark)
+		styles = in.Styles().Focused
 	}
-	v := in.View()
-	if !in.Focused() || in.Width <= 0 || in.Position() == 0 ||
-		ansi.StringWidth(v) <= ansi.StringWidth(in.Prompt)+in.Width+1 {
-		return v
+	prompt := styles.Prompt.Render(in.Prompt)
+	in.Prompt = ""
+	value := in.Value()
+	if value == "" && in.Placeholder != "" {
+		return inputPlaceholder(in, prompt, styles.Placeholder)
 	}
-	// Bubbles can start its visible range inside a flag. Rebuild the tail
-	// from the complete rendered value to preserve graphemes and masking.
-	prompt := in.PromptStyle.Render(in.Prompt)
-	pos, width := in.Position(), in.Width+1
-	in.Width, in.Prompt = 0, ""
+	in.SetStyles(textinput.Styles{})
+	c := in.Cursor()
+	if c == nil {
+		return prompt + in.View()
+	}
+	if in.EchoMode == textinput.EchoNormal && in.Position() < len(value) && len(value) == utf8.RuneCountInString(value) {
+		return prompt + markInput(in.View(), c.X)
+	}
+	return prompt + inputWindow(in, c.X)
+}
+
+// Bubbles scrolls by rune. Use its column as a scroll hint, but clip
+// only complete graphemes from the full, already masked rendering.
+func inputWindow(in textinput.Model, column int) string {
+	width, pos := in.Width(), in.Position()
+	in.SetWidth(0)
+	in.SetCursor(pos)
+	x := in.Cursor().X
 	in.CursorEnd()
-	if pos != in.Position() {
-		return v
+	full := strings.TrimSuffix(in.View(), " ")
+	cells := ansi.StringWidth(full)
+	if pos == in.Position() {
+		x, column = cells, width
 	}
-	full := in.View()
-	cut := ansi.StringWidth(full) - width
-	tail := ansi.TruncateLeft(full, cut, "")
-	if ansi.StringWidth(tail) > width {
-		tail = ansi.TruncateLeft(full, cut+1, "")
+	x = min(x, cells)
+	if width <= 0 {
+		return markInput(full+strings.Repeat(" ", max(0, x+1-cells)), x)
 	}
-	return prompt + tail
-}
-
-const borderMark = "\x1b_sxb\x1b\\"
-
-const (
-	noWrap  = "\x1b[?7l"
-	wrapOn  = "\x1b[?7h"
-	syncOn  = "\x1b[?2026h"
-	syncOff = "\x1b[?2026l"
-)
-
-// cursorOut is the terminal for the program: frames go through with the
-// position mark replaced by the cursor.
-type cursorOut struct {
-	*os.File
-	mu    sync.Mutex
-	pos   []byte // y, x, shape of the last position mark; nil: hidden
-	shape byte   // the shape last sent, '0' the terminal's default
-}
-
-func newCursorOut(f *os.File) *cursorOut { return &cursorOut{File: f, shape: '0'} }
-
-func (o *cursorOut) Write(p []byte) (int, error) {
-	o.mu.Lock()
-	defer o.mu.Unlock()
-	n := len(p)
-	// alternate screen frames start at home (bubbletea's renderer)
-	frame := bytes.HasPrefix(p, []byte(ansi.CursorHomePosition))
-	if m := posRe.FindSubmatch(p); m != nil {
-		o.pos = nil
-		if m[1] != nil {
-			o.pos = []byte(string(m[1]) + ";" + string(m[2]) + ";" + string(m[3]))
+	left := min(x-column, cells-width)
+	for left > 0 {
+		cluster, w := ansi.FirstGraphemeCluster(full, ansi.GraphemeWidth)
+		if w > x {
+			break
 		}
-		p = posRe.ReplaceAll(p, nil)
+		full = full[len(cluster):]
+		left -= w
+		x -= w
 	}
-	if frame {
-		// With the border in the terminal's last cell, there are no rows
-		// below it for Bubble Tea to erase. ED would erase the corner itself.
-		if before, after, ok := bytes.Cut(p, []byte(borderMark)); ok {
-			p = bytes.Join([][]byte{before, bytes.TrimPrefix(after, []byte(ansi.EraseScreenBelow))}, nil)
+	v, used := inputPrefix(full, width+1)
+	return markInput(v+strings.Repeat(" ", width+1-used), x)
+}
+
+func inputPrefix(s string, width int) (string, int) {
+	end, cells := 0, 0
+	for end < len(s) {
+		cluster, w := ansi.FirstGraphemeCluster(s[end:], ansi.GraphemeWidth)
+		if cells+w > width {
+			break
 		}
-
-		// Autowrap off with every frame (a terminal attached again starts
-		// with it on): a line the terminal finds wider than sx does (widths
-		// of rare graphemes differ) is cut at the edge instead of wrapping
-		// and scrolling the whole screen, the tab bar out of sight.
-		//
-		// The renderer draws the frame with the terminal's cursor, which
-		// would show at the end of each line drawn (the line typed into):
-		// the cursor is hidden while drawing, and the frame is one
-		// synchronized update for the terminals that support it.
-		head := noWrap + syncOn + ansi.HideCursor
-		p = append(append([]byte(head), p...), o.cursor()+syncOff...)
+		end += len(cluster)
+		cells += w
 	}
-	_, err := o.File.Write(p)
-	return n, err
+	return s[:end], cells
 }
 
-func (o *cursorOut) cursor() string {
-	if o.pos == nil {
-		return ""
+func markInput(v string, x int) string {
+	head, cells := inputPrefix(v, x)
+	mark := cellMark(0)
+	// A marker between a base character and VS16 breaks the grapheme.
+	if cells < x {
+		mark = continuationMark
 	}
-	f := strings.Split(string(o.pos), ";")
-	y, _ := strconv.Atoi(f[0])
-	x, _ := strconv.Atoi(f[1])
-	s := ""
-	// a shape other than the default goes with every frame: a terminal
-	// attached again starts with its default
-	if sh := f[2][0]; sh != '0' || o.shape != '0' {
-		s = "\x1b[" + f[2] + " q"
-		o.shape = sh
-	}
-	return s + ansi.CursorPosition(x+1, y+1) + ansi.ShowCursor
+	return head + mark + v[len(head):]
 }
 
-// restore gives the terminal autowrap and its default cursor shape back.
-func (o *cursorOut) restore() {
-	o.mu.Lock()
-	defer o.mu.Unlock()
-	_, _ = o.File.WriteString(wrapOn)
-	if o.shape != '0' {
-		_, _ = o.File.WriteString("\x1b[0 q")
-		o.shape = '0'
+func inputPlaceholder(in textinput.Model, prompt string, style lipgloss.Style) string {
+	if in.Focused() {
+		prompt += cellMark(0)
 	}
+	width := max(1, in.Width()-ansi.StringWidth(prompt))
+	if width == 1 {
+		first, _ := ansi.FirstGraphemeCluster(in.Placeholder, ansi.GraphemeWidth)
+		return prompt + style.Render(first)
+	}
+	return prompt + style.Render(ansi.Truncate(in.Placeholder, width, "…"))
 }

@@ -6,8 +6,8 @@ import (
 	"strings"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 
 	"github.com/malkafen/sx/internal/sysstat"
 )
@@ -91,11 +91,7 @@ func (m *model) toggleStats() tea.Cmd {
 func (m *model) statsUpdate(msg tea.Msg) (tea.Cmd, bool) {
 	switch msg := msg.(type) {
 	case awayMsg:
-		m.away = bool(msg)
-		if p := m.statsPane(); m.stats && p != nil {
-			return m.sample(p), true
-		}
-		return nil, true
+		return m.setAway(bool(msg)), true
 	case uptimeMsg:
 		return m.updateUptime(msg.s), true
 	case statsTickMsg:
@@ -112,6 +108,20 @@ func (m *model) statsUpdate(msg tea.Msg) (tea.Cmd, bool) {
 		return m.applyStats(msg), true
 	}
 	return nil, false
+}
+
+func (m *model) setAway(away bool) tea.Cmd {
+	m.away = away
+	if away {
+		m.cancelPaste()
+		if c := m.conn; c != nil {
+			c.prefix, c.typed, c.typedBytes = false, nil, 0
+		}
+	}
+	if p := m.statsPane(); m.stats && p != nil {
+		return m.sample(p)
+	}
+	return nil
 }
 
 func (m *model) statsPane() *pane {
@@ -202,7 +212,7 @@ func (m *model) infoBar(room int) string {
 		upt = t.focus.st.uptime()
 	}
 	if upt != "" {
-		up = stBar.Foreground(lipgloss.Color("245")).Render("↑ " + upt + " ")
+		up = stBar.Foreground(uiColor(245, 8)).Render("↑ " + upt + " ")
 	}
 	if m.stats && t != nil && t.focus != nil && t.focus.st.ok {
 		if s := statsLabel(t.focus.st.use) + stBar.Render(" ") + up; lipgloss.Width(s) <= room {
@@ -218,7 +228,7 @@ func (m *model) infoBar(room int) string {
 // statsLabel is "cpu 12% mem 43% disk 71%", each value coloured by level;
 // unknown values are left out.
 func statsLabel(u sysstat.Usage) string {
-	name := stBar.Foreground(lipgloss.Color("245"))
+	name := stBar.Foreground(uiColor(245, 8))
 	var parts []string
 	for _, x := range []struct {
 		label string
@@ -235,9 +245,9 @@ func statsLabel(u sysstat.Usage) string {
 func levelStyle(v float64) lipgloss.Style {
 	switch {
 	case v >= 90:
-		return stBar.Foreground(lipgloss.Color("210"))
+		return stBar.Foreground(uiColor(210, 9))
 	case v >= 70:
-		return stBar.Foreground(lipgloss.Color("222"))
+		return stBar.Foreground(uiColor(222, 11))
 	}
-	return stBar.Foreground(lipgloss.Color("150"))
+	return stBar.Foreground(uiColor(150, 10))
 }

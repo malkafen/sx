@@ -5,7 +5,7 @@ import (
 	"testing/synctest"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 
 	"github.com/malkafen/sx/internal/app"
 	"github.com/malkafen/sx/internal/config"
@@ -13,13 +13,13 @@ import (
 
 func TestPasteBeforePrefixAndBorder(t *testing.T) {
 	for _, tc := range []struct {
-		key    tea.KeyType
+		key    tea.KeyPressMsg
 		status string
 	}{
-		{tea.KeyEnter, "no key ^B enter · ^B ? help"},
-		{tea.KeyCtrlS, "layout saving is off"},
+		{tea.KeyPressMsg{Code: tea.KeyEnter}, "no key ^B enter · ^B ? help"},
+		{tea.KeyPressMsg{Code: 's', Mod: tea.ModCtrl}, "layout saving is off"},
 	} {
-		k := tea.KeyMsg{Type: tc.key}
+		k := tc.key
 		t.Run(k.String(), func(t *testing.T) {
 			m, _ := guestModel(t)
 			m.search(true)
@@ -30,7 +30,7 @@ func TestPasteBeforePrefixAndBorder(t *testing.T) {
 			if _, cmd := m.Update(k); cmd != nil || !m.typing || m.pasting != paste || m.border != border || m.status != "" {
 				t.Fatal("submission reached key handling during paste")
 			}
-			m.Update(tea.KeyMsg{Type: tea.KeyCtrlB})
+			m.Update(tea.KeyPressMsg{Code: 'b', Mod: tea.ModCtrl})
 			if !m.prefix || m.border != nil {
 				t.Fatal("prefix did not cancel the lost border drag")
 			}
@@ -52,8 +52,8 @@ func TestPasteBeforePrefixAndBorder(t *testing.T) {
 }
 
 func TestTinyFrameDispatch(t *testing.T) {
-	for _, key := range []tea.KeyType{tea.KeyEsc, tea.KeyCtrlC, tea.KeyCtrlQ} {
-		k := tea.KeyMsg{Type: key}
+	for _, key := range []tea.KeyPressMsg{tea.KeyPressMsg{Code: tea.KeyEsc}, tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl}, tea.KeyPressMsg{Code: 'q', Mod: tea.ModCtrl}} {
+		k := key
 		t.Run(k.String(), func(t *testing.T) {
 			m, _ := guestModel(t)
 			c := &confirm{yes: func(*model) tea.Cmd { t.Fatal("accepted hidden confirmation"); return nil }}
@@ -61,17 +61,17 @@ func TestTinyFrameDispatch(t *testing.T) {
 			sized(m, 17, 20)
 			border := &borderDrag{}
 			m.border = border
-			m.Update(tea.MouseMsg{Action: tea.MouseActionPress, Button: tea.MouseButtonLeft, X: 1, Y: 1})
+			m.Update(tea.MouseClickMsg{Button: tea.MouseLeft, X: 1, Y: 1})
 			if m.border != border || m.down != nil {
 				t.Fatal("hidden mouse press reached pointer handling")
 			}
 			m.Update(digitKey("y"))
-			m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+			m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 			if m.border != nil || m.ov != c || m.status != "" {
 				t.Fatal("ignored key should drop only the border")
 			}
 			_, cmd := m.Update(k)
-			if key == tea.KeyCtrlQ {
+			if key.String() == "ctrl+q" {
 				checkQuit(t, cmd)
 				if m.ov != c {
 					t.Fatal("quit went to confirmation")
@@ -119,10 +119,10 @@ func TestPassthroughOverridesArmedPrefix(t *testing.T) {
 		var in syncBuf
 		left.scr.connect(&in)
 		left.passthrough = true
-		for _, k := range []tea.KeyMsg{digitKey("H"), {Type: tea.KeyCtrlB}, {Type: tea.KeyF12}} {
+		for _, k := range []tea.KeyPressMsg{digitKey("H"), tea.KeyPressMsg{Code: 'b', Mod: tea.ModCtrl}, tea.KeyPressMsg{Code: tea.KeyF12}} {
 			m.prefix = true
 			m.key(k)
-			if m.prefix || left.passthrough != (k.Type != tea.KeyF12) {
+			if m.prefix || left.passthrough != (k.Code != tea.KeyF12) {
 				t.Fatalf("%s: prefix %v, passthrough %v", k, m.prefix, left.passthrough)
 			}
 		}
@@ -137,8 +137,8 @@ func TestFastResizeAndPrefixTails(t *testing.T) {
 		m, left, _ := mousePanes(t)
 		var in syncBuf
 		left.scr.connect(&in)
-		m.key(tea.KeyMsg{Type: tea.KeyCtrlB})
-		m.key(tea.KeyMsg{Type: tea.KeyCtrlRight})
+		m.key(tea.KeyPressMsg{Code: 'b', Mod: tea.ModCtrl})
+		m.key(tea.KeyPressMsg{Code: tea.KeyRight, Mod: tea.ModCtrl})
 		if w, _ := size(left); w != 21 || m.prefix || m.repeatTill.Sub(time.Now()) != resizeRepeat {
 			t.Fatalf("prefixed resize: width %d, prefix %v, repeat %v", w, m.prefix, m.repeatTill)
 		}

@@ -6,8 +6,23 @@ history.
 
 ## [Unreleased]
 
+### Changed
+
+- Building sx from source now requires Go 1.26 or newer.
+- Use Charm v2 for the terminal interface and its input handling.
+- Recognize xterm Shift+Delete separately from Alt+Insert and forward keypad divide as `/`.
+- Keep split paste markers together. On terminals that send a single byte for Escape,
+  the key can take up to 250 ms to respond. With detach enabled the paste limit is 16 MiB.
+
 ### Fixed
 
+- Keep combining marks on their base character at the right edge of a pane.
+- Keep Enter in the same input burst as a login cancellation from reconnecting.
+- Keep long lines typed during login. Skip incomplete batches and pastes with a warning
+  when the pane input queue fills up.
+- Warn and pause input if a pane cannot accept a key or paste. Ctrl+C resumes input.
+- Keep the cursor aligned after terminal hyperlinks containing UTF-8 text.
+- Keep incomplete bracketed pastes from absorbing input from a new client.
 - Start askpass even when both the runtime directory and `TMPDIR` make the socket path too long.
 
 ## [0.50.2] - 2026-12-29

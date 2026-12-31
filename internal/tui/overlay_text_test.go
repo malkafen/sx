@@ -3,7 +3,7 @@ package tui
 import (
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 )
 
 func TestTextScrollSteps(t *testing.T) {
@@ -12,19 +12,20 @@ func TestTextScrollSteps(t *testing.T) {
 		msg    tea.Msg
 		want   int
 	}{
-		{0, tea.KeyMsg{Type: tea.KeyCtrlF}, 8},
-		{5, tea.KeyMsg{Type: tea.KeyCtrlJ}, 8},
-		{5, tea.KeyMsg{Type: tea.KeyCtrlK}, 6},
-		{5, tea.KeyMsg{Type: tea.KeyCtrlF}, 12},
-		{5, tea.KeyMsg{Type: tea.KeyCtrlB}, 2},
-		{5, tea.KeyMsg{Type: tea.KeyCtrlD}, 9},
-		{5, tea.KeyMsg{Type: tea.KeyCtrlU}, 5},
-		{1, tea.KeyMsg{Type: tea.KeyCtrlD}, 8},
-		{1, tea.KeyMsg{Type: tea.KeyCtrlU}, 6},
+		{0, tea.KeyPressMsg{Code: 'f', Mod: tea.ModCtrl}, 8},
+		{5, tea.KeyPressMsg{Code: 'j', Mod: tea.ModCtrl}, 8},
+		{5, tea.KeyPressMsg{Code: 'k', Mod: tea.ModCtrl}, 6},
+		{5, tea.KeyPressMsg{Code: 'f', Mod: tea.ModCtrl}, 12},
+		{5, tea.KeyPressMsg{Code: 'b', Mod: tea.ModCtrl}, 2},
+		{5, tea.KeyPressMsg{Code: 'd', Mod: tea.ModCtrl}, 9},
+		{5, tea.KeyPressMsg{Code: 'u', Mod: tea.ModCtrl}, 5},
+		{1, tea.KeyPressMsg{Code: 'd', Mod: tea.ModCtrl}, 8},
+		{1, tea.KeyPressMsg{Code: 'u', Mod: tea.ModCtrl}, 6},
 		{5, digitKey("оо"), 9},
 		{5, digitKey("л"), 6},
-		{5, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("jj"), Paste: true}, 7},
-		{5, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("jj"), Alt: true}, 7},
+		{5, tea.PasteMsg{Content: "jj"}, 7},
+		{5, tea.KeyPressMsg{Text: "jj", Mod: tea.ModAlt}, 7},
+		{5, tea.KeyPressMsg{Code: 'j', Text: "j", Mod: tea.ModAlt}, 7},
 		{5, tea.WindowSizeMsg{Height: 10}, 7},
 	} {
 		tx := &text{lines: make([]string, 20), top: 7}
@@ -41,7 +42,7 @@ func TestTextScrollSteps(t *testing.T) {
 func TestTextResizeAtEnd(t *testing.T) {
 	tx := &text{lines: textLines("a\nb\nc\nd\ne\nf\ng\nh\ni\nj\n")}
 	m := &model{ov: tx}
-	check := func(key tea.KeyMsg, want int) {
+	check := func(key tea.KeyPressMsg, want int) {
 		t.Helper()
 		if cmd := tx.update(m, key); cmd != nil || tx.top != want || m.ov != tx {
 			t.Fatalf("%v: top %d, want %d, open %t, command %t", key, tx.top, want, m.ov == tx, cmd != nil)
@@ -52,17 +53,17 @@ func TestTextResizeAtEnd(t *testing.T) {
 	if got := tx.view(80, 5); tx.top != 5 || len(got) != 5 || got[0] != "f" || got[4] != "j" {
 		t.Fatalf("top after resize %d, lines %q", tx.top, got)
 	}
-	check(tea.KeyMsg{Type: tea.KeyCtrlB}, 0)
+	check(tea.KeyPressMsg{Code: 'b', Mod: tea.ModCtrl}, 0)
 }
 
 func TestTextDismiss(t *testing.T) {
 	for _, tc := range []struct {
-		key  tea.KeyMsg
+		key  tea.KeyPressMsg
 		want int
 	}{
-		{tea.KeyMsg{Type: tea.KeyEsc}, 0},
-		{tea.KeyMsg{Type: tea.KeyEnter}, 0},
-		{tea.KeyMsg{Type: tea.KeyCtrlC}, 0},
+		{tea.KeyPressMsg{Code: tea.KeyEsc}, 0},
+		{tea.KeyPressMsg{Code: tea.KeyEnter}, 0},
+		{tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl}, 0},
 		{digitKey("?"), 0},
 		{digitKey("qj"), 0},
 		{digitKey("jqj"), 1},

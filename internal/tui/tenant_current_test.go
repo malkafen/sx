@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 
 	"github.com/malkafen/sx/internal/config"
 	"github.com/malkafen/sx/internal/paths"
@@ -27,9 +27,9 @@ func TestTenantSwitchSaveFailure(t *testing.T) {
 			write(broken)
 			switch how {
 			case "tab":
-				m.Update(tea.KeyMsg{Type: tea.KeyTab})
+				m.Update(tea.KeyPressMsg{Code: tea.KeyTab})
 			case "backtab":
-				m.Update(tea.KeyMsg{Type: tea.KeyShiftTab})
+				m.Update(tea.KeyPressMsg{Code: tea.KeyTab, Mod: tea.ModShift})
 			case "menu":
 				runMenuItem(t, m, m.tenantMenu(), "  lab")
 			case "tabs":
@@ -59,11 +59,11 @@ func TestTenantCurrentWarningWidth(t *testing.T) {
 	if err := os.WriteFile(paths.GlobalConfig(), []byte("current: global\nstats: wrong\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	m.Update(tea.KeyMsg{Type: tea.KeyTab})
-	if m.tenant != name || !strings.Contains(m.View(), "not saved as current") {
+	m.Update(tea.KeyPressMsg{Code: tea.KeyTab})
+	if m.tenant != name || !strings.Contains(m.View().Content, "not saved as current") {
 		t.Error("missing warning in 40 columns")
 	}
-	m.Update(tea.KeyMsg{Type: tea.KeyTab})
+	m.Update(tea.KeyPressMsg{Code: tea.KeyTab})
 	if m.tenant != "global" || m.isErr || m.status != "tenant global" {
 		t.Errorf("false warning for saved tenant: %q", m.status)
 	}
@@ -92,7 +92,7 @@ func TestTenantChangePartialResult(t *testing.T) {
 					t.Fatal("tenant not created")
 				}
 			case "switch with load error":
-				m.Update(tea.KeyMsg{Type: tea.KeyTab})
+				m.Update(tea.KeyPressMsg{Code: tea.KeyTab})
 			default:
 				runMenuItem(t, m, m.tenantMenu(), "delete tenant global…")
 				m.Update(digitKey("y"))
@@ -109,7 +109,7 @@ func TestTenantChangePartialResult(t *testing.T) {
 					t.Errorf("missing name of %s tenant", action)
 				}
 				m.Update(tea.WindowSizeMsg{Width: 18, Height: 24})
-				if !strings.Contains(m.View(), "not saved") {
+				if !strings.Contains(m.View().Content, "not saved") {
 					t.Error("hidden warning at 18 columns")
 				}
 			}
@@ -203,7 +203,7 @@ func TestTenantSaveFileError(t *testing.T) {
 	if err := os.Mkdir(paths.GlobalConfig(), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	m.Update(tea.KeyMsg{Type: tea.KeyTab})
+	m.Update(tea.KeyPressMsg{Code: tea.KeyTab})
 	if !m.isErr || !strings.Contains(m.status, "not saved") || !strings.Contains(m.status, "directory") {
 		t.Errorf("missing file error: %q", m.status)
 	}

@@ -9,9 +9,8 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/charmbracelet/bubbles/cursor"
-	"github.com/charmbracelet/bubbles/textinput"
-	tea "github.com/charmbracelet/bubbletea"
+	"charm.land/bubbles/v2/textinput"
+	tea "charm.land/bubbletea/v2"
 
 	"github.com/malkafen/sx/internal/app"
 	"github.com/malkafen/sx/internal/config"
@@ -89,7 +88,7 @@ func hostFormWithConfig(title, tenant, old string, h config.Host, cfg *config.Ho
 		vals[fPort] = strconv.Itoa(h.Port)
 	}
 	for i := range f.in {
-		in := textinput.New()
+		in := newInput()
 		in.Prompt = ""
 		in.CharLimit = max(512, utf8.RuneCountInString(vals[i]))
 		in.Placeholder = fieldHints[i]
@@ -101,7 +100,7 @@ func hostFormWithConfig(title, tenant, old string, h config.Host, cfg *config.Ho
 				in.Placeholder = "unchanged (ctrl+p manages passwords)"
 			}
 		}
-		_ = in.Cursor.SetMode(cursor.CursorHide)
+
 		f.in[i] = in
 		f.init[i] = in.Value()
 	}
@@ -141,7 +140,7 @@ func (f *hostForm) hints() string {
 }
 
 func (f *hostForm) update(m *model, msg tea.Msg) tea.Cmd {
-	if k, ok := msg.(tea.KeyMsg); ok {
+	if k, ok := msg.(tea.KeyPressMsg); ok {
 		key := k.String()
 		if cmd, handled := f.formKey(m, key); handled {
 			return cmd
@@ -200,7 +199,7 @@ func (f *hostForm) cancelEdit(m *model) {
 
 func (f *hostForm) authKey(key string) {
 	switch key {
-	case " ", "left", "right":
+	case "space", "left", "right":
 		f.toggleAuth()
 	case "k", "K":
 		f.in[fAuth].SetValue("key")

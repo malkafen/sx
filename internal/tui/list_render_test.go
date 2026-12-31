@@ -6,18 +6,13 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
-	"github.com/muesli/termenv"
 
 	"github.com/malkafen/sx/internal/app"
 	"github.com/malkafen/sx/internal/config"
 )
 
 func TestHostRowSelection(t *testing.T) {
-	profile := lipgloss.ColorProfile()
-	t.Cleanup(func() { lipgloss.SetColorProfile(profile) })
-	lipgloss.SetColorProfile(termenv.ANSI256)
 	m, mk := guestModel(t)
 	mk("web", "app1")
 	mk("db", "app1").focus.done = true

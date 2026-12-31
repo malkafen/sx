@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 
 	"github.com/malkafen/sx/internal/app"
 	"github.com/malkafen/sx/internal/config"
@@ -134,7 +134,7 @@ func TestHostKeyPromptPages(t *testing.T) {
 		t.Fatalf("first page: %q", first)
 	}
 	for range 2 {
-		p.update(m, tea.KeyMsg{Type: tea.KeyPgDown})
+		p.update(m, tea.KeyPressMsg{Code: tea.KeyPgDown})
 	}
 	last := p.view(14, 6)
 	if len(last) != len(first) || last[5] != first[5] || !strings.Contains(last[4], "2/2") {
@@ -143,11 +143,11 @@ func TestHostKeyPromptPages(t *testing.T) {
 	if strings.Join(first[:4], "")+strings.Join(last[:4], "") != q {
 		t.Fatalf("incomplete question: %q %q", first, last)
 	}
-	p.update(m, tea.KeyMsg{Type: tea.KeyPgUp})
+	p.update(m, tea.KeyPressMsg{Code: tea.KeyPgUp})
 	if !slices.Equal(p.view(14, 6), first) || p.in.Value() != "n" || m.ov != p {
 		t.Fatal("paging changed the answer or failed to return to the first page")
 	}
-	p.update(m, tea.KeyMsg{Type: tea.KeyPgDown})
+	p.update(m, tea.KeyPressMsg{Code: tea.KeyPgDown})
 	if !strings.Contains(strings.Join(p.view(100, 10), "\n"), q) {
 		t.Fatal("larger window did not show the full question")
 	}
@@ -160,21 +160,21 @@ func TestPromptConfirmCancelAbortsBatch(t *testing.T) {
 	if _, ok := m.ov.(*confirm); !ok {
 		t.Fatalf("overlay %T, want confirm", m.ov)
 	}
-	m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	m.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
 	if !c.aborted {
 		t.Fatal("confirm cancel did not abort the batch")
 	}
 }
 
 func TestPasswordOffersWaitForForm(t *testing.T) {
-	for _, key := range []tea.KeyType{tea.KeyCtrlA, tea.KeyCtrlE} {
-		t.Run(tea.KeyMsg{Type: key}.String(), func(t *testing.T) {
+	for _, key := range []tea.KeyPressMsg{tea.KeyPressMsg{Code: 'a', Mod: tea.ModCtrl}, tea.KeyPressMsg{Code: 'e', Mod: tea.ModCtrl}} {
+		t.Run(key.String(), func(t *testing.T) {
 			m, mk := guestModel(t)
 			if err := app.AddHost("app1", config.Host{Name: "web2", Host: "192.0.2.2"}); err != nil {
 				t.Fatal(err)
 			}
 			m.reload("web2")
-			m.Update(tea.KeyMsg{Type: key})
+			m.Update(key)
 			form := m.ov.(*hostForm)
 			form.in[fName].SetValue("draft")
 			form.in[fAddress].SetValue("192.0.2.4")
@@ -192,27 +192,32 @@ func TestPasswordOffersWaitForForm(t *testing.T) {
 			m.askSSH(c, &app.Prompt{Text: "PIN:", Kind: app.PromptSecret})
 			m.opens = []Options{{Filter: "draft"}}
 			m.nextOpen()
-			m.Update(tea.KeyMsg{Type: tea.KeyCtrlS})
+			m.Update(tea.KeyPressMsg{Code: 's', Mod: tea.ModCtrl})
 			if hostsOf(t, "app1").Find("draft") == nil {
 				t.Fatal("draft not saved")
 			}
 			if p, ok := m.ov.(*prompt); !ok || p.label != "PIN" {
 				t.Fatalf("expected waiting SSH question, got %T", m.ov)
 			}
-			m.Update(tea.KeyMsg{Type: tea.KeyEsc})
-			for _, name := range []string{"web1", "web3"} {
-				if q, ok := m.ov.(*confirm); !ok || !strings.Contains(q.text[0], name) {
-					t.Fatalf("missing offer for %s, got %T", name, m.ov)
-				}
-				if m.filter.Value() != "" {
-					t.Fatal("queued open ran before password offers")
-				}
-				m.Update(digitKey("n"))
-			}
-			if m.ov != nil || m.filter.Value() != "draft" {
-				t.Fatalf("queued open did not resume: overlay %T, filter %q", m.ov, m.filter.Value())
-			}
+			checkQueuedPasswordOffers(t, m)
 		})
+	}
+}
+
+func checkQueuedPasswordOffers(t *testing.T, m *model) {
+	t.Helper()
+	m.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
+	for _, name := range []string{"web1", "web3"} {
+		if q, ok := m.ov.(*confirm); !ok || !strings.Contains(q.text[0], name) {
+			t.Fatalf("missing offer for %s, got %T", name, m.ov)
+		}
+		if m.filter.Value() != "" {
+			t.Fatal("queued open ran before password offers")
+		}
+		m.Update(digitKey("n"))
+	}
+	if m.ov != nil || m.filter.Value() != "draft" {
+		t.Fatalf("queued open did not resume: overlay %T, filter %q", m.ov, m.filter.Value())
 	}
 }
 
@@ -222,12 +227,12 @@ func TestPasswordOfferAfterAddressChange(t *testing.T) {
 		t.Fatal(err)
 	}
 	m.reload("web1")
-	m.Update(tea.KeyMsg{Type: tea.KeyCtrlE})
+	m.Update(tea.KeyPressMsg{Code: 'e', Mod: tea.ModCtrl})
 	m.ov.(*hostForm).in[fAddress].SetValue("192.0.2.2")
 	p := mk("web1", "app1").focus
 	p.s.Result = app.Result{Host: "web1", Authed: true, ManualPassword: true, Typed: "typed-pw"}
 	m.Update(applyMsg(func(m *model) tea.Cmd { return m.closePane(p) }))
-	m.Update(tea.KeyMsg{Type: tea.KeyCtrlS})
+	m.Update(tea.KeyPressMsg{Code: 's', Mod: tea.ModCtrl})
 	m.Update(digitKey("y"))
 	if m.ov != nil || !m.isErr || !strings.Contains(m.status, "password not stored") {
 		t.Fatalf("accepted password for changed host: overlay %T, status %q", m.ov, m.status)

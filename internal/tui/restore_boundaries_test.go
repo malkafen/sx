@@ -8,7 +8,7 @@ import (
 	"testing/synctest"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 
 	"github.com/malkafen/sx/internal/resurrect"
 )
@@ -56,7 +56,7 @@ func TestRestoreStartWaitsForWindow(t *testing.T) {
 	if cmd := m.begin(); cmd != nil || !m.openWait || m.start.Target != "web" {
 		t.Fatal("start target did not wait for the window")
 	}
-	m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	m.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
 	if m.openWait || m.start.Target != "" || m.filter.Value() != "web" || m.ov != nil {
 		t.Fatalf("after closing: waiting %v, target %q, filter %q, overlay %T", m.openWait, m.start.Target, m.filter.Value(), m.ov)
 	}

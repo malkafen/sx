@@ -4,8 +4,8 @@ import (
 	"testing"
 	"testing/synctest"
 
-	"github.com/charmbracelet/bubbles/textinput"
-	tea "github.com/charmbracelet/bubbletea"
+	"charm.land/bubbles/v2/textinput"
+	tea "charm.land/bubbletea/v2"
 )
 
 type messageWindow struct {
@@ -28,7 +28,7 @@ func TestUpdateHandledMessages(t *testing.T) {
 	}
 	for _, msg := range []tea.Msg{
 		tea.FocusMsg{}, tea.WindowSizeMsg{Width: 1, Height: 1},
-		tea.MouseMsg{}, holdTickMsg{}, tmuxMsg{via: "test"},
+		tea.MouseClickMsg{}, holdTickMsg{}, tmuxMsg{via: "test"},
 		paneOutputMsg{p: &pane{t: &tab{}}},
 		connEventMsg{c: stale}, connTickMsg{c: stale}, dragTickMsg{}, shareTickMsg{},
 		copiedMsg{n: 3, label: "web"},
@@ -80,9 +80,9 @@ func TestUpdateOtherMessages(t *testing.T) {
 		if next != m || cmd == nil || len(w.received) != 1 {
 			t.Fatal("filter did not receive the message")
 		}
-		before := m.filter.Cursor.Blink
+		before := m.filter.View()
 		m.update(cmd())
-		if m.filter.Cursor.Blink == before {
+		if m.filter.View() == before {
 			t.Fatal("filter cursor did not blink")
 		}
 	})

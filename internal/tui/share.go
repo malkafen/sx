@@ -7,8 +7,7 @@ import (
 	"strings"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
 	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/ansi"
 
@@ -22,10 +21,9 @@ import (
 // borders of shared panes.
 
 var (
-	cBarRed       = lipgloss.CompleteColor{TrueColor: "#d75f5f", ANSI256: "167", ANSI: "1"}
-	stShare       = stBlock(cBarRed)
-	stShareText   = stBar.Bold(true).Foreground(cBarRed)
-	stBorderShare = lipgloss.NewStyle().Foreground(cBarRed)
+	cBarRed     = shareColor(profile)
+	stShare     = stBlock(cBarRed)
+	stShareText = stBar.Bold(uiBold).Foreground(cBarRed)
 )
 
 // readLit is how long the mark says "reading" after a request of the agent.
@@ -81,7 +79,7 @@ func (m *model) startShare(t *tab, p *pane) tea.Cmd {
 	m.shares = append(m.shares, a)
 	m.syncShares()
 	m.ov = &shareInfo{a: a}
-	return tea.Batch(cmd, tea.DisableMouse)
+	return cmd
 }
 
 func (m *model) stopShare(a *agentShare, why string) {
@@ -142,7 +140,7 @@ func (m *model) shareMenu() tea.Cmd {
 	}
 	if a := m.shareOf(t.focus); a != nil {
 		m.ov = &shareInfo{a: a}
-		return tea.DisableMouse // the link is to be selected and copied
+		return nil
 	}
 	p := t.focus
 	switch {

@@ -4,7 +4,7 @@ import (
 	"slices"
 	"strconv"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -22,7 +22,7 @@ func (s *shareInfo) agentText() string {
 }
 
 func (s *shareInfo) update(m *model, msg tea.Msg) tea.Cmd {
-	k, ok := msg.(tea.KeyMsg)
+	k, ok := msg.(tea.KeyPressMsg)
 	if !ok {
 		return nil
 	}
@@ -35,10 +35,10 @@ func (s *shareInfo) update(m *model, msg tea.Msg) tea.Cmd {
 	case "s":
 		m.close(s)
 		m.stopShare(s.a, "")
-		return tea.EnableMouseCellMotion
+		return nil
 	case "esc", "q", "ctrl+c":
 		m.close(s)
-		return tea.EnableMouseCellMotion
+		return nil
 	default:
 		s.scroll(m, key)
 	}
@@ -65,7 +65,7 @@ func (s *shareInfo) scroll(m *model, key string) {
 func (s *shareInfo) copyInstructions(m *model) tea.Cmd {
 	m.close(s)
 	if !slices.Contains(m.shares, s.a) {
-		return tea.EnableMouseCellMotion
+		return nil
 	}
 	at, text := clipSeq.Add(1), s.agentText()
 	cp := func() tea.Msg {
@@ -80,7 +80,7 @@ func (s *shareInfo) copyInstructions(m *model) tea.Cmd {
 			return nil
 		})
 	}
-	return tea.Batch(cp, tea.EnableMouseCellMotion)
+	return cp
 }
 
 func (s *shareInfo) view(w, h int) []string {

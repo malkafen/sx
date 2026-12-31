@@ -54,7 +54,7 @@ curl -fsSL "https://github.com/malkafen/sx/releases/latest/download/sx_${os}_${a
 sudo install -m 755 sx /usr/local/bin/sx
 ```
 
-Checksums are in `checksums.txt` of each release. With Go 1.25+:
+Checksums are in `checksums.txt` of each release. With Go 1.26+:
 `go install github.com/malkafen/sx/cmd/sx@latest`.
 
 Use OpenSSH 8.4 or newer. The interactive UI needs a terminal. Run `sx -v`

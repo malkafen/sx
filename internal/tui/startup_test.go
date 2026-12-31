@@ -5,7 +5,7 @@ import (
 	"slices"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 
 	"github.com/malkafen/sx/internal/app"
 	"github.com/malkafen/sx/internal/config"
@@ -35,7 +35,7 @@ func TestNewRestoreErrorAndInvalidPrefix(t *testing.T) {
 	if m.restore != nil || m.prefixKey() != defaultPrefix || m.prefixHint() != "^B" {
 		t.Fatalf("restore enabled %v, prefix %q", m.restore != nil, m.prefixHint())
 	}
-	m.key(tea.KeyMsg{Type: tea.KeyCtrlB})
+	m.key(tea.KeyPressMsg{Code: 'b', Mod: tea.ModCtrl})
 	if !m.prefix {
 		t.Fatal("default prefix did not arm")
 	}

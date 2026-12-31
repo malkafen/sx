@@ -4,7 +4,7 @@ import (
 	"errors"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 )
 
 func TestShareInfoScrollKeys(t *testing.T) {
@@ -14,24 +14,24 @@ func TestShareInfoScrollKeys(t *testing.T) {
 		msg       tea.Msg
 		top, want int
 	}{
-		{tea.KeyMsg{Type: tea.KeyUp}, 0, 0},
-		{tea.KeyMsg{Type: tea.KeyUp}, 3, 2},
+		{tea.KeyPressMsg{Code: tea.KeyUp}, 0, 0},
+		{tea.KeyPressMsg{Code: tea.KeyUp}, 3, 2},
 		{digitKey("k"), 3, 2},
-		{tea.KeyMsg{Type: tea.KeyCtrlK}, 3, 2},
-		{tea.KeyMsg{Type: tea.KeyDown}, 3, 4},
+		{tea.KeyPressMsg{Code: 'k', Mod: tea.ModCtrl}, 3, 2},
+		{tea.KeyPressMsg{Code: tea.KeyDown}, 3, 4},
 		{digitKey("j"), 3, 4},
 		{digitKey("о"), 3, 4},
-		{tea.KeyMsg{Type: tea.KeyCtrlJ}, 3, 4},
-		{tea.KeyMsg{Type: tea.KeyPgUp}, 2, 0},
-		{tea.KeyMsg{Type: tea.KeyPgUp}, page + 2, 2},
-		{tea.KeyMsg{Type: tea.KeyPgDown}, 2, page + 2},
-		{tea.KeyMsg{Type: tea.KeyHome}, 2, 0},
+		{tea.KeyPressMsg{Code: 'j', Mod: tea.ModCtrl}, 3, 4},
+		{tea.KeyPressMsg{Code: tea.KeyPgUp}, 2, 0},
+		{tea.KeyPressMsg{Code: tea.KeyPgUp}, page + 2, 2},
+		{tea.KeyPressMsg{Code: tea.KeyPgDown}, 2, page + 2},
+		{tea.KeyPressMsg{Code: tea.KeyHome}, 2, 0},
 		{digitKey("g"), 2, 0},
-		{tea.KeyMsg{Type: tea.KeyEnd}, 2, 1 << 30},
+		{tea.KeyPressMsg{Code: tea.KeyEnd}, 2, 1 << 30},
 		{digitKey("G"), 2, 1 << 30},
 		{digitKey("z"), 2, 2},
-		{tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("j"), Paste: true}, 2, 2},
-		{tea.MouseMsg{}, 2, 2},
+		{tea.PasteMsg{Content: "j"}, 2, 2},
+		{tea.MouseClickMsg{}, 2, 2},
 	} {
 		info := &shareInfo{top: tc.top}
 		m.ov = info
@@ -45,11 +45,11 @@ func TestShareInfoDismiss(t *testing.T) {
 	m, mk := guestModel(t)
 	a := startTestShare(t, m, mk("web", "app1"), nil)
 	defer m.shareSrv.Close()
-	for _, key := range []tea.KeyMsg{{Type: tea.KeyEsc}, digitKey("q"), {Type: tea.KeyCtrlC}} {
+	for _, key := range []tea.KeyPressMsg{tea.KeyPressMsg{Code: tea.KeyEsc}, digitKey("q"), tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl}} {
 		info := &shareInfo{a: a}
 		m.ov = info
 		cmd := info.update(m, key)
-		if m.ov != nil || cmd == nil || cmd() != tea.EnableMouseCellMotion() {
+		if m.ov != nil || cmd != nil || m.View().MouseMode != tea.MouseModeCellMotion {
 			t.Fatalf("%s: dialog still open or mouse not restored", key)
 		}
 		if len(m.shares) != 1 || m.shares[0] != a || a.paused {
@@ -66,7 +66,7 @@ func TestShareInfoStop(t *testing.T) {
 	info := &shareInfo{a: a}
 	m.ov = info
 	cmd := info.update(m, digitKey("s"))
-	if cmd == nil || cmd() != tea.EnableMouseCellMotion() || m.ov != nil {
+	if cmd != nil || m.View().MouseMode != tea.MouseModeCellMotion || m.ov != nil {
 		t.Fatal("stopping the share did not close the dialog and restore the mouse")
 	}
 	if len(m.shares) != 1 || m.shares[0] != other || m.status != "agent access ended: "+a.what() || m.isErr {
@@ -82,11 +82,11 @@ func TestShareInfoStaleCopy(t *testing.T) {
 	copied := stubCopy(t)
 	m.removeShare(a)
 	before := clipSeq.Load()
-	for _, key := range []tea.KeyMsg{{Type: tea.KeyEnter}, digitKey("c"), digitKey("y")} {
+	for _, key := range []tea.KeyPressMsg{tea.KeyPressMsg{Code: tea.KeyEnter}, digitKey("c"), digitKey("y")} {
 		info := &shareInfo{a: a}
 		m.ov = info
 		cmd := info.update(m, key)
-		if m.ov != nil || cmd == nil || cmd() != tea.EnableMouseCellMotion() {
+		if m.ov != nil || cmd != nil || m.View().MouseMode != tea.MouseModeCellMotion {
 			t.Fatalf("%s: expected only mouse restoration", key)
 		}
 		if *copied != "" || clipSeq.Load() != before || len(m.shares) != 1 || m.shares[0] != live {
@@ -95,7 +95,7 @@ func TestShareInfoStaleCopy(t *testing.T) {
 	}
 }
 
-func queueShareCopy(t *testing.T, m *model, a *agentShare, key tea.KeyMsg) tea.Cmd {
+func queueShareCopy(t *testing.T, m *model, a *agentShare, key tea.KeyPressMsg) tea.Cmd {
 	t.Helper()
 	info := &shareInfo{a: a}
 	m.ov = info
@@ -104,11 +104,10 @@ func queueShareCopy(t *testing.T, m *model, a *agentShare, key tea.KeyMsg) tea.C
 	if cmd == nil || m.ov != nil || clipSeq.Load() != before+1 || m.statusGen != gen {
 		t.Fatalf("%s did not queue a copy and dismiss the dialog without changing status", key)
 	}
-	batch, ok := cmd().(tea.BatchMsg)
-	if !ok || len(batch) != 2 || batch[1]() != tea.EnableMouseCellMotion() {
-		t.Fatalf("%s: missing copy or mouse restoration", key)
+	if m.View().MouseMode != tea.MouseModeCellMotion {
+		t.Fatalf("%s: mouse reporting was not restored", key)
 	}
-	return batch[0]
+	return cmd
 }
 
 func runShareCopy(t *testing.T, m *model, cmd tea.Cmd) applyMsg {
@@ -127,7 +126,7 @@ func TestShareInfoCopyOrder(t *testing.T) {
 	a := startTestShare(t, m, web, nil)
 	defer m.shareSrv.Close()
 	copied := stubCopy(t)
-	first := queueShareCopy(t, m, a, tea.KeyMsg{Type: tea.KeyEnter})
+	first := queueShareCopy(t, m, a, tea.KeyPressMsg{Code: tea.KeyEnter})
 	web.name = "second"
 	next := queueShareCopy(t, m, a, digitKey("y"))
 	want := (&shareInfo{a: a}).agentText()

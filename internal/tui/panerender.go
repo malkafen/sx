@@ -5,8 +5,9 @@ import (
 	"strings"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/colorprofile"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -192,7 +193,12 @@ func (p *pane) showFailure(msg string) tea.Cmd {
 
 const paneKeys = "r reconnect · enter close"
 
-var stReconnect = stSel.Background(lipgloss.CompleteColor{TrueColor: "#502830", ANSI256: "52", ANSI: "1"})
+var stReconnect = reconnectStyle(profile)
+
+func reconnectStyle(p colorprofile.Profile) lipgloss.Style {
+	bg := lipgloss.Complete(p)(lipgloss.Color("1"), lipgloss.Color("52"), lipgloss.Color("#502830"))
+	return stSel.Background(bg)
+}
 
 func (p *pane) statusRow(w int) string {
 	const suffix = " · " + paneKeys + " "

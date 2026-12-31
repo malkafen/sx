@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/malkafen/sx/internal/config"
@@ -38,13 +38,13 @@ func TestMouseOnCompletion(t *testing.T) {
 				m.Update(digitKey("j "))
 			}
 			m.Update(digitKey("/" + tc.line))
-			row := strings.Split(ansi.Strip(m.View()), "\n")[4]
+			row := strings.Split(ansi.Strip(m.View().Content), "\n")[4]
 			if !m.typing || len(m.shown) != 1 || m.shown[0].Name != "web1" || !strings.Contains(row, "tab complete") || strings.Contains(row, "web1") || m.isMarked("web2") != tc.marked {
 				t.Fatalf("expected a completion over web1, row %q, %d matches, marks %v", row, len(m.shown), m.marked)
 			}
 			for range 2 {
-				m.Update(tea.MouseMsg{X: 7, Y: 4, Action: tea.MouseActionPress, Button: tea.MouseButtonLeft})
-				m.Update(tea.MouseMsg{X: 7, Y: 4, Action: tea.MouseActionRelease, Button: tea.MouseButtonLeft})
+				m.Update(tea.MouseClickMsg{X: 7, Y: 4, Button: tea.MouseLeft})
+				m.Update(tea.MouseReleaseMsg{X: 7, Y: 4, Button: tea.MouseLeft})
 			}
 			if m.conn != nil && m.conn.s != nil {
 				t.Fatalf("double click on %q opened %s (%s) with preset %q", row, m.conn.s.Host, m.conn.s.PreparedAddress(), m.conn.s.Retry().Preset)
@@ -53,7 +53,7 @@ func TestMouseOnCompletion(t *testing.T) {
 				t.Fatal("completion click affected the search or selection")
 			}
 			if tc.name == "preset" {
-				m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+				m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 				if m.conn == nil || m.conn.s == nil || m.conn.s.Retry().Preset != "vpn" || !strings.HasSuffix(m.conn.s.PreparedAddress(), ":2222") {
 					t.Fatalf("Enter did not apply the preset: %s", m.status)
 				}
@@ -77,13 +77,13 @@ func TestMouseBelowCompletion(t *testing.T) {
 	m := New(Options{Tenant: "lab"}).(*model)
 	t.Cleanup(m.shutdown)
 	m.Update(digitKey("/web @vpn"))
-	rows := strings.Split(ansi.Strip(m.View()), "\n")
+	rows := strings.Split(ansi.Strip(m.View().Content), "\n")
 	if !strings.Contains(rows[4], "tab complete") || !strings.Contains(rows[5], "web2") {
 		t.Fatalf("expected web2 below completion: %q", rows[4:6])
 	}
 	click := func(y int) {
-		m.Update(tea.MouseMsg{X: 7, Y: y, Action: tea.MouseActionPress, Button: tea.MouseButtonLeft})
-		m.Update(tea.MouseMsg{X: 7, Y: y, Action: tea.MouseActionRelease, Button: tea.MouseButtonLeft})
+		m.Update(tea.MouseClickMsg{X: 7, Y: y, Button: tea.MouseLeft})
+		m.Update(tea.MouseReleaseMsg{X: 7, Y: y, Button: tea.MouseLeft})
 	}
 	click(5)
 	click(4)

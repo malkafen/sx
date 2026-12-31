@@ -3,7 +3,7 @@ package tui
 import (
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 )
 
 const doubleClick = 400 * time.Millisecond
@@ -17,7 +17,7 @@ type point struct{ x, y int }
 // line. A drag from a border between panes moves it. Elsewhere a press
 // moves the host cursor, and a release without a drag clicks a tab, a menu
 // item or (twice) a host.
-func (m *model) pointer(e tea.MouseMsg) tea.Cmd {
+func (m *model) pointer(e pointerEvent) tea.Cmd {
 	if buttonPress(e) {
 		m.mouseDrag = nil // a release may have been lost outside the terminal
 		m.down = nil
@@ -39,20 +39,20 @@ func (m *model) pointer(e tea.MouseMsg) tea.Cmd {
 	return m.localPointer(e)
 }
 
-func buttonPress(e tea.MouseMsg) bool {
-	return e.Action == tea.MouseActionPress && !tea.MouseEvent(e).IsWheel()
+func buttonPress(e pointerEvent) bool {
+	return e.Action == mousePress && !e.wheel()
 }
 
-func (m *model) dragHeldBorder(e tea.MouseMsg) bool {
+func (m *model) dragHeldBorder(e pointerEvent) bool {
 	d := m.border
 	if d == nil {
 		return false
 	}
 	switch {
-	case e.Action == tea.MouseActionMotion && e.Button == tea.MouseButtonLeft:
+	case e.Action == mouseMotion && e.Button == tea.MouseLeft:
 		m.dragBorder(d, e.X, e.Y-1)
 		return true
-	case e.Action == tea.MouseActionRelease:
+	case e.Action == mouseRelease:
 		m.dragBorder(d, e.X, e.Y-1)
 		m.border = nil
 		return true
@@ -61,8 +61,8 @@ func (m *model) dragHeldBorder(e tea.MouseMsg) bool {
 	return false
 }
 
-func (m *model) pressBorder(e tea.MouseMsg) (tea.Cmd, bool) {
-	if e.Action != tea.MouseActionPress || e.Button != tea.MouseButtonLeft || m.ov != nil {
+func (m *model) pressBorder(e pointerEvent) (tea.Cmd, bool) {
+	if e.Action != mousePress || e.Button != tea.MouseLeft || m.ov != nil {
 		return nil, false
 	}
 	t := m.tab()
@@ -79,24 +79,24 @@ func (m *model) pressBorder(e tea.MouseMsg) (tea.Cmd, bool) {
 	return done, true
 }
 
-func (m *model) forwardDrag(e tea.MouseMsg) bool {
+func (m *model) forwardDrag(e pointerEvent) bool {
 	p := m.mouseDrag
-	if p == nil || (e.Action != tea.MouseActionMotion && e.Action != tea.MouseActionRelease) {
+	if p == nil || (e.Action != mouseMotion && e.Action != mouseRelease) {
 		return false
 	}
-	if e.Button == tea.MouseButtonNone && e.Action == tea.MouseActionRelease {
+	if e.Button == tea.MouseNone && e.Action == mouseRelease {
 		e.Button = m.mouseButton
 	}
-	if e.Action == tea.MouseActionRelease {
+	if e.Action == mouseRelease {
 		m.mouseDrag = nil
 	}
 	m.sendDrag(p, e)
 	return true
 }
 
-func (m *model) sendDrag(p *pane, e tea.MouseMsg) {
+func (m *model) sendDrag(p *pane, e pointerEvent) {
 	t := m.tab()
-	if t == nil || m.ov != nil || e.Alt || !p.scr.mouseOn() {
+	if t == nil || m.ov != nil || e.Mod&tea.ModAlt != 0 || !p.scr.mouseOn() {
 		return
 	}
 	c, ok := m.areas(t)[p]
@@ -108,8 +108,8 @@ func (m *model) sendDrag(p *pane, e tea.MouseMsg) {
 	}
 }
 
-func (m *model) forwardMouse(e tea.MouseMsg) (tea.Cmd, bool) {
-	if (m.drag != nil && !buttonPress(e)) || m.down != nil || m.ov != nil || e.Alt {
+func (m *model) forwardMouse(e pointerEvent) (tea.Cmd, bool) {
+	if (m.drag != nil && !buttonPress(e)) || m.down != nil || m.ov != nil || e.Mod&tea.ModAlt != 0 {
 		return nil, false
 	}
 	t := m.tab()
@@ -143,9 +143,9 @@ func (m *model) mousePane(t *tab, x, y int) *pane {
 	return p
 }
 
-func (m *model) localPointer(e tea.MouseMsg) tea.Cmd {
+func (m *model) localPointer(e pointerEvent) tea.Cmd {
 	switch {
-	case e.Action == tea.MouseActionRelease:
+	case e.Action == mouseRelease:
 		if d := m.down; d != nil {
 			m.down = nil
 			return m.release(d.x, d.y)
@@ -153,11 +153,11 @@ func (m *model) localPointer(e tea.MouseMsg) tea.Cmd {
 		done := m.endDrag()
 		m.clearSel()
 		return done
-	case e.Button != tea.MouseButtonLeft:
+	case e.Button != tea.MouseLeft:
 		done := m.endDrag() // a release tmux did not report
 		m.wheel(e)
 		return done
-	case e.Action == tea.MouseActionPress:
+	case e.Action == mousePress:
 		done := m.endDrag()
 		m.down = &point{e.X, e.Y}
 		if p := m.press(e.X, e.Y); p != nil {
@@ -165,13 +165,13 @@ func (m *model) localPointer(e tea.MouseMsg) tea.Cmd {
 			return tea.Batch(done, m.selectAt(p, e.X, e.Y))
 		}
 		return done
-	case e.Action == tea.MouseActionMotion:
+	case e.Action == mouseMotion:
 		return m.pointerMotion(e)
 	}
 	return nil
 }
 
-func (m *model) pointerMotion(e tea.MouseMsg) tea.Cmd {
+func (m *model) pointerMotion(e pointerEvent) tea.Cmd {
 	if m.drag != nil {
 		m.dragAt = point{e.X, e.Y}
 		return m.dragStep(false)
@@ -286,14 +286,14 @@ const wheelStep = 3
 // list cursor, or scrolls the pane under the pointer. The wheel enters the
 // scroll mode of a pane and leaves it at the bottom; a full-screen program
 // gets arrow keys instead.
-func (m *model) wheel(e tea.MouseMsg) {
-	up := e.Button == tea.MouseButtonWheelUp
-	if e.Action != tea.MouseActionPress || !up && e.Button != tea.MouseButtonWheelDown {
+func (m *model) wheel(e pointerEvent) {
+	up := e.Button == tea.MouseWheelUp
+	if e.Action != mousePress || !up && e.Button != tea.MouseWheelDown {
 		return
 	}
-	key := tea.KeyMsg{Type: tea.KeyDown}
+	key := tea.KeyPressMsg{Code: tea.KeyDown}
 	if up {
-		key.Type = tea.KeyUp
+		key.Code = tea.KeyUp
 	}
 	if m.ov != nil {
 		m.wheelText(key)
@@ -310,7 +310,7 @@ func (m *model) wheel(e tea.MouseMsg) {
 	}
 }
 
-func (m *model) wheelText(key tea.KeyMsg) {
+func (m *model) wheelText(key tea.KeyPressMsg) {
 	if t, ok := m.ov.(*text); ok {
 		for range wheelStep {
 			t.update(m, key)
@@ -326,7 +326,7 @@ func (m *model) wheelList(up bool) {
 	}
 }
 
-func (p *pane) wheel(up bool, key tea.KeyMsg) {
+func (p *pane) wheel(up bool, key tea.KeyPressMsg) {
 	pos := p.scr.scrollPos()
 	switch {
 	case pos.on && up:
@@ -343,10 +343,10 @@ func (p *pane) wheel(up bool, key tea.KeyMsg) {
 	}
 }
 
-func (p *pane) wheelAlt(key tea.KeyMsg) {
+func (p *pane) wheelAlt(key tea.KeyPressMsg) {
 	if !p.done {
 		for range wheelStep {
-			p.scr.key(key)
+			p.scr.wheelKey(key)
 		}
 	}
 }

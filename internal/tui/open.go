@@ -3,7 +3,7 @@ package tui
 import (
 	"fmt"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 
 	"github.com/malkafen/sx/internal/app"
 )
@@ -159,10 +159,32 @@ func (m *model) attachPane(c *connecting, b *batch) *pane {
 		_, _ = p.scr.Write(savedText(b.redo.text, b.redo.textAt))
 	}
 	p.scr.connect(c.s.Attach(p.scr))
-	for _, k := range c.typed {
-		p.scr.key(k)
-	}
+	m.replayTypeAhead(c, p.scr)
 	return p
+}
+
+func (m *model) replayTypeAhead(c *connecting, s *screen) {
+	defer c.clearTypeAhead()
+	if c.typedErr == loginPasteLost {
+		m.setStatus(loginPasteLost, true)
+		return
+	}
+	if m.bracket != nil && m.bracket.owner == c {
+		m.setStatus("login completed during paste, queued input skipped", true)
+		return
+	}
+	if len(c.typed) == 0 {
+		return
+	}
+	// A skipped entry during login can leave Enter after an incomplete command.
+	if c.typedErr == "" && s.replay(c.typed) {
+		return
+	}
+	warning := "pane input full, queued input skipped"
+	if _, paste := c.typed[0].(tea.PasteMsg); paste && len(c.typed) == 1 && c.typedErr == "" {
+		warning = "pane input full, paste skipped"
+	}
+	m.setStatus(warning, true)
 }
 
 func (m *model) reconnectNode(b *batch) *node {

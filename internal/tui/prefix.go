@@ -5,8 +5,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/charmbracelet/bubbles/textinput"
-	tea "github.com/charmbracelet/bubbletea"
+	"charm.land/bubbles/v2/textinput"
+	tea "charm.land/bubbletea/v2"
 
 	"github.com/malkafen/sx/internal/app"
 )
@@ -32,14 +32,14 @@ var vimDir = map[string]string{
 	"left": "left", "down": "down", "up": "up", "right": "right",
 }
 
-func (m *model) prefixCmd(k tea.KeyMsg) tea.Cmd {
+func (m *model) prefixCmd(k tea.KeyPressMsg) tea.Cmd {
 	t := m.tab()
 	var p *pane
 	if t != nil {
 		p = t.focus
 	}
 	panes := t != nil && t.root.p == nil
-	switch s := k.String(); s {
+	switch s := keyName(k); s {
 	case "f12":
 		if p != nil && !p.done {
 			p.passthrough = true
@@ -63,13 +63,11 @@ func (m *model) prefixCmd(k tea.KeyMsg) tea.Cmd {
 
 func (m *model) sendPrefix(t *tab, p *pane) {
 	if p != nil && !p.done {
-		for _, q := range t.targets() {
-			q.scr.send(string(rune(m.prefixKey().Byte)))
-		}
+		m.liveInput(t, tea.KeyPressMsg{Text: string(rune(m.prefixKey().Byte))})
 	}
 }
 
-func startScroll(p *pane, k tea.KeyMsg) {
+func startScroll(p *pane, k tea.KeyPressMsg) {
 	if p != nil {
 		p.scr.setScroll(true)
 		if k.String() == "pgup" {

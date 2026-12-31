@@ -5,7 +5,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -28,7 +28,7 @@ func (m *model) layoutTabBar(x int) (string, int) {
 	tabs := m.tenantTabs()
 	first := slices.Index(tabs, m.tab()) + 1
 	first, list := tabWindow(parts, first, room)
-	sep := stBar.Foreground(lipgloss.Color("240")).Render("│")
+	sep := stBar.Foreground(uiColor(240, 8)).Render("│")
 	left := list
 	if first < len(parts) {
 		if first > 1 || list != parts[0] {
@@ -166,7 +166,7 @@ func (m *model) barRight() string {
 		space := limit - lipgloss.Width(share) - lipgloss.Width(right) - lipgloss.Width(suffix)
 		if space > 0 {
 			label := ansi.Truncate(" "+g, space, "…")
-			right = stBar.Foreground(lipgloss.Color("110")).Render(label) + right
+			right = stBar.Foreground(uiColor(110, 12)).Render(label) + right
 		}
 	}
 	right += suffix
@@ -194,9 +194,9 @@ func (m *model) barPaneHints() (scroll, passthrough string) {
 
 func (m *model) barStatus(note bool) string {
 	if m.status != "" && (m.active > 0 || note) {
-		st := stBar.Foreground(lipgloss.Color("187"))
+		st := stBar.Foreground(uiColor(187, 11))
 		if m.isErr {
-			st = st.Foreground(lipgloss.Color("174"))
+			st = st.Foreground(uiColor(174, 9))
 		}
 		return st.Render(m.status + " ")
 	}
@@ -212,19 +212,19 @@ func (m *model) keyboardStyle() lipgloss.Style {
 	if m.prefix {
 		return stTabOn
 	}
-	return stBar.Foreground(lipgloss.Color("245"))
+	return stBar.Foreground(uiColor(245, 8))
 }
 
 func (m *model) barKeys() string {
 	right := m.keyboardStyle().Render(" ⌨ ")
 	if m.broadcastFocus() {
-		right = stBar.Foreground(lipgloss.Color("179")).Render(" ≡") + right
+		right = stBar.Foreground(uiColor(179, 3)).Render(" ≡") + right
 	}
 	return right
 }
 
 func (m *model) compactMarks() string {
-	marks := stBar.Foreground(lipgloss.Color("179")).Render("≡")
+	marks := stBar.Foreground(uiColor(179, 3)).Render("≡")
 	if m.w >= 2 {
 		marks = stShare.Render("◉") + marks
 	}
@@ -262,21 +262,40 @@ func (m *model) noteShown() bool {
 
 // tabLabel renders one entry of the tab bar; mark is "" (live), "✓" or "✗".
 func tabLabel(n, name string, active bool, mark string, activity bool) string {
-	s := " " + n + " " + name
+	suffix := " "
 	switch {
 	case mark != "":
-		s += " " + mark
+		suffix = " " + mark + " "
 	case activity:
-		s += " •"
+		suffix = " • "
 	}
-	s += " "
+	style := stBar
 	switch {
 	case active:
-		return stTabOn.Render(s)
+		style = stTabOn
 	case mark != "":
-		return stBar.Foreground(lipgloss.Color("243")).Render(s)
+		style = stBar.Foreground(uiColor(243, 8))
 	case activity:
-		return stBar.Bold(true).Foreground(lipgloss.Color("179")).Render(s)
+		style = stBar.Bold(uiBold).Foreground(uiColor(179, 3))
 	}
-	return stBar.Render(s)
+	return renderTabText(style, " "+n+" "+name+suffix)
+}
+
+// Tab styles only use bold and colors. Lip Gloss also expands tabs and
+// aligns multiline text, so leave those inputs to its layout engine.
+func renderTabText(style lipgloss.Style, text string) string {
+	if strings.ContainsAny(text, "\t\r\n\x1b") {
+		return style.Render(text)
+	}
+	var s ansi.Style
+	if style.GetBold() {
+		s = s.Bold()
+	}
+	if fg := style.GetForeground(); fg != (lipgloss.NoColor{}) {
+		s = s.ForegroundColor(fg)
+	}
+	if bg := style.GetBackground(); bg != (lipgloss.NoColor{}) {
+		s = s.BackgroundColor(bg)
+	}
+	return s.Styled(text)
 }

@@ -2,15 +2,17 @@ package tui
 
 import (
 	"fmt"
+	"image/color"
 	"strings"
 	"time"
 
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 )
 
-func stBlock(bg lipgloss.TerminalColor) lipgloss.Style {
-	return lipgloss.NewStyle().Bold(true).Foreground(cBarText).Background(bg)
+func stBlock(bg color.Color) lipgloss.Style {
+	return lipgloss.NewStyle().Bold(uiBold).Foreground(cBarText).Background(bg)
 }
 
 func keyHints(s string) string {
@@ -87,8 +89,12 @@ func usedCell(isOpen bool, lastUsed time.Time) string {
 }
 
 func pad(s string, w int) string {
-	s = ansi.Truncate(s, w, "…")
-	if n := lipgloss.Width(s); n < w {
+	n := ansi.StringWidth(s)
+	if n > w || strings.Contains(s, "\n") {
+		s = ansi.Truncate(s, w, "…")
+		n = lipgloss.Width(s)
+	}
+	if n < w {
 		s += strings.Repeat(" ", w-n)
 	}
 	return s
@@ -120,21 +126,23 @@ func frame(w int, title, right string, body []string, hints string) string {
 	return b.String()
 }
 
-func (m *model) View() string {
+func (m *model) View() tea.View {
+	if m.away && m.frame.Content != "" {
+		return m.frame
+	}
 	if m.hold != nil {
 		return m.hold.frame
 	}
 	v := m.view()
-	// Bubble Tea erases from the final cell when a frame gets shorter.
-	// With autowrap off, that cell is the corner of a full-width border.
-	if m.tab() == nil || m.ov != nil {
-		if strings.Count(v, "\n")+1 < m.h {
-			v += "\n"
-		} else if !m.frameTooSmall() {
-			v += borderMark
-		}
+	if (m.tab() == nil || m.ov != nil) && strings.Count(v, "\n")+1 < m.h {
+		v += "\n"
 	}
 	m.frame = withCursor(v)
+	m.frame.AltScreen = true
+	m.frame.ReportFocus = true
+	if _, link := m.ov.(*shareInfo); !link {
+		m.frame.MouseMode = tea.MouseModeCellMotion
+	}
 	return m.frame
 }
 

@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"slices"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 
 	"github.com/malkafen/sx/internal/share"
 )
@@ -23,7 +23,7 @@ func (m *model) syncShares() tea.Cmd {
 	if info, ok := m.ov.(*shareInfo); ok && !slices.Contains(m.shares, info.a) {
 		m.close(info)
 		m.hold = nil
-		return tea.EnableMouseCellMotion
+		return nil
 	}
 	return nil
 }

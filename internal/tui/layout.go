@@ -1,6 +1,10 @@
 package tui
 
-import tea "github.com/charmbracelet/bubbletea"
+import (
+	"strings"
+
+	tea "charm.land/bubbletea/v2"
+)
 
 // ruKeys maps the letters of the Russian ЙЦУКЕН layout to what the same
 // keys give in QWERTY, so that command keys work in either layout. Keys
@@ -20,21 +24,27 @@ var ruKeys = func() map[rune]rune {
 
 // qwerty is k with Russian letters replaced by the QWERTY keys they are on;
 // for command keys only, never for text.
-func qwerty(k tea.KeyMsg) tea.KeyMsg {
-	if k.Type != tea.KeyRunes || k.Paste {
+func qwerty(k tea.KeyPressMsg) tea.KeyPressMsg {
+	if k.Mod&tea.ModAlt != 0 {
+		// Key.String prefers Text and would turn Alt shortcuts into plain commands.
+		k.Text = ""
 		return k
 	}
-	var rs []rune
-	for i, r := range k.Runes {
-		if e, ok := ruKeys[r]; ok {
-			if rs == nil {
-				rs = append([]rune(nil), k.Runes...)
-			}
-			rs[i] = e
+	if k.Text == "" {
+		return k
+	}
+	k.Text = strings.Map(func(r rune) rune {
+		if v, ok := ruKeys[r]; ok {
+			return v
 		}
-	}
-	if rs != nil {
-		k.Runes = rs
-	}
+		return r
+	}, k.Text)
 	return k
+}
+
+func keyName(k tea.KeyPressMsg) string {
+	if k.String() == "ctrl+space" {
+		return "ctrl+@"
+	}
+	return k.String()
 }

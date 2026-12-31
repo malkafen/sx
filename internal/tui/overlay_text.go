@@ -3,7 +3,7 @@ package tui
 import (
 	"strings"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 )
 
 type text struct {
@@ -20,7 +20,7 @@ func (t *text) hints() string { return "↑↓ j k · pgup pgdn ^u ^d · g G scr
 func (t *text) maxTop() int { return max(0, len(t.lines)-t.h) }
 
 func (t *text) update(m *model, msg tea.Msg) tea.Cmd {
-	k, ok := msg.(tea.KeyMsg)
+	k, ok := msg.(tea.KeyPressMsg)
 	if !ok {
 		return nil
 	}
@@ -45,7 +45,7 @@ func (t *text) scrollKey(key string) {
 		t.top = min(t.maxTop(), t.top+1)
 	case "pgup", "b", "ctrl+b":
 		t.top = max(0, t.top-page)
-	case "pgdown", " ", "f", "ctrl+f":
+	case "pgdown", "space", "f", "ctrl+f":
 		t.top = min(t.maxTop(), t.top+page)
 	case "ctrl+u":
 		t.top = max(0, t.top-max(1, page/2))

@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 
 	"github.com/malkafen/sx/internal/app"
 	"github.com/malkafen/sx/internal/config"
@@ -26,13 +26,13 @@ func TestSelectionInventoryReload(t *testing.T) {
 			t.Cleanup(m.shutdown)
 			marked := mode == "marked"
 			if marked {
-				m.Update(tea.KeyMsg{Type: tea.KeySpace})
+				m.Update(tea.KeyPressMsg{Code: tea.KeySpace, Text: " "})
 			}
 			const address = "user@192.0.2.3"
 			m.Update(digitKey("/" + address))
 			path := paths.HostsFile("lab")
 			if marked {
-				m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+				m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 			}
 			if err := os.Remove(path); err != nil {
 				t.Fatal(err)
@@ -45,7 +45,7 @@ func TestSelectionInventoryReload(t *testing.T) {
 			if err := m.reload(""); err == nil || len(m.all) != 1 || m.isMarked("web") != marked || m.filter.Value() != address {
 				t.Error("refresh discarded the loaded inventory or selection")
 			}
-			m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+			m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 			if m.conn != nil || m.batch != nil || !m.isErr || m.filter.Value() != address {
 				t.Fatal("attempted login without the displayed defaults")
 			}
@@ -55,7 +55,7 @@ func TestSelectionInventoryReload(t *testing.T) {
 			if err := config.SaveHosts("lab", f); err != nil {
 				t.Fatal(err)
 			}
-			m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+			m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 			if mode == "restored with changes" {
 				if !m.isErr || m.conn != nil || m.batch != nil {
 					t.Fatal("accepted a changed default port")
@@ -119,7 +119,7 @@ func TestSelectionInventoryUnavailableAtStart(t *testing.T) {
 				}
 			}
 			m.Update(digitKey("/user@192.0.2.2"))
-			m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+			m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 			if m.conn != nil || m.batch != nil || !m.isErr {
 				t.Fatal("accepted first login without an available tenant")
 			}

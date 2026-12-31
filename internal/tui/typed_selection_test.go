@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 
 	"github.com/malkafen/sx/internal/config"
 	"github.com/malkafen/sx/internal/paths"
@@ -75,7 +75,7 @@ func TestTypedSavedSelection(t *testing.T) {
 			if err := config.SaveHosts("lab", f); err != nil {
 				t.Fatal(err)
 			}
-			m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+			m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 			if tc.allow {
 				if m.conn == nil || m.conn.s == nil {
 					t.Fatalf("blocked: %s", m.status)
@@ -111,18 +111,18 @@ func TestBlockedLineCannotReturn(t *testing.T) {
 			}
 			if mode == "invalid port" {
 				m.Update(digitKey("/web1 -p x"))
-				m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+				m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 				if !m.isErr || !strings.Contains(m.status, "port") {
 					t.Fatalf("expected port error, got %q", m.status)
 				}
-				m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+				m.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
 			}
 			m.Update(digitKey("/web1 -p 2222"))
-			m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+			m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 			if !m.isErr || m.conn != nil {
 				t.Fatal("blocked request reached SSH")
 			}
-			m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+			m.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
 			m.restoreFilter()
 			if m.typing || m.filter.Value() != "" {
 				t.Fatal("old search restored after cancellation")

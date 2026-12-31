@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/malkafen/sx/internal/app"
 	"github.com/malkafen/sx/internal/config"
 	"github.com/malkafen/sx/internal/paths"
@@ -38,9 +38,9 @@ func TestConnectionSettingsConflict(t *testing.T) {
 				must(app.SavePreset("lab", name, &newer))
 			}
 			if name != "" {
-				m.ov.update(m, tea.KeyMsg{Type: tea.KeyDown})
+				m.ov.update(m, tea.KeyPressMsg{Code: tea.KeyDown})
 			}
-			m.ov.update(m, tea.KeyMsg{Type: tea.KeyEnter})
+			m.ov.update(m, tea.KeyPressMsg{Code: tea.KeyEnter})
 			if action == "new" {
 				m.ov.(*prompt).submit(m, name)
 			}
@@ -60,13 +60,13 @@ func TestConnectionSettingsConflict(t *testing.T) {
 			read := func() []byte { b, err := os.ReadFile(paths.HostsFile("lab")); must(err); return b }
 			before := read()
 			if action == "remove" {
-				m.Update(tea.KeyMsg{Type: tea.KeyCtrlD})
+				m.Update(tea.KeyPressMsg{Code: 'd', Mod: tea.ModCtrl})
 				m.Update(digitKey("y"))
 				if !m.isErr || !strings.Contains(m.status, "changed") {
 					t.Error("missing deletion conflict")
 				}
 			} else {
-				m.Update(tea.KeyMsg{Type: tea.KeyCtrlS})
+				m.Update(tea.KeyPressMsg{Code: 's', Mod: tea.ModCtrl})
 				if action == "unrelated" {
 					presets := hostsOf(t, "lab").Presets
 					if m.ov != nil || presets["other"] != newer || presets[name].User != "deploy" {
@@ -96,8 +96,8 @@ func TestPresetUsesCurrentInheritanceHints(t *testing.T) {
 	if err := app.SavePreset("lab", "", &config.Preset{Port: 2222}); err != nil {
 		t.Fatal(err)
 	}
-	m.ov.update(m, tea.KeyMsg{Type: tea.KeyDown})
-	m.ov.update(m, tea.KeyMsg{Type: tea.KeyEnter})
+	m.ov.update(m, tea.KeyPressMsg{Code: tea.KeyDown})
+	m.ov.update(m, tea.KeyPressMsg{Code: tea.KeyEnter})
 	f := m.ov.(*hostForm)
 	f.inheritHints()
 	if got := f.in[fPort].Placeholder; got != "2222 (tenant)" {
@@ -120,9 +120,9 @@ func TestSettingsInventoryRemoved(t *testing.T) {
 				t.Cleanup(m.shutdown)
 				m.connectionMenu()
 				if field == "new" {
-					m.ov.update(m, tea.KeyMsg{Type: tea.KeyDown})
+					m.ov.update(m, tea.KeyPressMsg{Code: tea.KeyDown})
 				}
-				m.ov.update(m, tea.KeyMsg{Type: tea.KeyEnter})
+				m.ov.update(m, tea.KeyPressMsg{Code: tea.KeyEnter})
 				if field == "new" {
 					m.ov.(*prompt).submit(m, "vpn")
 				}
@@ -137,7 +137,7 @@ func TestSettingsInventoryRemoved(t *testing.T) {
 				} else if err := os.Remove(path); err != nil {
 					t.Fatal(err)
 				}
-				m.Update(tea.KeyMsg{Type: tea.KeyCtrlS})
+				m.Update(tea.KeyPressMsg{Code: 's', Mod: tea.ModCtrl})
 				if m.ov != f || f.err == "" || f.in[fUser].Value() != "deploy" {
 					t.Error("missing conflict or discarded input")
 				}
@@ -176,9 +176,9 @@ func TestSettingsInitiallyMissingInventory(t *testing.T) {
 				name := ""
 				if field == "new" {
 					name = "vpn"
-					m.ov.update(m, tea.KeyMsg{Type: tea.KeyDown})
+					m.ov.update(m, tea.KeyPressMsg{Code: tea.KeyDown})
 				}
-				m.ov.update(m, tea.KeyMsg{Type: tea.KeyEnter})
+				m.ov.update(m, tea.KeyPressMsg{Code: tea.KeyEnter})
 				if field == "new" {
 					m.ov.(*prompt).submit(m, name)
 				}
@@ -194,7 +194,7 @@ func TestSettingsInitiallyMissingInventory(t *testing.T) {
 				case "broken link":
 					must(os.Symlink("missing", path))
 				}
-				m.Update(tea.KeyMsg{Type: tea.KeyCtrlS})
+				m.Update(tea.KeyPressMsg{Code: 's', Mod: tea.ModCtrl})
 				switch mode {
 				case "deleted":
 					if m.ov != f || f.err == "" || config.TenantExists("lab") {

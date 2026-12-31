@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/malkafen/sx/internal/app"
@@ -152,7 +152,7 @@ func TestGuestPane(t *testing.T) {
 	if u := m.ov.(*menu); u.items[u.cur].label != "└ 1 agent ✓" {
 		t.Fatalf("prefix g on the guest starts at %q", u.items[u.cur].label)
 	}
-	m.ov.update(m, tea.KeyMsg{Type: tea.KeyEnter})
+	m.ov.update(m, tea.KeyPressMsg{Code: tea.KeyEnter})
 	if web.root.find(agent) != nil || web.root.p == nil || web.focus != web.root.p || m.ov != nil {
 		t.Fatalf("prefix g enter on the guest: root %v focus %v", web.root.panes(), web.focus)
 	}
@@ -534,7 +534,7 @@ func TestGuestPin(t *testing.T) {
 		t.Fatalf("prefix G opened %T, want the pin menu", m.ov)
 	}
 	u.cur = menuItemIndex(t, u, "agent")
-	u.update(m, tea.KeyMsg{Type: tea.KeyEnter})
+	u.update(m, tea.KeyPressMsg{Code: tea.KeyEnter})
 	if !m.isPinned(agent) {
 		t.Fatalf("prefix G did not pin: status %q", m.status)
 	}
@@ -616,7 +616,7 @@ func TestGuestPin(t *testing.T) {
 	m.prefixCmd(digitKey("g"))
 	u = m.ov.(*menu)
 	u.cur = menuItemIndex(t, u, "agent")
-	u.update(m, tea.KeyMsg{Type: tea.KeyEnter})
+	u.update(m, tea.KeyPressMsg{Code: tea.KeyEnter})
 	if web.root.find(agent) == nil || web.focus != agent || !strings.Contains(m.status, "pinned") {
 		t.Fatalf("enter on a pinned guest: still %v, focus %v, status %q", web.root.find(agent) != nil, web.focus, m.status)
 	}
@@ -624,7 +624,7 @@ func TestGuestPin(t *testing.T) {
 	m.prefixCmd(digitKey("G"))
 	u = m.ov.(*menu)
 	u.cur = menuItemIndex(t, u, "agent")
-	u.update(m, tea.KeyMsg{Type: tea.KeyEnter})
+	u.update(m, tea.KeyPressMsg{Code: tea.KeyEnter})
 	if m.isPinned(agent) || web.root.find(agent) != nil || db.root.find(agent) != nil {
 		t.Fatal("unpin left the guest in the tabs")
 	}
@@ -679,7 +679,7 @@ func TestGuestPinMenuZoom(t *testing.T) {
 	m.prefixCmd(digitKey("g"))
 	u := m.ov.(*menu)
 	u.cur = menuItemIndex(t, u, "agent")
-	u.update(m, tea.KeyMsg{Type: tea.KeyEnter})
+	u.update(m, tea.KeyPressMsg{Code: tea.KeyEnter})
 	if web.focus != agent {
 		t.Fatal("the pinned guest is not focused")
 	}
@@ -708,7 +708,7 @@ func TestGuestPinMenuStaleHomeItem(t *testing.T) {
 		t.Fatal("close setup")
 	}
 	u.cur = idx
-	u.update(m, tea.KeyMsg{Type: tea.KeyEnter})
+	u.update(m, tea.KeyPressMsg{Code: tea.KeyEnter})
 	if home.focus != other || home.root.find(home.focus) == nil {
 		t.Fatalf("stale item set focus to %v", home.focus)
 	}

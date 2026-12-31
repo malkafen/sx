@@ -6,7 +6,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 
 	"github.com/malkafen/sx/internal/app"
 )
@@ -210,7 +210,7 @@ func (m *model) shutdown() {
 
 // sessionKey sends a key to the focused pane of tab t, and to every sync
 // pane of the tab when the focused one is sync.
-func (m *model) sessionKey(t *tab, k tea.KeyMsg) tea.Cmd {
+func (m *model) sessionKey(t *tab, k tea.KeyPressMsg) tea.Cmd {
 	p := t.focus
 	if p == nil {
 		return nil
@@ -223,13 +223,11 @@ func (m *model) sessionKey(t *tab, k tea.KeyMsg) tea.Cmd {
 		}
 	}
 	if !p.done {
-		for _, q := range t.targets() {
-			q.scr.key(k)
-		}
+		m.liveInput(t, k)
 		return nil
 	}
 	switch qwerty(k).String() {
-	case "enter", "esc", "q", " ":
+	case "enter", "esc", "q", "space":
 		return m.closePane(p)
 	case "r":
 		return m.reconnect(p)
@@ -237,17 +235,18 @@ func (m *model) sessionKey(t *tab, k tea.KeyMsg) tea.Cmd {
 	return nil
 }
 
-func (p *pane) scrollInput(k tea.KeyMsg) (rest tea.KeyMsg, send bool) {
-	if k.Type != tea.KeyRunes || k.Paste || k.Alt {
+func (p *pane) scrollInput(k tea.KeyPressMsg) (rest tea.KeyPressMsg, send bool) {
+	if k.Text == "" || k.Mod&tea.ModAlt != 0 {
 		p.scrollKey(k)
 		return k, false
 	}
-	for len(k.Runes) > 0 {
+	for len(k.Text) > 0 {
 		first := k
-		first.Runes, k.Runes = k.Runes[:1], k.Runes[1:]
+		_, n := utf8.DecodeRuneInString(k.Text)
+		first.Text, k.Text = k.Text[:n], k.Text[n:]
 		if p.scrollKey(qwerty(first)) {
 			break
 		}
 	}
-	return k, !p.done && len(k.Runes) > 0
+	return k, !p.done && len(k.Text) > 0
 }

@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 
 	"github.com/malkafen/sx/internal/app"
 	"github.com/malkafen/sx/internal/config"
@@ -43,12 +43,12 @@ func TestRenameDuringVaultUpdate(t *testing.T) {
 			vault.Forget()
 			m := New(Options{Tenant: "lab"}).(*model)
 			t.Cleanup(m.shutdown)
-			m.Update(tea.KeyMsg{Type: tea.KeyCtrlE})
+			m.Update(tea.KeyPressMsg{Code: 'e', Mod: tea.ModCtrl})
 			m.ov.(*hostForm).in[fName].SetValue("delta")
 			if action == "changed defaults" {
 				m.ov.(*hostForm).in[fPassword].SetValue(master)
 			}
-			m.Update(tea.KeyMsg{Type: tea.KeyCtrlS})
+			m.Update(tea.KeyPressMsg{Code: 's', Mod: tea.ModCtrl})
 			p, ok := m.ov.(*prompt)
 			if !ok {
 				t.Fatal("rename did not check the shared vault")
@@ -60,7 +60,7 @@ func TestRenameDuringVaultUpdate(t *testing.T) {
 			renamed := false
 			switch action {
 			case "cancel":
-				p.update(m, tea.KeyMsg{Type: tea.KeyEsc})
+				p.update(m, tea.KeyPressMsg{Code: tea.KeyEsc})
 			case "wrong master":
 				m.Update(p.submit(m, "incorrect master")())
 			case "changed defaults":

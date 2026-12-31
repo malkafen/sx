@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 
 	"github.com/malkafen/sx/internal/app"
 	"github.com/malkafen/sx/internal/config"
@@ -37,21 +37,21 @@ func TestSearchClipboard(t *testing.T) {
 		t.Setenv("SX_TEST_PASTE", q)
 		m := New(Options{Tenant: "lab"}).(*model)
 		m.search(true)
-		paste, _ := m.searchKey(tea.KeyMsg{Type: tea.KeyCtrlV})
+		paste, _ := m.searchKey(tea.KeyPressMsg{Code: 'v', Mod: tea.ModCtrl})
 		m.Update(paste())
 		if m.filter.Value() != q || len(m.shown) != 1 || m.shown[0].Name != "web2" {
 			t.Fatalf("paste %q: filter %q, shown %v", q, m.filter.Value(), m.shown)
 		}
-		m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+		m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 		if r := m.target(); r == nil || r.Target != "web2" {
 			t.Fatalf("paste %q: target %+v", q, r)
 		}
 	}
 
 	t.Setenv("SX_TEST_PASTE", "web2")
-	ctrlV := tea.KeyMsg{Type: tea.KeyCtrlV}
-	enter := tea.KeyMsg{Type: tea.KeyEnter}
-	esc := tea.KeyMsg{Type: tea.KeyEsc}
+	ctrlV := tea.KeyPressMsg{Code: 'v', Mod: tea.ModCtrl}
+	enter := tea.KeyPressMsg{Code: tea.KeyEnter}
+	esc := tea.KeyPressMsg{Code: tea.KeyEsc}
 	t.Run("pending search", func(t *testing.T) {
 		m := New(Options{Tenant: "lab"}).(*model)
 		m.search(true)
@@ -72,7 +72,7 @@ func TestSearchClipboard(t *testing.T) {
 		m := New(Options{Tenant: "lab"}).(*model)
 		m.search(true)
 		_, paste := m.Update(ctrlV)
-		m.Update(tea.KeyMsg{Type: tea.KeyCtrlA})
+		m.Update(tea.KeyPressMsg{Code: 'a', Mod: tea.ModCtrl})
 		f := m.ov.(*hostForm)
 		m.Update(paste())
 		if f.dirty() || m.filter.Value() != "" || m.pasting != nil {
@@ -81,11 +81,11 @@ func TestSearchClipboard(t *testing.T) {
 	})
 	t.Run("form field", func(t *testing.T) {
 		m := New(Options{Tenant: "lab"}).(*model)
-		m.Update(tea.KeyMsg{Type: tea.KeyCtrlA})
+		m.Update(tea.KeyPressMsg{Code: 'a', Mod: tea.ModCtrl})
 		f := m.ov.(*hostForm)
 		_, paste := m.Update(ctrlV)
-		m.Update(tea.KeyMsg{Type: tea.KeyTab})
-		m.Update(tea.KeyMsg{Type: tea.KeyCtrlS})
+		m.Update(tea.KeyPressMsg{Code: tea.KeyTab})
+		m.Update(tea.KeyPressMsg{Code: 's', Mod: tea.ModCtrl})
 		if f.err != "" || m.ov != f {
 			t.Fatal("saved before clipboard reply")
 		}
@@ -146,13 +146,13 @@ func TestSearchClipboard(t *testing.T) {
 	t.Run("read failure", func(t *testing.T) {
 		t.Setenv("SX_TEST_CLIP_FAIL", "1")
 		m := New(Options{Tenant: "lab"}).(*model)
-		m.Update(tea.KeyMsg{Type: tea.KeyCtrlA})
+		m.Update(tea.KeyPressMsg{Code: 'a', Mod: tea.ModCtrl})
 		_, paste := m.Update(ctrlV)
 		m.Update(paste())
 		if m.pasting != nil || m.status != "clipboard read failed" {
 			t.Fatal("clipboard error left form stuck")
 		}
-		m.Update(tea.KeyMsg{Type: tea.KeyCtrlS})
+		m.Update(tea.KeyPressMsg{Code: 's', Mod: tea.ModCtrl})
 		if m.ov.(*hostForm).err == "" {
 			t.Fatal("form still blocked")
 		}

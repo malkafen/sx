@@ -4,7 +4,7 @@ import (
 	"slices"
 	"strings"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 
 	"github.com/malkafen/sx/internal/app"
 	"github.com/malkafen/sx/internal/config"
@@ -12,13 +12,16 @@ import (
 
 func (m *model) search(on bool) {
 	m.typing = on
+	styles := m.filter.Styles()
+	styles.Focused.Prompt = stMark
+	styles.Blurred.Prompt = stDim
+	m.filter.SetStyles(styles)
 	if on {
-		m.filter.PromptStyle = stMark
 		m.filter.Placeholder = "filter, or user@host[:port] [-p -i -J] [+group]"
 		m.filter.Focus()
 		return
 	}
-	m.filter.PromptStyle = stDim
+
 	m.filter.Placeholder = "/ to filter or to type user@host"
 	m.filter.Blur()
 }
@@ -86,7 +89,7 @@ func (m *model) searchConnects() bool {
 // searchKey handles a key typed in the search line; done is false for the
 // keys that work as in the list. Enter goes back to the list with the
 // filter, or connects when the line is an address.
-func (m *model) searchKey(k tea.KeyMsg) (cmd tea.Cmd, done bool) {
+func (m *model) searchKey(k tea.KeyPressMsg) (cmd tea.Cmd, done bool) {
 	if k.String() == "tab" {
 		if c := m.searchCompletion(); c.kind != "" {
 			if len(c.matches) == 0 {

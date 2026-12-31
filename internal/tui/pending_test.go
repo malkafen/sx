@@ -3,7 +3,7 @@ package tui
 import (
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 
 	"github.com/malkafen/sx/internal/app"
 	"github.com/malkafen/sx/internal/config"
@@ -19,8 +19,8 @@ func TestPrefixCancelsListOperator(t *testing.T) {
 			m := New(Options{Tenant: "lab"}).(*model)
 			t.Cleanup(m.shutdown)
 			m.Update(digitKey(op))
-			m.Update(tea.KeyMsg{Type: tea.KeyCtrlB})
-			m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+			m.Update(tea.KeyPressMsg{Code: 'b', Mod: tea.ModCtrl})
+			m.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
 			m.Update(digitKey(op))
 			if m.ov != nil || m.yanked != nil || m.pending != op {
 				t.Fatalf("prefix did not cancel %s", op)

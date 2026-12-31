@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 
 	"github.com/malkafen/sx/internal/config"
 	"github.com/malkafen/sx/internal/paths"
@@ -42,7 +42,7 @@ func TestSelectionMissingInventory(t *testing.T) {
 			}
 			m := New(Options{Tenant: "lab"}).(*model)
 			t.Cleanup(m.shutdown)
-			enter := func() { m.Update(tea.KeyMsg{Type: tea.KeyEnter}) }
+			enter := func() { m.Update(tea.KeyPressMsg{Code: tea.KeyEnter}) }
 			typed := mode == "typed preset"
 			if typed {
 				m.Update(digitKey("/web1 @vpn"))
@@ -97,20 +97,20 @@ func TestSelectionEmptyInventory(t *testing.T) {
 	}
 	m := New(Options{Tenant: "lab"}).(*model)
 	t.Cleanup(m.shutdown)
-	m.Update(tea.KeyMsg{Type: tea.KeySpace})
+	m.Update(tea.KeyPressMsg{Code: tea.KeySpace, Text: " "})
 	if err := config.SaveHosts("lab", &config.HostsFile{}); err != nil {
 		t.Fatal(err)
 	}
-	m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if m.conn != nil || m.batch != nil || !m.isErr || len(m.marked) != 0 || len(m.all) != 0 {
 		t.Fatal("did not refresh after a valid deletion")
 	}
-	m.Update(tea.KeyMsg{Type: tea.KeyTab})
+	m.Update(tea.KeyPressMsg{Code: tea.KeyTab})
 	if m.tenant != "other" || m.isErr || len(m.all) != 0 {
 		t.Fatalf("expected empty tenant: %s", m.status)
 	}
 	m.Update(digitKey("/user@192.0.2.2"))
-	m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if m.conn == nil || m.conn.s == nil || m.conn.s.Target() != "user@192.0.2.2" {
 		t.Fatalf("first login blocked: %s", m.status)
 	}
@@ -137,9 +137,9 @@ func TestSelectionAfterFirstInventory(t *testing.T) {
 		t.Fatal(err)
 	}
 	m.Update(digitKey("/web"))
-	m.Update(tea.KeyMsg{Type: tea.KeyEnter})
-	m.Update(tea.KeyMsg{Type: tea.KeyDown})
-	m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	m.Update(tea.KeyPressMsg{Code: tea.KeyDown})
+	m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if m.conn == nil || m.conn.s == nil || m.conn.s.Host != "web2" {
 		t.Fatalf("did not open the selected row: %s", m.status)
 	}
@@ -154,14 +154,14 @@ func TestSelectionMissingEmptyInventory(t *testing.T) {
 	if err := os.Remove(paths.HostsFile("lab")); err != nil {
 		t.Fatal(err)
 	}
-	m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if m.conn != nil || m.batch != nil || !m.isErr || !strings.Contains(m.status, "hosts.yaml") || m.filter.Value() != address {
 		t.Fatalf("missing inventory allowed login or cleared the address: %s", m.status)
 	}
 	if err := config.SaveHosts("lab", &config.HostsFile{}); err != nil {
 		t.Fatal(err)
 	}
-	m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if m.conn == nil || m.conn.s == nil || m.conn.s.Target() != address {
 		t.Fatalf("retry blocked: %s", m.status)
 	}

@@ -1,7 +1,9 @@
 package tui
 
 import (
-	tea "github.com/charmbracelet/bubbletea"
+	"unicode"
+
+	tea "charm.land/bubbletea/v2"
 	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/charmbracelet/x/vt"
@@ -14,7 +16,7 @@ func (s *screen) mouseOn() bool {
 		s.mouse[ansi.ModeMouseButtonEvent] || s.mouse[ansi.ModeMouseAnyEvent]
 }
 
-func (s *screen) sendMouse(e tea.MouseMsg, x, y int) {
+func (s *screen) sendMouse(e pointerEvent, x, y int) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if !s.wantsMouse(e) {
@@ -22,25 +24,25 @@ func (s *screen) sendMouse(e tea.MouseMsg, x, y int) {
 	}
 	m := s.mouseEvent(e, x, y)
 	switch {
-	case tea.MouseEvent(e).IsWheel():
+	case e.wheel():
 		s.vt.SendMouse(vt.MouseWheel(m))
-	case e.Action == tea.MouseActionPress:
+	case e.Action == mousePress:
 		s.vt.SendMouse(vt.MouseClick(m))
-	case e.Action == tea.MouseActionRelease:
+	case e.Action == mouseRelease:
 		s.vt.SendMouse(vt.MouseRelease(m))
-	case e.Action == tea.MouseActionMotion:
+	case e.Action == mouseMotion:
 		s.vt.SendMouse(vt.MouseMotion(m))
 	}
 }
 
 // wantsMouse tells whether the mouse modes of the program let the event
 // through; that one of them is on is checked by mouseOn. s.mu is held.
-func (s *screen) wantsMouse(e tea.MouseMsg) bool {
-	if e.Action == tea.MouseActionMotion && !s.mouse[ansi.ModeMouseAnyEvent] &&
-		(!s.mouse[ansi.ModeMouseButtonEvent] || e.Button == tea.MouseButtonNone) {
+func (s *screen) wantsMouse(e pointerEvent) bool {
+	if e.Action == mouseMotion && !s.mouse[ansi.ModeMouseAnyEvent] &&
+		(!s.mouse[ansi.ModeMouseButtonEvent] || e.Button == tea.MouseNone) {
 		return false
 	}
-	if e.Action == tea.MouseActionRelease && s.mouse[ansi.ModeMouseX10] &&
+	if e.Action == mouseRelease && s.mouse[ansi.ModeMouseX10] &&
 		!s.mouse[ansi.ModeMouseNormal] && !s.mouse[ansi.ModeMouseButtonEvent] && !s.mouse[ansi.ModeMouseAnyEvent] {
 		return false
 	}
@@ -48,20 +50,12 @@ func (s *screen) wantsMouse(e tea.MouseMsg) bool {
 }
 
 // mouseEvent uses the current mouse encoding with s.mu held.
-func (s *screen) mouseEvent(e tea.MouseMsg, x, y int) uv.Mouse {
+func (s *screen) mouseEvent(e pointerEvent, x, y int) uv.Mouse {
 	m := uv.Mouse{X: x, Y: y, Button: uv.MouseButton(e.Button)}
-	if e.Action == tea.MouseActionRelease && !s.mouse[ansi.ModeMouseExtSgr] {
+	if e.Action == mouseRelease && !s.mouse[ansi.ModeMouseExtSgr] {
 		m.Button = uv.MouseNone
 	}
-	if e.Shift {
-		m.Mod |= uv.ModShift
-	}
-	if e.Alt {
-		m.Mod |= uv.ModAlt
-	}
-	if e.Ctrl {
-		m.Mod |= uv.ModCtrl
-	}
+	m.Mod = e.Mod
 	return m
 }
 
@@ -75,89 +69,130 @@ func (s *screen) focus(on bool) {
 	}
 }
 
-// key sends a key press to ssh; it drops the selection.
-func (s *screen) key(k tea.KeyMsg) {
+func (s *screen) key(msg tea.Msg) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.inputPaused && !liveInterrupt(msg) {
+		return false
+	}
+	// The last block of the previous pipe write may still be entering q.
+	if replayBlocks(msg) > cap(s.q)-len(s.q)-1 {
+		s.inputPaused = true
+		return false
+	}
+	s.inputPaused = false
 	s.anchored, s.sel = false, false
+	switch k := msg.(type) {
+	case tea.PasteMsg:
+		s.vt.Paste(k.Content)
+	case tea.KeyPressMsg:
+		s.press(k)
+	}
+	return true
+}
+
+func (s *screen) replay(typed []tea.Msg) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	// The pipe reader may still be queuing the last block of a prior
+	// write. Holding mu excludes other writers until the entire replay ends.
+	free := cap(s.q) - len(s.q) - 1
+	for _, msg := range typed {
+		blocks := replayBlocks(msg)
+		if blocks == 0 || blocks > free {
+			return false
+		}
+		free -= blocks
+	}
+	s.anchored, s.sel = false, false
+	for _, msg := range typed {
+		switch k := msg.(type) {
+		case tea.PasteMsg:
+			s.vt.Paste(k.Content)
+		case tea.KeyPressMsg:
+			s.press(k)
+		}
+	}
+	return true
+}
+
+// Each x/vt pipe write starts a fresh block, even for a single key.
+func replayBlocks(msg tea.Msg) int {
+	var size int
+	switch k := msg.(type) {
+	case tea.PasteMsg:
+		size = len(k.Content) + len(ansi.BracketedPasteStart) + len(ansi.BracketedPasteEnd)
+	case tea.KeyPressMsg:
+		if k.Text == "" {
+			return 1
+		}
+		size = len(k.Text)
+		if k.Mod&tea.ModAlt != 0 {
+			size++
+		}
+	default:
+		return 0
+	}
+	return (size + inputBlock - 1) / inputBlock
+}
+
+func (s *screen) press(k tea.KeyPressMsg) {
+	// x/vt falls back to a replacement character for unsupported special keys.
 	switch {
-	case k.Paste:
-		s.vt.Paste(string(k.Runes))
+	case k.Text == "" && !paneKey(k.Code):
 		return
-	case k.Type == tea.KeyRunes:
-		t := string(k.Runes)
-		if k.Alt {
-			t = "\x1b" + t
+	case k.Code == tea.KeyKpDivide:
+		k.Code = '/'
+	}
+	if k.Text != "" {
+		text := k.Text
+		if k.Mod&tea.ModAlt != 0 {
+			text = "\x1b" + text
 		}
-		s.vt.SendText(t)
-		return
-	case k.Type >= 0 && k.Type < 32 || k.Type == tea.KeyBackspace:
-		t := string(rune(k.Type))
-		if k.Alt {
-			t = "\x1b" + t
-		}
-		s.vt.SendText(t)
+		s.vt.SendText(text)
 		return
 	}
-	if e, ok := uvKeys[k.Type]; ok {
-		if k.Alt {
-			e.Mod |= uv.ModAlt
-		}
-		s.vt.SendKey(e)
-	}
+	// Lock state and repeat metadata do not change the bytes of a legacy key.
+	s.vt.SendKey(terminalKey(k))
 }
 
-func (s *screen) send(t string) {
+func (s *screen) wheelKey(key tea.KeyPressMsg) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.anchored, s.sel = false, false
-	s.vt.SendText(t)
+	s.press(key)
 }
 
-// uvKeys maps the bubbletea keys that are not plain characters.
-var uvKeys = map[tea.KeyType]uv.KeyPressEvent{
-	tea.KeyUp:             {Code: uv.KeyUp},
-	tea.KeyDown:           {Code: uv.KeyDown},
-	tea.KeyRight:          {Code: uv.KeyRight},
-	tea.KeyLeft:           {Code: uv.KeyLeft},
-	tea.KeyShiftTab:       {Code: uv.KeyTab, Mod: uv.ModShift},
-	tea.KeyHome:           {Code: uv.KeyHome},
-	tea.KeyEnd:            {Code: uv.KeyEnd},
-	tea.KeyPgUp:           {Code: uv.KeyPgUp},
-	tea.KeyPgDown:         {Code: uv.KeyPgDown},
-	tea.KeyCtrlPgUp:       {Code: uv.KeyPgUp, Mod: uv.ModCtrl},
-	tea.KeyCtrlPgDown:     {Code: uv.KeyPgDown, Mod: uv.ModCtrl},
-	tea.KeyDelete:         {Code: uv.KeyDelete},
-	tea.KeyInsert:         {Code: uv.KeyInsert},
-	tea.KeySpace:          {Code: uv.KeySpace, Text: " "},
-	tea.KeyCtrlUp:         {Code: uv.KeyUp, Mod: uv.ModCtrl},
-	tea.KeyCtrlDown:       {Code: uv.KeyDown, Mod: uv.ModCtrl},
-	tea.KeyCtrlRight:      {Code: uv.KeyRight, Mod: uv.ModCtrl},
-	tea.KeyCtrlLeft:       {Code: uv.KeyLeft, Mod: uv.ModCtrl},
-	tea.KeyCtrlHome:       {Code: uv.KeyHome, Mod: uv.ModCtrl},
-	tea.KeyCtrlEnd:        {Code: uv.KeyEnd, Mod: uv.ModCtrl},
-	tea.KeyShiftUp:        {Code: uv.KeyUp, Mod: uv.ModShift},
-	tea.KeyShiftDown:      {Code: uv.KeyDown, Mod: uv.ModShift},
-	tea.KeyShiftRight:     {Code: uv.KeyRight, Mod: uv.ModShift},
-	tea.KeyShiftLeft:      {Code: uv.KeyLeft, Mod: uv.ModShift},
-	tea.KeyShiftHome:      {Code: uv.KeyHome, Mod: uv.ModShift},
-	tea.KeyShiftEnd:       {Code: uv.KeyEnd, Mod: uv.ModShift},
-	tea.KeyCtrlShiftUp:    {Code: uv.KeyUp, Mod: uv.ModCtrl | uv.ModShift},
-	tea.KeyCtrlShiftDown:  {Code: uv.KeyDown, Mod: uv.ModCtrl | uv.ModShift},
-	tea.KeyCtrlShiftLeft:  {Code: uv.KeyLeft, Mod: uv.ModCtrl | uv.ModShift},
-	tea.KeyCtrlShiftRight: {Code: uv.KeyRight, Mod: uv.ModCtrl | uv.ModShift},
-	tea.KeyCtrlShiftHome:  {Code: uv.KeyHome, Mod: uv.ModCtrl | uv.ModShift},
-	tea.KeyCtrlShiftEnd:   {Code: uv.KeyEnd, Mod: uv.ModCtrl | uv.ModShift},
-	tea.KeyF1:             {Code: uv.KeyF1},
-	tea.KeyF2:             {Code: uv.KeyF2},
-	tea.KeyF3:             {Code: uv.KeyF3},
-	tea.KeyF4:             {Code: uv.KeyF4},
-	tea.KeyF5:             {Code: uv.KeyF5},
-	tea.KeyF6:             {Code: uv.KeyF6},
-	tea.KeyF7:             {Code: uv.KeyF7},
-	tea.KeyF8:             {Code: uv.KeyF8},
-	tea.KeyF9:             {Code: uv.KeyF9},
-	tea.KeyF10:            {Code: uv.KeyF10},
-	tea.KeyF11:            {Code: uv.KeyF11},
-	tea.KeyF12:            {Code: uv.KeyF12},
+// Alt can clear Text even for printable keys. The decoder keeps the
+// shifted character separately and may report the physical Ctrl key too.
+func terminalKey(k tea.KeyPressMsg) uv.KeyPressEvent {
+	code := k.Code
+	mod := k.Mod & (tea.ModCtrl | tea.ModAlt | tea.ModShift)
+	if mod&tea.ModCtrl != 0 {
+		if code > unicode.MaxASCII && k.BaseCode > 0 {
+			code = k.BaseCode
+		}
+		if code == '@' {
+			code = tea.KeySpace
+		}
+	} else if mod&tea.ModShift != 0 && unicode.IsPrint(code) {
+		code = unicode.ToUpper(code)
+		if k.ShiftedCode != 0 {
+			code = k.ShiftedCode
+		}
+		mod &^= tea.ModShift
+	}
+	return uv.KeyPressEvent{Code: code, Mod: mod}
+}
+
+func paneKey(code rune) bool {
+	switch {
+	case code <= unicode.MaxRune, code >= tea.KeyUp && code <= tea.KeyLeft:
+		return true
+	case code == tea.KeyInsert || code == tea.KeyDelete, code >= tea.KeyPgUp && code <= tea.KeyEnd:
+		return true
+	case code >= tea.KeyKpEnter && code <= tea.KeyKp9, code >= tea.KeyF1 && code <= tea.KeyF12:
+		return true
+	}
+	return false
 }
