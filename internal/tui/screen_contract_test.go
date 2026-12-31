@@ -6,7 +6,7 @@ import (
 	"testing"
 	"testing/synctest"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/ansi"
 )
@@ -73,22 +73,22 @@ func TestScreenKeyboardBytes(t *testing.T) {
 		var in strings.Builder
 		s.connect(&in)
 		for _, tc := range []struct {
-			k    tea.KeyMsg
+			k    tea.KeyPressMsg
 			want string
 		}{
-			{tea.KeyMsg{Type: tea.KeySpace}, " "},
-			{tea.KeyMsg{Type: tea.KeyTab}, "\t"},
-			{tea.KeyMsg{Type: tea.KeyShiftTab}, "\x1b[Z"},
-			{tea.KeyMsg{Type: tea.KeyCtrlAt}, "\x00"},
-			{tea.KeyMsg{Type: tea.KeyCtrlJ}, "\n"},
-			{tea.KeyMsg{Type: tea.KeyBackspace}, "\x7f"},
-			{tea.KeyMsg{Type: tea.KeyEsc}, "\x1b"},
-			{tea.KeyMsg{Type: tea.KeyCtrlRight}, "\x1b[1;5C"},
-			{tea.KeyMsg{Type: tea.KeyShiftLeft}, "\x1b[1;2D"},
-			{tea.KeyMsg{Type: tea.KeyF1}, "\x1bOP"},
-			{tea.KeyMsg{Type: tea.KeyF12}, "\x1b[24~"},
-			{tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("Я"), Alt: true}, "\x1bЯ"},
-			{tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("E界e\u0301🌍")}, "E界e\u0301🌍"},
+			{tea.KeyPressMsg{Code: tea.KeySpace, Text: " "}, " "},
+			{tea.KeyPressMsg{Code: tea.KeyTab}, "\t"},
+			{tea.KeyPressMsg{Code: tea.KeyTab, Mod: tea.ModShift}, "\x1b[Z"},
+			{tea.KeyPressMsg{Code: '@', Mod: tea.ModCtrl}, "\x00"},
+			{tea.KeyPressMsg{Code: 'j', Mod: tea.ModCtrl}, "\n"},
+			{tea.KeyPressMsg{Code: tea.KeyBackspace}, "\x7f"},
+			{tea.KeyPressMsg{Code: tea.KeyEsc}, "\x1b"},
+			{tea.KeyPressMsg{Code: tea.KeyRight, Mod: tea.ModCtrl}, "\x1b[1;5C"},
+			{tea.KeyPressMsg{Code: tea.KeyLeft, Mod: tea.ModShift}, "\x1b[1;2D"},
+			{tea.KeyPressMsg{Code: tea.KeyF1}, "\x1bOP"},
+			{tea.KeyPressMsg{Code: tea.KeyF12}, "\x1b[24~"},
+			{tea.KeyPressMsg{Text: "Я", Mod: tea.ModAlt}, "\x1bЯ"},
+			{tea.KeyPressMsg{Text: "E界e\u0301🌍"}, "E界e\u0301🌍"},
 		} {
 			s.key(tc.k)
 			synctest.Wait()

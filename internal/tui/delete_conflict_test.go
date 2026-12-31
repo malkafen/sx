@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 
 	"github.com/malkafen/sx/internal/app"
 	"github.com/malkafen/sx/internal/config"
@@ -34,7 +34,7 @@ func TestDeleteConfirmationConflict(t *testing.T) {
 					m.Update(digitKey("d"))
 					m.Update(digitKey("d"))
 				} else {
-					m.Update(tea.KeyMsg{Type: tea.KeyCtrlD})
+					m.Update(tea.KeyPressMsg{Code: 'd', Mod: tea.ModCtrl})
 				}
 				if _, ok := m.ov.(*confirm); !ok {
 					t.Fatal("expected confirmation")
@@ -88,7 +88,7 @@ func TestDeleteChangedOutsideFilter(t *testing.T) {
 		m := New(Options{Tenant: "lab"}).(*model)
 		t.Cleanup(m.shutdown)
 		m.showFilter(h.Host)
-		m.Update(tea.KeyMsg{Type: tea.KeyCtrlD})
+		m.Update(tea.KeyPressMsg{Code: 'd', Mod: tea.ModCtrl})
 		newer := h
 		newer.Host = "198.51.100.2"
 		var err error

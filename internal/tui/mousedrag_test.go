@@ -5,7 +5,7 @@ import (
 	"testing/synctest"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 )
 
 func trackMouse(p *pane) *syncBuf {
@@ -21,7 +21,7 @@ func TestPointerForwardedDrag(t *testing.T) {
 		other, in := trackMouse(left), trackMouse(right)
 		left.scr.selLine(0)
 		right.scr.selLine(0)
-		m.pointer(tea.MouseMsg{X: 22, Y: 2, Action: tea.MouseActionPress, Button: tea.MouseButtonWheelDown})
+		m.pointer(pointerReport(tea.MouseWheelMsg{X: 22, Y: 2, Button: tea.MouseWheelDown}))
 		if m.tab().focus != left || m.mouseDrag != nil || !left.scr.hasSel() || !right.scr.hasSel() {
 			t.Fatal("forwarded wheel changed focus, drag or selection")
 		}
@@ -29,14 +29,14 @@ func TestPointerForwardedDrag(t *testing.T) {
 		in.take(t, "\x1b[<65;2;2M")
 
 		m.mouseDrag, m.down = left, &point{1, 0}
-		m.pointer(tea.MouseMsg{X: 22, Y: 2, Action: tea.MouseActionPress, Button: tea.MouseButtonRight})
-		if m.tab().focus != right || m.mouseDrag != right || m.mouseButton != tea.MouseButtonRight ||
+		m.pointer(pointerReport(tea.MouseClickMsg{X: 22, Y: 2, Button: tea.MouseRight}))
+		if m.tab().focus != right || m.mouseDrag != right || m.mouseButton != tea.MouseRight ||
 			m.down != nil || m.drag != nil || left.scr.hasSel() || right.scr.hasSel() {
 			t.Fatal("remote press did not take over the drag and clear selections")
 		}
-		m.pointer(tea.MouseMsg{X: 0, Y: 0, Action: tea.MouseActionMotion, Button: tea.MouseButtonRight})
-		m.pointer(tea.MouseMsg{X: 50, Y: 8, Action: tea.MouseActionMotion, Button: tea.MouseButtonRight})
-		m.pointer(tea.MouseMsg{X: 0, Y: 8, Action: tea.MouseActionRelease, Button: tea.MouseButtonNone})
+		m.pointer(pointerReport(tea.MouseMotionMsg{X: 0, Y: 0, Button: tea.MouseRight}))
+		m.pointer(pointerReport(tea.MouseMotionMsg{X: 50, Y: 8, Button: tea.MouseRight}))
+		m.pointer(pointerReport(tea.MouseReleaseMsg{X: 0, Y: 8, Button: tea.MouseNone}))
 		if m.mouseDrag != nil || m.tab().focus != right {
 			t.Fatal("release kept the drag or changed focus")
 		}
@@ -52,19 +52,19 @@ func TestPointerBlockedDrag(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				m, left, right := mousePanes(t)
 				other, in := trackMouse(left), trackMouse(right)
-				m.pointer(tea.MouseMsg{X: 21, Y: 1, Action: tea.MouseActionPress, Button: tea.MouseButtonLeft})
+				m.pointer(pointerReport(tea.MouseClickMsg{X: 21, Y: 1, Button: tea.MouseLeft}))
 				switch block {
 				case "overlay":
 					m.ov = &text{}
 				case "scroll":
 					right.scr.setScroll(true)
 				}
-				e := tea.MouseMsg{X: 2, Y: 2, Action: tea.MouseActionMotion, Button: tea.MouseButtonLeft, Alt: block == "alt"}
+				e := pointerReport(tea.MouseMotionMsg{X: 2, Y: 2, Button: tea.MouseLeft, Mod: altMod(block == "alt")})
 				m.pointer(e)
 				if m.mouseDrag != right {
 					t.Fatal("motion lost the pressed pane before release")
 				}
-				e.Action, e.Button = tea.MouseActionRelease, tea.MouseButtonNone
+				e.Action, e.Button = mouseRelease, tea.MouseNone
 				m.pointer(e)
 				if m.mouseDrag != nil || m.drag != nil || m.tab().focus != right {
 					t.Fatal("blocked release kept a drag or moved focus")
@@ -82,11 +82,11 @@ func TestPointerAltSelection(t *testing.T) {
 		m, left, right := mousePanes(t)
 		in := trackMouse(right)
 		left.scr.selLine(0)
-		m.pointer(tea.MouseMsg{X: 22, Y: 1, Action: tea.MouseActionPress, Button: tea.MouseButtonLeft, Alt: true})
+		m.pointer(pointerReport(tea.MouseClickMsg{X: 22, Y: 1, Button: tea.MouseLeft, Mod: tea.ModAlt}))
 		if m.tab().focus != right || m.drag != right || m.mouseDrag != nil || left.scr.hasSel() {
 			t.Fatal("Alt press did not start a local selection in the new pane")
 		}
-		m.pointer(tea.MouseMsg{X: 24, Y: 1, Action: tea.MouseActionMotion, Button: tea.MouseButtonLeft})
+		m.pointer(pointerReport(tea.MouseMotionMsg{X: 24, Y: 1, Button: tea.MouseLeft}))
 		if got := right.scr.selText(); got != "ell" {
 			t.Fatalf("selected %q", got)
 		}

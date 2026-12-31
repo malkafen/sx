@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 
 	"github.com/malkafen/sx/internal/app"
 	"github.com/malkafen/sx/internal/config"
@@ -42,13 +42,13 @@ func TestHostFormNoteAndOptionCase(t *testing.T) {
 	}
 	m := New(Options{Tenant: "lab"}).(*model)
 	t.Cleanup(m.shutdown)
-	m.Update(tea.KeyMsg{Type: tea.KeyCtrlE})
+	m.Update(tea.KeyPressMsg{Code: 'e', Mod: tea.ModCtrl})
 	f := m.ov.(*hostForm)
 	if f.dirty() {
 		t.Error("tab in note made form dirty")
 	}
 	f.in[fOptions].SetValue("setenv=A='red blue'")
-	m.Update(tea.KeyMsg{Type: tea.KeyCtrlS})
+	m.Update(tea.KeyPressMsg{Code: 's', Mod: tea.ModCtrl})
 	got := hostsOf(t, "lab").Find(h.Name)
 	if m.ov != nil || got.Note != h.Note || got.Options["SetEnv"] != h.Options["SetEnv"] {
 		t.Error("saving an unchanged note or normalizing the option key lost tabs")
@@ -68,10 +68,10 @@ func TestHostFormPartialTabEdit(t *testing.T) {
 	}
 	m := New(Options{Tenant: "lab"}).(*model)
 	t.Cleanup(m.shutdown)
-	m.Update(tea.KeyMsg{Type: tea.KeyCtrlE})
+	m.Update(tea.KeyPressMsg{Code: 'e', Mod: tea.ModCtrl})
 	f := m.ov.(*hostForm)
 	f.in[fOptions].SetValue(strings.Replace(f.in[fOptions].Value(), "B=1", "B=2", 1))
-	m.Update(tea.KeyMsg{Type: tea.KeyCtrlS})
+	m.Update(tea.KeyPressMsg{Code: 's', Mod: tea.ModCtrl})
 	if m.ov != f || f.focus != fOptions || !strings.Contains(f.err, "tab") {
 		t.Errorf("missing warning: %q", f.err)
 	}

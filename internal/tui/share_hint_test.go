@@ -4,15 +4,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
-	"github.com/muesli/termenv"
 )
 
 func TestSharePauseHint(t *testing.T) {
-	profile := lipgloss.ColorProfile()
-	t.Cleanup(func() { lipgloss.SetColorProfile(profile) })
-	lipgloss.SetColorProfile(termenv.ANSI256)
 	setup(t, "lab")
 	m := twoTabs(t)
 	m.startShare(m.tab(), m.tab().focus)
@@ -26,7 +21,7 @@ func TestSharePauseHint(t *testing.T) {
 		if info.a.paused != paused || get(t, info.a.sh.URL()+"screen", nil) != code {
 			t.Fatalf("wrong access state, want paused=%v", paused)
 		}
-		if view := ansi.Strip(m.View()); !strings.Contains(view, want) || strings.Contains(view, other) {
+		if view := ansi.Strip(m.View().Content); !strings.Contains(view, want) || strings.Contains(view, other) {
 			t.Errorf("paused=%v: %q", paused, info.hints())
 		}
 		if step < 2 {

@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 
 	"github.com/malkafen/sx/internal/app"
 )
@@ -70,12 +70,12 @@ func TestPointerStalePress(t *testing.T) {
 	repeat := time.Unix(123, 0)
 	m.mouseDrag, m.down, m.repeatTill = right, down, repeat
 	m.border = &borderDrag{}
-	m.pointer(tea.MouseMsg{Action: tea.MouseActionPress, Button: tea.MouseButtonWheelUp, X: 1, Y: 1})
+	m.pointer(pointerReport(tea.MouseWheelMsg{Button: tea.MouseWheelUp, X: 1, Y: 1}))
 	if m.mouseDrag != right || m.down != down || m.repeatTill != repeat || m.border != nil {
 		t.Fatal("wheel should end only the lost border drag")
 	}
 	m.border = &borderDrag{}
-	m.pointer(tea.MouseMsg{Action: tea.MouseActionPress, Button: tea.MouseButtonRight, X: 21, Y: 1})
+	m.pointer(pointerReport(tea.MouseClickMsg{Button: tea.MouseRight, X: 21, Y: 1}))
 	if m.mouseDrag != nil || m.down != nil || m.border != nil || !m.repeatTill.IsZero() {
 		t.Fatal("press left stale mouse state")
 	}
@@ -88,10 +88,10 @@ func TestPointerBorderDuringSelection(t *testing.T) {
 	copied := stubCopy(t)
 	m, left, right := mousePanes(t)
 	_, _ = left.scr.Write([]byte("hello"))
-	m.pointer(tea.MouseMsg{X: 0, Y: 1, Action: tea.MouseActionPress, Button: tea.MouseButtonLeft})
-	m.pointer(tea.MouseMsg{X: 2, Y: 1, Action: tea.MouseActionMotion, Button: tea.MouseButtonLeft})
+	m.pointer(pointerReport(tea.MouseClickMsg{X: 0, Y: 1, Button: tea.MouseLeft}))
+	m.pointer(pointerReport(tea.MouseMotionMsg{X: 2, Y: 1, Button: tea.MouseLeft}))
 	right.scr.selLine(0)
-	cmd := m.pointer(tea.MouseMsg{X: 20, Y: 1, Action: tea.MouseActionPress, Button: tea.MouseButtonLeft})
+	cmd := m.pointer(pointerReport(tea.MouseClickMsg{X: 20, Y: 1, Button: tea.MouseLeft}))
 	if m.drag != nil || m.down != nil || left.scr.hasSel() || right.scr.hasSel() || m.border == nil {
 		t.Fatal("border press did not end the selection and start resizing")
 	}
@@ -99,11 +99,11 @@ func TestPointerBorderDuringSelection(t *testing.T) {
 	if *copied != "hel" {
 		t.Fatalf("border press copied %q", *copied)
 	}
-	m.pointer(tea.MouseMsg{X: 17, Y: 1, Action: tea.MouseActionMotion, Button: tea.MouseButtonLeft})
+	m.pointer(pointerReport(tea.MouseMotionMsg{X: 17, Y: 1, Button: tea.MouseLeft}))
 	if w, _ := size(left); w != 17 || m.border == nil {
 		t.Fatalf("motion: width %d, dragging %v", w, m.border != nil)
 	}
-	m.pointer(tea.MouseMsg{X: 19, Y: 1, Action: tea.MouseActionRelease, Button: tea.MouseButtonNone})
+	m.pointer(pointerReport(tea.MouseReleaseMsg{X: 19, Y: 1, Button: tea.MouseNone}))
 	if w, _ := size(left); w != 19 || m.border != nil {
 		t.Fatalf("release: width %d, dragging %v", w, m.border != nil)
 	}
@@ -112,8 +112,8 @@ func TestPointerBorderDuringSelection(t *testing.T) {
 func TestPointerLostBorderRelease(t *testing.T) {
 	m, left, right := mousePanes(t)
 	_, _ = right.scr.Write([]byte(numbered(1, 12)))
-	m.pointer(tea.MouseMsg{X: 20, Y: 1, Action: tea.MouseActionPress, Button: tea.MouseButtonLeft})
-	m.pointer(tea.MouseMsg{X: 22, Y: 1, Action: tea.MouseActionPress, Button: tea.MouseButtonWheelUp})
+	m.pointer(pointerReport(tea.MouseClickMsg{X: 20, Y: 1, Button: tea.MouseLeft}))
+	m.pointer(pointerReport(tea.MouseWheelMsg{X: 22, Y: 1, Button: tea.MouseWheelUp}))
 	checkPaneScroll(t, right, true, 3)
 	if w, _ := size(left); w != 20 || m.border != nil {
 		t.Fatalf("lost release: width %d, dragging %v", w, m.border != nil)
@@ -122,10 +122,10 @@ func TestPointerLostBorderRelease(t *testing.T) {
 
 func TestPointerBorderAfterTile(t *testing.T) {
 	m, left, _ := mousePanes(t)
-	m.pointer(tea.MouseMsg{X: 20, Y: 1, Action: tea.MouseActionPress, Button: tea.MouseButtonLeft})
+	m.pointer(pointerReport(tea.MouseClickMsg{X: 20, Y: 1, Button: tea.MouseLeft}))
 	old := m.tab().root
 	m.tab().tile()
-	m.pointer(tea.MouseMsg{X: 12, Y: 1, Action: tea.MouseActionRelease})
+	m.pointer(pointerReport(tea.MouseReleaseMsg{X: 12, Y: 1}))
 	if w, _ := size(left); w != 20 || old.ratio != 0.5 || m.tab().root.ratio != 0.5 || m.border != nil {
 		t.Fatal("release resized a split after retiling")
 	}
@@ -134,8 +134,8 @@ func TestPointerBorderAfterTile(t *testing.T) {
 func TestPointerDisabledMenuItem(t *testing.T) {
 	u := &menu{items: []menuItem{{label: "first"}, {label: "disabled"}}}
 	m := &model{w: 41, h: 10, ov: u}
-	m.pointer(tea.MouseMsg{X: 1, Y: 3, Action: tea.MouseActionPress, Button: tea.MouseButtonLeft})
-	cmd := m.pointer(tea.MouseMsg{X: 1, Y: 3, Action: tea.MouseActionRelease})
+	m.pointer(pointerReport(tea.MouseClickMsg{X: 1, Y: 3, Button: tea.MouseLeft}))
+	cmd := m.pointer(pointerReport(tea.MouseReleaseMsg{X: 1, Y: 3}))
 	if cmd != nil || m.ov != u || u.cur != 0 || m.down != nil {
 		t.Fatal("disabled item ran, moved the cursor or kept the press")
 	}
@@ -149,9 +149,9 @@ func TestPointerClickThreshold(t *testing.T) {
 	} {
 		m, _, _ := mousePanes(t)
 		m.tenant, m.tab().tenant = "lab", "lab"
-		m.pointer(tea.MouseMsg{X: 2, Y: 0, Action: tea.MouseActionPress, Button: tea.MouseButtonLeft})
-		m.pointer(tea.MouseMsg{X: 2 + tc.dx, Y: tc.dy, Action: tea.MouseActionMotion, Button: tea.MouseButtonLeft})
-		m.pointer(tea.MouseMsg{X: 2 + tc.dx, Y: tc.dy, Action: tea.MouseActionRelease, Button: tea.MouseButtonNone})
+		m.pointer(pointerReport(tea.MouseClickMsg{X: 2, Y: 0, Button: tea.MouseLeft}))
+		m.pointer(pointerReport(tea.MouseMotionMsg{X: 2 + tc.dx, Y: tc.dy, Button: tea.MouseLeft}))
+		m.pointer(pointerReport(tea.MouseReleaseMsg{X: 2 + tc.dx, Y: tc.dy, Button: tea.MouseNone}))
 		if m.down != nil || m.active != tc.active {
 			t.Errorf("motion (%d,%d): down %v, tab %d, want tab %d", tc.dx, tc.dy, m.down, m.active, tc.active)
 		}

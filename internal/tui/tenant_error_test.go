@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 )
 
 // TestSwitchToBrokenTenantKeepsLoadError: switching to a tenant whose hosts
@@ -26,7 +26,7 @@ func TestSwitchToBrokenTenantKeepsLoadError(t *testing.T) {
 	}
 
 	m := New(Options{Tenant: "global"}).(*model)
-	m.Update(tea.KeyMsg{Type: tea.KeyTab})
+	m.Update(tea.KeyPressMsg{Code: tea.KeyTab})
 	checkBroken(m, "tab")
 
 	m = New(Options{Tenant: "global"}).(*model)
@@ -38,7 +38,7 @@ func TestSwitchToBrokenTenantKeepsLoadError(t *testing.T) {
 	checkBroken(m, "tab menu")
 
 	m = New(Options{Tenant: "global"}).(*model)
-	m.Update(tea.KeyMsg{Type: tea.KeyShiftTab})
+	m.Update(tea.KeyPressMsg{Code: tea.KeyTab, Mod: tea.ModShift})
 	if m.tenant != "empty" || m.isErr || m.status != "tenant empty" {
 		t.Fatalf("valid empty tenant: tenant %s, status %q, error %v", m.tenant, m.status, m.isErr)
 	}

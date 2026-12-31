@@ -4,12 +4,12 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 
 	"github.com/malkafen/sx/internal/app"
 )
 
-func openLocalPane(t *testing.T, m *model, typed ...tea.KeyMsg) *pane {
+func openLocalPane(t *testing.T, m *model, typed ...tea.Msg) *pane {
 	t.Helper()
 	t.Setenv("SHELL", "/bin/cat")
 	s, err := app.Prepare(app.Request{Tenant: m.tenant, Local: true})
@@ -41,7 +41,7 @@ func TestOpenPinnedGuest(t *testing.T) {
 	other := mk("db", m.tenant)
 	m.switchTab(m.tabIndex(here))
 	m.batch = &batch{n: 1, guestOf: here, pin: true}
-	p := openLocalPane(t, m, digitKey("typed"), digitKey(" ahead"), tea.KeyMsg{Type: tea.KeyEnter})
+	p := openLocalPane(t, m, digitKey("typed"), digitKey(" ahead"), tea.KeyPressMsg{Code: tea.KeyEnter})
 	if m.tab() != here || here.focus != p || !here.isGuest(p) || m.guest != p {
 		t.Fatal("new guest did not get focus in the requesting tab")
 	}

@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"golang.org/x/sys/unix"
 
 	"github.com/malkafen/sx/internal/app"
@@ -44,10 +44,10 @@ func TestPasswordInventoryFailure(t *testing.T) {
 			must(err)
 			m := New(Options{Tenant: "lab"}).(*model)
 			t.Cleanup(m.shutdown)
-			m.Update(tea.KeyMsg{Type: tea.KeyCtrlP})
+			m.Update(tea.KeyPressMsg{Code: 'p', Mod: tea.ModCtrl})
 			if mode != "new vault" {
 				m.Update(m.ov.(*prompt).submit(m, master)())
-				m.ov.update(m, tea.KeyMsg{Type: tea.KeyEnter})
+				m.ov.update(m, tea.KeyPressMsg{Code: tea.KeyEnter})
 			}
 			cmd := m.ov.(*prompt).submit(m, "second")
 			if mode == "new vault" {

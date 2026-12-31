@@ -2,15 +2,16 @@ package tui
 
 import (
 	"time"
+	"unicode/utf8"
 
-	"github.com/charmbracelet/bubbles/textinput"
-	tea "github.com/charmbracelet/bubbletea"
+	"charm.land/bubbles/v2/textinput"
+	tea "charm.land/bubbletea/v2"
 
 	"github.com/malkafen/sx/internal/app"
 	"github.com/malkafen/sx/internal/config"
 )
 
-func (m *model) key(k tea.KeyMsg) tea.Cmd {
+func (m *model) key(k tea.KeyPressMsg) tea.Cmd {
 	if cmd, handled := m.passthroughKey(k); handled {
 		return cmd
 	}
@@ -21,7 +22,7 @@ func (m *model) key(k tea.KeyMsg) tea.Cmd {
 	if m.prefix {
 		return m.prefixedKey(k)
 	}
-	if k.String() == m.prefixKey().Key {
+	if keyName(k) == m.prefixKey().Key {
 		m.pending = ""
 		m.prefix = true
 		return nil
@@ -32,7 +33,7 @@ func (m *model) key(k tea.KeyMsg) tea.Cmd {
 	return m.listKey(k)
 }
 
-func (m *model) passthroughKey(k tea.KeyMsg) (tea.Cmd, bool) {
+func (m *model) passthroughKey(k tea.KeyPressMsg) (tea.Cmd, bool) {
 	t := m.tab()
 	if t == nil || t.focus == nil || !t.focus.passthrough || t.focus.done {
 		return nil, false
@@ -46,7 +47,7 @@ func (m *model) passthroughKey(k tea.KeyMsg) (tea.Cmd, bool) {
 	return m.sessionKey(t, k), true
 }
 
-func (m *model) resizeSequence(k tea.KeyMsg) (tea.Cmd, bool) {
+func (m *model) resizeSequence(k tea.KeyPressMsg) (tea.Cmd, bool) {
 	rs, rest := resizes(qwerty(k))
 	if rs == nil || (!m.prefix && !time.Now().Before(m.repeatTill)) {
 		return nil, false
@@ -57,27 +58,28 @@ func (m *model) resizeSequence(k tea.KeyMsg) (tea.Cmd, bool) {
 		return nil, true
 	}
 	m.repeatTill = time.Time{}
-	return m.key(tea.KeyMsg{Type: tea.KeyRunes, Runes: k.Runes[len(k.Runes)-len(rest):]}), true // as typed: it may be text
+	return m.key(tea.KeyPressMsg{Text: string([]rune(k.Text)[utf8.RuneCountInString(k.Text)-len(rest):])}), true // as typed: it may be text
 }
 
-func (m *model) prefixedKey(k tea.KeyMsg) tea.Cmd {
+func (m *model) prefixedKey(k tea.KeyPressMsg) tea.Cmd {
 	m.prefix = false
-	if k.Type == tea.KeyRunes && len(k.Runes) > 1 && !k.Paste {
+	if utf8.RuneCountInString(k.Text) > 1 {
 		// typed quickly after the prefix: "bc" is the command b, then c
-		first := tea.KeyMsg{Type: tea.KeyRunes, Runes: k.Runes[:1], Alt: k.Alt}
+		r, n := utf8.DecodeRuneInString(k.Text)
+		first := tea.KeyPressMsg{Code: r, Text: string(r), Mod: k.Mod}
 		cmd := m.prefixCmd(qwerty(first))
-		_, rest := m.update(tea.KeyMsg{Type: tea.KeyRunes, Runes: k.Runes[1:], Alt: k.Alt})
+		_, rest := m.update(tea.KeyPressMsg{Text: k.Text[n:], Mod: k.Mod})
 		return tea.Batch(cmd, rest)
 	}
 	return m.prefixCmd(qwerty(k))
 }
 
-func (m *model) listKey(k tea.KeyMsg) tea.Cmd {
-	if !m.typing && k.Type == tea.KeyRunes && len(k.Runes) > 1 && !k.Paste {
+func (m *model) listKey(k tea.KeyPressMsg) tea.Cmd {
+	if !m.typing && utf8.RuneCountInString(k.Text) > 1 {
 		// fast typing arrives as one key: "/web" opens the search with "web"
 		var cmds []tea.Cmd
-		for _, r := range k.Runes {
-			_, cmd := m.update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}, Alt: k.Alt})
+		for _, r := range k.Text {
+			_, cmd := m.update(tea.KeyPressMsg{Code: r, Text: string(r), Mod: k.Mod})
 			cmds = append(cmds, cmd)
 		}
 		return tea.Batch(cmds...)
@@ -92,7 +94,7 @@ func (m *model) listKey(k tea.KeyMsg) tea.Cmd {
 	return m.listCommand(k)
 }
 
-func (m *model) listCommand(k tea.KeyMsg) tea.Cmd {
+func (m *model) listCommand(k tea.KeyPressMsg) tea.Cmd {
 	h := m.selected()
 	op := m.pending
 	m.pending = ""
@@ -125,7 +127,7 @@ func (m *model) listCommand(k tea.KeyMsg) tea.Cmd {
 
 func (m *model) moveInList(key string, h *app.HostView) bool {
 	switch key {
-	case " ":
+	case "space":
 		if h != nil {
 			m.toggleMark(h.Name)
 			m.cur = min(max(0, len(m.shown)-1), m.cur+1)
@@ -148,7 +150,7 @@ func (m *model) moveInList(key string, h *app.HostView) bool {
 	return true
 }
 
-func (m *model) listOperator(k tea.KeyMsg, op string, h *app.HostView) {
+func (m *model) listOperator(k tea.KeyPressMsg, op string, h *app.HostView) {
 	if op != k.String() {
 		m.pending = k.String()
 		return
@@ -178,7 +180,7 @@ func (m *model) listEscape() {
 	}
 }
 
-func (m *model) cycleTenant(k tea.KeyMsg) {
+func (m *model) cycleTenant(k tea.KeyPressMsg) {
 	d := 1
 	if k.String() == "shift+tab" {
 		d = -1

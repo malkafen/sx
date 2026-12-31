@@ -4,7 +4,7 @@ import (
 	"testing"
 	"testing/synctest"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 
 	"github.com/malkafen/sx/internal/app"
 )
@@ -20,22 +20,21 @@ func TestScrollKey(t *testing.T) {
 	p := mkPane("example.com", true, 0)
 	t.Cleanup(p.scr.close)
 	_, _ = p.scr.Write([]byte(numbered(1, 30)))
-	key := func(k tea.KeyType) tea.KeyMsg { return tea.KeyMsg{Type: k} }
 	for _, tc := range []struct {
-		keys   []tea.KeyMsg
+		keys   []tea.KeyPressMsg
 		offset int
 		exit   bool
 	}{
-		{[]tea.KeyMsg{key(tea.KeyUp), digitKey("k")}, 11, false},
-		{[]tea.KeyMsg{key(tea.KeyDown), digitKey("j")}, 9, false},
-		{[]tea.KeyMsg{key(tea.KeyPgUp), digitKey("b"), key(tea.KeyCtrlB)}, 14, false},
-		{[]tea.KeyMsg{key(tea.KeyPgDown), digitKey("f"), key(tea.KeyCtrlF), key(tea.KeySpace)}, 6, false},
-		{[]tea.KeyMsg{key(tea.KeyCtrlU)}, 12, false},
-		{[]tea.KeyMsg{key(tea.KeyCtrlD)}, 8, false},
-		{[]tea.KeyMsg{digitKey("g"), key(tea.KeyHome)}, 25, false},
-		{[]tea.KeyMsg{digitKey("G"), key(tea.KeyEnd)}, 0, false},
-		{[]tea.KeyMsg{digitKey("q"), key(tea.KeyEsc), key(tea.KeyEnter), key(tea.KeyCtrlC)}, 0, true},
-		{[]tea.KeyMsg{digitKey("x")}, 10, false},
+		{[]tea.KeyPressMsg{tea.KeyPressMsg{Code: tea.KeyUp}, digitKey("k")}, 11, false},
+		{[]tea.KeyPressMsg{tea.KeyPressMsg{Code: tea.KeyDown}, digitKey("j")}, 9, false},
+		{[]tea.KeyPressMsg{tea.KeyPressMsg{Code: tea.KeyPgUp}, digitKey("b"), tea.KeyPressMsg{Code: 'b', Mod: tea.ModCtrl}}, 14, false},
+		{[]tea.KeyPressMsg{tea.KeyPressMsg{Code: tea.KeyPgDown}, digitKey("f"), tea.KeyPressMsg{Code: 'f', Mod: tea.ModCtrl}, tea.KeyPressMsg{Code: tea.KeySpace, Text: " "}}, 6, false},
+		{[]tea.KeyPressMsg{tea.KeyPressMsg{Code: 'u', Mod: tea.ModCtrl}}, 12, false},
+		{[]tea.KeyPressMsg{tea.KeyPressMsg{Code: 'd', Mod: tea.ModCtrl}}, 8, false},
+		{[]tea.KeyPressMsg{digitKey("g"), tea.KeyPressMsg{Code: tea.KeyHome}}, 25, false},
+		{[]tea.KeyPressMsg{digitKey("G"), tea.KeyPressMsg{Code: tea.KeyEnd}}, 0, false},
+		{[]tea.KeyPressMsg{digitKey("q"), tea.KeyPressMsg{Code: tea.KeyEsc}, tea.KeyPressMsg{Code: tea.KeyEnter}, tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl}}, 0, true},
+		{[]tea.KeyPressMsg{digitKey("x")}, 10, false},
 	} {
 		for _, k := range tc.keys {
 			t.Run(k.String(), func(t *testing.T) {
@@ -53,8 +52,8 @@ func TestScrollKey(t *testing.T) {
 
 func TestWheelListAndOverlays(t *testing.T) {
 	m := &model{shown: make([]app.HostView, 3), cur: 1}
-	up := tea.MouseMsg{Action: tea.MouseActionPress, Button: tea.MouseButtonWheelUp}
-	down := tea.MouseMsg{Action: tea.MouseActionPress, Button: tea.MouseButtonWheelDown}
+	up := pointerReport(tea.MouseWheelMsg{Button: tea.MouseWheelUp})
+	down := pointerReport(tea.MouseWheelMsg{Button: tea.MouseWheelDown})
 	window := &text{lines: make([]string, 12), h: 5, top: 2}
 	m.ov = window
 	m.wheel(down)
@@ -73,11 +72,11 @@ func TestWheelListAndOverlays(t *testing.T) {
 	}
 	m.ov = nil
 	for _, tc := range []struct {
-		event tea.MouseMsg
+		event pointerEvent
 		want  int
 	}{
-		{tea.MouseMsg{Action: tea.MouseActionMotion, Button: tea.MouseButtonWheelUp}, 1},
-		{tea.MouseMsg{Action: tea.MouseActionPress, Button: tea.MouseButtonRight}, 1},
+		{pointerReport(tea.MouseMotionMsg{Button: tea.MouseWheelUp}), 1},
+		{pointerReport(tea.MouseClickMsg{Button: tea.MouseRight}), 1},
 		{up, 0}, {up, 0}, {down, 1}, {down, 2}, {down, 2},
 	} {
 		m.wheel(tc.event)
@@ -107,16 +106,16 @@ func TestWheelAcrossSplit(t *testing.T) {
 		button tea.MouseButton
 		offset int
 	}{
-		{20, tea.MouseButtonWheelUp, 0},
-		{21, tea.MouseButtonWheelUp, 3},
-		{21, tea.MouseButtonWheelUp, 6},
-		{21, tea.MouseButtonWheelUp, 7},
-		{21, tea.MouseButtonWheelDown, 4},
-		{21, tea.MouseButtonWheelDown, 1},
-		{21, tea.MouseButtonWheelDown, 0},
-		{21, tea.MouseButtonWheelDown, 0},
+		{20, tea.MouseWheelUp, 0},
+		{21, tea.MouseWheelUp, 3},
+		{21, tea.MouseWheelUp, 6},
+		{21, tea.MouseWheelUp, 7},
+		{21, tea.MouseWheelDown, 4},
+		{21, tea.MouseWheelDown, 1},
+		{21, tea.MouseWheelDown, 0},
+		{21, tea.MouseWheelDown, 0},
 	} {
-		m.wheel(tea.MouseMsg{X: tc.x, Y: 1, Action: tea.MouseActionPress, Button: tc.button})
+		m.wheel(pointerReport(tea.MouseClickMsg{X: tc.x, Y: 1, Button: tc.button}))
 		checkPaneScroll(t, left, false, 0)
 		checkPaneScroll(t, right, tc.offset > 0, tc.offset)
 		if m.tab().focus != left {
@@ -133,8 +132,8 @@ func TestWheelAlternateScreen(t *testing.T) {
 		_, _ = p.scr.Write([]byte(numbered(1, 12) + "\x1b[?1049h"))
 		for _, done := range []bool{false, true} {
 			p.done = done
-			for _, b := range []tea.MouseButton{tea.MouseButtonWheelDown, tea.MouseButtonWheelUp} {
-				m.wheel(tea.MouseMsg{X: 21, Y: 1, Action: tea.MouseActionPress, Button: b})
+			for _, b := range []tea.MouseButton{tea.MouseWheelDown, tea.MouseWheelUp} {
+				m.wheel(pointerReport(tea.MouseClickMsg{X: 21, Y: 1, Button: b}))
 				if p.scr.scrollPos().on {
 					t.Fatalf("alternate screen scrolled, done %v", done)
 				}

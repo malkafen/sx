@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 
 	"github.com/malkafen/sx/internal/app"
 	"github.com/malkafen/sx/internal/config"
@@ -57,7 +57,7 @@ func TestConnectCancelStopsBatch(t *testing.T) {
 	m.batch = b
 	m.connect(r)
 	c := m.conn
-	m.ov.update(m, tea.KeyMsg{Type: tea.KeyEsc})
+	m.ov.update(m, tea.KeyPressMsg{Code: tea.KeyEsc})
 	checkCancelledLogin(t, m, c, b)
 }
 
@@ -103,7 +103,7 @@ func TestConnectProbeResult(t *testing.T) {
 			c := m.conn
 			finish := runLoginProbe(t, cmd)
 			if tc.abort {
-				m.ov.update(m, tea.KeyMsg{Type: tea.KeyEsc})
+				m.ov.update(m, tea.KeyPressMsg{Code: tea.KeyEsc})
 				if !c.aborted || c.ctx.Err() == nil {
 					t.Fatal("probe still active after escape")
 				}

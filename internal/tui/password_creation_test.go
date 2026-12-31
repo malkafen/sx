@@ -4,7 +4,7 @@ import (
 	"crypto/rand"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 
 	"github.com/malkafen/sx/internal/app"
 	"github.com/malkafen/sx/internal/config"
@@ -26,14 +26,14 @@ func TestFirstPasswordAfterHostSave(t *testing.T) {
 			master, first, second := rand.Text(), rand.Text(), rand.Text()
 			m := New(Options{Tenant: "lab"}).(*model)
 			t.Cleanup(m.shutdown)
-			m.Update(tea.KeyMsg{Type: tea.KeyCtrlE})
+			m.Update(tea.KeyPressMsg{Code: 'e', Mod: tea.ModCtrl})
 			f := m.ov.(*hostForm)
 			f.in[fName].SetValue("delta")
 			f.in[fPassword].SetValue(first)
-			m.Update(tea.KeyMsg{Type: tea.KeyCtrlS})
+			m.Update(tea.KeyPressMsg{Code: 's', Mod: tea.ModCtrl})
 			p := m.ov.(*prompt)
 			if mode == "cancel" {
-				p.update(m, tea.KeyMsg{Type: tea.KeyEsc})
+				p.update(m, tea.KeyPressMsg{Code: tea.KeyEsc})
 				cfg := hostsOf(t, "lab")
 				if cfg.Find("alpha") != nil || cfg.Find("delta") == nil || app.VaultExists() {
 					t.Fatal("cancellation did not preserve the saved host alone")

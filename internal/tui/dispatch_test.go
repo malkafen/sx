@@ -6,7 +6,7 @@ import (
 	"testing/synctest"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 
 	"github.com/malkafen/sx/internal/app"
 	"github.com/malkafen/sx/internal/config"
@@ -61,11 +61,11 @@ func TestOfferBeforeQueuedTenantAndTarget(t *testing.T) {
 func TestCustomPrefixBeforeListAction(t *testing.T) {
 	setup(t, "lab")
 	m := New(Options{Tenant: "lab", Prefix: "C-a"}).(*model)
-	m.Update(tea.KeyMsg{Type: tea.KeyCtrlB})
+	m.Update(tea.KeyPressMsg{Code: 'b', Mod: tea.ModCtrl})
 	if m.prefix || m.prefixHint() != "^A" {
 		t.Fatalf("prefix armed %v, hint %q", m.prefix, m.prefixHint())
 	}
-	m.Update(tea.KeyMsg{Type: tea.KeyCtrlA})
+	m.Update(tea.KeyPressMsg{Code: 'a', Mod: tea.ModCtrl})
 	if !m.prefix || m.ov != nil {
 		t.Fatalf("prefix armed %v, overlay %T", m.prefix, m.ov)
 	}

@@ -4,7 +4,7 @@ import (
 	"slices"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 
 	"github.com/malkafen/sx/internal/app"
 	"github.com/malkafen/sx/internal/config"
@@ -36,16 +36,16 @@ func TestListMovementCancelsOperator(t *testing.T) {
 			start = 4
 		}
 		for _, tc := range []struct {
-			keys []tea.KeyMsg
+			keys []tea.KeyPressMsg
 			want int
 		}{
-			{[]tea.KeyMsg{{Type: tea.KeyUp}, digitKey("k"), {Type: tea.KeyCtrlK}}, 3},
-			{[]tea.KeyMsg{{Type: tea.KeyDown}, digitKey("j"), {Type: tea.KeyCtrlJ}}, 5},
-			{[]tea.KeyMsg{{Type: tea.KeyPgUp}, {Type: tea.KeyLeft}, digitKey("h")}, 1},
-			{[]tea.KeyMsg{{Type: tea.KeyPgDown}, {Type: tea.KeyRight}, digitKey("l")}, 7},
-			{[]tea.KeyMsg{{Type: tea.KeyHome}, digitKey("g")}, 0},
-			{[]tea.KeyMsg{{Type: tea.KeyEnd}, digitKey("G")}, 8},
-			{[]tea.KeyMsg{digitKey("x")}, 4},
+			{[]tea.KeyPressMsg{tea.KeyPressMsg{Code: tea.KeyUp}, digitKey("k"), tea.KeyPressMsg{Code: 'k', Mod: tea.ModCtrl}}, 3},
+			{[]tea.KeyPressMsg{tea.KeyPressMsg{Code: tea.KeyDown}, digitKey("j"), tea.KeyPressMsg{Code: 'j', Mod: tea.ModCtrl}}, 5},
+			{[]tea.KeyPressMsg{tea.KeyPressMsg{Code: tea.KeyPgUp}, tea.KeyPressMsg{Code: tea.KeyLeft}, digitKey("h")}, 1},
+			{[]tea.KeyPressMsg{tea.KeyPressMsg{Code: tea.KeyPgDown}, tea.KeyPressMsg{Code: tea.KeyRight}, digitKey("l")}, 7},
+			{[]tea.KeyPressMsg{tea.KeyPressMsg{Code: tea.KeyHome}, digitKey("g")}, 0},
+			{[]tea.KeyPressMsg{tea.KeyPressMsg{Code: tea.KeyEnd}, digitKey("G")}, 8},
+			{[]tea.KeyPressMsg{digitKey("x")}, 4},
 		} {
 			for _, k := range tc.keys {
 				m.cur = start
@@ -65,19 +65,19 @@ func TestListMovementCancelsOperator(t *testing.T) {
 func TestListActionTitles(t *testing.T) {
 	withListSelection(t, func(t *testing.T, m *model, selected bool) {
 		for _, tc := range []struct {
-			k                tea.KeyMsg
+			k                tea.KeyPressMsg
 			title            string
 			needsHost, blink bool
 		}{
-			{tea.KeyMsg{Type: tea.KeyCtrlA}, "new host · app1", false, true},
-			{tea.KeyMsg{Type: tea.KeyCtrlE}, "edit web", true, true},
-			{tea.KeyMsg{Type: tea.KeyCtrlY}, "copy of web", true, true},
-			{tea.KeyMsg{Type: tea.KeyCtrlD}, "delete", true, false},
-			{tea.KeyMsg{Type: tea.KeyCtrlP}, "password of web", true, true},
-			{tea.KeyMsg{Type: tea.KeyCtrlT}, "tenants", false, false},
-			{tea.KeyMsg{Type: tea.KeyCtrlX}, "tools", false, false},
+			{tea.KeyPressMsg{Code: 'a', Mod: tea.ModCtrl}, "new host · app1", false, true},
+			{tea.KeyPressMsg{Code: 'e', Mod: tea.ModCtrl}, "edit web", true, true},
+			{tea.KeyPressMsg{Code: 'y', Mod: tea.ModCtrl}, "copy of web", true, true},
+			{tea.KeyPressMsg{Code: 'd', Mod: tea.ModCtrl}, "delete", true, false},
+			{tea.KeyPressMsg{Code: 'p', Mod: tea.ModCtrl}, "password of web", true, true},
+			{tea.KeyPressMsg{Code: 't', Mod: tea.ModCtrl}, "tenants", false, false},
+			{tea.KeyPressMsg{Code: 'x', Mod: tea.ModCtrl}, "tools", false, false},
 			{digitKey("?"), "keys", false, false},
-			{tea.KeyMsg{Type: tea.KeyF1}, "keys", false, false},
+			{tea.KeyPressMsg{Code: tea.KeyF1}, "keys", false, false},
 		} {
 			m.ov = nil
 			m.listCommand(digitKey("y"))
@@ -144,7 +144,7 @@ func TestListOperatorTransitions(t *testing.T) {
 
 func TestListSpaceAndMarkOrder(t *testing.T) {
 	withListSelection(t, func(t *testing.T, m *model, selected bool) {
-		space := tea.KeyMsg{Type: tea.KeySpace}
+		space := tea.KeyPressMsg{Code: tea.KeySpace, Text: " "}
 		if !selected {
 			m.listCommand(space)
 			if m.cur != 0 || len(m.marked) != 0 || m.isMarked("web") {
@@ -170,14 +170,14 @@ func TestListSpaceAndMarkOrder(t *testing.T) {
 func TestListTenantKeys(t *testing.T) {
 	withListSelection(t, func(t *testing.T, m *model, selected bool) {
 		for _, tc := range []struct {
-			key  tea.KeyType
+			key  tea.KeyPressMsg
 			want string
 		}{
-			{tea.KeyTab, "app2"}, {tea.KeyShiftTab, "app1"},
-			{tea.KeyShiftTab, "global"}, {tea.KeyTab, "app1"},
+			{tea.KeyPressMsg{Code: tea.KeyTab}, "app2"}, {tea.KeyPressMsg{Code: tea.KeyTab, Mod: tea.ModShift}, "app1"},
+			{tea.KeyPressMsg{Code: tea.KeyTab, Mod: tea.ModShift}, "global"}, {tea.KeyPressMsg{Code: tea.KeyTab}, "app1"},
 		} {
 			m.marked = []string{"web"}
-			m.listCommand(tea.KeyMsg{Type: tc.key})
+			m.listCommand(tc.key)
 			checkStatus(t, m, "tenant "+tc.want, false)
 			if m.tenant != tc.want || config.CurrentTenant("") != tc.want || len(m.marked) != 0 || m.cur != 0 {
 				t.Fatalf("tenant %q, cursor %d, marks %v", m.tenant, m.cur, m.marked)
@@ -203,7 +203,7 @@ func TestListEscapeAndSearch(t *testing.T) {
 		m.apply()
 		m.search(false)
 		m.marked = []string{"web"}
-		esc := tea.KeyMsg{Type: tea.KeyEsc}
+		esc := tea.KeyPressMsg{Code: tea.KeyEsc}
 		m.listCommand(esc)
 		if m.filter.Value() != "" || (m.selected() != nil) != selected || !m.isMarked("web") || m.picking == nil {
 			t.Fatal("filter did not take precedence over marks and pick")
@@ -228,10 +228,10 @@ func TestListEscapeAndSearch(t *testing.T) {
 func TestListQuitAndConnect(t *testing.T) {
 	withListSelection(t, func(t *testing.T, m *model, selected bool) {
 		t.Cleanup(m.shutdown)
-		for _, key := range []tea.KeyType{tea.KeyCtrlC, tea.KeyCtrlQ} {
-			checkQuit(t, m.listCommand(tea.KeyMsg{Type: key}))
+		for _, key := range []tea.KeyPressMsg{tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl}, tea.KeyPressMsg{Code: 'q', Mod: tea.ModCtrl}} {
+			checkQuit(t, m.listCommand(key))
 		}
-		cmd := m.listCommand(tea.KeyMsg{Type: tea.KeyEnter})
+		cmd := m.listCommand(tea.KeyPressMsg{Code: tea.KeyEnter})
 		if !selected {
 			if cmd != nil || m.conn != nil || m.ov != nil || m.status != "" {
 				t.Fatal("empty enter started a login or changed status")

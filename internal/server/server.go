@@ -13,6 +13,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -46,12 +48,16 @@ const (
 	fDetached = 'D' // server: the client is detached, payload says why
 )
 
-// Control lines between the server and the TUI child.
+// Control lines between the server and the TUI child. With ordered input,
+// attached and detach carry the same positive decimal attachment ID.
 const (
-	CtlDetach   = "detach"
-	CtlOpen     = "open "    // followed by the open request (JSON) on the same line
-	CtlAttached = "attached" // server: a terminal shows the TUI
-	CtlAway     = "away"     // server: no terminal shows the TUI
+	CtlDetach        = "detach"
+	CtlOpen          = "open "          // followed by the open request (JSON) on the same line
+	CtlAttached      = "attached"       // server: a terminal shows the TUI
+	CtlInput         = "input "         // hex terminal bytes for the sx child
+	CtlAway          = "away"           // server: no terminal shows the TUI
+	CtlPasteOverflow = "paste-overflow" // replaces the oversized body and closing marker
+	CtlPasteCanceled = "paste-canceled" // replaces the interrupted body and closing marker
 )
 
 // CtlLineMax is the longest control line with its newline that the TUI reads.
@@ -125,9 +131,13 @@ const pendingMax = 1 << 20
 type server struct {
 	pty     *os.File
 	cmd     *exec.Cmd
-	ctl     *os.File
+	ctl     io.ReadWriter
 	mu      sync.Mutex
+	input   clientInput
+	ordered bool
+	shown   *frameConn // guarded by input
 	cur     *frameConn
+	ownerID uint64 // guarded by mu with cur
 	pending []byte // output before the first client
 	seen    bool   // a client has attached
 	first   chan struct{}
@@ -166,7 +176,7 @@ func Serve(sock string, cmd *exec.Cmd) (int, error) {
 		return 1, err
 	}
 	defer ptmx.Close()
-	s := &server{pty: ptmx, cmd: cmd, ctl: ctl, first: make(chan struct{})}
+	s := &server{pty: ptmx, cmd: cmd, ctl: ctl, first: make(chan struct{}), ordered: slices.Contains(cmd.Env, RoleEnv+"=tui")}
 	outDone := make(chan struct{})
 	go func() {
 		s.relayOutput()
@@ -243,16 +253,21 @@ func (s *server) forwardOutputLocked(p []byte) {
 func (s *server) control() {
 	sc := bufio.NewScanner(s.ctl)
 	for sc.Scan() {
-		if sc.Text() == CtlDetach {
-			s.mu.Lock()
-			s.detachLocked("detached")
-			s.mu.Unlock()
-		}
+		s.handleControl(sc.Text())
 	}
 }
 
-func (s *server) detachLocked(why string) {
-	s.dropLocked(why)
+func (s *server) handleControl(line string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	want := CtlDetach
+	if s.ordered {
+		want += " " + strconv.FormatUint(s.ownerID, 10)
+	}
+	if s.cur == nil || line != want {
+		return
+	}
+	s.dropLocked("detached")
 	s.setClientLocked(nil)
 }
 
@@ -263,13 +278,19 @@ func (s *server) dropLocked(why string) {
 	}
 }
 
-// setClientLocked makes f the client and tells the TUI when it starts or
-// stops being shown.
+// For the sx child the input writer sends visibility changes in order with
+// keystrokes. It must never wait for the TUI while holding the output lock.
 func (s *server) setClientLocked(f *frameConn) {
 	was := s.cur != nil
 	s.cur = f
+	if s.ordered {
+		if f != nil {
+			s.ownerID++
+		}
+		return
+	}
 	switch {
-	case f != nil && !was:
+	case f != nil:
 		_, _ = s.ctl.Write([]byte(CtlAttached + "\n"))
 	case f == nil && was:
 		_, _ = s.ctl.Write([]byte(CtlAway + "\n"))
@@ -289,9 +310,19 @@ func (s *server) attachClient(f *frameConn) bool {
 	if len(CtlOpen)+len(open)+1 > CtlLineMax {
 		return false
 	}
+	return s.attach(f, rows, cols, open)
+}
+
+func (s *server) attach(f *frameConn, rows, cols int, open []byte) bool {
+	s.input.Lock()
+	defer s.input.Unlock()
+	if err := s.resetInput(); err != nil {
+		return false
+	}
 	s.mu.Lock()
 	s.dropLocked("attached from another terminal")
 	s.setClientLocked(f)
+	id := s.ownerID
 	if len(s.pending) > 0 {
 		_ = f.send(fData, s.pending)
 		s.pending = nil
@@ -302,6 +333,10 @@ func (s *server) attachClient(f *frameConn) bool {
 	}
 	s.mu.Unlock()
 	s.resize(rows, cols, true)
+	if s.ordered {
+		s.shown = f
+		_, _ = io.WriteString(s.ctl, CtlAttached+" "+strconv.FormatUint(id, 10)+"\n")
+	}
 	if len(open) > 0 && !strings.Contains(string(open), "\n") {
 		_, _ = s.ctl.Write([]byte(CtlOpen + string(open) + "\n"))
 	}
@@ -315,29 +350,45 @@ func (s *server) serveClient(f *frameConn) {
 	}
 	for {
 		t, p, err := f.recv()
-		if err != nil {
+		if err != nil || !s.forward(f, t, p) {
 			break
 		}
-		s.mu.Lock()
-		current := s.cur == f
-		s.mu.Unlock()
-		if !current {
-			return
-		}
-		switch t {
-		case fData:
-			_, _ = s.pty.Write(p)
-		case fSize:
-			if r, c, ok := parseSize(p); ok {
-				s.resize(r, c, false)
-			}
-		}
 	}
+	s.input.Lock()
+	defer s.input.Unlock()
 	s.mu.Lock()
+	current := s.cur == f || s.cur == nil
 	if s.cur == f {
 		s.setClientLocked(nil)
 	}
 	s.mu.Unlock()
+	if current {
+		_ = s.resetInput()
+	}
+	if s.shown == f {
+		s.shown = nil
+		_, _ = io.WriteString(s.ctl, CtlAway+"\n")
+	}
+}
+
+func (s *server) forward(f *frameConn, t byte, p []byte) bool {
+	s.input.Lock()
+	defer s.input.Unlock()
+	s.mu.Lock()
+	current := s.cur == f
+	s.mu.Unlock()
+	if !current {
+		return false
+	}
+	switch t {
+	case fData:
+		return s.input.write(s.inputWriter(), p) == nil
+	case fSize:
+		if r, c, ok := parseSize(p); ok {
+			s.resize(r, c, false)
+		}
+	}
+	return true
 }
 
 // resize sets the pty size; redraw makes the TUI repaint all of its screen

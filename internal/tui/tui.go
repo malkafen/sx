@@ -9,13 +9,14 @@ import (
 	"maps"
 	"os"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 	"weak"
 
-	"github.com/charmbracelet/bubbles/textinput"
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/bubbles/v2/textinput"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 
 	"github.com/malkafen/sx/internal/app"
 	"github.com/malkafen/sx/internal/config"
@@ -26,29 +27,30 @@ import (
 )
 
 var (
-	stBorder = lipgloss.NewStyle().Foreground(lipgloss.Color("240"))
-	// the borders of the focused pane, green as in tmux
-	stBorderOn = lipgloss.NewStyle().Foreground(lipgloss.Color("114"))
-	stTitle    = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("187"))
-	stSel      = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("255")).Background(lipgloss.Color("238"))
-	stDim      = lipgloss.NewStyle().Foreground(lipgloss.Color("245"))
-	stErr      = lipgloss.NewStyle().Foreground(lipgloss.Color("174"))
-	stHead     = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("243"))
-	stMark     = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("144"))
-	stOK       = lipgloss.NewStyle().Foreground(lipgloss.Color("108"))
-	stKey      = lipgloss.NewStyle().Foreground(lipgloss.Color("187"))
-	stBar      = lipgloss.NewStyle().Foreground(lipgloss.Color("252")).Background(lipgloss.Color("236"))
-	stTabOn    = stBlock(cBarGrey)
-	stTabSx    = stBlock(cBarCopper)
+	stBorder, stBorderOn, stBorderShare = borderStyles(profile)
+
+	stTitle = lipgloss.NewStyle().Bold(uiBold).Foreground(uiColor(187, 11))
+	stSel   = lipgloss.NewStyle().Bold(uiBold).Foreground(uiColor(255, 15)).Background(uiColor(238, 8))
+	stDim   = lipgloss.NewStyle().Foreground(uiColor(245, 8))
+	stErr   = lipgloss.NewStyle().Foreground(uiColor(174, 9))
+	stHead  = lipgloss.NewStyle().Bold(uiBold).Foreground(uiColor(243, 8))
+	stMark  = lipgloss.NewStyle().Bold(uiBold).Foreground(uiColor(144, 3))
+	stOK    = lipgloss.NewStyle().Foreground(uiColor(108, 10))
+	stKey   = lipgloss.NewStyle().Foreground(uiColor(187, 11))
+	stBar   = lipgloss.NewStyle().Foreground(uiColor(252, 7)).Background(uiColor(236, 0))
+	stTabOn = stBlock(cBarGrey)
+	stTabSx = stBlock(cBarCopper)
 )
 
 // Bar blocks: dark bold text as in a tmux status line. Each colour names its
 // 256- and 16-colour fallback, since the nearest 256-colour match of a copper
 // is a dull red.
 var (
-	cBarText   = lipgloss.CompleteColor{TrueColor: "#111111", ANSI256: "233", ANSI: "0"}
-	cBarGrey   = lipgloss.CompleteColor{TrueColor: "#888888", ANSI256: "102", ANSI: "7"}
-	cBarCopper = lipgloss.CompleteColor{TrueColor: "#b07040", ANSI256: "173", ANSI: "3"}
+	profile    = terminalProfile()
+	complete   = lipgloss.Complete(profile)
+	cBarText   = complete(lipgloss.Color("0"), lipgloss.Color("233"), lipgloss.Color("#111111"))
+	cBarGrey   = complete(lipgloss.Color("7"), lipgloss.Color("102"), lipgloss.Color("#888888"))
+	cBarCopper = complete(lipgloss.Color("3"), lipgloss.Color("173"), lipgloss.Color("#b07040"))
 )
 
 var defaultPrefix, _ = config.ParsePrefix(config.DefaultPrefix)
@@ -89,6 +91,7 @@ type model struct {
 	top      int
 	filter   textinput.Model
 	pasting  *inputPaste
+	bracket  *pasteDestination
 	typing   bool // keys go to the search line (after /), else they move in the list
 	status   string
 	isErr    bool
@@ -110,7 +113,7 @@ type model struct {
 	focused  *pane       // pane last sent a focus event
 	guest    *pane       // the pane last shown as a guest, first in the menu of prefix g
 	pinned   []*pane     // guests shown in every session tab
-	frame    string      // the last frame drawn
+	frame    tea.View    // the last frame drawn
 	hold     *hold       // keeps frame on screen while resized panes redraw
 	holdTick bool        // a holdTickMsg is on its way
 	blurred  bool        // the outer terminal is unfocused
@@ -119,6 +122,7 @@ type model struct {
 	pfx      config.Prefix
 	via      string        // key after tmux's prefix that passes sx's on, see tmuxVia
 	control  io.ReadWriter // see Options.Control
+	ownerID  uint64        // zero for untagged control lines
 	batch    *batch        // hosts still to open into panes
 	picking  *batch        // choosing the host of a new pane in the list
 	marked   []string      // hosts marked with space, opened together
@@ -176,13 +180,15 @@ type model struct {
 
 	shares   []*agentShare // see share.go
 	shareSrv *share.Server // nil until the first share
+
+	loginCancelUntil time.Time
 }
 
 func (m *model) Init() tea.Cmd {
 	if m.ov == nil && (m.start.Target != "" || m.redo != nil) {
-		return tea.Batch(func() tea.Msg { return startMsg{} }, tmuxCheck(m.prefixKey()), readUptime, m.statsStart(), m.saveTick())
+		return tea.Batch(graphemeWidth, func() tea.Msg { return startMsg{} }, tmuxCheck(m.prefixKey()), readUptime, m.statsStart(), m.saveTick())
 	}
-	return tea.Batch(textinput.Blink, tmuxCheck(m.prefixKey()), readUptime, m.statsStart(), m.saveTick())
+	return tea.Batch(graphemeWidth, textinput.Blink, tmuxCheck(m.prefixKey()), readUptime, m.statsStart(), m.saveTick())
 }
 
 // detach asks the server to let the terminal go; sx keeps running.
@@ -191,7 +197,11 @@ func (m *model) detach() tea.Cmd {
 		m.setStatus("no detach: detach: false in config.yaml", true)
 		return nil
 	}
-	if _, err := io.WriteString(m.control, server.CtlDetach+"\n"); err != nil {
+	line := server.CtlDetach
+	if m.ownerID != 0 {
+		line += " " + strconv.FormatUint(m.ownerID, 10)
+	}
+	if _, err := io.WriteString(m.control, line+"\n"); err != nil {
 		m.setStatus("detach: "+err.Error(), true)
 	}
 	return nil

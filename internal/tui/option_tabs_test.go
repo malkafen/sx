@@ -5,7 +5,7 @@ import (
 	"os"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 
 	"github.com/malkafen/sx/internal/app"
 	"github.com/malkafen/sx/internal/config"
@@ -34,7 +34,7 @@ func TestEditOptionTabs(t *testing.T) {
 	m := New(Options{Tenant: "lab"}).(*model)
 	t.Cleanup(m.shutdown)
 	for _, note := range []string{"", "edited"} {
-		m.Update(tea.KeyMsg{Type: tea.KeyCtrlE})
+		m.Update(tea.KeyPressMsg{Code: 'e', Mod: tea.ModCtrl})
 		f := m.ov.(*hostForm)
 		if f.dirty() {
 			t.Error("unmodified form considered dirty")
@@ -42,7 +42,7 @@ func TestEditOptionTabs(t *testing.T) {
 		if note != "" {
 			f.in[fNote].SetValue(note)
 		}
-		m.Update(tea.KeyMsg{Type: tea.KeyCtrlS})
+		m.Update(tea.KeyPressMsg{Code: 's', Mod: tea.ModCtrl})
 		if m.ov != nil {
 			t.Fatalf("save failed: %s", f.err)
 		}

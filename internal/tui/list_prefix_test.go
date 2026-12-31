@@ -4,19 +4,14 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
-	"github.com/muesli/termenv"
 
 	"github.com/malkafen/sx/internal/app"
 	"github.com/malkafen/sx/internal/config"
 )
 
 func TestHostPrefixHints(t *testing.T) {
-	profile := lipgloss.ColorProfile()
-	t.Cleanup(func() { lipgloss.SetColorProfile(profile) })
-	lipgloss.SetColorProfile(termenv.ANSI256)
 	setup(t, "lab")
 	for _, key := range []string{"ctrl+a", "ctrl+e", "ctrl+y", "ctrl+d", "ctrl+p", "ctrl+t", "ctrl+x", "ctrl+q", "ctrl+b"} {
 		t.Run(key, func(t *testing.T) {
@@ -27,7 +22,7 @@ func TestHostPrefixHints(t *testing.T) {
 			m := New(Options{Tenant: "lab", Prefix: key}).(*model)
 			t.Cleanup(m.shutdown)
 			sized(m, 140, 32)
-			if key == "ctrl+a" && strings.Contains(ansi.Strip(m.View()), "or ctrl+a") {
+			if key == "ctrl+a" && strings.Contains(ansi.Strip(m.View().Content), "or ctrl+a") {
 				t.Error("empty list advertises conflicting shortcut")
 			}
 			if err := app.AddHost("lab", config.Host{Name: "web", Host: "192.0.2.1"}); err != nil {
@@ -39,10 +34,10 @@ func TestHostPrefixHints(t *testing.T) {
 				}
 			})
 			m.reload("web")
-			if key != "ctrl+b" && strings.Contains(ansi.Strip(m.View()), strings.ToLower(pfx.Label())+" ") {
+			if key != "ctrl+b" && strings.Contains(ansi.Strip(m.View().Content), strings.ToLower(pfx.Label())+" ") {
 				t.Error("footer advertises the prefix as a list command")
 			}
-			m.Update(tea.KeyMsg{Type: tea.KeyF1})
+			m.Update(tea.KeyPressMsg{Code: tea.KeyF1})
 			help := strings.Join(m.ov.(*text).lines, "\n")
 			if key != "ctrl+b" && !strings.Contains(help, "\n"+key+"        prefix") {
 				t.Errorf("missing prefix conflict in help for %s", key)
@@ -51,7 +46,7 @@ func TestHostPrefixHints(t *testing.T) {
 				t.Error("vault help advertises a shortcut taken by the prefix")
 			}
 			m.Update(digitKey("q"))
-			m.Update(tea.KeyMsg{Type: tea.KeyType(pfx.Byte)})
+			m.Update(tea.KeyPressMsg{Code: 'a' + rune(pfx.Byte) - 1, Mod: tea.ModCtrl})
 			if !m.prefix || m.ov != nil {
 				t.Fatal("prefix did not take priority")
 			}
@@ -61,25 +56,25 @@ func TestHostPrefixHints(t *testing.T) {
 					t.Error("missing tenant menu shortcut")
 				}
 			}
-			m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+			m.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
 			for _, action := range []struct {
-				key  tea.KeyType
+				key  tea.KeyPressMsg
 				hint string
 			}{
-				{tea.KeyCtrlA, "^a add"}, {tea.KeyCtrlE, "^e edit"},
+				{tea.KeyPressMsg{Code: 'a', Mod: tea.ModCtrl}, "^a add"}, {tea.KeyPressMsg{Code: 'e', Mod: tea.ModCtrl}, "^e edit"},
 			} {
-				shortcut := tea.KeyMsg{Type: action.key}
+				shortcut := action.key
 				if shortcut.String() == key {
 					continue
 				}
-				if !strings.Contains(ansi.Strip(m.View()), action.hint) || !strings.Contains(help, shortcut.String()+"        "+action.hint[3:]) {
+				if !strings.Contains(ansi.Strip(m.View().Content), action.hint) || !strings.Contains(help, shortcut.String()+"        "+action.hint[3:]) {
 					t.Errorf("missing available %s shortcut", shortcut)
 				}
 				m.Update(shortcut)
 				if _, ok := m.ov.(*hostForm); !ok {
 					t.Fatalf("%s did not open form", shortcut)
 				}
-				m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+				m.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
 			}
 		})
 	}
@@ -95,16 +90,16 @@ func TestQuitHintWithCtrlQPrefix(t *testing.T) {
 			m := New(Options{Tenant: "lab", Prefix: "ctrl+q", Filter: filter}).(*model)
 			t.Cleanup(m.shutdown)
 			sized(m, 80, 24)
-			if v := ansi.Strip(m.View()); !strings.Contains(v, "^c quit") || strings.Contains(v, "^q quit") {
+			if v := ansi.Strip(m.View().Content); !strings.Contains(v, "^c quit") || strings.Contains(v, "^q quit") {
 				t.Error("missing Ctrl+C exit hint")
 			}
-			m.Update(tea.KeyMsg{Type: tea.KeyF1})
+			m.Update(tea.KeyPressMsg{Code: tea.KeyF1})
 			help := strings.Join(m.ov.(*text).lines, "\n")
 			if !strings.Contains(help, "ctrl+c        quit") || strings.Contains(help, "ctrl+q        quit") {
 				t.Error("missing Ctrl+C in help")
 			}
 			m.Update(digitKey("q"))
-			checkQuit(t, m.key(tea.KeyMsg{Type: tea.KeyCtrlC}))
+			checkQuit(t, m.key(tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl}))
 		})
 	}
 }

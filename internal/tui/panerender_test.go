@@ -8,18 +8,17 @@ import (
 	"testing/synctest"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/colorprofile"
 	"github.com/charmbracelet/x/ansi"
-	"github.com/muesli/termenv"
 
 	"github.com/malkafen/sx/internal/app"
 )
 
 func TestRenderSplitStyles(t *testing.T) {
-	profile := lipgloss.ColorProfile()
-	t.Cleanup(func() { lipgloss.SetColorProfile(profile) })
-	lipgloss.SetColorProfile(termenv.ANSI256)
+	defer func() { stBorder, stBorderOn, stBorderShare = borderStyles(profile) }()
+	stBorder, stBorderOn, stBorderShare = borderStyles(colorprofile.ANSI256)
 
 	m := &model{w: 7, h: 6}
 	a, b, c, d := &pane{}, &pane{}, &pane{}, &pane{}
@@ -37,7 +36,7 @@ func TestRenderSplitStyles(t *testing.T) {
 		lit    = "\x1b[38;5;114m"
 		plain  = "\x1b[38;5;240m"
 		shared = "\x1b[38;5;167m"
-		end    = "\x1b[0m"
+		end    = ansi.ResetStyle
 	)
 	want := []string{
 		"A  " + lit + "│" + end + "B  ",
@@ -65,9 +64,9 @@ func TestRenderSplitStyles(t *testing.T) {
 }
 
 func TestRenderFinishedPane(t *testing.T) {
-	profile := lipgloss.ColorProfile()
-	t.Cleanup(func() { lipgloss.SetColorProfile(profile) })
-	lipgloss.SetColorProfile(termenv.ANSI256)
+	styleBefore := stReconnect
+	t.Cleanup(func() { stReconnect = styleBefore })
+	stReconnect = reconnectStyle(colorprofile.ANSI256)
 
 	for _, tc := range []struct {
 		name              string
@@ -129,12 +128,12 @@ func TestFailedReconnectStaysInPane(t *testing.T) {
 		return m.connEnded(&connecting{})
 	}))
 	checkStatus(t, m, "layout saved", false)
-	if view := ansi.Strip(m.View()); !strings.Contains(view, "web: "+reason+" · r reconnect · enter close") || strings.Count(view, reason) != 1 {
+	if view := ansi.Strip(m.View().Content); !strings.Contains(view, "web: "+reason+" · r reconnect · enter close") || strings.Count(view, reason) != 1 {
 		t.Fatalf("retry failure outside pane or missing: %q", view)
 	}
 	for _, i := range []int{m.tabIndex(db), 0} {
 		m.switchTab(i)
-		if view := m.View(); strings.Contains(view, reason) || strings.Contains(view, "connection lost") {
+		if view := m.View().Content; strings.Contains(view, reason) || strings.Contains(view, "connection lost") {
 			t.Fatalf("disconnect visible on tab %d: %q", i, view)
 		}
 	}
@@ -171,17 +170,17 @@ func TestPaneFailureExpiry(t *testing.T) {
 }
 
 func TestReconnectRowColor(t *testing.T) {
-	profile := lipgloss.ColorProfile()
-	t.Cleanup(func() { lipgloss.SetColorProfile(profile) })
+	styleBefore := stReconnect
+	t.Cleanup(func() { stReconnect = styleBefore })
 	for _, tc := range []struct {
-		profile termenv.Profile
+		profile colorprofile.Profile
 		bg      string
 	}{
-		{termenv.TrueColor, "48;2;80;40;48"},
-		{termenv.ANSI256, "48;5;52"},
-		{termenv.ANSI, "41m"},
+		{colorprofile.TrueColor, "48;2;80;40;48"},
+		{colorprofile.ANSI256, "48;5;52"},
+		{colorprofile.ANSI, "41m"},
 	} {
-		lipgloss.SetColorProfile(tc.profile)
+		stReconnect = reconnectStyle(tc.profile)
 		synctest.Test(t, func(t *testing.T) {
 			m, mk := guestModel(t)
 			p := mk("web", m.tenant).focus

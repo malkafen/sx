@@ -8,13 +8,14 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"slices"
+	"strconv"
 	"strings"
 	"syscall"
 
-	"github.com/charmbracelet/bubbles/cursor"
-	"github.com/charmbracelet/bubbles/textinput"
-	tea "github.com/charmbracelet/bubbletea"
-	"golang.org/x/term"
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/colorprofile"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/malkafen/sx/internal/app"
 	"github.com/malkafen/sx/internal/config"
@@ -55,11 +56,10 @@ func New(o Options) tea.Model {
 	if pfx, err := config.ParsePrefix(o.Prefix); err == nil {
 		m.pfx = pfx
 	}
-	m.filter = textinput.New()
+	m.filter = newInput()
 	m.filter.Prompt = "search: "
 	m.filter.SetValue(o.Filter)
 	m.search(false)
-	_ = m.filter.Cursor.SetMode(cursor.CursorHide)
 	if app.TenantExists(o.Tenant) {
 		m.enterTenant(o.Tenant)
 	} else {
@@ -95,37 +95,30 @@ func New(o Options) tea.Model {
 // Run starts the TUI.
 func Run(o Options) error {
 	m := New(o).(*model)
+	control, err := m.prepareTerminal(os.Stdout)
+	if err != nil {
+		m.shutdown()
+		return err
+	}
 	probes, stopProbes := context.WithCancel(context.Background())
 	defer stopProbes()
 	m.probes = probes
-	// Without mouse reports the terminal turns the wheel into arrow keys on
-	// the alternate screen (tmux into its copy mode), which would reach ssh.
-	out := newCursorOut(os.Stdout)
-	defer out.restore()
-	// The signals are handled here only: Bubble Tea's own handler would
-	// race this one and can block the shutdown. In raw mode ctrl+c is a key.
-	opts := []tea.ProgramOption{tea.WithAltScreen(), tea.WithMouseCellMotion(), tea.WithReportFocus(), tea.WithOutput(out), tea.WithoutSignalHandler()}
-	p := tea.NewProgram(m, opts...)
+	p := newProgram(m)
 	hup := make(chan os.Signal, 1)
 	signal.Notify(hup, syscall.SIGHUP, syscall.SIGTERM, syscall.SIGINT)
 	defer signal.Stop(hup)
+	defer os.Stdout.WriteString(ansi.SetModeAutoWrap + ansi.SetCursorStyle(0))
 	done := make(chan struct{})
 	go func() {
 		select {
 		case <-hup:
 			stopProbes()
-			p.Quit()
+			p.Send(tea.Quit())
 		case <-done:
 		}
 	}()
-	if o.Control != nil {
-		// Bubble Tea puts its terminal back in the mode it found when it
-		// lets it go (see readControl): raw, or a ctrl+c typed while a
-		// client attaches again would be a SIGINT.
-		if st, err := term.MakeRaw(int(os.Stdin.Fd())); err == nil {
-			defer func() { _ = term.Restore(int(os.Stdin.Fd()), st) }()
-		}
-		go readControl(o.Control, p)
+	if control != nil {
+		go readControl(control, p)
 	}
 	final, err := p.Run()
 	close(done)
@@ -141,31 +134,96 @@ func Run(o Options) error {
 func readControl(r io.Reader, p *tea.Program) {
 	sc := bufio.NewScanner(r)
 	sc.Buffer(make([]byte, 64*1024), server.CtlLineMax)
+	var input controlInput
+	defer input.finish()
 	away := false
 	for sc.Scan() {
-		switch sc.Text() {
+		line := sc.Text()
+		switch line {
+		case server.CtlPasteCanceled, server.CtlPasteOverflow:
+			input.finish()
+			p.Send(pasteLoss(line))
+			continue
 		case server.CtlAway:
+			input.finish()
 			if !away {
-				// The renderer compares its frame 60 times a second even
-				// when nothing changed; nobody sees it now.
 				away = true
-				_ = p.ReleaseTerminal()
 				p.Send(awayMsg(true))
 			}
 			continue
-		case server.CtlAttached:
+		}
+		if msg, ok := parseAttached(line); ok {
+			input.finish()
+			p.Send(attachSizeMsg(msg))
 			if away {
 				away = false
-				_ = p.RestoreTerminal()
 				p.Send(awayMsg(false))
+			}
+			p.Send(msg)
+			continue
+		}
+		if data, ok := strings.CutPrefix(line, server.CtlInput); ok {
+			if !input.send(p, data) {
+				p.Send(tea.Quit())
+				return
 			}
 			continue
 		}
-		if js, ok := strings.CutPrefix(sc.Text(), server.CtlOpen); ok {
-			var o Options
-			if json.Unmarshal([]byte(js), &o) == nil {
-				p.Send(openMsg{o})
-			}
+		if js, ok := strings.CutPrefix(line, server.CtlOpen); ok {
+			sendOpen(p, js)
 		}
 	}
+}
+
+func pasteLoss(line string) tea.Msg {
+	if line == server.CtlPasteOverflow {
+		return pasteOverflowMsg{}
+	}
+	return pasteCanceledMsg{}
+}
+
+func sendOpen(p *tea.Program, js string) {
+	var o Options
+	if json.Unmarshal([]byte(js), &o) == nil {
+		p.Send(openMsg{o})
+	}
+}
+
+func parseAttached(line string) (attachedMsg, bool) {
+	if line == server.CtlAttached {
+		return attachedMsg{}, true
+	}
+	tag, ok := strings.CutPrefix(line, server.CtlAttached+" ")
+	if !ok || strings.HasPrefix(tag, "0") {
+		return attachedMsg{}, false
+	}
+	id, err := strconv.ParseUint(tag, 10, 64)
+	return attachedMsg{id: id}, err == nil
+}
+
+// Bubble Tea reads TEA_TRACE from the process, even with WithEnvironment.
+// Its input log includes keystrokes before password masking.
+func newProgram(m tea.Model) *tea.Program {
+	if path := os.Getenv("TEA_TRACE"); path != "" {
+		os.Unsetenv("TEA_TRACE")
+		defer os.Setenv("TEA_TRACE", path)
+	}
+	// The signals are handled here only: Bubble Tea's own handler would
+	// race this one and can block the shutdown. In raw mode ctrl+c is a key.
+	in := &pasteReader{File: os.Stdin}
+	out := &terminalOutput{File: os.Stdout}
+	env := slices.DeleteFunc(os.Environ(), func(s string) bool { return strings.HasPrefix(s, "TMUX=") })
+	return tea.NewProgram(m,
+		tea.WithEnvironment(env),
+		tea.WithColorProfile(colorprofile.TrueColor),
+		tea.WithInput(in),
+		tea.WithOutput(out),
+		tea.WithFilter(func(model tea.Model, msg tea.Msg) tea.Msg {
+			if _, quit := msg.(tea.QuitMsg); quit {
+				in.quitting.Store(true)
+			}
+			return out.filterTerminal(model, msg)
+		}),
+		tea.WithoutSignalHandler(),
+	)
 }

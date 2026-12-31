@@ -5,8 +5,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/charmbracelet/bubbles/textinput"
-	tea "github.com/charmbracelet/bubbletea"
+	"charm.land/bubbles/v2/textinput"
+	tea "charm.land/bubbletea/v2"
 
 	"github.com/malkafen/sx/internal/app"
 )
@@ -96,7 +96,7 @@ func (m *model) finishAsk(c *connecting, o overlay) {
 
 func (m *model) cancelAsk(c *connecting, o overlay) {
 	if m.conn == c {
-		c.abort()
+		m.abortLogin(c)
 	}
 	m.finishAsk(c, o)
 }

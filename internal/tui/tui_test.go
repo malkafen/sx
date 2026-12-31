@@ -13,9 +13,9 @@ import (
 	"testing"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
-	"github.com/charmbracelet/x/exp/teatest"
+	"github.com/charmbracelet/x/exp/teatest/v2"
 
 	"github.com/malkafen/sx/internal/app"
 	"github.com/malkafen/sx/internal/askpass"
@@ -103,44 +103,12 @@ func setup(t *testing.T, tenants ...string) {
 	}
 }
 
-func start(t *testing.T, o Options) *teatest.TestModel {
-	t.Helper()
-	tm := teatest.NewTestModel(t, New(o), teatest.WithInitialTermSize(110, 30))
-	t.Cleanup(func() { _ = tm.Quit() })
-	return tm
-}
-
 // waitLimit bounds every wait of these tests. It is generous on purpose: a
 // passing test does not wait for it, and on a loaded machine (or a VM whose
 // vCPUs are descheduled) one stop-the-world GC pause can take seconds.
 const waitLimit = 30 * time.Second
 
-func waitOpts() []teatest.WaitForOption {
-	return []teatest.WaitForOption{teatest.WithDuration(waitLimit), teatest.WithCheckInterval(20 * time.Millisecond)}
-}
-
 func finalOpt() teatest.FinalOpt { return teatest.WithFinalTimeout(waitLimit) }
-
-func waitFor(t *testing.T, tm *teatest.TestModel, s string) {
-	t.Helper()
-	teatest.WaitFor(t, tm.Output(), func(b []byte) bool { return bytes.Contains(b, []byte(s)) }, waitOpts()...)
-}
-
-// waitAll waits until every string has been printed; use it for strings
-// that may arrive in one frame.
-func waitAll(t *testing.T, tm *teatest.TestModel, ss ...string) {
-	t.Helper()
-	teatest.WaitFor(t, tm.Output(), func(b []byte) bool {
-		for _, s := range ss {
-			if !bytes.Contains(b, []byte(s)) {
-				return false
-			}
-		}
-		return true
-	}, waitOpts()...)
-}
-
-func key(tm *teatest.TestModel, k tea.KeyType) { tm.Send(tea.KeyMsg{Type: k}) }
 
 func hostsOf(t *testing.T, tn string) *config.HostsFile {
 	t.Helper()
@@ -180,7 +148,7 @@ func TestSwitchToBrokenTenantDropsAliases(t *testing.T) {
 	if err := os.WriteFile(paths.HostsFile("lab"), []byte("hosts: [\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	m.Update(tea.KeyMsg{Type: tea.KeyTab})
+	m.Update(tea.KeyPressMsg{Code: tea.KeyTab})
 	data, err := os.ReadFile(paths.GeneratedSSHConfig())
 	if err != nil || m.tenant != "lab" || bytes.Contains(data, []byte("lab.web")) {
 		t.Fatalf("tenant %q, aliases %s, %v", m.tenant, data, err)
@@ -194,17 +162,17 @@ func TestEditLongGroups(t *testing.T) {
 		groups = append(groups, fmt.Sprintf("group%04d", i))
 	}
 	m := New(Options{Tenant: "lab"}).(*model)
-	m.Update(tea.KeyMsg{Type: tea.KeyCtrlA})
+	m.Update(tea.KeyPressMsg{Code: 'a', Mod: tea.ModCtrl})
 	f := m.ov.(*hostForm)
 	f.in[fName].SetValue("web1")
 	f.in[fAddress].SetValue("192.0.2.1")
 	f.in[fGroups].SetValue(strings.Join(groups, ","))
-	m.Update(tea.KeyMsg{Type: tea.KeyCtrlS})
-	m.Update(tea.KeyMsg{Type: tea.KeyCtrlE})
+	m.Update(tea.KeyPressMsg{Code: 's', Mod: tea.ModCtrl})
+	m.Update(tea.KeyPressMsg{Code: 'e', Mod: tea.ModCtrl})
 	if m.ov.(*hostForm).dirty() {
 		t.Fatal("unchanged form is dirty")
 	}
-	m.Update(tea.KeyMsg{Type: tea.KeyCtrlS})
+	m.Update(tea.KeyPressMsg{Code: 's', Mod: tea.ModCtrl})
 	if got := m.selected().Stored.Groups; !slices.Equal(got, groups) {
 		t.Fatalf("groups after edit: %v", got)
 	}
@@ -214,16 +182,16 @@ func TestAddWithoutConnecting(t *testing.T) {
 	setup(t, "lab")
 	tm := start(t, Options{Tenant: "lab"})
 	waitFor(t, tm, "no hosts yet")
-	key(tm, tea.KeyCtrlA)
+	tm.Send(tea.KeyPressMsg{Code: 'a', Mod: tea.ModCtrl})
 	waitFor(t, tm, "new host")
-	tm.Type("web1")     // name field has focus
-	key(tm, tea.KeyTab) // address
+	tm.Type("web1")                            // name field has focus
+	tm.Send(tea.KeyPressMsg{Code: tea.KeyTab}) // address
 	tm.Type("deploy@10.0.1.15:2222")
 	for i := 0; i < 5; i++ { // address -> groups
-		key(tm, tea.KeyTab)
+		tm.Send(tea.KeyPressMsg{Code: tea.KeyTab})
 	}
 	tm.Type("prod, web")
-	key(tm, tea.KeyCtrlS)
+	tm.Send(tea.KeyPressMsg{Code: 's', Mod: tea.ModCtrl})
 	waitFor(t, tm, "saved web1")
 	h := hostsOf(t, "lab").Find("web1")
 	if h == nil || h.Host != "10.0.1.15" || h.User != "deploy" || h.Port != 2222 || len(h.Groups) != 2 {
@@ -231,24 +199,24 @@ func TestAddWithoutConnecting(t *testing.T) {
 	}
 
 	// edit: rename
-	key(tm, tea.KeyCtrlE)
+	tm.Send(tea.KeyPressMsg{Code: 'e', Mod: tea.ModCtrl})
 	waitFor(t, tm, "edit web1")
 	for i := 0; i < 10; i++ {
-		key(tm, tea.KeyBackspace)
+		tm.Send(tea.KeyPressMsg{Code: tea.KeyBackspace})
 	}
 	tm.Type("front")
-	key(tm, tea.KeyCtrlS)
+	tm.Send(tea.KeyPressMsg{Code: 's', Mod: tea.ModCtrl})
 	waitFor(t, tm, "saved front")
 	if f := hostsOf(t, "lab"); f.Find("front") == nil || f.Find("web1") != nil {
 		t.Fatalf("rename: %+v", f.Hosts)
 	}
 
 	// delete needs y
-	key(tm, tea.KeyCtrlD)
+	tm.Send(tea.KeyPressMsg{Code: 'd', Mod: tea.ModCtrl})
 	waitFor(t, tm, "Delete host front")
 	tm.Type("n")
 	waitFor(t, tm, "cancelled")
-	key(tm, tea.KeyCtrlD)
+	tm.Send(tea.KeyPressMsg{Code: 'd', Mod: tea.ModCtrl})
 	waitFor(t, tm, "Delete host front")
 	tm.Type("y")
 	waitFor(t, tm, "deleted front")
@@ -264,24 +232,24 @@ func TestFormInitialFocus(t *testing.T) {
 	tm := start(t, Options{Tenant: "lab"})
 	waitFor(t, tm, "no hosts yet")
 
-	key(tm, tea.KeyCtrlA)
+	tm.Send(tea.KeyPressMsg{Code: 'a', Mod: tea.ModCtrl})
 	waitFor(t, tm, "new host")
 	tm.Type("newname") // name field has focus, not address
-	key(tm, tea.KeyTab)
+	tm.Send(tea.KeyPressMsg{Code: tea.KeyTab})
 	tm.Type("10.0.2.1")
-	key(tm, tea.KeyCtrlS)
+	tm.Send(tea.KeyPressMsg{Code: 's', Mod: tea.ModCtrl})
 	waitFor(t, tm, "saved newname")
 	if h := hostsOf(t, "lab").Find("newname"); h == nil || h.Host != "10.0.2.1" {
 		t.Fatalf("%+v", hostsOf(t, "lab").Hosts)
 	}
 
-	key(tm, tea.KeyCtrlY)
+	tm.Send(tea.KeyPressMsg{Code: 'y', Mod: tea.ModCtrl})
 	waitFor(t, tm, "copy of newname")
 	for i := 0; i < 10; i++ { // clear the pre-filled copy name, also on the name field
-		key(tm, tea.KeyBackspace)
+		tm.Send(tea.KeyPressMsg{Code: tea.KeyBackspace})
 	}
 	tm.Type("copyname")
-	key(tm, tea.KeyCtrlS)
+	tm.Send(tea.KeyPressMsg{Code: 's', Mod: tea.ModCtrl})
 	waitFor(t, tm, "saved copyname")
 	if h := hostsOf(t, "lab").Find("copyname"); h == nil || h.Host != "10.0.2.1" {
 		t.Fatalf("%+v", hostsOf(t, "lab").Hosts)
@@ -298,29 +266,29 @@ func TestFormAuthChoice(t *testing.T) {
 	tm := start(t, Options{Tenant: "lab"})
 	waitFor(t, tm, "plain")
 
-	key(tm, tea.KeyCtrlA)
+	tm.Send(tea.KeyPressMsg{Code: 'a', Mod: tea.ModCtrl})
 	waitFor(t, tm, "new host")
 	tm.Type("authhost")
-	key(tm, tea.KeyTab)
+	tm.Send(tea.KeyPressMsg{Code: tea.KeyTab})
 	tm.Type("10.0.3.1")
 	for i := 0; i < 7; i++ { // address -> auth
-		key(tm, tea.KeyTab)
+		tm.Send(tea.KeyPressMsg{Code: tea.KeyTab})
 	}
-	tm.Type("xyz")        // free text must be ignored
-	key(tm, tea.KeyRight) // toggles key -> password
-	key(tm, tea.KeyCtrlS)
+	tm.Type("xyz")                               // free text must be ignored
+	tm.Send(tea.KeyPressMsg{Code: tea.KeyRight}) // toggles key -> password
+	tm.Send(tea.KeyPressMsg{Code: 's', Mod: tea.ModCtrl})
 	waitFor(t, tm, "saved authhost")
 	if h := hostsOf(t, "lab").Find("authhost"); h == nil || h.Auth != "password" {
 		t.Fatalf("%+v", hostsOf(t, "lab").Hosts)
 	}
 
-	key(tm, tea.KeyCtrlE)
+	tm.Send(tea.KeyPressMsg{Code: 'e', Mod: tea.ModCtrl})
 	waitFor(t, tm, "edit authhost")
 	for i := 0; i < 8; i++ { // name -> auth
-		key(tm, tea.KeyTab)
+		tm.Send(tea.KeyPressMsg{Code: tea.KeyTab})
 	}
 	tm.Type("k") // the k shortcut selects "key" directly
-	key(tm, tea.KeyCtrlS)
+	tm.Send(tea.KeyPressMsg{Code: 's', Mod: tea.ModCtrl})
 	// the status text repeats ("saved authhost" again), so poll the saved
 	// file instead of waiting for new output.
 	eventually(t, "auth changed to key", func() bool {
@@ -330,14 +298,14 @@ func TestFormAuthChoice(t *testing.T) {
 
 	// an unset auth is not changed by an unrelated edit.
 	tm.Type("/plain")
-	key(tm, tea.KeyEnter)
-	key(tm, tea.KeyCtrlE)
+	tm.Send(tea.KeyPressMsg{Code: tea.KeyEnter})
+	tm.Send(tea.KeyPressMsg{Code: 'e', Mod: tea.ModCtrl})
 	waitFor(t, tm, "edit plain")
 	for i := 0; i < 7; i++ { // name -> note
-		key(tm, tea.KeyTab)
+		tm.Send(tea.KeyPressMsg{Code: tea.KeyTab})
 	}
 	tm.Type("hello")
-	key(tm, tea.KeyCtrlS)
+	tm.Send(tea.KeyPressMsg{Code: 's', Mod: tea.ModCtrl})
 	waitFor(t, tm, "saved plain")
 	if h := hostsOf(t, "lab").Find("plain"); h == nil || h.Auth != "" || h.Note != "hello" {
 		t.Fatalf("%+v", hostsOf(t, "lab").Hosts)
@@ -352,21 +320,21 @@ func TestFormEscDiscardsConfirms(t *testing.T) {
 	tm := start(t, Options{Tenant: "lab"})
 	waitFor(t, tm, "no hosts yet")
 
-	key(tm, tea.KeyCtrlA)
+	tm.Send(tea.KeyPressMsg{Code: 'a', Mod: tea.ModCtrl})
 	waitFor(t, tm, "new host")
-	key(tm, tea.KeyEsc) // untouched: closes right away
+	tm.Send(tea.KeyPressMsg{Code: tea.KeyEsc}) // untouched: closes right away
 	waitFor(t, tm, "not saved")
 
-	key(tm, tea.KeyCtrlA)
+	tm.Send(tea.KeyPressMsg{Code: 'a', Mod: tea.ModCtrl})
 	waitFor(t, tm, "new host")
 	tm.Type("unsaved")
-	key(tm, tea.KeyEsc)
+	tm.Send(tea.KeyPressMsg{Code: tea.KeyEsc})
 	waitFor(t, tm, "Discard changes?")
 	tm.Type("n")
 	waitFor(t, tm, "new host")
-	key(tm, tea.KeyTab)
+	tm.Send(tea.KeyPressMsg{Code: tea.KeyTab})
 	tm.Type("10.0.5.1")
-	key(tm, tea.KeyEsc)
+	tm.Send(tea.KeyPressMsg{Code: tea.KeyEsc})
 	waitFor(t, tm, "Discard changes?")
 	tm.Type("y")
 	// the status text repeats ("not saved" again); give the async discard a
@@ -384,41 +352,41 @@ func TestFormSaveErrorFocusesField(t *testing.T) {
 	tm := start(t, Options{Tenant: "lab"})
 	waitFor(t, tm, "no hosts yet")
 
-	key(tm, tea.KeyCtrlA)
+	tm.Send(tea.KeyPressMsg{Code: 'a', Mod: tea.ModCtrl})
 	waitFor(t, tm, "new host")
 	tm.Type("badport")
-	key(tm, tea.KeyTab) // address
+	tm.Send(tea.KeyPressMsg{Code: tea.KeyTab}) // address
 	tm.Type("10.0.6.1")
-	key(tm, tea.KeyTab) // port
+	tm.Send(tea.KeyPressMsg{Code: tea.KeyTab}) // port
 	tm.Type("abc")
-	key(tm, tea.KeyTab) // user: moved away from port before saving
-	key(tm, tea.KeyCtrlS)
+	tm.Send(tea.KeyPressMsg{Code: tea.KeyTab}) // user: moved away from port before saving
+	tm.Send(tea.KeyPressMsg{Code: 's', Mod: tea.ModCtrl})
 	waitFor(t, tm, "port must be 1-65535")
 	for i := 0; i < 10; i++ { // replaces "abc" only if focus jumped back to port
-		key(tm, tea.KeyBackspace)
+		tm.Send(tea.KeyPressMsg{Code: tea.KeyBackspace})
 	}
 	tm.Type("2200")
-	key(tm, tea.KeyCtrlS)
+	tm.Send(tea.KeyPressMsg{Code: 's', Mod: tea.ModCtrl})
 	waitFor(t, tm, "saved badport")
 	if h := hostsOf(t, "lab").Find("badport"); h == nil || h.Port != 2200 || h.User != "" {
 		t.Fatalf("%+v", hostsOf(t, "lab").Hosts)
 	}
 
 	// a config-level validation error (bad ssh option syntax) also refocuses.
-	key(tm, tea.KeyCtrlE)
+	tm.Send(tea.KeyPressMsg{Code: 'e', Mod: tea.ModCtrl})
 	waitFor(t, tm, "edit badport")
 	for i := 0; i < 10; i++ { // name -> options
-		key(tm, tea.KeyTab)
+		tm.Send(tea.KeyPressMsg{Code: tea.KeyTab})
 	}
 	tm.Type("nope")
-	key(tm, tea.KeyTab) // wraps to name: moved away before saving
-	key(tm, tea.KeyCtrlS)
+	tm.Send(tea.KeyPressMsg{Code: tea.KeyTab}) // wraps to name: moved away before saving
+	tm.Send(tea.KeyPressMsg{Code: 's', Mod: tea.ModCtrl})
 	waitFor(t, tm, `option "nope": use Key=Value`)
 	for i := 0; i < 10; i++ { // replaces "nope" only if focus jumped back to options
-		key(tm, tea.KeyBackspace)
+		tm.Send(tea.KeyPressMsg{Code: tea.KeyBackspace})
 	}
 	tm.Type("ForwardAgent=no")
-	key(tm, tea.KeyCtrlS)
+	tm.Send(tea.KeyPressMsg{Code: 's', Mod: tea.ModCtrl})
 	// "saved badport" repeats, so poll the saved file instead of waiting for
 	// new output.
 	eventually(t, "option saved", func() bool {
@@ -434,13 +402,13 @@ func TestConnectGroups(t *testing.T) {
 	tm := start(t, Options{Tenant: "lab"})
 	waitFor(t, tm, "no hosts yet")
 	tm.Type("/root@10.0.0.8 +bad!")
-	key(tm, tea.KeyEnter)
+	tm.Send(tea.KeyPressMsg{Code: tea.KeyEnter})
 	waitFor(t, tm, `invalid group "bad!"`)
 	for range len(" +bad!") {
-		key(tm, tea.KeyBackspace)
+		tm.Send(tea.KeyPressMsg{Code: tea.KeyBackspace})
 	}
 	tm.Type(" -p 2200 -n lab8 +prod,web +db")
-	key(tm, tea.KeyEnter)
+	tm.Send(tea.KeyPressMsg{Code: tea.KeyEnter})
 	waitFor(t, tm, "as lab8")
 	h := hostsOf(t, "lab").Find("lab8")
 	if h == nil || h.Port != 2200 || !slices.Equal(h.Groups, []string{"prod", "web", "db"}) {
@@ -463,13 +431,13 @@ func TestSaveFromSearchClearsStaleFilter(t *testing.T) {
 	m.search(true)
 	m.filter.SetValue("user@192.0.2.10 -p 2222 -n newhost")
 	m.apply()
-	m.Update(tea.KeyMsg{Type: tea.KeyCtrlA})
+	m.Update(tea.KeyPressMsg{Code: 'a', Mod: tea.ModCtrl})
 	f, ok := m.ov.(*hostForm)
 	if !ok {
 		t.Fatalf("overlay %T, want hostForm", m.ov)
 	}
 	f.in[fPort].SetValue("2200")
-	m.Update(tea.KeyMsg{Type: tea.KeyCtrlS})
+	m.Update(tea.KeyPressMsg{Code: 's', Mod: tea.ModCtrl})
 	h := hostsOf(t, "lab").Find("newhost")
 	if h == nil || h.Port != 2200 {
 		t.Fatalf("saved host %+v", h)
@@ -488,13 +456,13 @@ func TestCopyFromSearchClearsStaleFilter(t *testing.T) {
 	m.search(true)
 	m.filter.SetValue("web1")
 	m.apply()
-	m.Update(tea.KeyMsg{Type: tea.KeyCtrlY})
+	m.Update(tea.KeyPressMsg{Code: 'y', Mod: tea.ModCtrl})
 	f, ok := m.ov.(*hostForm)
 	if !ok {
 		t.Fatalf("overlay %T, want hostForm", m.ov)
 	}
 	f.in[fName].SetValue("api")
-	m.Update(tea.KeyMsg{Type: tea.KeyCtrlS})
+	m.Update(tea.KeyPressMsg{Code: 's', Mod: tea.ModCtrl})
 	if hostsOf(t, "lab").Find("api") == nil {
 		t.Fatal("copied host not saved")
 	}
@@ -514,11 +482,11 @@ func TestGroupCompletion(t *testing.T) {
 		}
 	}
 	m := New(Options{Tenant: "lab"}).(*model)
-	m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("/user@192.0.2.3 +")})
-	if view := ansi.Strip(m.View()); !strings.Contains(view, "+db  +prod  +web  · tab complete") {
+	m.Update(tea.KeyPressMsg{Text: "/user@192.0.2.3 +"})
+	if view := ansi.Strip(m.View().Content); !strings.Contains(view, "+db  +prod  +web  · tab complete") {
 		t.Fatal(view)
 	}
-	tab := tea.KeyMsg{Type: tea.KeyTab}
+	tab := tea.KeyPressMsg{Code: tea.KeyTab}
 	m.Update(tab)
 	if got := m.filter.Value(); got != "user@192.0.2.3 +db " {
 		t.Fatal(got)
@@ -558,14 +526,14 @@ func TestConnectAddressSaves(t *testing.T) {
 	tm := start(t, Options{Tenant: "lab"})
 	waitFor(t, tm, "no hosts yet")
 	tm.Type("/bad.example")
-	key(tm, tea.KeyEnter)
+	tm.Send(tea.KeyPressMsg{Code: tea.KeyEnter})
 	waitFor(t, tm, "bad.example (not saved): ")
 	if len(hostsOf(t, "lab").Hosts) != 0 {
 		t.Fatal("failed login saved")
 	}
-	key(tm, tea.KeyEsc) // clear the restored address
+	tm.Send(tea.KeyPressMsg{Code: tea.KeyEsc}) // clear the restored address
 	tm.Type("/root@10.0.0.7 -p 2200")
-	key(tm, tea.KeyEnter)
+	tm.Send(tea.KeyPressMsg{Code: tea.KeyEnter})
 	waitFor(t, tm, "as 10.0.0.7-2200")
 	h := hostsOf(t, "lab").Find("10.0.0.7-2200")
 	if h == nil || h.User != "root" || h.Port != 2200 {
@@ -578,16 +546,16 @@ func TestConnectingAsksInTUI(t *testing.T) {
 	tm := start(t, Options{Tenant: "lab"})
 	waitFor(t, tm, "no hosts yet")
 	tm.Type("/u@ask.example")
-	key(tm, tea.KeyEnter)
+	tm.Send(tea.KeyPressMsg{Code: tea.KeyEnter})
 	waitFor(t, tm, "yes / no / fingerprint")
 	tm.Type("maybe") // visible, rejected, the question stays
-	key(tm, tea.KeyEnter)
+	tm.Send(tea.KeyPressMsg{Code: tea.KeyEnter})
 	waitFor(t, tm, "type yes, no or the fingerprint")
 	tm.Type("y")
-	key(tm, tea.KeyEnter)
+	tm.Send(tea.KeyPressMsg{Code: tea.KeyEnter})
 	waitFor(t, tm, "u@ask.example's password")
 	tm.Type("typed-pw")
-	key(tm, tea.KeyEnter)
+	tm.Send(tea.KeyPressMsg{Code: tea.KeyEnter})
 	// the typed password is offered for the vault without typing it again
 	waitFor(t, tm, "Store it in the vault?")
 	if hostsOf(t, "lab").Find("ask.example") == nil {
@@ -596,10 +564,10 @@ func TestConnectingAsksInTUI(t *testing.T) {
 	tm.Type("y")
 	waitFor(t, tm, "new master password for all tenants")
 	tm.Type("lab master pass")
-	key(tm, tea.KeyEnter)
+	tm.Send(tea.KeyPressMsg{Code: tea.KeyEnter})
 	waitFor(t, tm, "repeat master password")
 	tm.Type("lab master pass")
-	key(tm, tea.KeyEnter)
+	tm.Send(tea.KeyPressMsg{Code: tea.KeyEnter})
 	waitFor(t, tm, "stored in the vault")
 	if pw, _ := app.Passwords("lab", "lab master pass", []string{"ask.example"}); pw["ask.example"] != "typed-pw" {
 		t.Fatalf("%v", pw)
@@ -607,9 +575,9 @@ func TestConnectingAsksInTUI(t *testing.T) {
 
 	// esc cancels a login in progress
 	tm.Type("/slow.example")
-	key(tm, tea.KeyEnter)
+	tm.Send(tea.KeyPressMsg{Code: tea.KeyEnter})
 	waitFor(t, tm, "connecting to slow.example")
-	key(tm, tea.KeyEsc)
+	tm.Send(tea.KeyPressMsg{Code: tea.KeyEsc})
 	waitFor(t, tm, "slow.example: cancelled")
 	if hostsOf(t, "lab").Find("slow.example") != nil {
 		t.Fatal("cancelled login saved")
@@ -621,10 +589,10 @@ func TestPasswordRetryShowsRefusal(t *testing.T) {
 	tm := start(t, Options{Tenant: "lab"})
 	waitFor(t, tm, "no hosts yet")
 	tm.Type("/u@retry.example")
-	key(tm, tea.KeyEnter)
+	tm.Send(tea.KeyPressMsg{Code: tea.KeyEnter})
 	waitFor(t, tm, "u@retry.example's password")
 	tm.Type("wrong")
-	key(tm, tea.KeyEnter)
+	tm.Send(tea.KeyPressMsg{Code: tea.KeyEnter})
 	waitFor(t, tm, "the previous answer was refused, try again")
 	_ = tm.Quit()
 }
@@ -715,24 +683,24 @@ func TestTenantsAndPassword(t *testing.T) {
 	}
 	tm := start(t, Options{Tenant: "global"})
 	waitFor(t, tm, "tenant: global")
-	key(tm, tea.KeyTab)
+	tm.Send(tea.KeyPressMsg{Code: tea.KeyTab})
 	waitFor(t, tm, "tenant: lab")
 	eventually(t, "current tenant", func() bool { return config.CurrentTenant("") == "lab" })
 
 	// ctrl+p without a vault: password, then a new master twice
-	key(tm, tea.KeyCtrlP)
+	tm.Send(tea.KeyPressMsg{Code: 'p', Mod: tea.ModCtrl})
 	waitFor(t, tm, "password for db")
 	tm.Type("db-secret")
-	key(tm, tea.KeyEnter)
+	tm.Send(tea.KeyPressMsg{Code: tea.KeyEnter})
 	waitFor(t, tm, "new master password")
 	tm.Type("short")
-	key(tm, tea.KeyEnter)
+	tm.Send(tea.KeyPressMsg{Code: tea.KeyEnter})
 	waitFor(t, tm, "too short")
 	tm.Type("lab master pass")
-	key(tm, tea.KeyEnter)
+	tm.Send(tea.KeyPressMsg{Code: tea.KeyEnter})
 	waitFor(t, tm, "repeat master password")
 	tm.Type("lab master pass")
-	key(tm, tea.KeyEnter)
+	tm.Send(tea.KeyPressMsg{Code: tea.KeyEnter})
 	waitFor(t, tm, "stored in the vault")
 	pw, err := app.Passwords("lab", "lab master pass", []string{"db"})
 	if err != nil || pw["db"] != "db-secret" || !hostsOf(t, "lab").Find("db").IsPassword() {
@@ -740,54 +708,54 @@ func TestTenantsAndPassword(t *testing.T) {
 	}
 
 	// the master password is remembered: ctrl+p opens the menu at once
-	key(tm, tea.KeyCtrlP)
+	tm.Send(tea.KeyPressMsg{Code: 'p', Mod: tea.ModCtrl})
 	waitFor(t, tm, "delete stored password")
-	key(tm, tea.KeyEsc)
+	tm.Send(tea.KeyPressMsg{Code: tea.KeyEsc})
 
 	// ctrl+t: lock the vault (global, lab, new tenant, change master, lock)
-	key(tm, tea.KeyCtrlT)
+	tm.Send(tea.KeyPressMsg{Code: 't', Mod: tea.ModCtrl})
 	waitFor(t, tm, "lock vault")
-	key(tm, tea.KeyDown)
-	key(tm, tea.KeyDown)
-	key(tm, tea.KeyDown)
-	key(tm, tea.KeyEnter)
+	tm.Send(tea.KeyPressMsg{Code: tea.KeyDown})
+	tm.Send(tea.KeyPressMsg{Code: tea.KeyDown})
+	tm.Send(tea.KeyPressMsg{Code: tea.KeyDown})
+	tm.Send(tea.KeyPressMsg{Code: tea.KeyEnter})
 	waitFor(t, tm, "vault locked")
 
 	// ctrl+p again: wrong master three times
 	for i := 0; i < 2; i++ {
-		key(tm, tea.KeyCtrlP)
+		tm.Send(tea.KeyPressMsg{Code: 'p', Mod: tea.ModCtrl})
 		waitFor(t, tm, "master password: ")
 		tm.Type("wrong master pw")
-		key(tm, tea.KeyEnter)
+		tm.Send(tea.KeyPressMsg{Code: tea.KeyEnter})
 		waitFor(t, tm, "attempts left: 2")
 		tm.Type("wrong master pw")
-		key(tm, tea.KeyEnter)
+		tm.Send(tea.KeyPressMsg{Code: tea.KeyEnter})
 		waitFor(t, tm, "attempts left: 1")
 		if i == 0 {
 			tm.Type("wrong master pw")
-			key(tm, tea.KeyEnter)
+			tm.Send(tea.KeyPressMsg{Code: tea.KeyEnter})
 			waitFor(t, tm, "db: wrong master password")
 			continue
 		}
 		tm.Type("lab master pass")
-		key(tm, tea.KeyEnter)
+		tm.Send(tea.KeyPressMsg{Code: tea.KeyEnter})
 	}
 	waitFor(t, tm, "delete stored password")
-	key(tm, tea.KeyDown)
-	key(tm, tea.KeyEnter)
+	tm.Send(tea.KeyPressMsg{Code: tea.KeyDown})
+	tm.Send(tea.KeyPressMsg{Code: tea.KeyEnter})
 	waitFor(t, tm, "password of db deleted")
 	if ok, _ := app.HasPassword("lab", "lab master pass", "db"); ok {
 		t.Fatal("not deleted")
 	}
 
 	// ctrl+t: new tenant
-	key(tm, tea.KeyCtrlT)
+	tm.Send(tea.KeyPressMsg{Code: 't', Mod: tea.ModCtrl})
 	waitFor(t, tm, "+ new tenant")
-	key(tm, tea.KeyDown) // global, lab (current) -> new tenant
-	key(tm, tea.KeyEnter)
+	tm.Send(tea.KeyPressMsg{Code: tea.KeyDown}) // global, lab (current) -> new tenant
+	tm.Send(tea.KeyPressMsg{Code: tea.KeyEnter})
 	waitFor(t, tm, "name [a-z0-9-]")
 	tm.Type("dev")
-	key(tm, tea.KeyEnter)
+	tm.Send(tea.KeyPressMsg{Code: tea.KeyEnter})
 	waitFor(t, tm, "created tenant dev")
 	if !app.TenantExists("dev") {
 		t.Fatal("tenant not created")
@@ -803,17 +771,17 @@ func TestHelpAndFilter(t *testing.T) {
 	}
 	tm := start(t, Options{Tenant: "lab", Filter: "postg"})
 	waitFor(t, tm, "1/2 hosts")
-	key(tm, tea.KeyEsc)
-	waitFor(t, tm, "2 hosts")
+	tm.Send(tea.KeyPressMsg{Code: tea.KeyEsc})
+	waitFor(t, tm, " 2 hosts ")
 	tm.Type("?")
 	waitFor(t, tm, "this help")
-	key(tm, tea.KeyEsc)
+	tm.Send(tea.KeyPressMsg{Code: tea.KeyEsc})
 	tm.Type("/")
 	waitFor(t, tm, "enter back to the list")
-	key(tm, tea.KeyCtrlQ)
+	tm.Send(tea.KeyPressMsg{Code: 'q', Mod: tea.ModCtrl})
 	tm.WaitFinished(t, finalOpt())
 	out, _ := tm.FinalModel(t).(*model)
-	if out == nil || !strings.Contains(out.View(), "tenant: lab") {
+	if out == nil || !strings.Contains(ansi.Strip(out.View().Content), "tenant: lab") {
 		t.Fatal("final view")
 	}
 }
@@ -824,7 +792,7 @@ func TestHelpKeys(t *testing.T) {
 		t.Fatal(err)
 	}
 	m := New(Options{Tenant: "lab", Filter: "postg"}).(*model)
-	m.Update(tea.KeyMsg{Type: tea.KeyF1})
+	m.Update(tea.KeyPressMsg{Code: tea.KeyF1})
 	if _, ok := m.ov.(*text); !ok {
 		t.Fatal("f1 with a filter does not open the help")
 	}
@@ -862,17 +830,17 @@ func TestListKeys(t *testing.T) {
 		for _, k := range keys {
 			switch k {
 			case "down":
-				m.Update(tea.KeyMsg{Type: tea.KeyDown})
+				m.Update(tea.KeyPressMsg{Code: tea.KeyDown})
 			case "up":
-				m.Update(tea.KeyMsg{Type: tea.KeyUp})
+				m.Update(tea.KeyPressMsg{Code: tea.KeyUp})
 			case "right":
-				m.Update(tea.KeyMsg{Type: tea.KeyRight})
+				m.Update(tea.KeyPressMsg{Code: tea.KeyRight})
 			case "left":
-				m.Update(tea.KeyMsg{Type: tea.KeyLeft})
+				m.Update(tea.KeyPressMsg{Code: tea.KeyLeft})
 			case "enter":
-				m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+				m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 			case "esc":
-				m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+				m.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
 			default:
 				m.Update(digitKey(k))
 			}
@@ -939,14 +907,14 @@ func TestMarkedHostsFollowEdits(t *testing.T) {
 	t.Cleanup(m.shutdown)
 	m.Update(digitKey(" "))
 	m.Update(digitKey(" "))
-	m.Update(tea.KeyMsg{Type: tea.KeyUp})
-	m.Update(tea.KeyMsg{Type: tea.KeyCtrlE})
+	m.Update(tea.KeyPressMsg{Code: tea.KeyUp})
+	m.Update(tea.KeyPressMsg{Code: 'e', Mod: tea.ModCtrl})
 	m.ov.(*hostForm).in[fName].SetValue("front")
-	m.Update(tea.KeyMsg{Type: tea.KeyCtrlS})
+	m.Update(tea.KeyPressMsg{Code: 's', Mod: tea.ModCtrl})
 	if !slices.Equal(m.marked, []string{"front", "web2"}) {
 		t.Fatalf("marks after rename: %v", m.marked)
 	}
-	m.Update(tea.KeyMsg{Type: tea.KeyCtrlD})
+	m.Update(tea.KeyPressMsg{Code: 'd', Mod: tea.ModCtrl})
 	m.Update(digitKey("y"))
 	if !slices.Equal(m.marked, []string{"web2"}) {
 		t.Fatalf("marks after deletion: %v", m.marked)
@@ -955,7 +923,7 @@ func TestMarkedHostsFollowEdits(t *testing.T) {
 	if err := app.RemoveHost("lab", "web2"); err != nil {
 		t.Fatal(err)
 	}
-	m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if m.conn != nil || !m.isErr || !strings.Contains(m.status, "not a saved host") {
 		t.Fatalf("stale mark started a connection or gave no error: %q", m.status)
 	}
@@ -1046,11 +1014,11 @@ func TestFilterFromDeepInList(t *testing.T) {
 	m := New(Options{Tenant: "lab"}).(*model)
 	m.Update(tea.WindowSizeMsg{Width: 110, Height: 30})
 	m.Update(digitKey("G"))
-	_ = m.View()
+	_ = m.View().Content
 	for _, k := range []string{"/", "1", "5"} {
 		m.Update(digitKey(k))
 	}
-	v := m.View()
+	v := m.View().Content
 	if m.cur != 0 || m.top != 0 || !strings.Contains(v, "host015") || !strings.Contains(v, "host150") {
 		t.Fatalf("cur %d top %d, %d shown:\n%s", m.cur, m.top, len(m.shown), v)
 	}
@@ -1077,31 +1045,31 @@ func TestTextScroll(t *testing.T) {
 	tx := &text{ttl: "keys", lines: lines}
 	first := func() string { return tx.view(80, 10)[0] }
 	last := func() string { v := tx.view(80, 10); return v[len(v)-1] }
-	press := func(k tea.KeyType) { tx.update(nil, tea.KeyMsg{Type: k}) }
+	press := func(k tea.KeyPressMsg) { tx.update(nil, k) }
 	if first() != "line 0" {
 		t.Fatalf("start at %q", first())
 	}
-	press(tea.KeyPgDown)
+	press(tea.KeyPressMsg{Code: tea.KeyPgDown})
 	if first() != "line 10" {
 		t.Fatalf("page down at %q", first())
 	}
-	press(tea.KeyPgDown)
-	press(tea.KeyDown)
+	press(tea.KeyPressMsg{Code: tea.KeyPgDown})
+	press(tea.KeyPressMsg{Code: tea.KeyDown})
 	if first() != "line 15" || last() != "line 24" {
 		t.Fatalf("past the end: %q .. %q", first(), last())
 	}
-	press(tea.KeyPgUp)
-	press(tea.KeyHome)
-	press(tea.KeySpace)
+	press(tea.KeyPressMsg{Code: tea.KeyPgUp})
+	press(tea.KeyPressMsg{Code: tea.KeyHome})
+	press(tea.KeyPressMsg{Code: tea.KeySpace, Text: " "})
 	if first() != "line 10" {
 		t.Fatalf("space at %q", first())
 	}
-	press(tea.KeyEnd)
+	press(tea.KeyPressMsg{Code: tea.KeyEnd})
 	if first() != "line 15" {
 		t.Fatalf("end at %q", first())
 	}
 	short := &text{lines: lines[:5]}
-	short.update(nil, tea.KeyMsg{Type: tea.KeyPgDown})
+	short.update(nil, tea.KeyPressMsg{Code: tea.KeyPgDown})
 	if v := short.view(80, 10); len(v) != 5 || short.top != 0 {
 		t.Fatalf("short text scrolled to %d", short.top)
 	}
@@ -1155,14 +1123,14 @@ func TestTextVimKeys(t *testing.T) {
 	m.ov = tx
 	tx.view(80, 10)
 	for _, c := range []struct {
-		key tea.KeyMsg
+		key tea.KeyPressMsg
 		top int
 	}{
 		{digitKey("j"), 1},
 		{digitKey("jj"), 3},
 		{digitKey("k"), 2},
-		{tea.KeyMsg{Type: tea.KeyCtrlD}, 7},
-		{tea.KeyMsg{Type: tea.KeyCtrlU}, 2},
+		{tea.KeyPressMsg{Code: 'd', Mod: tea.ModCtrl}, 7},
+		{tea.KeyPressMsg{Code: 'u', Mod: tea.ModCtrl}, 2},
 		{digitKey("f"), 12},
 		{digitKey("b"), 2},
 		{digitKey("G"), 15},
@@ -1184,7 +1152,7 @@ func TestTextVimKeys(t *testing.T) {
 func TestMenuVimKeys(t *testing.T) {
 	setup(t, "lab", "dev")
 	m := New(Options{Tenant: "lab"}).(*model)
-	m.Update(tea.KeyMsg{Type: tea.KeyCtrlT})
+	m.Update(tea.KeyPressMsg{Code: 't', Mod: tea.ModCtrl})
 	u, ok := m.ov.(*menu)
 	if !ok {
 		t.Fatalf("ctrl+t opened %T", m.ov)
@@ -1214,19 +1182,19 @@ func TestMenuVimKeys(t *testing.T) {
 			break
 		}
 	}
-	m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if m.ov != nil || m.tenant != "dev" {
 		t.Fatalf("enter: overlay %T, tenant %q", m.ov, m.tenant)
 	}
-	m.Update(tea.KeyMsg{Type: tea.KeyCtrlT})
+	m.Update(tea.KeyPressMsg{Code: 't', Mod: tea.ModCtrl})
 	m.Update(digitKey("q"))
 	if m.ov != nil || m.tenant != "dev" {
 		t.Fatalf("q: overlay %T, tenant %q", m.ov, m.tenant)
 	}
 }
 
-func prefix(tm *teatest.TestModel, k string) {
-	key(tm, tea.KeyCtrlB)
+func prefix(tm *testModel, k string) {
+	tm.Send(tea.KeyPressMsg{Code: 'b', Mod: tea.ModCtrl})
 	tm.Type(k)
 }
 
@@ -1237,16 +1205,16 @@ func TestConnectionLost(t *testing.T) {
 	tm := start(t, Options{Tenant: "lab"})
 	waitFor(t, tm, "no hosts yet")
 	tm.Type("/u@lost.example")
-	key(tm, tea.KeyEnter)
+	tm.Send(tea.KeyPressMsg{Code: tea.KeyEnter})
 	waitFor(t, tm, "PROMPT$")
 	tm.Type("before")
-	key(tm, tea.KeyEnter)
+	tm.Send(tea.KeyPressMsg{Code: tea.KeyEnter})
 	waitAll(t, tm, "got:before",
 		" lost.example: server closed the connection · r reconnect · enter close ")
 	tm.Type("r")
 	waitFor(t, tm, "lost.example reconnected")
 	tm.Type("again")
-	key(tm, tea.KeyEnter)
+	tm.Send(tea.KeyPressMsg{Code: tea.KeyEnter})
 	waitAll(t, tm, "got:again", "server closed the connection · r reconnect")
 	checkLost := func(count int) {
 		t.Helper()
@@ -1254,7 +1222,7 @@ func TestConnectionLost(t *testing.T) {
 		var view string
 		tm.Send(applyMsg(func(m *model) tea.Cmd {
 			defer close(done)
-			view = ansi.Strip(m.View())
+			view = ansi.Strip(m.View().Content)
 			return nil
 		}))
 		<-done
@@ -1263,7 +1231,7 @@ func TestConnectionLost(t *testing.T) {
 		}
 	}
 	checkLost(1)
-	key(tm, tea.KeyEnter)
+	tm.Send(tea.KeyPressMsg{Code: tea.KeyEnter})
 	waitFor(t, tm, "search:")
 	checkLost(0)
 	if hostsOf(t, "lab").Find("lost.example") == nil {
@@ -1278,7 +1246,7 @@ func TestShutdownCancelsLogin(t *testing.T) {
 	tm := start(t, Options{Tenant: "lab"})
 	waitFor(t, tm, "no hosts yet")
 	tm.Type("/u@slow.example")
-	key(tm, tea.KeyEnter)
+	tm.Send(tea.KeyPressMsg{Code: tea.KeyEnter})
 	waitFor(t, tm, "connecting to u@slow.example")
 	if ents, _ := os.ReadDir(paths.RuntimeDir()); len(ents) == 0 {
 		t.Fatal("no askpass socket or log while connecting")
@@ -1296,27 +1264,27 @@ func TestTabs(t *testing.T) {
 	tm := start(t, Options{Tenant: "lab"})
 	waitFor(t, tm, "no hosts yet")
 	tm.Type("/u@one.shell")
-	key(tm, tea.KeyEnter)
+	tm.Send(tea.KeyPressMsg{Code: tea.KeyEnter})
 	waitAll(t, tm, "⌨ saved as one.shell", "PROMPT$") // saved at login, shown in the tab bar
 	if hostsOf(t, "lab").Find("one.shell") == nil {
 		t.Fatal("not saved at login")
 	}
 	tm.Type("hello")
-	key(tm, tea.KeyEnter)
+	tm.Send(tea.KeyPressMsg{Code: tea.KeyEnter})
 	waitFor(t, tm, "got:hello")
 
 	prefix(tm, ",")
 	waitFor(t, tm, "rename tab")
-	key(tm, tea.KeyCtrlU)
+	tm.Send(tea.KeyPressMsg{Code: 'u', Mod: tea.ModCtrl})
 	tm.Type("api")
-	key(tm, tea.KeyEnter)
+	tm.Send(tea.KeyPressMsg{Code: tea.KeyEnter})
 	waitFor(t, tm, "tab renamed to api")
 
 	// a second tab from the host list
 	prefix(tm, "m")
 	waitFor(t, tm, "search:")
 	tm.Type("/u@two.shell") // the search line starts empty
-	key(tm, tea.KeyEnter)
+	tm.Send(tea.KeyPressMsg{Code: tea.KeyEnter})
 	waitAll(t, tm, "PROMPT$", " 2 two.shell ")
 	prefix(tm, "1")
 	waitFor(t, tm, "got:hello")
@@ -1334,23 +1302,23 @@ func TestTabs(t *testing.T) {
 	// exit in the shell closes the tab
 	prefix(tm, "2")
 	tm.Type("exit")
-	key(tm, tea.KeyEnter)
+	tm.Send(tea.KeyPressMsg{Code: tea.KeyEnter})
 	waitFor(t, tm, "saved as two.shell")
 
 	// a remote command keeps its output until enter
 	tm.Type("/u@cmd.example -- true")
-	key(tm, tea.KeyEnter)
+	tm.Send(tea.KeyPressMsg{Code: tea.KeyEnter})
 	waitAll(t, tm, "CMD-OUT", "exit 3 · r reconnect · enter close")
-	key(tm, tea.KeyEnter)
+	tm.Send(tea.KeyPressMsg{Code: tea.KeyEnter})
 	waitFor(t, tm, "saved as cmd.example; exit 3")
 
 	// quitting with an open session asks first
 	tm.Type("/one.shell")
-	key(tm, tea.KeyEnter) // a saved host: back to the list
-	key(tm, tea.KeyEnter)
+	tm.Send(tea.KeyPressMsg{Code: tea.KeyEnter}) // a saved host: back to the list
+	tm.Send(tea.KeyPressMsg{Code: tea.KeyEnter})
 	waitAll(t, tm, "PROMPT$", " 1 one.shell ")
 	prefix(tm, "0")
-	key(tm, tea.KeyCtrlQ)
+	tm.Send(tea.KeyPressMsg{Code: 'q', Mod: tea.ModCtrl})
 	waitFor(t, tm, "1 ssh session is open")
 	tm.Type("y")
 	tm.WaitFinished(t, finalOpt())
@@ -1369,12 +1337,12 @@ func TestBatchFailsKept(t *testing.T) {
 	waitFor(t, tm, "3 hosts")
 	for _, n := range []string{"x.bad.example", "a.shell", "y.bad.example"} {
 		tm.Type("/" + n)
-		key(tm, tea.KeyEnter)
+		tm.Send(tea.KeyPressMsg{Code: tea.KeyEnter})
 		tm.Type(" ")
-		key(tm, tea.KeyEsc)
+		tm.Send(tea.KeyPressMsg{Code: tea.KeyEsc})
 	}
 	waitFor(t, tm, "3 marked")
-	key(tm, tea.KeyEnter)
+	tm.Send(tea.KeyPressMsg{Code: tea.KeyEnter})
 	waitAll(t, tm, "not connected", "x.bad.example: ssh: Could not resolve hostname",
 		"y.bad.example: ssh: Could not resolve hostname", "2 of 3 hosts not connected")
 }
@@ -1390,37 +1358,35 @@ func TestPanes(t *testing.T) {
 	waitFor(t, tm, "3 hosts")
 	for _, n := range []string{"a.shell", "b.shell"} {
 		tm.Type("/" + n)
-		key(tm, tea.KeyEnter)
+		tm.Send(tea.KeyPressMsg{Code: tea.KeyEnter})
 		tm.Type(" ") // marks the found host
-		key(tm, tea.KeyEsc)
+		tm.Send(tea.KeyPressMsg{Code: tea.KeyEsc})
 	}
 	waitFor(t, tm, "2 marked")
-	key(tm, tea.KeyEnter)
+	tm.Send(tea.KeyPressMsg{Code: tea.KeyEnter})
 	// "connecting to b.shell" may never be drawn: the renderer skips the
 	// states between its frames
 	two := regexp.MustCompile(`PROMPT\$[^│\n]*│PROMPT\$`)
-	teatest.WaitFor(t, tm.Output(), func(b []byte) bool {
-		s := ansi.Strip(string(b))
+	waitScreen(t, tm, two.String(), func(s string) bool {
 		return two.MatchString(s) && strings.Contains(s, " 1 a.shell ")
-	}, waitOpts()...)
+	})
 
 	tm.Type("one") // the last opened pane has the focus
-	key(tm, tea.KeyEnter)
+	tm.Send(tea.KeyPressMsg{Code: tea.KeyEnter})
 	waitFor(t, tm, "got:one")
-	key(tm, tea.KeyCtrlB)
-	key(tm, tea.KeyLeft)
+	tm.Send(tea.KeyPressMsg{Code: 'b', Mod: tea.ModCtrl})
+	tm.Send(tea.KeyPressMsg{Code: tea.KeyLeft})
 	tm.Type("two")
-	key(tm, tea.KeyEnter)
+	tm.Send(tea.KeyPressMsg{Code: tea.KeyEnter})
 	waitFor(t, tm, "got:two")
 
 	prefix(tm, "%")
 	waitFor(t, tm, "new pane in a.shell")
 	tm.Type("/c.shell")
-	key(tm, tea.KeyEnter)
-	key(tm, tea.KeyEnter)
+	tm.Send(tea.KeyPressMsg{Code: tea.KeyEnter})
+	tm.Send(tea.KeyPressMsg{Code: tea.KeyEnter})
 	re := regexp.MustCompile(`PROMPT\$[^│\n]*│PROMPT\$[^│\n]*│[^│\n]*PROMPT\$`) // 3 panes in a row
-	teatest.WaitFor(t, tm.Output(), func(b []byte) bool { return re.MatchString(ansi.Strip(string(b))) },
-		waitOpts()...)
+	waitScreen(t, tm, re.String(), re.MatchString)
 	prefix(tm, "x")
 	waitFor(t, tm, "Close pane c.shell")
 	tm.Type("y")
@@ -1429,16 +1395,16 @@ func TestPanes(t *testing.T) {
 	prefix(tm, "a")
 	waitFor(t, tm, "multi-input: 2 panes")
 	tm.Type("both")
-	key(tm, tea.KeyEnter)
+	tm.Send(tea.KeyPressMsg{Code: tea.KeyEnter})
 	waitFor(t, tm, "got:both")
 	prefix(tm, "s")
 	waitFor(t, tm, "multi-input: 1 pane, not this one")
 	tm.Type("solo")
-	key(tm, tea.KeyEnter)
+	tm.Send(tea.KeyPressMsg{Code: tea.KeyEnter})
 	waitFor(t, tm, "got:solo")
 
 	prefix(tm, "0")
-	key(tm, tea.KeyCtrlQ)
+	tm.Send(tea.KeyPressMsg{Code: 'q', Mod: tea.ModCtrl})
 	waitFor(t, tm, "2 ssh sessions are open")
 	tm.Type("y")
 	m, _ := tm.FinalModel(t, finalOpt()).(*model)
@@ -1509,18 +1475,18 @@ func TestFilterClearedWhenConnecting(t *testing.T) {
 	tm := start(t, Options{Tenant: "lab"})
 	waitFor(t, tm, "no hosts yet")
 	tm.Type("/u@one.shell")
-	key(tm, tea.KeyEnter)
+	tm.Send(tea.KeyPressMsg{Code: tea.KeyEnter})
 	waitAll(t, tm, "PROMPT$", " 1 one.shell ")
 
 	// back in the list the search line is empty: a new address is not appended
 	prefix(tm, "m")
 	waitFor(t, tm, "search:")
 	tm.Type("/u@two.shell")
-	key(tm, tea.KeyEnter)
+	tm.Send(tea.KeyPressMsg{Code: tea.KeyEnter})
 	waitAll(t, tm, "PROMPT$", " 2 two.shell ")
 
 	prefix(tm, "0")
-	key(tm, tea.KeyCtrlQ)
+	tm.Send(tea.KeyPressMsg{Code: 'q', Mod: tea.ModCtrl})
 	waitFor(t, tm, "2 ssh sessions are open")
 	tm.Type("y")
 	m, _ := tm.FinalModel(t, finalOpt()).(*model)
@@ -1539,8 +1505,8 @@ func TestFilterClearedWhenPickingAgain(t *testing.T) {
 	tm := start(t, Options{Tenant: "lab"})
 	waitFor(t, tm, "3 hosts")
 	tm.Type("/a.shell")
-	key(tm, tea.KeyEnter)
-	key(tm, tea.KeyEnter)
+	tm.Send(tea.KeyPressMsg{Code: tea.KeyEnter})
+	tm.Send(tea.KeyPressMsg{Code: tea.KeyEnter})
 	waitAll(t, tm, "PROMPT$", " 1 a.shell ")
 
 	for _, c := range []struct{ host, titles string }{ // prompts of 2, then 3 panes in a row
@@ -1550,14 +1516,13 @@ func TestFilterClearedWhenPickingAgain(t *testing.T) {
 		prefix(tm, "%")
 		waitFor(t, tm, "new pane in a.shell")
 		tm.Type("/" + c.host) // the picker starts with an empty search line
-		key(tm, tea.KeyEnter)
-		key(tm, tea.KeyEnter)
+		tm.Send(tea.KeyPressMsg{Code: tea.KeyEnter})
+		tm.Send(tea.KeyPressMsg{Code: tea.KeyEnter})
 		re := regexp.MustCompile(c.titles)
-		teatest.WaitFor(t, tm.Output(), func(b []byte) bool { return re.MatchString(ansi.Strip(string(b))) },
-			waitOpts()...)
+		waitScreen(t, tm, re.String(), re.MatchString)
 	}
 	prefix(tm, "0")
-	key(tm, tea.KeyCtrlQ)
+	tm.Send(tea.KeyPressMsg{Code: 'q', Mod: tea.ModCtrl})
 	waitFor(t, tm, "3 ssh sessions are open")
 	tm.Type("y")
 	m, _ := tm.FinalModel(t, finalOpt()).(*model)
@@ -1594,7 +1559,7 @@ func TestReattachFilterLeavesSearch(t *testing.T) {
 		if m.typing || m.filter.Focused() {
 			t.Fatalf("reattaching with %+v left search active", opts)
 		}
-		m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+		m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 		if m.conn != nil || m.filter.Value() != filter {
 			t.Fatalf("Enter submitted the unmatched filter from %+v as an address", opts)
 		}
@@ -1614,7 +1579,7 @@ func TestExactNameFilterFollowsSelection(t *testing.T) {
 	}
 	m := New(Options{Tenant: "lab"}).(*model)
 	m.Update(digitKey("/web1"))
-	m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if len(m.shown) != 3 || m.cur != 0 || m.shown[0].Name != "web1" {
 		t.Fatalf("exact name not selected first: %d, %+v", m.cur, m.shown)
 	}
@@ -1625,13 +1590,13 @@ func TestExactNameFilterFollowsSelection(t *testing.T) {
 		}
 	}
 	check("web1")
-	m.Update(tea.KeyMsg{Type: tea.KeyDown})
+	m.Update(tea.KeyPressMsg{Code: tea.KeyDown})
 	check("web10")
 	m.press(5, 6)
 	check("web11")
 
 	m.Update(tea.WindowSizeMsg{Width: 80, Height: 8})
-	_ = m.View()
+	_ = m.View().Content
 	m.Update(openMsg{Options{}})
 	check("web11")
 	if m.top == 0 {
@@ -1683,12 +1648,12 @@ func TestSearchEnterDoesNotRunTrailingWord(t *testing.T) {
 	m := New(Options{Tenant: "lab"}).(*model)
 	t.Cleanup(m.shutdown)
 	m.Update(digitKey("/web1 prod"))
-	m.Update(tea.KeyMsg{Type: tea.KeyDown})
-	m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	m.Update(tea.KeyPressMsg{Code: tea.KeyDown})
+	m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if m.conn != nil || m.typing {
 		t.Fatalf("search enter connected unexpectedly: conn %v typing %v", m.conn != nil, m.typing)
 	}
-	m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if m.conn == nil || m.conn.s == nil {
 		t.Fatal("second enter did not connect selected host")
 	}
@@ -1705,22 +1670,22 @@ func TestFilteredListUsesSavedHostsOnly(t *testing.T) {
 	m := New(Options{Tenant: "lab", Filter: "web1"}).(*model)
 	t.Cleanup(m.shutdown)
 	m.Update(digitKey("/"))
-	m.Update(tea.KeyMsg{Type: tea.KeyTab})
-	m.Update(tea.KeyMsg{Type: tea.KeyEnter})
-	if m.conn != nil || strings.Contains(m.View(), "enter connects to") {
+	m.Update(tea.KeyPressMsg{Code: tea.KeyTab})
+	m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	if m.conn != nil || strings.Contains(m.View().Content, "enter connects to") {
 		t.Fatal("inactive filter treated as an address in another tenant")
 	}
-	m.Update(tea.KeyMsg{Type: tea.KeyTab})
-	m.Update(tea.KeyMsg{Type: tea.KeyCtrlE})
+	m.Update(tea.KeyPressMsg{Code: tea.KeyTab})
+	m.Update(tea.KeyPressMsg{Code: 'e', Mod: tea.ModCtrl})
 	m.ov.(*hostForm).in[fName].SetValue("api")
-	m.Update(tea.KeyMsg{Type: tea.KeyCtrlS})
+	m.Update(tea.KeyPressMsg{Code: 's', Mod: tea.ModCtrl})
 	if r := m.target(); r == nil || r.Target != "api" || !r.SavedOnly {
 		t.Fatalf("renamed host: %+v", r)
 	}
 	m.Update(digitKey("/api"))
-	m.Update(tea.KeyMsg{Type: tea.KeyCtrlD})
+	m.Update(tea.KeyPressMsg{Code: 'd', Mod: tea.ModCtrl})
 	m.Update(digitKey("y"))
-	m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if m.conn != nil || m.target() != nil {
 		t.Fatal("deleted host treated as an address")
 	}
@@ -1736,7 +1701,7 @@ func TestListRejectsStaleRow(t *testing.T) {
 	if err := app.RemoveHost("lab", "web1"); err != nil {
 		t.Fatal(err)
 	}
-	m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if m.conn != nil || !strings.Contains(m.status, "not a saved host") {
 		t.Fatalf("stale row: %q", m.status)
 	}
@@ -1749,13 +1714,13 @@ func TestMarkedHostIgnoresIncompleteSearch(t *testing.T) {
 	}
 	m := New(Options{Tenant: "lab"}).(*model)
 	t.Cleanup(m.shutdown)
-	m.Update(tea.KeyMsg{Type: tea.KeySpace})
+	m.Update(tea.KeyPressMsg{Code: tea.KeySpace, Text: " "})
 	m.Update(digitKey("/web1 -n"))
-	m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if m.typing || m.conn != nil {
 		t.Fatal("first Enter did not return to the list")
 	}
-	m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if m.conn == nil || m.conn.s == nil || m.conn.s.Host != "web1" || m.retype != "" {
 		t.Fatalf("marked host: %s, retry %q", m.status, m.retype)
 	}
@@ -1777,7 +1742,7 @@ func TestExactFilterDoesNotConnect(t *testing.T) {
 			t.Fatalf("%q: %d shown", c.q, len(m.shown))
 		}
 		m.search(true)
-		if cmd, _ := m.searchKey(tea.KeyMsg{Type: tea.KeyEnter}); cmd != nil || m.typing || m.filter.Value() != c.q {
+		if cmd, _ := m.searchKey(tea.KeyPressMsg{Code: tea.KeyEnter}); cmd != nil || m.typing || m.filter.Value() != c.q {
 			t.Fatalf("%q: enter connected or cleared the filter %q", c.q, m.filter.Value())
 		}
 	}
@@ -1811,7 +1776,7 @@ func TestFailedLoginRestoresTypedAddress(t *testing.T) {
 	tm := start(t, Options{Tenant: "lab"})
 	waitFor(t, tm, "no hosts yet")
 	tm.Type("/u@bad.example")
-	key(tm, tea.KeyEnter)
+	tm.Send(tea.KeyPressMsg{Code: tea.KeyEnter})
 	waitFor(t, tm, "bad.example (not saved): ")
 	tm.Type("x") // continues the restored address
 	tm.Quit()
@@ -1831,7 +1796,7 @@ func TestFailedLoginRestoresSavedHostArguments(t *testing.T) {
 	waitFor(t, tm, "bad.example")
 	const line = "bad.example -p 2222 -- echo QA"
 	tm.Type("/" + line)
-	key(tm, tea.KeyEnter)
+	tm.Send(tea.KeyPressMsg{Code: tea.KeyEnter})
 	waitFor(t, tm, "Could not resolve hostname")
 	tm.Type("x")
 	waitFor(t, tm, line+"x")
@@ -1850,17 +1815,17 @@ func TestMouseConnectAndCopy(t *testing.T) {
 	t.Cleanup(func() { copyText = old })
 	tm := start(t, Options{Tenant: "lab"})
 	waitFor(t, tm, "web.shell")
-	mouse := func(a tea.MouseAction, x, y int) {
-		tm.Send(tea.MouseMsg{X: x, Y: y, Button: tea.MouseButtonLeft, Action: a})
+	mouse := func(a mouseAction, x, y int) {
+		tm.Send(mouseMessage(a, tea.Mouse{X: x, Y: y, Button: tea.MouseLeft}))
 	}
 	for range 2 {
-		mouse(tea.MouseActionPress, 5, 4) // the first host row
-		mouse(tea.MouseActionRelease, 5, 4)
+		mouse(mousePress, 5, 4) // the first host row
+		mouse(mouseRelease, 5, 4)
 	}
 	waitAll(t, tm, "PROMPT$", " 1 web.shell ")
-	mouse(tea.MouseActionPress, 0, 1)
-	mouse(tea.MouseActionMotion, 4, 1)
-	mouse(tea.MouseActionRelease, 4, 1)
+	mouse(mousePress, 0, 1)
+	mouse(mouseMotion, 4, 1)
+	mouse(mouseRelease, 4, 1)
 	waitFor(t, tm, "copied 5 characters")
 	if s, _ := got.Load().(string); s != "PROMP" {
 		t.Fatalf("copied %q", s)
@@ -1873,7 +1838,7 @@ func TestOverlayStartsWithEmptyStatus(t *testing.T) {
 	setup(t, "lab")
 	m := New(Options{Tenant: "lab"}).(*model)
 	m.setStatus("saved web1", false)
-	m.Update(tea.KeyMsg{Type: tea.KeyCtrlA})
+	m.Update(tea.KeyPressMsg{Code: 'a', Mod: tea.ModCtrl})
 	if m.ov == nil || m.statusLine() != "" {
 		t.Fatalf("ov %v status %q", m.ov, m.statusLine())
 	}
@@ -1888,7 +1853,7 @@ func TestOverlayStartsWithEmptyStatus(t *testing.T) {
 	if !ok {
 		t.Fatalf("overlay %T", m.ov)
 	}
-	m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if m.ov != p || p.err == "" || p.busy {
 		t.Fatalf("empty master closed the prompt: err %q busy %v", p.err, p.busy)
 	}
@@ -1930,7 +1895,7 @@ func TestPrefixTenants(t *testing.T) {
 	prefix(tm, "t")
 	waitAll(t, tm, "● lab", "prod", "+ new tenant")
 	tm.Type("j")
-	key(tm, tea.KeyEnter)
+	tm.Send(tea.KeyPressMsg{Code: tea.KeyEnter})
 	waitAll(t, tm, "tenant: prod", "tenant prod")
 }
 
@@ -1938,20 +1903,20 @@ func TestConnectionSettings(t *testing.T) {
 	setup(t, "lab")
 	m := New(Options{Tenant: "lab"}).(*model)
 	m.connectionMenu()
-	m.ov.update(m, tea.KeyMsg{Type: tea.KeyEnter})
+	m.ov.update(m, tea.KeyPressMsg{Code: tea.KeyEnter})
 	f := m.ov.(*hostForm)
 	f.in[fUser].SetValue("user")
-	f.update(m, tea.KeyMsg{Type: tea.KeyCtrlS})
+	f.update(m, tea.KeyPressMsg{Code: 's', Mod: tea.ModCtrl})
 	m.connectionMenu()
-	m.ov.update(m, tea.KeyMsg{Type: tea.KeyEnd})
-	m.ov.update(m, tea.KeyMsg{Type: tea.KeyEnter})
+	m.ov.update(m, tea.KeyPressMsg{Code: tea.KeyEnd})
+	m.ov.update(m, tea.KeyPressMsg{Code: tea.KeyEnter})
 	m.ov.(*prompt).submit(m, "vpn")
 	f = m.ov.(*hostForm)
 	f.in[fJump].SetValue("!")
-	f.update(m, tea.KeyMsg{Type: tea.KeyCtrlS})
+	f.update(m, tea.KeyPressMsg{Code: 's', Mod: tea.ModCtrl})
 	m.search(true)
 	m.filter.SetValue("web @v")
-	m.searchKey(tea.KeyMsg{Type: tea.KeyTab})
+	m.searchKey(tea.KeyPressMsg{Code: tea.KeyTab})
 	if m.filter.Value() != "web @vpn " {
 		t.Fatal(m.filter.Value())
 	}
@@ -1992,7 +1957,7 @@ func TestSearchEnterHint(t *testing.T) {
 			m.toggleMark("web1")
 		}
 		m.search(true)
-		view := ansi.Strip(m.View())
+		view := ansi.Strip(m.View().Content)
 		if strings.Contains(view, "enter connect ·") != tc.connects ||
 			strings.Contains(view, "enter back to the list") == tc.connects ||
 			(!tc.connects && strings.Contains(view, "enter connects to")) {
@@ -2009,12 +1974,12 @@ func TestPresetSearchAndSave(t *testing.T) {
 	m := New(Options{Tenant: "lab"}).(*model)
 	m.search(true)
 	m.filter.SetValue("192.0.2.3:22 @missing")
-	if _, ok := m.searchKey(tea.KeyMsg{Type: tea.KeyTab}); !ok {
+	if _, ok := m.searchKey(tea.KeyPressMsg{Code: tea.KeyTab}); !ok {
 		t.Fatal("unmatched preset switched tenant")
 	}
 	m.filter.SetValue("192.0.2.3:22 @v")
-	m.searchKey(tea.KeyMsg{Type: tea.KeyTab})
-	m.Update(tea.KeyMsg{Type: tea.KeyCtrlA})
+	m.searchKey(tea.KeyPressMsg{Code: tea.KeyTab})
+	m.Update(tea.KeyPressMsg{Code: 'a', Mod: tea.ModCtrl})
 	f := m.ov.(*hostForm)
 	h, _, err := f.host()
 	if err != nil || h.Preset != "vpn" || h.Port != 22 {
@@ -2040,11 +2005,11 @@ func TestAddFromSearchOptions(t *testing.T) {
 	} {
 		m := New(Options{Tenant: "lab", Filter: tc.line}).(*model)
 		m.search(true)
-		m.Update(tea.KeyMsg{Type: tea.KeyCtrlA})
+		m.Update(tea.KeyPressMsg{Code: 'a', Mod: tea.ModCtrl})
 		if _, ok := m.ov.(*hostForm); !ok {
 			t.Fatalf("no form: %q", m.status)
 		}
-		m.Update(tea.KeyMsg{Type: tea.KeyCtrlS})
+		m.Update(tea.KeyPressMsg{Code: 's', Mod: tea.ModCtrl})
 		h := hostsOf(t, "lab").Find(tc.name)
 		if h == nil || h.Host != "192.0.2.10" || h.User != "deploy" || h.Port != 2222 ||
 			h.Identity != "~/.ssh/test" || h.Jump != tc.jump || h.Direct != tc.direct ||
@@ -2066,7 +2031,7 @@ func TestAddFromSearchRejectsInvalidOptions(t *testing.T) {
 		line := "192.0.2.10 " + args
 		m := New(Options{Tenant: "lab", Filter: line}).(*model)
 		m.search(true)
-		m.Update(tea.KeyMsg{Type: tea.KeyCtrlA})
+		m.Update(tea.KeyPressMsg{Code: 'a', Mod: tea.ModCtrl})
 		if m.ov != nil || !m.isErr || !m.typing || m.filter.Value() != line || m.conn != nil {
 			t.Fatalf("%q: overlay %T, status %q", line, m.ov, m.status)
 		}
@@ -2086,8 +2051,8 @@ func TestAmbiguousTargetPreset(t *testing.T) {
 	if !ok || len(u.items) != 2 {
 		t.Fatal("no choice of matching hosts")
 	}
-	u.update(m, tea.KeyMsg{Type: tea.KeyDown})
-	u.update(m, tea.KeyMsg{Type: tea.KeyEnter})
+	u.update(m, tea.KeyPressMsg{Code: tea.KeyDown})
+	u.update(m, tea.KeyPressMsg{Code: tea.KeyEnter})
 	if !strings.Contains(m.status, "unknown preset") {
 		t.Fatalf("lost preset: %s", m.status)
 	}
@@ -2096,7 +2061,7 @@ func TestAmbiguousTargetPreset(t *testing.T) {
 func TestFormScrollsWithFocus(t *testing.T) {
 	setup(t, "lab")
 	m := New(Options{Tenant: "lab"}).(*model)
-	m.Update(tea.KeyMsg{Type: tea.KeyCtrlA})
+	m.Update(tea.KeyPressMsg{Code: 'a', Mod: tea.ModCtrl})
 	check := func(label string) {
 		t.Helper()
 		v := m.view()
@@ -2108,25 +2073,25 @@ func TestFormScrollsWithFocus(t *testing.T) {
 		t.Fatalf("missing cursor on %s:\n%s", label, v)
 	}
 	sized(m, 60, 11)
-	m.Update(tea.KeyMsg{Type: tea.KeyShiftTab})
+	m.Update(tea.KeyPressMsg{Code: tea.KeyTab, Mod: tea.ModShift})
 	check("options")
-	m.Update(tea.KeyMsg{Type: tea.KeyUp})
-	m.Update(tea.KeyMsg{Type: tea.KeyUp})
+	m.Update(tea.KeyPressMsg{Code: tea.KeyUp})
+	m.Update(tea.KeyPressMsg{Code: tea.KeyUp})
 	m.Update(digitKey("p"))
 	sized(m, 24, 11)
 	if v := m.view(); !regexp.MustCompile(`auth +password`).MatchString(ansi.Strip(v)) {
 		t.Fatalf("selected auth hidden:\n%s", v)
 	}
 	sized(m, 60, 11)
-	m.Update(tea.KeyMsg{Type: tea.KeyCtrlS})
+	m.Update(tea.KeyPressMsg{Code: 's', Mod: tea.ModCtrl})
 	check("address")
-	if v := m.View(); !strings.Contains(v, "address is required") {
+	if v := m.View().Content; !strings.Contains(v, "address is required") {
 		t.Fatalf("missing error:\n%s", v)
 	}
-	m.Update(tea.KeyMsg{Type: tea.KeyUp})
+	m.Update(tea.KeyPressMsg{Code: tea.KeyUp})
 	check("name")
 	sized(m, 60, 24)
-	if v := m.View(); !strings.Contains(v, "options") {
+	if v := m.View().Content; !strings.Contains(v, "options") {
 		t.Fatalf("form still clipped:\n%s", v)
 	}
 }
@@ -2199,14 +2164,14 @@ func TestShortListAndMenu(t *testing.T) {
 			if y < 0 || m.hit(5, y).host != 0 || m.hit(5, y+1).host != -1 {
 				t.Fatalf("host hit at row %d:\n%s", y, v)
 			}
-			m.Update(tea.KeyMsg{Type: tea.KeyCtrlT})
+			m.Update(tea.KeyPressMsg{Code: 't', Mod: tea.ModCtrl})
 			v = m.view()
 			lines = strings.Split(ansi.Strip(v), "\n")
 			y = slices.IndexFunc(lines, func(s string) bool { return strings.Contains(s, "app2") })
 			if len(lines) > m.h || y < 0 || m.hit(5, y).item != 1 || m.hit(5, bar+h-2).item != -1 {
 				t.Fatalf("menu hit at row %d:\n%s", y, v)
 			}
-			m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+			m.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
 		}
 	}
 }
@@ -2215,10 +2180,10 @@ func TestShortFormAndPrompt(t *testing.T) {
 	setup(t, "lab")
 	m := New(Options{Tenant: "lab"}).(*model)
 	sized(m, 45, 7)
-	m.Update(tea.KeyMsg{Type: tea.KeyCtrlA})
+	m.Update(tea.KeyPressMsg{Code: 'a', Mod: tea.ModCtrl})
 	f := m.ov.(*hostForm)
 	f.in[fPort].SetValue("99999")
-	m.Update(tea.KeyMsg{Type: tea.KeyCtrlS})
+	m.Update(tea.KeyPressMsg{Code: 's', Mod: tea.ModCtrl})
 	v := m.view()
 	if strings.Count(v, "\n")+1 > m.h || !strings.Contains(v, "99999"+cellMark(0)) || !strings.Contains(v, "port must be") {
 		t.Fatal(v)
@@ -2238,9 +2203,9 @@ func TestShortFormAndPrompt(t *testing.T) {
 func TestTinyFrameInput(t *testing.T) {
 	m, mk := guestModel(t)
 	tb := mk("shell", m.tenant)
-	m.Update(tea.KeyMsg{Type: tea.KeyCtrlB})
+	m.Update(tea.KeyPressMsg{Code: 'b', Mod: tea.ModCtrl})
 	sized(m, 63, 7)
-	if m.prefix || !strings.Contains(m.View(), "Enlarge window") {
+	if m.prefix || !strings.Contains(m.View().Content, "Enlarge window") {
 		t.Fatal("hidden list kept prefix or did not ask for room")
 	}
 	m.Update(digitKey("/web"))
@@ -2248,23 +2213,23 @@ func TestTinyFrameInput(t *testing.T) {
 		t.Fatal("hidden search accepted input")
 	}
 	sized(m, 63, 8)
-	m.Update(tea.KeyMsg{Type: tea.KeyCtrlT})
+	m.Update(tea.KeyPressMsg{Code: 't', Mod: tea.ModCtrl})
 	menu := m.ov
 	sized(m, 63, 7)
-	m.Update(tea.MouseMsg{X: 5, Y: 3, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
-	m.Update(tea.MouseMsg{X: 5, Y: 3, Button: tea.MouseButtonLeft, Action: tea.MouseActionRelease})
-	m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	m.Update(tea.MouseClickMsg{X: 5, Y: 3, Button: tea.MouseLeft})
+	m.Update(tea.MouseReleaseMsg{X: 5, Y: 3, Button: tea.MouseLeft})
+	m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if m.ov != menu || m.tenant != "app1" {
 		t.Fatal("hidden menu accepted input")
 	}
 	sized(m, 63, 8)
-	m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	m.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
 	m.switchTab(m.tabIndex(tb))
 	sized(m, 63, 6)
-	if strings.Contains(m.View(), "Enlarge window") {
+	if strings.Contains(m.View().Content, "Enlarge window") {
 		t.Fatal("small session hidden")
 	}
-	m.Update(tea.KeyMsg{Type: tea.KeyCtrlB})
+	m.Update(tea.KeyPressMsg{Code: 'b', Mod: tea.ModCtrl})
 	if !m.prefix {
 		t.Fatal("session lost prefix")
 	}
@@ -2274,23 +2239,23 @@ func TestTinyFrameEscAndQuit(t *testing.T) {
 	setup(t, "lab")
 	m := New(Options{Tenant: "lab"}).(*model)
 	sized(m, 63, 7)
-	m.Update(tea.KeyMsg{Type: tea.KeyCtrlT})
+	m.Update(tea.KeyPressMsg{Code: 't', Mod: tea.ModCtrl})
 	if m.ov == nil {
 		t.Fatal("tenant menu did not open")
 	}
 	sized(m, 63, 6)
-	m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	m.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
 	if m.ov != nil {
 		t.Fatalf("Esc did not close tiny-frame overlay: %T", m.ov)
 	}
 	sized(m, 63, 7)
-	m.Update(tea.KeyMsg{Type: tea.KeyCtrlT})
+	m.Update(tea.KeyPressMsg{Code: 't', Mod: tea.ModCtrl})
 	if m.ov == nil {
 		t.Fatal("tenant menu did not reopen")
 	}
 	sized(m, 63, 6)
 	menu := m.ov
-	_, cmd := m.Update(tea.KeyMsg{Type: tea.KeyCtrlQ})
+	_, cmd := m.Update(tea.KeyPressMsg{Code: 'q', Mod: tea.ModCtrl})
 	if cmd == nil && m.ov == menu {
 		t.Fatal("Ctrl+Q was ignored in tiny frame")
 	}

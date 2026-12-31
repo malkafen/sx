@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 
 	"github.com/malkafen/sx/internal/app"
 	"github.com/malkafen/sx/internal/config"
@@ -29,7 +29,7 @@ func TestFirstPasswordDuringRename(t *testing.T) {
 			t.Cleanup(m.shutdown)
 			filterPasswordRows(t, m)
 			master, pw := rand.Text(), rand.Text()
-			m.Update(tea.KeyMsg{Type: tea.KeyCtrlE})
+			m.Update(tea.KeyPressMsg{Code: 'e', Mod: tea.ModCtrl})
 			f := m.ov.(*hostForm)
 			f.in[fName].SetValue("delta")
 			f.in[fPassword].SetValue(pw)
@@ -38,7 +38,7 @@ func TestFirstPasswordDuringRename(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			m.Update(tea.KeyMsg{Type: tea.KeyCtrlS})
+			m.Update(tea.KeyPressMsg{Code: 's', Mod: tea.ModCtrl})
 			m.ov.(*prompt).submit(m, master)
 			current := hostsOf(t, "lab").Find("delta")
 			if current == nil || app.VaultExists() {
@@ -92,7 +92,7 @@ func retryFirstPassword(t *testing.T, m *model, name string) {
 		t.Error("list does not show the changed login")
 	}
 	master, pw := rand.Text(), rand.Text()
-	m.Update(tea.KeyMsg{Type: tea.KeyCtrlP})
+	m.Update(tea.KeyPressMsg{Code: 'p', Mod: tea.ModCtrl})
 	m.ov.(*prompt).submit(m, pw)
 	m.ov.(*prompt).submit(m, master)
 	m.Update(m.ov.(*prompt).submit(m, master)())

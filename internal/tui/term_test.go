@@ -11,7 +11,7 @@ import (
 	"time"
 	"unicode"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/charmbracelet/x/vt"
@@ -51,18 +51,18 @@ func TestScreenKeysFollowModes(t *testing.T) {
 	var in syncBuf
 	s.connect(&in)
 
-	s.key(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("ls")})
-	s.key(tea.KeyMsg{Type: tea.KeyEnter})
-	s.key(tea.KeyMsg{Type: tea.KeyCtrlC})
-	s.key(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("b"), Alt: true})
+	s.key(tea.KeyPressMsg{Text: "ls"})
+	s.key(tea.KeyPressMsg{Code: tea.KeyEnter})
+	s.key(tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl})
+	s.key(tea.KeyPressMsg{Text: "b", Mod: tea.ModAlt})
 	in.take(t, "ls\r\x03\x1bb")
 
-	s.key(tea.KeyMsg{Type: tea.KeyUp})
+	s.key(tea.KeyPressMsg{Code: tea.KeyUp})
 	in.take(t, "\x1b[A")
 	_, _ = s.Write([]byte("\x1b[?1h\x1b[?2004h")) // application cursor keys, bracketed paste
-	s.key(tea.KeyMsg{Type: tea.KeyUp})
+	s.key(tea.KeyPressMsg{Code: tea.KeyUp})
 	in.take(t, "\x1bOA")
-	s.key(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("x y"), Paste: true})
+	s.key(tea.PasteMsg{Content: "x y"})
 	in.take(t, "\x1b[200~x y\x1b[201~")
 
 	_, _ = s.Write([]byte("\x1b[6n")) // cursor position query is answered

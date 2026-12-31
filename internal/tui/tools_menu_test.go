@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 
 	"github.com/malkafen/sx/internal/app"
 	"github.com/malkafen/sx/internal/paths"
@@ -32,7 +32,7 @@ func toolsModel(t *testing.T, cfg string) *model {
 
 func openTools(t *testing.T, m *model, include string) *menu {
 	t.Helper()
-	m.Update(tea.KeyMsg{Type: tea.KeyCtrlX})
+	m.Update(tea.KeyPressMsg{Code: 'x', Mod: tea.ModCtrl})
 	u := m.ov.(*menu)
 	var labels []string
 	for _, item := range u.items {
@@ -52,7 +52,7 @@ func TestToolsImport(t *testing.T) {
 	if err := os.WriteFile(paths.HostsFile("lab"), []byte("hosts: ["), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if u.update(m, tea.KeyMsg{Type: tea.KeyEnter}) != nil {
+	if u.update(m, tea.KeyPressMsg{Code: tea.KeyEnter}) != nil {
 		t.Fatal("unexpected import command")
 	}
 	report := m.ov.(*text)
@@ -78,7 +78,7 @@ func TestToolsMissingConfig(t *testing.T) {
 	if !os.IsNotExist(err) {
 		t.Fatalf("expected missing config, got %v", err)
 	}
-	if u.update(m, tea.KeyMsg{Type: tea.KeyEnter}) != nil || m.ov != nil {
+	if u.update(m, tea.KeyPressMsg{Code: tea.KeyEnter}) != nil || m.ov != nil {
 		t.Fatal("failed import opened a report or returned a command")
 	}
 	checkStatus(t, m, err.Error(), true)
@@ -89,10 +89,10 @@ func TestToolsInclude(t *testing.T) {
 	m := toolsModel(t, cfg)
 	for _, tc := range []struct {
 		label, prompt string
-		key           tea.KeyMsg
+		key           tea.KeyPressMsg
 		included      bool
 	}{
-		{"add Include to ~/.ssh/config", "ssh dev.web1", tea.KeyMsg{Type: tea.KeyEnter}, false},
+		{"add Include to ~/.ssh/config", "ssh dev.web1", tea.KeyPressMsg{Code: tea.KeyEnter}, false},
 		{"add Include to ~/.ssh/config", "ssh dev.web1", digitKey("Y"), true},
 		{"remove Include from ~/.ssh/config", "ssh lab.web1", digitKey("n"), true},
 		{"remove Include from ~/.ssh/config", "ssh lab.web1", digitKey("y"), false},
@@ -100,7 +100,7 @@ func TestToolsInclude(t *testing.T) {
 		u := openTools(t, m, tc.label)
 		u.cur = 1
 		before := app.HasInclude()
-		if u.update(m, tea.KeyMsg{Type: tea.KeyEnter}) != nil || app.HasInclude() != before {
+		if u.update(m, tea.KeyPressMsg{Code: tea.KeyEnter}) != nil || app.HasInclude() != before {
 			t.Fatal("Include changed before confirmation")
 		}
 		c := m.ov.(*confirm)
@@ -137,7 +137,7 @@ func TestToolsDoctor(t *testing.T) {
 	m := toolsModel(t, "")
 	u := openTools(t, m, "add Include to ~/.ssh/config")
 	u.cur = 2
-	if u.update(m, tea.KeyMsg{Type: tea.KeyEnter}) != nil {
+	if u.update(m, tea.KeyPressMsg{Code: tea.KeyEnter}) != nil {
 		t.Fatal("unexpected doctor command")
 	}
 	report := m.ov.(*text)

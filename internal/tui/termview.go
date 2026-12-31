@@ -76,9 +76,22 @@ func (s *screen) lines(cursor bool) []string {
 		if cursor && pos.Y == y && pos.X >= 0 && pos.X < w {
 			s.markCursor(&line[pos.X])
 		}
-		out[y] = line.Render()
+		out[y] = renderRow(line)
 	}
 	return out
+}
+
+// Only unstyled padding can be omitted. A cursor mark, a link or a
+// background on a blank cell still occupies its column.
+func renderRow(line uv.Line) string {
+	for len(line) > 0 {
+		c := &line[len(line)-1]
+		if !c.IsZero() && !c.Equal(&uv.EmptyCell) {
+			break
+		}
+		line = line[:len(line)-1]
+	}
+	return line.Render()
 }
 
 // drawLiveRow reads emulator row y with s.mu held.
@@ -94,9 +107,7 @@ func (s *screen) drawLiveRow(line uv.Line, y int) {
 
 // prepareRow runs with s.mu held, before inserting any cursor mark.
 func (s *screen) prepareRow(line uv.Line, l int) {
-	for x := range line {
-		safeCell(&line[x])
-	}
+	safeRow(line)
 	s.mark(line, l)
 }
 
@@ -119,9 +130,7 @@ func (s *screen) tail(n int) []string {
 		for len(line) > 0 && (line[len(line)-1].Content == "" || line[len(line)-1].Content == " ") {
 			line = line[:len(line)-1]
 		}
-		for x := range line {
-			safeCell(&line[x])
-		}
+		safeRow(line)
 		return line.Render()
 	}
 	var rows []string
@@ -148,7 +157,7 @@ func (s *screen) histLines(w, h int) []string {
 		i := s.top + y
 		s.drawScrollRow(line, i)
 		s.prepareRow(line, i)
-		out[y] = line.Render()
+		out[y] = renderRow(line)
 	}
 	return out
 }
@@ -183,13 +192,17 @@ func (s *screen) drawScrollRow(line uv.Line, i int) {
 // Private-use glyphs (Nerd Font icons), marks and the zero width joiner
 // stay. A link with a control character is dropped.
 func safeCell(c *uv.Cell) {
+	safeText(c)
+	if !c.Link.IsZero() {
+		c.Link = safeLink(c.Link)
+	}
+}
+
+func safeText(c *uv.Cell) {
 	for _, r := range c.Content {
 		if !unicode.IsGraphic(r) && r != ' ' && r != '\u200d' && !unicode.Is(unicode.Co, r) {
 			c.Content = "\ufffd" + strings.Repeat(" ", max(0, c.Width-1))
 			break
 		}
-	}
-	if strings.ContainsFunc(c.Link.URL+c.Link.Params, unicode.IsControl) {
-		c.Link = uv.Link{}
 	}
 }

@@ -1,12 +1,11 @@
 package tui
 
 import (
-	"os"
 	"strings"
 	"testing"
 
-	"github.com/charmbracelet/bubbles/cursor"
-	"github.com/charmbracelet/bubbles/textinput"
+	"charm.land/bubbles/v2/textinput"
+	tea "charm.land/bubbletea/v2"
 )
 
 func TestInputViewGraphemes(t *testing.T) {
@@ -36,70 +35,45 @@ func TestInputViewGraphemes(t *testing.T) {
 
 func TestWithCursor(t *testing.T) {
 	v := withCursor("tabs\n\x1b[1mab\x1b[m" + cellMark(5) + "c" + cellMark(0) + "\nend")
-	if v != "\x1b_sxp;1;2;5\x1b\\tabs\n\x1b[1mab\x1b[mc\nend" {
-		t.Fatalf("%q", v)
+	if v.Content != "tabs\n\x1b[1mab\x1b[mc\nend" || v.Cursor == nil || v.Cursor.X != 2 || v.Cursor.Y != 1 || v.Cursor.Shape != tea.CursorBar || !v.Cursor.Blink {
+		t.Fatalf("%q, cursor %+v", v.Content, v.Cursor)
 	}
-	if v := withCursor("a\nb"); v != "\x1b_sxp\x1b\\a\nb" {
-		t.Fatalf("hidden: %q", v)
+	if v := withCursor("a\nb"); v.Cursor != nil || v.Content != "a\nb" {
+		t.Fatalf("hidden: %+v", v)
 	}
 }
 
 func TestInputView(t *testing.T) {
-	in := textinput.New()
+	in := newInput()
 	in.Placeholder = "type"
-	_ = in.Cursor.SetMode(cursor.CursorHide)
 	if strings.Contains(inputView(in), "\x1b_") {
 		t.Fatal("a blurred input shows the cursor")
 	}
 	in.Focus()
-	if v := inputView(in); !strings.HasPrefix(withCursor(v), "\x1b_sxp;0;2;0") {
-		t.Fatalf("placeholder: %q", v)
+	if v := withCursor(inputView(in)); v.Cursor == nil || v.Cursor.X != 2 || v.Cursor.Y != 0 {
+		t.Fatalf("placeholder: %+v", v)
 	}
 	in.SetValue("abc")
 	in.SetCursor(1)
-	if v := withCursor(inputView(in)); !strings.HasPrefix(v, "\x1b_sxp;0;3;0") || strings.Contains(v, "7m") {
-		t.Fatalf("value: %q", v)
+	if v := withCursor(inputView(in)); v.Cursor == nil || v.Cursor.X != 3 || v.Cursor.Y != 0 || strings.Contains(v.Content, "7m") {
+		t.Fatalf("value: %+v", v)
 	}
 }
 
-// TestCursorOut covers the cursor after each frame: hidden while drawing,
-// placed and shown with the pane's shape, hidden without a position,
-// synchronized frames with autowrap off,
-// other writes untouched, and autowrap and the default shape back at the end.
-func TestCursorOut(t *testing.T) {
-	f, err := os.CreateTemp(t.TempDir(), "out")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer f.Close()
-	o := newCursorOut(f)
-	written := func() string {
-		b, _ := os.ReadFile(f.Name())
-		_ = f.Truncate(0)
-		_, _ = f.Seek(0, 0)
-		return string(b)
-	}
-	// a frame: autowrap off, synchronized, the cursor hidden while drawing
-	frame := func(s string) string { return "\x1b[?7l\x1b[?2026h\x1b[?25l" + s + "\x1b[?2026l" }
-	for _, c := range []struct{ in, want string }{
-		{"\x1b[?1002h", "\x1b[?1002h"},
-		{"\x1b[H\x1b_sxp;1;4;0\x1b\\top\r\nx", frame("\x1b[Htop\r\nx\x1b[2;5H\x1b[?25h")},
-		{"\x1b[H\nx", frame("\x1b[H\nx\x1b[2;5H\x1b[?25h")}, // first line unchanged: same place
-		{"\x1b[H\x1b_sxp;0;0;6\x1b\\t", frame("\x1b[Ht\x1b[6 q\x1b[H\x1b[?25h")},
-		{"\x1b[H\x1b_sxp;0;1;0\x1b\\t", frame("\x1b[Ht\x1b[0 q\x1b[1;2H\x1b[?25h")},
-		{"\x1b[H\x1b_sxp\x1b\\t", frame("\x1b[Ht")},
-		{"\x1b[H\x1b_sxp;0;0;2\x1b\\t", frame("\x1b[Ht\x1b[2 q\x1b[H\x1b[?25h")},
-	} {
-		if n, err := o.Write([]byte(c.in)); n != len(c.in) || err != nil {
-			t.Fatal(n, err)
+func TestCursorStyles(t *testing.T) {
+	for shape := 0; shape <= 6; shape++ {
+		v := withCursor("界" + cellMark(shape) + " ")
+		c := v.Cursor
+		if c == nil || c.X != 2 || c.Y != 0 || v.Content != "界 " {
+			t.Fatalf("shape %d: %+v", shape, v)
 		}
-		if got := written(); got != c.want {
-			t.Fatalf("%q: got %q, want %q", c.in, got, c.want)
+		code := 2 * int(c.Shape+1)
+		if c.Blink {
+			code--
 		}
-	}
-	o.restore()
-	if got := written(); got != "\x1b[?7h\x1b[0 q" {
-		t.Fatalf("restore %q", got)
+		if code != shape {
+			t.Errorf("shape %d became %d", shape, code)
+		}
 	}
 }
 
@@ -108,7 +82,7 @@ func TestListFrameClearsBelowBorder(t *testing.T) {
 	m := New(Options{Tenant: "lab"}).(*model)
 	for _, h := range []int{24, 11, 9} {
 		sized(m, 60, h)
-		v := m.View()
+		v := m.View().Content
 		if got := strings.Count(v, "\n") + 1; got != h {
 			t.Fatalf("frame has %d rows, want %d", got, h)
 		}

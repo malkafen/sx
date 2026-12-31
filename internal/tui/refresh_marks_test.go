@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 
 	"github.com/malkafen/sx/internal/app"
 	"github.com/malkafen/sx/internal/config"
@@ -49,9 +49,9 @@ func TestImportDropsObsoleteMarks(t *testing.T) {
 				if err := os.WriteFile(file, []byte("Host "+name+"\n HostName 192.0.2.99\n"), 0600); err != nil {
 					t.Fatal(err)
 				}
-				m.Update(tea.KeyMsg{Type: tea.KeyCtrlX})
-				m.Update(tea.KeyMsg{Type: tea.KeyEnter})
-				m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+				m.Update(tea.KeyPressMsg{Code: 'x', Mod: tea.ModCtrl})
+				m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+				m.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
 				if !slices.ContainsFunc(m.all, func(h app.HostView) bool { return h.Name == name && h.Host.Host == "192.0.2.99" }) {
 					t.Fatalf("missing %s after import", name)
 				}
@@ -137,7 +137,7 @@ func TestMarksAfterHostFormSave(t *testing.T) {
 				t.Fatal(err)
 			}
 			form.in[fName].SetValue(tc.target)
-			m.Update(tea.KeyMsg{Type: tea.KeyCtrlS})
+			m.Update(tea.KeyPressMsg{Code: 's', Mod: tea.ModCtrl})
 			if m.ov != nil || !slices.Equal(m.marked, tc.want) {
 				t.Fatalf("marks %q, want %q, save error %q", m.marked, tc.want, form.err)
 			}
@@ -159,6 +159,6 @@ func editMarkedHost(t *testing.T, f *config.HostsFile, name string) (*model, *ho
 		m.toggleMark("site")
 	}
 	m.clearFilter(name)
-	m.Update(tea.KeyMsg{Type: tea.KeyCtrlE})
+	m.Update(tea.KeyPressMsg{Code: 'e', Mod: tea.ModCtrl})
 	return m, m.ov.(*hostForm)
 }

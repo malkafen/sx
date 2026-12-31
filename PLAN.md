@@ -174,6 +174,15 @@ and [copying files](docs/cli.md#copying-files) for SCP operands.
 
 See [Host list](docs/tui.md#host-list) for the keys, search syntax, forms and menus.
 
+- Bubble Tea v2 and Bubbles share typed events, commands and a native cursor.
+  Keep keyboard releases separate from key presses. Ultraviolet interprets escape
+  sequences inside bracketed pastes, so encode the body as hex at the terminal
+  reader and decode it in the input filter. Keep the opening and closing events
+  in order to detect a change of focus during a paste. Disable framework input
+  tracing because it sees unmasked password keystrokes.
+  Hold ambiguous Escape or Alt+[ for up to 250 ms to recognize a split paste
+  marker. Distinguish Alt combinations from subsequent typing at 20 ms. Bound
+  the whole prefix to one second and clear it on client takeover.
 - Route input to the overlay before interpreting commands. A command may arrive
   in the same key event as the following text. Translate Russian layout only for
   the command, then dispatch the remaining runes as typed. The prefix arrives as
@@ -216,13 +225,23 @@ shell runs without the server instead of attaching to itself.
   so bubbletea repaints everything. Without a client the output is dropped (the repaint covers
   it), except before the first client: kept (up to 1 MiB) so that an early error and the exit
   code (the server waits 5 s for a first client) still reach it.
-- Control lines: TUI -> server `detach` (prefix `d`); server -> TUI `open <json>` (tui.Options),
+- Control lines: TUI -> server `detach <id>` (prefix `d`), server -> TUI `open <json>` (tui.Options),
   shown like the start options unless a window is open; an attach whose `open` line exceeds
-  `CtlLineMax` (1 MiB, what the TUI reads) is refused before it replaces the client. `attached`
-  / `away` tell the TUI when the first client comes or the last one goes. While away the TUI stops Bubble Tea's renderer
-  (`ReleaseTerminal`, its 60 fps ticker compares the frame even when nothing changed) and
-  reads no load; `attached` restarts both (`RestoreTerminal` repaints). The TUI makes its pty
-  raw before Bubble Tea starts, so the release leaves it raw.
+  `CtlLineMax` (1 MiB, what the TUI reads) is refused before it replaces the client.
+  Resize the PTY before `attached <id>`. Recheck its size and replay mouse and
+  cursor modes on every attachment. Order `input <hex>` with these notifications
+  so a new client cannot finish an old gesture. Honor detach only for the active
+  attachment ID. Client frames on the socket stay unchanged.
+  On `away` the TUI reuses the last frame and suspends load sampling. The
+  Bubble Tea v2 renderer parks its ticker when idle and keeps the pty in raw mode.
+- Client switches and input writes share a lock separate from output. Relay the opening
+  paste delimiter immediately to record the focused target. Keep the body until its
+  closing delimiter. Use `paste-canceled` for an interrupted paste so an empty
+  paste remains distinct. Drop queued login input on the first
+  attach or disconnect event for a client switch. An earlier authentication
+  event may already have submitted input to the running pane.
+  Report an oversized paste as `paste-overflow` in the same stream. Discard
+  incomplete login batches before replay so Enter cannot submit a partial line.
 - The client is detached by prefix `d`, another client, or its terminal closing (it just
   exits); it resets the modes and says why. The TUI exiting ends the server.
 - The server writes to the client under its lock, each write with a 10 s deadline: a client
@@ -367,14 +386,11 @@ See [Tabs and panes](docs/tui.md#tabs-and-panes) for commands and indicators,
   (`#b07040`, index 173) dull red. Generation counters keep stale timers from clearing newer messages.
   The pick hint survives expiry. Transient messages replace load without resizing
   the terminal. Persistent errors survive until replaced, unlike key slips.
-- Cursor: the terminal's real one, so its own shape and blinking stay. A view puts an APC mark
-  (`ESC _sxc;N ESC \`, N the DECSCUSR shape a pane asked for, 0 default) in the cursor cell
-  (focused pane, focused text input); `View` turns the first into a position mark at the start
-  of the frame, and the program's output (`cursorOut`) strips it and after each alternate-screen
-  frame (it starts with `ESC[H`) sends shape, position and show, or leaves it hidden without a
-  mark. The frame is drawn with the cursor hidden (else it flickers at the end of each redrawn
-  line, the one typed into) and as one synchronized update (`ESC[?2026h` … `ESC[?2026l`). The
-  shape is reset on exit and on detach.
+- The focused input or pane marks a cursor cell with a zero-width APC before clipping.
+  `View` removes the mark and sets the real cursor position, shape and blink in `tea.View`.
+  Bubble Tea v2 owns the alternate screen, focus tracking, mouse mode and synchronized
+  updates on supporting terminals. The output adapter leaves keyboard and width modes
+  untouched across client changes. Exit and detach restore autowrap and cursor style.
 - Local shell (`!` in the list or the split pick, prefix `c`): `$SHELL` (else `/bin/sh`) on its
   own pty as a session like ssh's (`Request.Local`): logged in at once, no askpass in its
   environment (ssh started in it asks on its own terminal), nothing saved, no history; label
@@ -383,10 +399,13 @@ See [Tabs and panes](docs/tui.md#tabs-and-panes) for commands and indicators,
 - Robustness: cell content with non-graphic runes (C1 controls glued to a grapheme) becomes
   `\ufffd` before rendering, links with control characters are dropped; the emulator's query
   answers go to the pty through a bounded queue and are dropped when it is full, so a flood
-  never blocks Write and the redraw. Every frame starts with DECAWM off (`ESC[?7l`; back on at
-  exit and in the detach client's reset): graphemes whose width the terminal sees otherwise
-  (spacing marks, jamo) would wrap a line and scroll the screen, and bubbletea does not repaint
-  unchanged lines such as the tab bar.
+  never blocks Write and the redraw. Reserve space for the previous pipe write
+  when queuing keys and pastes. After a rejected write or lost paste, refuse
+  further keys and pastes for each affected live pane until it can accept Ctrl+C.
+  Enable DECAWM on entry and reattach.
+  The renderer temporarily disables wrapping around ordinary corner cells and
+  rows with ambiguous widths. At the margin a combining mark needs autowrap
+  enabled to attach to the final cell.
 - Keys: bubbletea key -> bytes through the emulator's encoder, so cursor-key and
   bracketed-paste modes follow the remote program.
 - Focus reports: bubbletea and the detach client enable terminal focus reporting. After each
@@ -704,7 +723,7 @@ internal/askpass    askpass server and client
 internal/runner     ssh on a pty, ssh option parsing, log watch (Authenticated to)
 internal/sysstat    load of the local machine and of a host through the ControlMaster
 internal/history    connection log
-internal/termstartup mask TERM before Bubble Tea initializes, independent of UI imports
+internal/termstartup keep the tmux server out of package initialization
 internal/paths, fsutil, secure, ttyio
 ```
 
@@ -733,7 +752,7 @@ For `make metrics`, fetch the latest `origin/main` first. CI uses the first pare
 checked-out commit (the target branch for a PR merge commit).
 
 Without a local Go: `make GO="docker run --rm -i -u $(id -u) -v $PWD:/src -w /src
--e GOCACHE=/tmp/c -e GOMODCACHE=/tmp/m -e GOFLAGS=-buildvcs=false golang:1.25-alpine go"`.
+-e GOCACHE=/tmp/c -e GOMODCACHE=/tmp/m -e GOFLAGS=-buildvcs=false golang:1.26-alpine go"`.
 
 ## Risks
 

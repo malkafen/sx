@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/malkafen/sx/internal/share"
@@ -75,19 +75,19 @@ func TestShareDialogClosesWithPane(t *testing.T) {
 	p := m.tab().focus
 	m.startShare(m.tab(), p)
 	defer m.shareSrv.Close()
-	if !strings.Contains(m.View(), "curl -s") {
+	if m.View().MouseMode != tea.MouseModeNone || !strings.Contains(m.View().Content, "curl -s") {
 		t.Fatal("missing link")
 	}
 	p.done = true
 	m.closePane(p)
-	cmd := m.syncShares()
+	m.syncShares()
 	if m.ov != nil || len(m.shares) != 0 || !strings.Contains(m.status, "agent access ended") {
 		t.Fatalf("after exit: overlay %T, %d shares, status %q", m.ov, len(m.shares), m.status)
 	}
-	if strings.Contains(m.View(), "curl -s") {
+	if strings.Contains(m.View().Content, "curl -s") {
 		t.Fatal("closed link remains in the held frame")
 	}
-	if cmd == nil || cmd() != tea.EnableMouseCellMotion() {
+	if m.View().MouseMode != tea.MouseModeCellMotion {
 		t.Fatal("mouse reporting was not restored")
 	}
 }
@@ -228,7 +228,7 @@ func TestShareInfoSmallHeightScroll(t *testing.T) {
 	if strings.Contains(view, tail) {
 		t.Fatalf("small view unexpectedly contains tail %q:\n%s", tail, view)
 	}
-	info.update(m, tea.KeyMsg{Type: tea.KeyPgDown})
+	info.update(m, tea.KeyPressMsg{Code: tea.KeyPgDown})
 	view = strings.Join(info.view(40, 4), "\n")
 	if !strings.Contains(view, tail) {
 		t.Fatalf("paged view lacks curl tail %q:\n%s", tail, view)
@@ -389,14 +389,14 @@ func TestShareScopePaneExit(t *testing.T) {
 	if _, ok := m.ov.(*menu); !ok {
 		t.Fatalf("expected refreshed scope menu, got %T", m.ov)
 	}
-	if !strings.Contains(m.View(), "all 2 panes") {
+	if !strings.Contains(m.View().Content, "all 2 panes") {
 		t.Fatal("scope menu does not show the current pane count")
 	}
 	m.down = &point{3, 3}
 	p.done = true
 	m.closePane(p)
 	m.Update(shareTickMsg{})
-	if m.down != nil || strings.Contains(m.View(), "all 2 panes") {
+	if m.down != nil || strings.Contains(m.View().Content, "all 2 panes") {
 		t.Fatal("stale scope menu or pending click")
 	}
 	if m.ov != nil || m.shareSrv != nil {

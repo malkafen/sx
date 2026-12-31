@@ -5,7 +5,7 @@ import (
 	"math"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 
 	"github.com/malkafen/sx/internal/app"
 )
@@ -84,7 +84,7 @@ func (p *pane) scrollLabel() string {
 }
 
 // scrollKey reports whether the key ended scroll mode.
-func (p *pane) scrollKey(k tea.KeyMsg) bool {
+func (p *pane) scrollKey(k tea.KeyPressMsg) bool {
 	page := p.scr.scrollPos().page
 	const all = 1 << 30
 	switch k.String() {
@@ -94,7 +94,7 @@ func (p *pane) scrollKey(k tea.KeyMsg) bool {
 		p.scr.scrollBy(-1)
 	case "pgup", "b", "ctrl+b":
 		p.scr.scrollBy(page)
-	case "pgdown", "f", "ctrl+f", " ":
+	case "pgdown", "f", "ctrl+f", "space":
 		p.scr.scrollBy(-page)
 	case "ctrl+u":
 		p.scr.scrollBy(max(1, page/2))

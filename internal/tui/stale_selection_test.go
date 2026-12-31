@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 
 	"github.com/malkafen/sx/internal/app"
 	"github.com/malkafen/sx/internal/config"
@@ -33,9 +33,9 @@ func TestListRejectsReassignedDestination(t *testing.T) {
 			switch mode {
 			case "filter":
 				m.Update(digitKey("/db"))
-				m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+				m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 			case "marked":
-				m.Update(tea.KeyMsg{Type: tea.KeySpace})
+				m.Update(tea.KeyPressMsg{Code: tea.KeySpace, Text: " "})
 			case "second mark":
 				m.Update(digitKey("G "))
 				m.Update(digitKey("g "))
@@ -59,7 +59,7 @@ func TestListRejectsReassignedDestination(t *testing.T) {
 					m.release(7, 4)
 				}
 			} else {
-				m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+				m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 			}
 			if mode == "unrelated" {
 				if m.conn == nil || m.conn.s == nil || m.conn.s.Host != "db" {
@@ -95,7 +95,7 @@ case " $* " in *" -G "*) echo 'controlpath none'; exit 0 ;; esac
 	m := New(Options{Tenant: "lab"}).(*model)
 	t.Cleanup(m.shutdown)
 	m.Update(digitKey("  "))
-	m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if m.conn == nil || m.batch == nil || len(m.batch.reqs) != 1 || m.batch.reqs[0].Target != "web" {
 		t.Fatal("expected web to be queued after db")
 	}
@@ -194,7 +194,7 @@ func TestSelectionRetryAfterReadError(t *testing.T) {
 			m.search(false)
 			open := func() {
 				if mode != "click" {
-					m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+					m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 					return
 				}
 				for range 2 {

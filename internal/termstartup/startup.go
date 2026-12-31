@@ -1,34 +1,21 @@
-// Package termstartup suppresses the terminal color query during initialization.
+// Package termstartup keeps palette detection independent of the tmux server.
 package termstartup
 
-import (
-	"os"
+import "os"
 
-	"golang.org/x/term"
-)
-
-var original string
-var present, masked bool
+var tmux = os.Getenv("TMUX")
 
 func init() {
-	// Bubble Tea v1 calls termenv in init, before sx can restore the terminal
-	// on a signal. Keep this package independent of the UI so Go initializes
-	// it before termenv, whose imports include text/template.
-	if !term.IsTerminal(int(os.Stdout.Fd())) {
-		return
+	// Lip Gloss initializes a writer that runs tmux info without a timeout.
+	// Keep this package independent of the UI so it initializes first.
+	if tmux != "" {
+		os.Unsetenv("TMUX")
 	}
-	original, present = os.LookupEnv("TERM")
-	masked = os.Setenv("TERM", "dumb") == nil
 }
 
-// Restore puts TERM back after Bubble Tea's init has finished.
+// Restore exposes the inherited tmux session after the UI imports initialize.
 func Restore() {
-	if !masked {
-		return
-	}
-	if present {
-		os.Setenv("TERM", original)
-	} else {
-		os.Unsetenv("TERM")
+	if tmux != "" {
+		os.Setenv("TMUX", tmux)
 	}
 }

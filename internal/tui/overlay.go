@@ -3,10 +3,10 @@ package tui
 import (
 	"fmt"
 	"strings"
+	"unicode/utf8"
 
-	"github.com/charmbracelet/bubbles/cursor"
-	"github.com/charmbracelet/bubbles/textinput"
-	tea "github.com/charmbracelet/bubbletea"
+	"charm.land/bubbles/v2/textinput"
+	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -20,16 +20,16 @@ type overlay interface {
 
 // eachRune feeds a key of several runes (fast typing arrives as one key) to
 // o rune by rune while o stays open; it reports false for any other key.
-func eachRune(m *model, o overlay, k tea.KeyMsg) (tea.Cmd, bool) {
-	if k.Type != tea.KeyRunes || len(k.Runes) < 2 || k.Paste {
+func eachRune(m *model, o overlay, k tea.KeyPressMsg) (tea.Cmd, bool) {
+	if utf8.RuneCountInString(k.Text) < 2 {
 		return nil, false
 	}
 	var cmds []tea.Cmd
-	for _, r := range k.Runes {
+	for _, r := range k.Text {
 		if m.ov != o {
 			break
 		}
-		cmds = append(cmds, o.update(m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}, Alt: k.Alt}))
+		cmds = append(cmds, o.update(m, tea.KeyPressMsg{Code: r, Text: string(r), Mod: k.Mod}))
 	}
 	return tea.Batch(cmds...), true
 }
@@ -48,7 +48,7 @@ type prompt struct {
 }
 
 func newPrompt(title, label string, secret bool) *prompt {
-	in := textinput.New()
+	in := newInput()
 	in.Prompt = ""
 	in.CharLimit = 1024
 	if secret {
@@ -56,7 +56,6 @@ func newPrompt(title, label string, secret bool) *prompt {
 		in.EchoCharacter = '•'
 	}
 	in.Focus()
-	_ = in.Cursor.SetMode(cursor.CursorHide)
 	return &prompt{ttl: title, label: label, in: in}
 }
 
@@ -69,10 +68,10 @@ func (p *prompt) hints() string {
 }
 
 func (p *prompt) update(m *model, msg tea.Msg) tea.Cmd {
-	if k, ok := msg.(tea.KeyMsg); ok {
-		if p.busy {
-			return nil
-		}
+	if p.busy {
+		return nil
+	}
+	if k, ok := msg.(tea.KeyPressMsg); ok {
 		switch k.String() {
 		case "ctrl+v":
 			return m.pasteInto(&p.in)
@@ -149,7 +148,7 @@ func (c *confirm) title() string { return c.ttl }
 func (c *confirm) hints() string { return "y yes · n/esc no" }
 
 func (c *confirm) update(m *model, msg tea.Msg) tea.Cmd {
-	k, ok := msg.(tea.KeyMsg)
+	k, ok := msg.(tea.KeyPressMsg)
 	if !ok {
 		return nil
 	}
@@ -164,7 +163,7 @@ func (c *confirm) update(m *model, msg tea.Msg) tea.Cmd {
 		}
 		m.setStatus("cancelled", false)
 	default:
-		c.miss = k.Type == tea.KeyRunes || k.Type == tea.KeySpace
+		c.miss = k.Text != "" || k.Code == tea.KeySpace
 	}
 	return nil
 }
@@ -196,7 +195,7 @@ func (u *menu) title() string { return u.ttl }
 func (u *menu) hints() string { return "↑↓ j k choose · enter select · esc q close" }
 
 func (u *menu) update(m *model, msg tea.Msg) tea.Cmd {
-	k, ok := msg.(tea.KeyMsg)
+	k, ok := msg.(tea.KeyPressMsg)
 	if !ok {
 		return nil
 	}

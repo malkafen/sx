@@ -3,7 +3,7 @@ package tui
 import (
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 
 	"github.com/malkafen/sx/internal/app"
 	"github.com/malkafen/sx/internal/config"
@@ -18,10 +18,14 @@ func TestQwerty(t *testing.T) {
 			t.Errorf("qwerty(%q) = %q, want %q", in, got, want)
 		}
 	}
-	if k := qwerty(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("т"), Paste: true}); string(k.Runes) != "т" {
-		t.Errorf("a paste was mapped to %q", string(k.Runes))
+	setup(t, "lab")
+	m := New(Options{Tenant: "lab"}).(*model)
+	m.search(true)
+	m.Update(tea.PasteMsg{Content: "т"})
+	if m.filter.Value() != "т" {
+		t.Errorf("a paste was mapped to %q", m.filter.Value())
 	}
-	if k := qwerty(tea.KeyMsg{Type: tea.KeyEnter}); k.Type != tea.KeyEnter {
+	if k := qwerty(tea.KeyPressMsg{Code: tea.KeyEnter}); k.Code != tea.KeyEnter {
 		t.Errorf("enter became %v", k)
 	}
 }
@@ -54,8 +58,8 @@ func TestRussianLayoutKeys(t *testing.T) {
 	if press("/", "в", "б"); m.filter.Value() != "вб" {
 		t.Fatalf("search line: %q, want the text as typed", m.filter.Value())
 	}
-	m.Update(tea.KeyMsg{Type: tea.KeyEsc})
-	m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	m.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
+	m.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
 
 	m.tenant = ""
 	for range 2 {

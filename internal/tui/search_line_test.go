@@ -4,7 +4,7 @@ import (
 	"slices"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 )
 
 func TestSearchLineCompletionAfterError(t *testing.T) {
@@ -14,7 +14,7 @@ func TestSearchLineCompletionAfterError(t *testing.T) {
 	m.groups = []string{"prod"}
 	m.search(true)
 	m.filter.SetValue("user@example.com @vpn +prod @other +pr")
-	if cmd, done := m.searchKey(tea.KeyMsg{Type: tea.KeyTab}); !done || cmd != nil {
+	if cmd, done := m.searchKey(tea.KeyPressMsg{Code: tea.KeyTab}); !done || cmd != nil {
 		t.Fatalf("Tab handled %v, command %v", done, cmd != nil)
 	}
 	const want = "user@example.com @vpn +prod @other +prod "
@@ -30,7 +30,7 @@ func TestSearchLineErrorKeepsInput(t *testing.T) {
 	m.search(true)
 	const line = "user@example.com @vpn +prod @other"
 	m.filter.SetValue(line)
-	cmd, done := m.searchKey(tea.KeyMsg{Type: tea.KeyEnter})
+	cmd, done := m.searchKey(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if !done || cmd != nil || !m.isErr || m.status != "use one @preset" {
 		t.Fatalf("Enter handled %v, command %v, status %q", done, cmd != nil, m.status)
 	}
@@ -89,7 +89,7 @@ func TestSearchLineCompletionBoundaries(t *testing.T) {
 	m.groups = []string{"db", "prod", "web"}
 	m.presets = []string{"vpn"}
 	m.search(true)
-	tab := tea.KeyMsg{Type: tea.KeyTab}
+	tab := tea.KeyPressMsg{Code: tea.KeyTab}
 	for _, line := range []string{"", " +", "   +pr", "web +pr ", "web abc", "web\u00a0+pr"} {
 		m.filter.SetValue(line)
 		if _, done := m.searchKey(tab); done {

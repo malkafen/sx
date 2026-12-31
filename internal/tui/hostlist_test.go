@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/charmbracelet/bubbles/textinput"
-	tea "github.com/charmbracelet/bubbletea"
+	"charm.land/bubbles/v2/textinput"
+	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/malkafen/sx/internal/app"
@@ -26,7 +26,7 @@ func TestHostColumnWidths(t *testing.T) {
 	check := func(width, name, addr int) {
 		t.Helper()
 		sized(m, width, 20)
-		header := strings.Split(ansi.Strip(m.View()), "\n")[3]
+		header := strings.Split(ansi.Strip(m.View().Content), "\n")[3]
 		want := fmt.Sprintf("%-*s  %-*s  GROUPS", name, "NAME", addr, "ADDRESS")
 		if !strings.Contains(header, want) {
 			t.Fatalf("width %d: %q, want %q", width, header, want)
@@ -37,7 +37,7 @@ func TestHostColumnWidths(t *testing.T) {
 	check(130, name, addr)
 	m.Update(digitKey("/db"))
 	check(130, 8, 12)
-	m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	m.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
 	check(130, name, addr)
 	if err := app.UpdateHost("lab", long, config.Host{Name: "web", Host: "192.0.2.2"}); err != nil {
 		t.Fatal(err)
@@ -47,7 +47,7 @@ func TestHostColumnWidths(t *testing.T) {
 	if err := app.AddHost("other", long); err != nil {
 		t.Fatal(err)
 	}
-	m.Update(tea.KeyMsg{Type: tea.KeyTab})
+	m.Update(tea.KeyPressMsg{Code: tea.KeyTab})
 	check(130, name, addr)
 }
 

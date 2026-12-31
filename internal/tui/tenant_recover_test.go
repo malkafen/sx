@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 
 	"github.com/malkafen/sx/internal/app"
 	"github.com/malkafen/sx/internal/config"
@@ -38,18 +38,18 @@ func TestTenantLoadErrorUntilRepaired(t *testing.T) {
 	breakHosts(t, "lab")
 	m := New(Options{Tenant: "global"}).(*model)
 
-	m.Update(tea.KeyMsg{Type: tea.KeyShiftTab})
+	m.Update(tea.KeyPressMsg{Code: tea.KeyTab, Mod: tea.ModShift})
 	checkLoadError(t, m, "lab")
 	m.Update(statusExpireMsg{m.statusGen})
 	checkLoadError(t, m, "lab")
 
-	m.Update(tea.KeyMsg{Type: tea.KeyTab})
+	m.Update(tea.KeyPressMsg{Code: tea.KeyTab})
 	checkStatus(t, m, "tenant global", false)
 
 	if err := os.WriteFile(paths.HostsFile("lab"), valid, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	m.Update(tea.KeyMsg{Type: tea.KeyTab})
+	m.Update(tea.KeyPressMsg{Code: tea.KeyTab})
 	checkStatus(t, m, "tenant lab", false)
 	if m.selected() == nil || m.selected().Name != "web" {
 		t.Fatalf("hosts after the repair: %v", m.shown)

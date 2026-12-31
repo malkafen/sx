@@ -5,32 +5,28 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/charmbracelet/bubbles/cursor"
-	"github.com/charmbracelet/bubbles/textinput"
-	"github.com/charmbracelet/lipgloss"
+	"github.com/charmbracelet/colorprofile"
 	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/ansi"
-	"github.com/muesli/termenv"
 )
 
 func TestInputPlaceholderPalette(t *testing.T) {
-	old := lipgloss.ColorProfile()
-	t.Cleanup(func() { lipgloss.SetColorProfile(old) })
+	old := profile
+	t.Cleanup(func() { profile = old })
 	for _, tc := range []struct {
-		profile termenv.Profile
+		profile colorprofile.Profile
 		colour  color.Color
 	}{
-		{termenv.ANSI, ansi.BrightBlack},
-		{termenv.ANSI256, ansi.IndexedColor(240)},
-		{termenv.TrueColor, ansi.IndexedColor(240)},
-		{termenv.Ascii, nil},
+		{colorprofile.ANSI, ansi.BrightBlack},
+		{colorprofile.ANSI256, ansi.IndexedColor(240)},
+		{colorprofile.TrueColor, ansi.IndexedColor(240)},
+		{colorprofile.Ascii, nil},
 	} {
-		lipgloss.SetColorProfile(tc.profile)
-		in := textinput.New()
+		profile = tc.profile
+		in := newInput()
 		in.Placeholder = "type"
 		in.Prompt = ""
-		in.Width = 12
-		_ = in.Cursor.SetMode(cursor.CursorHide)
+		in.SetWidth(12)
 		for range 2 {
 			got := strings.ReplaceAll(inputView(in), cellMark(0), "")
 			checkPlaceholder(t, got, tc.colour)

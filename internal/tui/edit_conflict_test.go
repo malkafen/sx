@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 
 	"github.com/malkafen/sx/internal/app"
 	"github.com/malkafen/sx/internal/config"
@@ -20,14 +20,14 @@ func TestStaleHostForm(t *testing.T) {
 	}
 	m := New(Options{Tenant: "lab"}).(*model)
 	t.Cleanup(m.shutdown)
-	m.Update(tea.KeyMsg{Type: tea.KeyCtrlE})
+	m.Update(tea.KeyPressMsg{Code: 'e', Mod: tea.ModCtrl})
 	f := m.ov.(*hostForm)
 	h.Host = "192.0.2.2"
 	if err := app.UpdateHost("lab", f.orig, h); err != nil {
 		t.Fatal(err)
 	}
 	f.in[fNote].SetValue("new note")
-	m.Update(tea.KeyMsg{Type: tea.KeyCtrlS})
+	m.Update(tea.KeyPressMsg{Code: 's', Mod: tea.ModCtrl})
 	if m.ov != f || !strings.Contains(f.err, "changed") {
 		t.Errorf("expected an edit conflict, got %q", f.err)
 	}
@@ -36,9 +36,9 @@ func TestStaleHostForm(t *testing.T) {
 		t.Fatalf("overwrote concurrent change: %+v", got)
 	}
 
-	m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	m.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
 	m.Update(digitKey("y"))
-	m.Update(tea.KeyMsg{Type: tea.KeyCtrlE})
+	m.Update(tea.KeyPressMsg{Code: 'e', Mod: tea.ModCtrl})
 	if got := m.ov.(*hostForm).in[fAddress].Value(); got != h.Host {
 		t.Fatalf("reopened with stale address %q", got)
 	}
@@ -52,12 +52,12 @@ func TestHostFormPreservesUnrelatedEdits(t *testing.T) {
 	}
 	m := New(Options{Tenant: "lab"}).(*model)
 	t.Cleanup(m.shutdown)
-	m.Update(tea.KeyMsg{Type: tea.KeyCtrlE})
+	m.Update(tea.KeyPressMsg{Code: 'e', Mod: tea.ModCtrl})
 	if err := app.AddHost("lab", config.Host{Name: "db", Host: "192.0.2.2"}); err != nil {
 		t.Fatal(err)
 	}
 	m.ov.(*hostForm).in[fNote].SetValue("note")
-	m.Update(tea.KeyMsg{Type: tea.KeyCtrlS})
+	m.Update(tea.KeyPressMsg{Code: 's', Mod: tea.ModCtrl})
 	got := hostsOf(t, "lab")
 	if m.ov != nil || got.Find("db") == nil || got.Find("web").Note != "note" {
 		t.Fatalf("unexpected edit result: %+v", got)
@@ -77,13 +77,13 @@ func TestHostFormReloadsSelectedHost(t *testing.T) {
 	if err := app.UpdateHost("lab", h, updated); err != nil {
 		t.Fatal(err)
 	}
-	m.Update(tea.KeyMsg{Type: tea.KeyCtrlE})
+	m.Update(tea.KeyPressMsg{Code: 'e', Mod: tea.ModCtrl})
 	f := m.ov.(*hostForm)
 	if f.in[fAddress].Value() != updated.Host {
 		t.Error("opened a stale address")
 	}
 	f.in[fNote].SetValue("note")
-	m.Update(tea.KeyMsg{Type: tea.KeyCtrlS})
+	m.Update(tea.KeyPressMsg{Code: 's', Mod: tea.ModCtrl})
 	got := hostsOf(t, "lab").Find("web")
 	if m.ov != nil || got == nil || got.Host != updated.Host || got.Note != "note" {
 		t.Fatal("could not edit the latest host")
@@ -102,7 +102,7 @@ func TestHostFormMissingHost(t *testing.T) {
 	if err := app.RemoveHost("lab", "db"); err != nil {
 		t.Fatal(err)
 	}
-	m.Update(tea.KeyMsg{Type: tea.KeyCtrlE})
+	m.Update(tea.KeyPressMsg{Code: 'e', Mod: tea.ModCtrl})
 	if m.ov != nil || !m.isErr || !strings.Contains(m.status, "db") {
 		t.Fatal("expected an error for the deleted host")
 	}
@@ -121,12 +121,12 @@ func TestHostFormEmptyCollections(t *testing.T) {
 			}
 			m := New(Options{Tenant: "lab"}).(*model)
 			t.Cleanup(m.shutdown)
-			m.Update(tea.KeyMsg{Type: tea.KeyCtrlE})
+			m.Update(tea.KeyPressMsg{Code: 'e', Mod: tea.ModCtrl})
 			if err := app.AddHost("lab", config.Host{Name: "db", Host: "192.0.2.2"}); err != nil {
 				t.Fatal(err)
 			}
 			m.ov.(*hostForm).in[fNote].SetValue("note")
-			m.Update(tea.KeyMsg{Type: tea.KeyCtrlS})
+			m.Update(tea.KeyPressMsg{Code: 's', Mod: tea.ModCtrl})
 			if m.ov != nil || hostsOf(t, "lab").Find("web").Note != "note" {
 				t.Fatal("rejected an unchanged host after YAML omitted an empty field")
 			}
@@ -143,13 +143,13 @@ func TestHostFormKeepsCurrentBinding(t *testing.T) {
 		}
 		m := New(Options{Tenant: "lab"}).(*model)
 		t.Cleanup(m.shutdown)
-		m.Update(tea.KeyMsg{Type: tea.KeyCtrlE})
+		m.Update(tea.KeyPressMsg{Code: 'e', Mod: tea.ModCtrl})
 		h.RequireBinding = required
 		if err := config.SaveHosts("lab", &config.HostsFile{Hosts: []config.Host{h}}); err != nil {
 			t.Fatal(err)
 		}
 		m.ov.(*hostForm).in[fNote].SetValue("note")
-		m.Update(tea.KeyMsg{Type: tea.KeyCtrlS})
+		m.Update(tea.KeyPressMsg{Code: 's', Mod: tea.ModCtrl})
 		got := hostsOf(t, "lab").Find("web")
 		if m.ov != nil || got.RequireBinding != required || got.Note != "note" {
 			t.Errorf("failed to preserve require_binding=%t while saving", required)
@@ -168,14 +168,14 @@ func TestHostFormRejectsChangedCollections(t *testing.T) {
 		}
 		m := New(Options{Tenant: "lab"}).(*model)
 		t.Cleanup(m.shutdown)
-		m.Update(tea.KeyMsg{Type: tea.KeyCtrlE})
+		m.Update(tea.KeyPressMsg{Code: 'e', Mod: tea.ModCtrl})
 		change.Name, change.Host = h.Name, h.Host
 		if err := app.UpdateHost("lab", h, change); err != nil {
 			t.Fatal(err)
 		}
 		f := m.ov.(*hostForm)
 		f.in[fPassword].SetValue("typed-pw")
-		m.Update(tea.KeyMsg{Type: tea.KeyCtrlS})
+		m.Update(tea.KeyPressMsg{Code: 's', Mod: tea.ModCtrl})
 		if m.ov != f || f.err != `host "web" changed, reopen the form` || app.VaultExists() {
 			t.Error("expected a conflict without disclosing values or writing a password")
 		}

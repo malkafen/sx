@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 
 	"github.com/malkafen/sx/internal/app"
 	"github.com/malkafen/sx/internal/config"
@@ -24,7 +24,7 @@ func TestPasswordConflictBeforeSave(t *testing.T) {
 			m := New(Options{Tenant: "lab"}).(*model)
 			t.Cleanup(m.shutdown)
 			filterPasswordRows(t, m)
-			m.Update(tea.KeyMsg{Type: tea.KeyCtrlE})
+			m.Update(tea.KeyPressMsg{Code: 'e', Mod: tea.ModCtrl})
 			f := m.ov.(*hostForm)
 			if action == "rename" {
 				f.in[fName].SetValue("delta")
@@ -35,12 +35,12 @@ func TestPasswordConflictBeforeSave(t *testing.T) {
 			if err := config.SaveHosts("lab", cfg); err != nil {
 				t.Fatal(err)
 			}
-			m.Update(tea.KeyMsg{Type: tea.KeyCtrlS})
+			m.Update(tea.KeyPressMsg{Code: 's', Mod: tea.ModCtrl})
 			if m.ov != f || !strings.Contains(f.err, "changed") || app.VaultExists() {
 				t.Fatal("expected a conflict before saving the host")
 			}
-			m.Update(tea.KeyMsg{Type: tea.KeyEsc})
-			m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("y")})
+			m.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
+			m.Update(tea.KeyPressMsg{Text: "y"})
 			if m.ov != nil || hostsOf(t, "lab").Find("delta") != nil {
 				t.Fatal("failed to discard the stale form")
 			}
@@ -61,11 +61,11 @@ func TestPasswordConflictWhileLocked(t *testing.T) {
 	vault.Forget()
 	m := New(Options{Tenant: "lab"}).(*model)
 	t.Cleanup(m.shutdown)
-	m.Update(tea.KeyMsg{Type: tea.KeyCtrlE})
+	m.Update(tea.KeyPressMsg{Code: 'e', Mod: tea.ModCtrl})
 	f := m.ov.(*hostForm)
 	f.in[fNote].SetValue("updated")
 	f.in[fPassword].SetValue(rand.Text())
-	m.Update(tea.KeyMsg{Type: tea.KeyCtrlS})
+	m.Update(tea.KeyPressMsg{Code: 's', Mod: tea.ModCtrl})
 	if err := app.SavePreset("lab", "", &config.Preset{Port: 2222}); err != nil {
 		t.Fatal(err)
 	}
@@ -100,7 +100,7 @@ func TestPasswordConflictTenantSwitch(t *testing.T) {
 	m := New(Options{Tenant: "lab"}).(*model)
 	t.Cleanup(m.shutdown)
 	m.master = master
-	_, cmd := m.Update(tea.KeyMsg{Type: tea.KeyCtrlP})
+	_, cmd := m.Update(tea.KeyPressMsg{Code: 'p', Mod: tea.ModCtrl})
 	if err := m.showTenant("global"); err != nil {
 		t.Fatal(err)
 	}

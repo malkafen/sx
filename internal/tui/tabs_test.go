@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/malkafen/sx/internal/app"
@@ -15,11 +15,9 @@ import (
 	"github.com/malkafen/sx/internal/sysstat"
 )
 
-func digitKey(s string) tea.KeyMsg { return tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(s)} }
-
 func TestHostListEsc(t *testing.T) {
 	m, mk := guestModel(t)
-	esc := tea.KeyMsg{Type: tea.KeyEsc}
+	esc := tea.KeyPressMsg{Code: tea.KeyEsc}
 	if cmd := m.key(esc); cmd != nil || m.ov != nil {
 		t.Fatal("esc tried to quit without tabs")
 	}
@@ -86,7 +84,7 @@ func TestSplitPickerTargetCloses(t *testing.T) {
 	if m.picking != nil || m.tab() != nil || strings.Contains(m.status, "choose the host") {
 		t.Fatal("split picker stayed open after its target closed")
 	}
-	if view := ansi.Strip(m.View()); strings.Contains(view, "new pane in") || !strings.Contains(view, "enter connect") {
+	if view := ansi.Strip(m.View().Content); strings.Contains(view, "new pane in") || !strings.Contains(view, "enter connect") {
 		t.Fatal("host list did not return to its normal hints")
 	}
 }
@@ -95,7 +93,7 @@ func TestFastKeysEnterModal(t *testing.T) {
 	m, mk := guestModel(t)
 	tb := mk("web", "app1")
 	m.switchTab(m.tabIndex(tb))
-	m.Update(tea.KeyMsg{Type: tea.KeyCtrlB})
+	m.Update(tea.KeyPressMsg{Code: 'b', Mod: tea.ModCtrl})
 	m.Update(digitKey(",-new"))
 	p, ok := m.ov.(*prompt)
 	if !ok {
@@ -279,7 +277,7 @@ func TestTabNumbersStable(t *testing.T) {
 		t.Fatalf("prefix ; selected position %d", m.active)
 	}
 	for _, want := range []int{1, 2} { // tab toggles between the two last tabs
-		if m.prefixCmd(tea.KeyMsg{Type: tea.KeyTab}); m.active != want {
+		if m.prefixCmd(tea.KeyPressMsg{Code: tea.KeyTab}); m.active != want {
 			t.Fatalf("prefix tab selected position %d, want %d", m.active, want)
 		}
 	}
@@ -570,7 +568,7 @@ func TestStatusExpires(t *testing.T) {
 	if set("saved as web1", false) == nil {
 		t.Fatal("no expiry scheduled")
 	}
-	if _, cmd := m.Update(tea.KeyMsg{Type: tea.KeyDown}); cmd != nil {
+	if _, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyDown}); cmd != nil {
 		t.Fatal("expiry scheduled twice")
 	}
 	old := m.statusGen
@@ -809,7 +807,7 @@ func TestBackgroundExitKeepsHostSelection(t *testing.T) {
 		t.Fatal(err)
 	}
 	m := New(Options{Tenant: "lab"}).(*model)
-	m.Update(tea.KeyMsg{Type: tea.KeyDown})
+	m.Update(tea.KeyPressMsg{Code: tea.KeyDown})
 	if err := history.Append("lab", history.Record{Host: "web1"}); err != nil {
 		t.Fatal(err)
 	}

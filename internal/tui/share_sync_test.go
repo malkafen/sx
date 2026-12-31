@@ -6,7 +6,7 @@ import (
 	"strconv"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 
 	"github.com/malkafen/sx/internal/app"
 	"github.com/malkafen/sx/internal/share"
@@ -168,7 +168,7 @@ func TestShareSyncClosesMultipleShares(t *testing.T) {
 	db.focus = neighbor
 	logs.remove(logs.focus)
 	cmd := m.syncShares()
-	if cmd == nil || cmd() != tea.EnableMouseCellMotion() || m.ov != nil || m.hold != nil {
+	if cmd != nil || m.View().MouseMode != tea.MouseModeCellMotion || m.ov != nil || m.hold != nil {
 		t.Fatal("stale dialog, held frame or mouse state")
 	}
 	if len(m.shares) != 1 || m.shares[0] != live {

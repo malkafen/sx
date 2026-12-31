@@ -4,8 +4,8 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/charmbracelet/bubbles/textinput"
-	tea "github.com/charmbracelet/bubbletea"
+	"charm.land/bubbles/v2/textinput"
+	tea "charm.land/bubbletea/v2"
 
 	"github.com/malkafen/sx/internal/app"
 )
@@ -53,7 +53,7 @@ func TestSSHAskCancelBackground(t *testing.T) {
 				t.Fatalf("background question title %q", m.ov.title())
 			}
 			next := m.asks[1].o
-			m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+			m.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
 			if current.aborted || background.aborted || m.conn != current {
 				t.Fatal("cancelling a background question interrupted a connection")
 			}

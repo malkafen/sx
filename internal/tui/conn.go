@@ -7,7 +7,7 @@ import (
 	"sync"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 
 	"github.com/malkafen/sx/internal/app"
 )
@@ -37,35 +37,111 @@ type connecting struct {
 	aborted bool
 	of      string          // "(2/5)" in a batch
 	prefix  bool            // the prefix key was typed: drop the next key
-	typed   []tea.KeyMsg    // typed ahead of the login event, replayed into the tab
 	asked   map[string]bool // secret prompts asked so far: ssh asks again after a refusal
+
+	typed      []tea.Msg // typed ahead of the login event, replayed into the tab
+	typedBytes int
+	typedErr   string
 }
 
 func (c *connecting) title() string { return "connecting" }
 func (c *connecting) hints() string { return "esc cancel" }
 
 func (c *connecting) update(m *model, msg tea.Msg) tea.Cmd {
-	k, ok := msg.(tea.KeyMsg)
+	k, ok := msg.(tea.KeyPressMsg)
 	if !ok {
+		if _, paste := msg.(tea.PasteMsg); !paste {
+			return nil
+		}
+		if c.prefix && len(c.typed) > 0 {
+			m.rejectLoginPaste(c)
+		}
+		if !c.typeAhead(msg) {
+			c.typedErr = "pane input full, paste skipped"
+			m.setStatus(c.typedErr, true)
+		}
 		return nil
 	}
-	switch k.String() {
+	switch keyName(k) {
 	case "esc", "ctrl+c":
-		c.abort()
+		m.abortLogin(c)
 	case m.prefixKey().Key:
 		c.prefix = true // a tab command is not for the session
 	default:
-		if c.prefix {
-			c.prefix = false
-		} else if c.s != nil && len(c.typed) < 256 {
-			c.typed = append(c.typed, k)
+		if !c.typeAhead(k) {
+			c.typedErr = "pane input full, key skipped"
+			m.setStatus(c.typedErr, true)
 		}
 	}
 	return nil
 }
 
+// SSH can exit before the trailing Enter in this burst. Do not let
+// that Enter open another session or reach a different pane.
+func (m *model) abortLogin(c *connecting) {
+	m.loginCancelUntil = time.Now().Add(20 * time.Millisecond)
+	c.abort()
+}
+
+func (m *model) trailingEnter(msg tea.KeyPressMsg) bool {
+	until := m.loginCancelUntil
+	m.loginCancelUntil = time.Time{}
+	return (msg.Code == tea.KeyEnter || msg.Code == tea.KeyKpEnter) && time.Now().Before(until)
+}
+
+// Match the server's paste budget and leave room in the pane queue for
+// partial blocks, bracketed paste markers and individual key events.
+const typeAheadLimit = 16 << 20
+
+func (c *connecting) typeAhead(msg tea.Msg) bool {
+	if c.prefix || c.s == nil || c.aborted {
+		c.prefix = false
+		return true
+	}
+	var size int
+	switch k := msg.(type) {
+	case tea.PasteMsg:
+		size = len(k.Content)
+	case tea.KeyPressMsg:
+		size = len(k.Text)
+	}
+	if size > typeAheadLimit-c.typedBytes {
+		return false
+	}
+	if !c.appendText(msg) {
+		if len(c.typed) >= 256 {
+			return false
+		}
+		c.typed = append(c.typed, msg)
+	}
+	c.typedBytes += size
+	return true
+}
+
+func (c *connecting) clearTypeAhead() {
+	c.typed, c.typedBytes, c.typedErr = nil, 0, ""
+}
+
+// Ultraviolet may split an ordinary line into one event per character.
+// Keep the event limit for commands and bound the size of each text run.
+func (c *connecting) appendText(msg tea.Msg) bool {
+	k, ok := msg.(tea.KeyPressMsg)
+	if !ok || k.Text == "" || k.Mod&^tea.ModShift != 0 || len(c.typed) == 0 {
+		return false
+	}
+	last := len(c.typed) - 1
+	prev, ok := c.typed[last].(tea.KeyPressMsg)
+	if !ok || prev.Text == "" || prev.Mod&^tea.ModShift != 0 || len(prev.Text)+len(k.Text) > 256 {
+		return false
+	}
+	prev.Text += k.Text
+	c.typed[last] = prev
+	return true
+}
+
 func (c *connecting) abort() {
 	c.aborted = true
+	c.clearTypeAhead()
 	if c.stop != nil {
 		c.stop()
 	}
@@ -138,7 +214,7 @@ func (m *model) connect(r app.Request) tea.Cmd {
 
 func (m *model) finishLoginUnlock(c *connecting, s *app.Session, err error) tea.Cmd {
 	if errors.Is(err, errCancelled) {
-		c.aborted = true // esc at the master password stops a batch too
+		m.abortLogin(c)
 	}
 	if c.aborted {
 		err = fmt.Errorf("cancelled")
@@ -197,7 +273,7 @@ func (m *model) connEvent(msg connEventMsg) tea.Cmd {
 	case ev.Authed:
 		m.endConn(c)
 		m.retype = ""
-		m.setStatus("", false)
+		m.setStatus(c.typedErr, c.typedErr != "")
 		m.saveAtLogin(c.s)
 		return tea.Batch(m.openPane(c), c.wait(), m.connEnded(c))
 	case ev.Exited:
@@ -209,6 +285,7 @@ func (m *model) connEvent(msg connEventMsg) tea.Cmd {
 }
 
 func (m *model) loginExited(c *connecting) tea.Cmd {
+	c.clearTypeAhead()
 	m.endConn(c)
 	c.s.Finish()
 	if t := c.s.Tenant(); t != m.tenant && (m.batch == nil || !m.batch.keep && m.batch.redo == nil) {

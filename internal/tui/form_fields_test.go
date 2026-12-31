@@ -4,7 +4,7 @@ import (
 	"slices"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 
 	"github.com/malkafen/sx/internal/app"
 	"github.com/malkafen/sx/internal/config"
@@ -17,17 +17,17 @@ func TestFormPresetKeys(t *testing.T) {
 	f := m.ov.(*hostForm)
 	f.in[fPort].SetValue("0")
 	for _, tc := range []struct {
-		key   tea.KeyType
+		key   tea.KeyPressMsg
 		focus int
 	}{
-		{tea.KeyUp, fPort}, {tea.KeyShiftTab, fJump}, {tea.KeyTab, fPort},
-		{tea.KeyEnter, fUser}, {tea.KeyDown, fKey}, {tea.KeyEnter, fJump},
+		{tea.KeyPressMsg{Code: tea.KeyUp}, fPort}, {tea.KeyPressMsg{Code: tea.KeyTab, Mod: tea.ModShift}, fJump}, {tea.KeyPressMsg{Code: tea.KeyTab}, fPort},
+		{tea.KeyPressMsg{Code: tea.KeyEnter}, fUser}, {tea.KeyPressMsg{Code: tea.KeyDown}, fKey}, {tea.KeyPressMsg{Code: tea.KeyEnter}, fJump},
 	} {
-		if cmd := f.update(m, tea.KeyMsg{Type: tc.key}); cmd != nil || f.focus != tc.focus || !f.in[tc.focus].Focused() || f.err != "" {
+		if cmd := f.update(m, tc.key); cmd != nil || f.focus != tc.focus || !f.in[tc.focus].Focused() || f.err != "" {
 			t.Fatalf("%s: focus %d, error %q", tc.key, f.focus, f.err)
 		}
 	}
-	if cmd := f.update(m, tea.KeyMsg{Type: tea.KeyEnter}); cmd != nil || f.err != "port must be 1-65535" || f.focus != fPort || !f.in[fPort].Focused() {
+	if cmd := f.update(m, tea.KeyPressMsg{Code: tea.KeyEnter}); cmd != nil || f.err != "port must be 1-65535" || f.focus != fPort || !f.in[fPort].Focused() {
 		t.Fatalf("enter on last field: focus %d, error %q", f.focus, f.err)
 	}
 }
@@ -39,7 +39,7 @@ func TestFormCancelPresetDeletion(t *testing.T) {
 	f := m.ov.(*hostForm)
 	f.setFocus(fPort)
 	f.in[fPort].SetValue("2222")
-	f.update(m, tea.KeyMsg{Type: tea.KeyCtrlD})
+	f.update(m, tea.KeyPressMsg{Code: 'd', Mod: tea.ModCtrl})
 	if m.ov.title() != "delete preset" {
 		t.Fatalf("unexpected overlay %T", m.ov)
 	}
@@ -54,12 +54,12 @@ func TestFormAuthKeys(t *testing.T) {
 	m := &model{ov: f}
 	f.setFocus(fAuth)
 	for _, tc := range []struct {
-		key  tea.KeyMsg
+		key  tea.KeyPressMsg
 		want string
 	}{
-		{tea.KeyMsg{Type: tea.KeyCtrlV}, ""},
-		{tea.KeyMsg{Type: tea.KeyLeft}, "password"},
-		{tea.KeyMsg{Type: tea.KeySpace}, "key"},
+		{tea.KeyPressMsg{Code: 'v', Mod: tea.ModCtrl}, ""},
+		{tea.KeyPressMsg{Code: tea.KeyLeft}, "password"},
+		{tea.KeyPressMsg{Code: tea.KeySpace, Text: " "}, "key"},
 		{digitKey("P"), "password"}, {digitKey("K"), "key"},
 		{digitKey("p"), "password"}, {digitKey("x"), "password"},
 	} {
@@ -67,7 +67,7 @@ func TestFormAuthKeys(t *testing.T) {
 			t.Fatalf("%s: auth %q, want %q", tc.key, f.in[fAuth].Value(), tc.want)
 		}
 	}
-	f.update(m, tea.KeyMsg{Type: tea.KeyCtrlC})
+	f.update(m, tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl})
 	m.ov.(*confirm).update(m, digitKey("n"))
 	if m.ov != f || f.focus != fAuth || !f.in[fAuth].Focused() || f.in[fAuth].Value() != "password" {
 		t.Fatal("cancelling discard lost the auth choice")

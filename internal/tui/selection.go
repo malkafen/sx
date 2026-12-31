@@ -5,7 +5,7 @@ import (
 	"unicode/utf8"
 	"weak"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 )
 
 // dragScroll is how often a drag held above or below its pane scrolls it;

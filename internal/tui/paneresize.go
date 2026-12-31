@@ -3,7 +3,7 @@ package tui
 import (
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 )
 
 // moveBorder puts the border of the split n with the area r at cell at from
@@ -58,17 +58,17 @@ var resizeKeys = map[string]resize{
 
 // resizes are the resize keys at the start of k and the rest of it, nil if
 // k does not start with one. Letters typed quickly come as one key (HHx).
-func resizes(k tea.KeyMsg) (rs []resize, rest []rune) {
+func resizes(k tea.KeyPressMsg) (rs []resize, rest []rune) {
 	if rz, ok := resizeKeys[k.String()]; ok {
 		return []resize{rz}, nil
 	}
-	if k.Type != tea.KeyRunes || k.Alt || k.Paste {
+	if k.Text == "" || k.Mod&tea.ModAlt != 0 {
 		return nil, nil
 	}
-	for i, r := range k.Runes {
+	for i, r := range k.Text {
 		rz, ok := resizeKeys[string(r)]
 		if !ok {
-			return rs, k.Runes[i:]
+			return rs, []rune(k.Text[i:])
 		}
 		rs = append(rs, rz)
 	}

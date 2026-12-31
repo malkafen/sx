@@ -1,6 +1,10 @@
 package tui
 
-import "time"
+import (
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+)
 
 // Hold: a remote program redraws its screen after a resize (SIGWINCH),
 // usually by clearing it first, so the frames drawn meanwhile show the old
@@ -20,7 +24,7 @@ const (
 type holdTickMsg struct{}
 
 type hold struct {
-	frame   string
+	frame   tea.View
 	started time.Time
 	at      time.Time
 	panes   []*pane
@@ -29,7 +33,7 @@ type hold struct {
 // holdFrame keeps the frame on screen until the panes ps have redrawn; a
 // hold already running keeps its frame, the one on screen.
 func (m *model) holdFrame(ps []*pane) {
-	if m.frame == "" {
+	if m.frame.Content == "" {
 		return
 	}
 	if m.hold != nil {

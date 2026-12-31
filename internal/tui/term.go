@@ -57,6 +57,7 @@ type screen struct {
 	outAt     time.Time     // when output last arrived
 	closed    bool
 
+	inputPaused bool // rejected live input, waiting for an interrupt
 	shared      []*sharedScreen
 	shareMargin [2]shareMargins
 	regions     [2]rowRange
@@ -82,9 +83,11 @@ func newScreen(w, h int) *screen {
 	return s
 }
 
+const inputBlock = 32 << 10
+
 func (s *screen) readInput() {
 	defer close(s.q)
-	buf := make([]byte, 4096)
+	buf := make([]byte, inputBlock)
 	for {
 		n, err := s.vt.Read(buf)
 		if n > 0 {

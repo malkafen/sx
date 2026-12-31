@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 
 	"github.com/malkafen/sx/internal/app"
 	"github.com/malkafen/sx/internal/config"
@@ -48,10 +48,10 @@ func TestPasswordMenuAddressChange(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			m.Update(tea.KeyMsg{Type: tea.KeyCtrlP})
+			m.Update(tea.KeyPressMsg{Code: 'p', Mod: tea.ModCtrl})
 			if existing {
 				m.Update(m.ov.(*prompt).submit(m, master)())
-				m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+				m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 			}
 			cfg := hostsOf(t, "lab")
 			switch {
@@ -110,7 +110,7 @@ func TestPasswordMenuAddressChange(t *testing.T) {
 
 func filterPasswordRows(t *testing.T, m *model) {
 	t.Helper()
-	m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("/'192.0.2.1")})
+	m.Update(tea.KeyPressMsg{Text: "/'192.0.2.1"})
 	if len(m.shown) != 2 || m.selected().Name != "alpha" {
 		t.Fatal("expected two matches starting at alpha")
 	}
@@ -125,9 +125,9 @@ func retryExistingPassword(t *testing.T, m *model, master, other string) {
 	if row := m.selected(); row == nil || row.Name != "alpha" || app.Addr(&row.Host) != app.Addr(&current) {
 		t.Error("expected the updated alpha after the conflict")
 	}
-	_, cmd := m.Update(tea.KeyMsg{Type: tea.KeyCtrlP})
+	_, cmd := m.Update(tea.KeyPressMsg{Code: 'p', Mod: tea.ModCtrl})
 	m.Update(cmd())
-	m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	m.Update(m.ov.(*prompt).submit(m, pw)())
 	vault.Forget()
 	d, err := vault.Open(master)

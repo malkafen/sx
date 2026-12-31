@@ -3,7 +3,7 @@ package tui
 import (
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 
 	"github.com/malkafen/sx/internal/app"
 	"github.com/malkafen/sx/internal/config"
@@ -20,19 +20,19 @@ func TestEmptyListKeys(t *testing.T) {
 			t.Fatalf("%s%s acted on an empty list", op, op)
 		}
 	}
-	for _, k := range []tea.KeyMsg{
-		{Type: tea.KeyCtrlE}, {Type: tea.KeyCtrlY},
-		{Type: tea.KeyCtrlD}, {Type: tea.KeyCtrlP},
+	for _, k := range []tea.KeyPressMsg{
+		tea.KeyPressMsg{Code: 'e', Mod: tea.ModCtrl}, tea.KeyPressMsg{Code: 'y', Mod: tea.ModCtrl},
+		tea.KeyPressMsg{Code: 'd', Mod: tea.ModCtrl}, tea.KeyPressMsg{Code: 'p', Mod: tea.ModCtrl},
 	} {
 		if cmd := m.key(k); cmd != nil || m.ov != nil || m.pending != "" {
 			t.Fatalf("%s acted on an empty list", k)
 		}
 	}
-	m.key(tea.KeyMsg{Type: tea.KeyShiftTab})
+	m.key(tea.KeyPressMsg{Code: tea.KeyTab, Mod: tea.ModShift})
 	if m.tenant != "global" || m.status != "tenant global" {
 		t.Fatalf("shift+tab: %s, %q", m.tenant, m.status)
 	}
-	m.key(tea.KeyMsg{Type: tea.KeyCtrlX})
+	m.key(tea.KeyPressMsg{Code: 'x', Mod: tea.ModCtrl})
 	if u, ok := m.ov.(*menu); !ok || u.ttl != "tools" {
 		t.Fatalf("ctrl+x: %T", m.ov)
 	}
@@ -47,25 +47,25 @@ func TestSearchOverlayAndPickPriority(t *testing.T) {
 		t.Fatal(err)
 	}
 	m.reload("web")
-	m.update(tea.KeyMsg{Type: tea.KeySpace})
+	m.update(tea.KeyPressMsg{Code: tea.KeySpace, Text: " "})
 	m.update(digitKey("/user@web"))
-	m.update(tea.KeyMsg{Type: tea.KeyF1})
+	m.update(tea.KeyPressMsg{Code: tea.KeyF1})
 	if _, ok := m.ov.(*text); !ok || !m.typing {
 		t.Fatal("F1 did not open help over search")
 	}
-	m.update(tea.KeyMsg{Type: tea.KeyCtrlB})
+	m.update(tea.KeyPressMsg{Code: 'b', Mod: tea.ModCtrl})
 	if m.prefix {
 		t.Fatal("prefix escaped the help overlay")
 	}
-	m.update(tea.KeyMsg{Type: tea.KeyEnter})
+	m.update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if m.ov != nil || !m.typing || m.filter.Value() != "user@web" {
 		t.Fatal("Enter should close only help")
 	}
-	m.update(tea.KeyMsg{Type: tea.KeyEnter})
+	m.update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if m.typing || m.filter.Value() != "user@web" || m.conn != nil || !m.isMarked("web") {
 		t.Fatal("Enter with marks should leave search without connecting")
 	}
-	esc := tea.KeyMsg{Type: tea.KeyEsc}
+	esc := tea.KeyPressMsg{Code: tea.KeyEsc}
 	m.update(esc)
 	if m.filter.Value() != "" || !m.isMarked("web") || m.picking == nil {
 		t.Fatal("first Esc should clear only the filter")
@@ -90,27 +90,27 @@ func TestPrefixOnHostList(t *testing.T) {
 		{"x", ""}, {"&", ""},
 	} {
 		m.status = ""
-		m.key(tea.KeyMsg{Type: tea.KeyCtrlB})
+		m.key(tea.KeyPressMsg{Code: 'b', Mod: tea.ModCtrl})
 		cmd := m.key(digitKey(tc.key))
 		if cmd != nil || m.prefix || m.ov != nil || m.status != tc.status || m.pending != "" {
 			t.Fatalf("prefix %s: overlay %T, status %q, pending %q", tc.key, m.ov, m.status, m.pending)
 		}
 	}
 	m.setStatus("ready", false)
-	m.prefixCmd(tea.KeyMsg{Type: tea.KeyEsc})
+	m.prefixCmd(tea.KeyPressMsg{Code: tea.KeyEsc})
 	if m.status != "ready" {
 		t.Fatalf("prefix Esc: %q", m.status)
 	}
-	m.update(tea.KeyMsg{Type: tea.KeyCtrlB})
+	m.update(tea.KeyPressMsg{Code: 'b', Mod: tea.ModCtrl})
 	m.update(digitKey("w"))
 	if u, ok := m.ov.(*menu); !ok || u.ttl != "tabs" {
 		t.Fatalf("prefix w: %T", m.ov)
 	}
-	m.update(tea.KeyMsg{Type: tea.KeyEsc})
+	m.update(tea.KeyPressMsg{Code: tea.KeyEsc})
 	if m.ov != nil {
 		t.Fatal("Esc did not close the tabs menu")
 	}
-	m.update(tea.KeyMsg{Type: tea.KeyCtrlB})
+	m.update(tea.KeyPressMsg{Code: 'b', Mod: tea.ModCtrl})
 	m.update(digitKey("t"))
 	if u, ok := m.ov.(*menu); !ok || u.ttl != "tenants" {
 		t.Fatalf("prefix t: %T", m.ov)
@@ -147,7 +147,7 @@ func TestPrefixTabAndPanePriority(t *testing.T) {
 	if c, ok := m.ov.(*confirm); !ok || c.text[0] != "Close tab db and its ssh session? [y/N]" {
 		t.Fatalf("single session: %#v", m.ov)
 	}
-	m.update(tea.KeyMsg{Type: tea.KeyEsc})
+	m.update(tea.KeyPressMsg{Code: tea.KeyEsc})
 	m.switchTab(m.tabIndex(first))
 	m.prefixCmd(digitKey("&"))
 	if c, ok := m.ov.(*confirm); !ok || c.text[0] != "Close tab web and its 2 ssh sessions? [y/N]" {

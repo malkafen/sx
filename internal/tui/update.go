@@ -5,7 +5,8 @@ import (
 	"slices"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
+	uv "github.com/charmbracelet/ultraviolet"
 )
 
 // statusTTL is how long an informational status or a slip stays, and any
@@ -109,19 +110,19 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, cmd
 	}
 	switch msg := msg.(type) {
+	case uv.UnknownSs3Event:
+		return m, m.legacyText(uv.UnknownEvent(msg))
+	case uv.UnknownEvent:
+		return m, m.legacyText(msg)
 	case applyMsg:
 		return m, msg(m)
 	case tea.MouseMsg:
 		if m.frameTooSmall() {
 			return m, nil
 		}
-		return m, m.pointer(msg)
+		return m, m.pointer(pointerReport(msg))
 	case dragTickMsg:
 		return m, m.tickDrag(msg)
-	case tea.KeyMsg:
-		if cmd, handled := m.guardKey(msg); handled {
-			return m, cmd
-		}
 	}
 	return m, m.routeInput(msg)
 }
@@ -215,8 +216,11 @@ func (m *model) copyStatus(msg copiedMsg) {
 	}
 }
 
-func (m *model) guardKey(msg tea.KeyMsg) (tea.Cmd, bool) {
-	if m.pasting != nil && (m.ov != nil || !m.prefix) && (msg.Type == tea.KeyEnter || msg.Type == tea.KeyCtrlS) {
+func (m *model) guardKey(msg tea.KeyPressMsg) (tea.Cmd, bool) {
+	if m.trailingEnter(msg) {
+		return nil, true
+	}
+	if m.pasting != nil && (m.ov != nil || !m.prefix) && (msg.String() == "enter" || msg.String() == "ctrl+s") {
 		return nil, true
 	}
 	m.border = nil // its release was lost
@@ -232,22 +236,41 @@ func (m *model) guardKey(msg tea.KeyMsg) (tea.Cmd, bool) {
 	return nil, false
 }
 
-func (m *model) smallFrameKey(msg tea.KeyMsg) tea.Cmd {
+func (m *model) smallFrameKey(msg tea.KeyPressMsg) tea.Cmd {
 	key := qwerty(msg).String()
 	switch {
-	case m.ov != nil && (msg.Type == tea.KeyEsc || msg.Type == tea.KeyCtrlC || key == "esc" || key == "ctrl+c"):
+	case m.ov != nil && (key == "esc" || key == "ctrl+c"):
 		return m.ov.update(m, msg)
-	case msg.Type == tea.KeyCtrlQ || key == "ctrl+q":
+	case key == "ctrl+q":
 		return m.quit()
 	}
 	return nil
 }
 
 func (m *model) routeInput(msg tea.Msg) tea.Cmd {
+	switch e := msg.(type) {
+	case tea.KeyReleaseMsg:
+		return nil
+	case tea.PasteStartMsg:
+		m.bracket = m.pasteDestination()
+		return nil
+	case tea.PasteEndMsg, pasteCanceledMsg:
+		m.cancelPaste()
+		return nil
+	case pasteOverflowMsg:
+		m.pasteOverflow()
+		return nil
+	case tea.PasteMsg:
+		return m.pasteText(e)
+	case tea.KeyPressMsg:
+		if cmd, handled := m.guardKey(e); handled {
+			return cmd
+		}
+	}
 	if m.ov != nil {
 		return m.ov.update(m, msg)
 	}
-	k, ok := msg.(tea.KeyMsg)
+	k, ok := msg.(tea.KeyPressMsg)
 	if !ok {
 		return m.updateFilter(msg)
 	}
