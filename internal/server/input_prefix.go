@@ -4,6 +4,8 @@ import (
 	"io"
 	"time"
 
+	"github.com/charmbracelet/x/ansi"
+
 	"github.com/malkafen/sx/internal/bracket"
 )
 
@@ -14,9 +16,18 @@ func (i *clientInput) prefix(w io.Writer, p []byte) []byte {
 	if n == 0 {
 		return p
 	}
-	i.pending = bracket.Hold(p[len(p)-n:])
+	pos := len(p) - n
+	i.pending = bracket.Hold(p[pos:])
 	i.hold(w)
-	return p[:len(p)-n]
+	// The attached decoder needs the next byte in the same record to
+	// distinguish Alt+[ from CSI. The held CSI already resolves the key.
+	const altBracket = "\x1b["
+	j := pos - len(altBracket)
+	_, ordered := w.(controlInput)
+	if ordered && p[pos] == ansi.CSI && j >= 0 && string(p[j:pos]) == altBracket {
+		return append(p[:j:j], bracket.Expired(p[j:pos])...)
+	}
+	return p[:pos]
 }
 
 func (i *clientInput) hold(w io.Writer) {
