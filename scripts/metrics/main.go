@@ -58,7 +58,7 @@ func scan(tree fs.FS) ([]violation, error) {
 			return err
 		}
 		if entry.IsDir() {
-			if path == ".git" || path == "bin" || entry.Name() == "vendor" || entry.Name() == "third_party" {
+			if skipDir(path, entry.Name()) {
 				return fs.SkipDir
 			}
 			return nil
@@ -75,6 +75,11 @@ func scan(tree fs.FS) ([]violation, error) {
 		return err
 	})
 	return issues, err
+}
+
+func skipDir(path, name string) bool {
+	return path == ".git" || path == "bin" ||
+		name == "vendor" || name == "third_party" || name == ".gomodcache"
 }
 
 var escapeData = strings.NewReplacer("%", "%25", "\r", "%0D", "\n", "%0A")
