@@ -93,6 +93,9 @@ func (c *pasteControl) replyStart(b byte) bool {
 // An expanded paste opener also needs its matching seven-bit terminator.
 func (r *pasteReader) controlByte(dst []byte, b byte, expand bool) []byte {
 	c1 := r.marker.C1()
+	if b == ansi.CSI && c1 && r.control.bare() {
+		dst = r.control.interruptControl(dst)
+	}
 	if b == ansi.ESC || b == ansi.CSI && c1 {
 		r.expandEnd = expand && c1
 	}
@@ -100,6 +103,10 @@ func (r *pasteReader) controlByte(dst []byte, b byte, expand bool) []byte {
 		return append(dst, ansi.ESC, '[')
 	}
 	return r.control.appendByte(dst, b, c1)
+}
+
+func (c *pasteControl) bare() bool {
+	return c.kind != 0 && !c.started && !c.esc
 }
 
 func (c *pasteControl) observe(src []byte) {
