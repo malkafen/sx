@@ -198,3 +198,13 @@ func TestMethodAndAssignmentIdentity(t *testing.T) {
 	checkReport(t, base, source("U", "h.first"), 0)
 	checkReport(t, base, source("T", "h.second"), 1)
 }
+
+func TestElseIfDepth(t *testing.T) {
+	chain := "if true {}" + strings.Repeat(" else if true {}", 3)
+	checkSource(t, "p.go", "package p\nfunc F() { "+chain+" }")
+	checkSource(t, "p.go", "package p\nfunc F() { for { "+chain+" else if true { for {} } } }")
+	checkSource(t, "p.go", "package p\nfunc F() { for { "+chain+" else { if true { for {} } } } }",
+		violation{target{"p.go", "F", nesting}, 2, 4})
+	checkSource(t, "p.go", "package p\nfunc F() { "+chain+strings.Repeat(" else if true {}", 6)+" }",
+		violation{target{"p.go", "F", complexity}, 2, 11})
+}
