@@ -111,23 +111,28 @@ func (m *model) saveUpdate(msg tea.Msg) (tea.Cmd, bool) {
 		}
 		return m.save(false), true
 	case layoutSavedMsg:
-		switch {
-		case msg.err != nil:
-			// a failing background save reports once, not every time
-			if e := msg.err.Error(); msg.manual || e != m.saveErr {
-				m.saveErr = e
-				m.setStatus("layout not saved: "+e, true)
-			}
-		case msg.manual && msg.changed:
-			m.saveErr = ""
-			m.setStatus("layout saved", false)
-		case msg.manual:
-			m.saveErr = ""
-			m.setStatus("layout unchanged", false)
-		default:
-			m.saveErr = ""
-		}
+		m.reportLayoutSave(msg)
 		return nil, true
 	}
 	return nil, false
+}
+
+func (m *model) reportLayoutSave(msg layoutSavedMsg) {
+	if msg.err != nil {
+		// a failing background save reports once, not every time
+		if e := msg.err.Error(); msg.manual || e != m.saveErr {
+			m.saveErr = e
+			m.setStatus("layout not saved: "+e, true)
+		}
+		return
+	}
+	m.saveErr = ""
+	if !msg.manual {
+		return
+	}
+	if msg.changed {
+		m.setStatus("layout saved", false)
+	} else {
+		m.setStatus("layout unchanged", false)
+	}
 }
