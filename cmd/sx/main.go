@@ -151,45 +151,9 @@ func run(args []string, stdout, stderr io.Writer) int {
 		query := strings.TrimSpace(filter + " " + strings.Join(rest, " "))
 		return listHosts(ctx, tenant, query, streams.stdout, runDiagnostics{streams.stderr, asJSON})
 	}
-	command := false
-	if len(rest) > 0 {
-		cmd, separated, misplaced := targetCommand(rest[1:])
-		command = len(cmd) > 0
-		switch {
-		case misplaced != "":
-			fmt.Fprintf(stderr, "sx: %s goes before the target in sx run\n", misplaced)
-			return exitUsage
-		case command && blankCommand(cmd):
-			fmt.Fprintln(stderr, "sx: the command is empty")
-			return exitUsage
-		case !command && separated:
-			fmt.Fprintln(stderr, "sx: a command is needed after --")
-			return exitUsage
-		}
-	}
-	listFlag := false
-	fs.Visit(func(f *flag.Flag) {
-		switch f.Name {
-		case "n", "name", "f", "filter", "g", "groups":
-			listFlag = true
-		}
-	})
-	if command && listFlag {
-		fmt.Fprintln(stderr, "sx: -n, -f and -g are for the host list, not with a command")
-		return exitNotRun
-	}
-	gs, err := config.ParseGroups(groups)
-	if err != nil {
-		fmt.Fprintln(stderr, "sx:", err)
-		return exitUsage
-	}
-	if len(gs) > 0 && len(rest) == 0 {
-		fmt.Fprintln(stderr, "sx: -g needs a target")
-		return exitUsage
-	}
-	if !command && !ttyio.Interactive() {
-		fmt.Fprintln(stderr, "sx: needs a terminal; without one: sx host -- command")
-		return exitUsage
+	command, gs, code := validateTarget(fs, groups, stderr)
+	if code != 0 {
+		return code
 	}
 	ctx := context.Background()
 	if command {
@@ -230,6 +194,59 @@ func run(args []string, stdout, stderr io.Writer) int {
 		o.Target, o.Args = rest[0], rest[1:]
 	}
 	return startTUI(args, fs, o, stderr)
+}
+
+func commandMode(rest []string, stderr io.Writer) (bool, int) {
+	if len(rest) == 0 {
+		return false, 0
+	}
+	cmd, separated, misplaced := targetCommand(rest[1:])
+	command := len(cmd) > 0
+	switch {
+	case misplaced != "":
+		fmt.Fprintf(stderr, "sx: %s goes before the target in sx run\n", misplaced)
+		return false, exitUsage
+	case command && blankCommand(cmd):
+		fmt.Fprintln(stderr, "sx: the command is empty")
+		return false, exitUsage
+	case !command && separated:
+		fmt.Fprintln(stderr, "sx: a command is needed after --")
+		return false, exitUsage
+	}
+	return command, 0
+}
+
+func validateTarget(fs *flag.FlagSet, groups string, stderr io.Writer) (bool, []string, int) {
+	rest := fs.Args()
+	command, code := commandMode(rest, stderr)
+	if code != 0 {
+		return false, nil, code
+	}
+	listFlag := false
+	fs.Visit(func(f *flag.Flag) {
+		switch f.Name {
+		case "n", "name", "f", "filter", "g", "groups":
+			listFlag = true
+		}
+	})
+	if command && listFlag {
+		fmt.Fprintln(stderr, "sx: -n, -f and -g are for the host list, not with a command")
+		return false, nil, exitNotRun
+	}
+	gs, err := config.ParseGroups(groups)
+	if err != nil {
+		fmt.Fprintln(stderr, "sx:", err)
+		return false, nil, exitUsage
+	}
+	if len(gs) > 0 && len(rest) == 0 {
+		fmt.Fprintln(stderr, "sx: -g needs a target")
+		return false, nil, exitUsage
+	}
+	if !command && !ttyio.Interactive() {
+		fmt.Fprintln(stderr, "sx: needs a terminal; without one: sx host -- command")
+		return false, nil, exitUsage
+	}
+	return command, gs, 0
 }
 
 func startTUI(args []string, fs *flag.FlagSet, o tui.Options, stderr io.Writer) int {
