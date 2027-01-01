@@ -20,9 +20,14 @@ type point struct{ x, y int }
 func (m *model) pointer(e pointerEvent) tea.Cmd {
 	if buttonPress(e) {
 		m.mouseDrag = nil // a release may have been lost outside the terminal
-		m.down = nil
+		m.down, m.uiPress = nil, false
 		m.border = nil
 		m.repeatTill = time.Time{}
+	} else if m.uiPress && e.Action != mousePress {
+		m.uiPress = e.Action != mouseRelease
+		if m.down == nil {
+			return nil
+		}
 	}
 	if m.dragHeldBorder(e) {
 		return nil
@@ -164,6 +169,7 @@ func (m *model) localPointer(e pointerEvent) tea.Cmd {
 			m.down = nil
 			return tea.Batch(done, m.selectAt(p, e.X, e.Y))
 		}
+		m.uiPress = true
 		return done
 	case e.Action == mouseMotion:
 		return m.pointerMotion(e)

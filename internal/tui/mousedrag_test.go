@@ -298,3 +298,49 @@ func TestPointerClickOnExitStatus(t *testing.T) {
 		}
 	})
 }
+
+func TestPointerCanceledOverlayPress(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		m, left, _ := mousePanes(t)
+		in := trackMouse(left)
+		m.ov = &text{ttl: "keys"}
+		press := tea.MouseClickMsg{X: 2, Y: 2, Button: tea.MouseLeft}
+		m.Update(press)
+		m.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
+		m.Update(tea.MouseReleaseMsg(press))
+		synctest.Wait()
+		in.take(t, "")
+
+		_, _ = left.scr.Write([]byte("\x1b[?1002l\x1b[?1003h"))
+		m.Update(tea.MouseMotionMsg{X: 2, Y: 2, Button: tea.MouseNone})
+		synctest.Wait()
+		in.take(t, "\x1b[<35;3;2M")
+	})
+}
+
+func TestPointerCanceledOverlayMotion(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		m, left, _ := mousePanes(t)
+		in := trackMouse(left)
+		press := tea.MouseClickMsg{X: 2, Y: 2, Button: tea.MouseLeft}
+		motion := tea.MouseMotionMsg{X: 8, Y: 2, Button: tea.MouseLeft}
+		for _, moveFirst := range []bool{false, true} {
+			m.ov = &text{ttl: "keys"}
+			m.Update(press)
+			if moveFirst {
+				m.Update(motion)
+			}
+			m.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
+			m.Update(motion)
+			m.Update(tea.MouseWheelMsg{X: 2, Y: 2, Button: tea.MouseWheelDown})
+			m.Update(motion)
+			synctest.Wait()
+			in.take(t, "\x1b[<65;3;2M")
+
+			m.Update(press)
+			m.Update(tea.MouseReleaseMsg(press))
+			synctest.Wait()
+			in.take(t, "\x1b[<0;3;2M\x1b[<0;3;2m")
+		}
+	})
+}

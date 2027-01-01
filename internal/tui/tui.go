@@ -130,6 +130,7 @@ type model struct {
 	yanked   *config.Host  // host copied by yy or dd, pasted by p
 	retype   string        // address typed in the search line, put back if its login fails
 	down     *point        // where the left button went down, until a drag or release
+	uiPress  bool          // a local press owns motion and release even after its click is canceled
 	clickAt  time.Time     // last click on a host, for a double click
 	clickRow int           // the host of that click
 	drag     *pane         // the pane whose text the held left button selects
