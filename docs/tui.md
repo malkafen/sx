@@ -105,7 +105,8 @@ The preset field appears once the tenant has presets. Blank fields show inherite
 
 When adding or editing a host, you can type or paste more than 512 characters
 in a field. The form keeps long notes and full group lists, including when it
-adds spaces between group names.
+adds spaces between group names. Saving a host keeps leading and trailing
+spaces in an unchanged note. The form trims them when you edit the note.
 
 Type `web1 +` to see groups used by hosts in the current tenant. Keep typing to narrow
 the list and press Tab to complete the first match. Groups already in the line are

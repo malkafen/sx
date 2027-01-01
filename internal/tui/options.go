@@ -30,7 +30,7 @@ func (f *hostForm) readNoteAndOptions(h *config.Host) (int, error) {
 		return fNote, err
 	}
 	h.Note = note
-	if !strings.Contains(note, "\t") {
+	if note != f.orig.Note && !strings.Contains(note, "\t") {
 		h.Note = strings.TrimSpace(note)
 	}
 
