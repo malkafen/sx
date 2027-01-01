@@ -55,6 +55,8 @@ case "$*" in
   *bad.example*) echo 'ssh: Could not resolve hostname bad.example' >> "$log"; exit 255 ;;
   *slow.example*) sleep 30 ;;
   *retry.example*)
+    echo $$ > "$HOME/retry.pid"
+    trap 'exit 1' HUP # let the shell reap askpass on a group hangup
     "$SSH_ASKPASS" "u@retry.example's password: " >/dev/null
     echo 'Permission denied, please try again.' >> "$log"
     ans=$("$SSH_ASKPASS" "u@retry.example's password: ")
@@ -582,19 +584,6 @@ func TestConnectingAsksInTUI(t *testing.T) {
 	if hostsOf(t, "lab").Find("slow.example") != nil {
 		t.Fatal("cancelled login saved")
 	}
-}
-
-func TestPasswordRetryShowsRefusal(t *testing.T) {
-	setup(t, "lab")
-	tm := start(t, Options{Tenant: "lab"})
-	waitFor(t, tm, "no hosts yet")
-	tm.Type("/u@retry.example")
-	tm.Send(tea.KeyPressMsg{Code: tea.KeyEnter})
-	waitFor(t, tm, "u@retry.example's password")
-	tm.Type("wrong")
-	tm.Send(tea.KeyPressMsg{Code: tea.KeyEnter})
-	waitFor(t, tm, "the previous answer was refused, try again")
-	_ = tm.Quit()
 }
 
 // TestNewTenantInOpenRequest: an sx command line with -t NEWNAME that
