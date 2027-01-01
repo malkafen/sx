@@ -66,6 +66,10 @@ func TestFormAuthKeys(t *testing.T) {
 		{tea.KeyPressMsg{Code: tea.KeyLeft}, "password"},
 		{tea.KeyPressMsg{Code: tea.KeySpace, Text: " "}, "key"},
 		{digitKey("P"), "password"}, {digitKey("K"), "key"},
+		{tea.KeyPressMsg{Code: 'з', Text: "з", Mod: tea.ModAlt}, "key"},
+		{tea.KeyPressMsg{Code: 'з', Mod: tea.ModCtrl}, "key"},
+		{digitKey("з"), "password"}, {digitKey("л"), "key"},
+		{digitKey("З"), "password"}, {digitKey("Л"), "key"},
 		{digitKey("p"), "password"}, {digitKey("x"), "password"},
 	} {
 		if cmd := f.update(m, tc.key); cmd != nil || m.pasting != nil || f.in[fAuth].Value() != tc.want {
@@ -76,6 +80,22 @@ func TestFormAuthKeys(t *testing.T) {
 	m.ov.(*confirm).update(m, digitKey("n"))
 	if m.ov != f || f.focus != fAuth || !f.in[fAuth].Focused() || f.in[fAuth].Value() != "password" {
 		t.Fatal("cancelling discard lost the auth choice")
+	}
+}
+
+func TestFormAuthShortcutsIgnoreText(t *testing.T) {
+	m := openHostForPaste(t, fAuth)
+	f := m.ov.(*hostForm)
+	m.Update(digitKey("k"))
+	pasteFormText(m, "з")
+	f.setFocus(fNote)
+	m.Update(digitKey("з"))
+	pasteFormText(m, "Л")
+	if got := f.in[fNote].Value(); got != "зЛ" {
+		t.Errorf("note = %q, want зЛ", got)
+	}
+	if got := f.in[fAuth].Value(); got != "key" {
+		t.Errorf("auth = %q, want key", got)
 	}
 }
 

@@ -144,7 +144,7 @@ func (f *hostForm) update(m *model, msg tea.Msg) tea.Cmd {
 			return cmd
 		}
 		if f.focus == fAuth {
-			f.authKey(key)
+			f.authKey(qwerty(k).String())
 			return nil // auth is a key/password choice, not free text
 		}
 		if key == "ctrl+v" {
