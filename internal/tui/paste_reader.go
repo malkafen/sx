@@ -29,8 +29,8 @@ type pasteReader struct {
 	buffered         []byte
 	reading          sync.Mutex
 	quitting         atomic.Bool
-	started, stopped bool
-	prepare          bool
+	started          atomic.Bool
+	stopped, prepare bool
 	beforeRestore    func()
 	marker           bracket.Marker
 	control          pasteControl
@@ -45,7 +45,7 @@ type pasteReader struct {
 // Join the final raw read before canonical mode disables VTIME.
 func (r *pasteReader) Fd() uintptr {
 	r.reading.Lock()
-	if r.started || r.quitting.Load() {
+	if r.started.Load() || r.quitting.Load() {
 		r.stopped = true
 		if r.beforeRestore != nil {
 			r.beforeRestore()
@@ -78,7 +78,7 @@ func (r *pasteReader) Read(p []byte) (int, error) {
 	if r.stopped {
 		return 0, io.EOF
 	}
-	r.started = true
+	r.started.Store(true)
 	if len(p) < bracket.MaxPrefix+len(bracket.Escape)+2*len(r.held) {
 		return 0, io.ErrShortBuffer
 	}
