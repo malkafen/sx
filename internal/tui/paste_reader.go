@@ -35,7 +35,7 @@ type pasteReader struct {
 	marker           bracket.Marker
 	control          pasteControl
 	short            shortReply
-	open, expandEnd  bool
+	open             bool
 	held             [len(ansi.BracketedPasteEnd)]byte
 	n                int
 }
@@ -149,7 +149,8 @@ func (r *pasteReader) split(dst, data []byte) []byte {
 func (r *pasteReader) encode(dst, src []byte) []byte {
 	src = r.control.resumeEscape(r.short.resume(src))
 	dst, src = r.resumeTyping(dst, src)
-	expand := r.control.resume(src)
+	dst = r.resumeControl(dst, src)
+	dst, src = r.short.holdKey(dst, src)
 	for j := 0; j < len(src); j++ {
 		b := src[j]
 		if !r.open && b == ansi.ESC && r.marker.Interrupted(src, j) {
@@ -173,7 +174,7 @@ func (r *pasteReader) encode(dst, src []byte) []byte {
 				continue
 			}
 		}
-		dst = r.controlByte(dst, b, j == 0 && expand)
+		dst = r.controlByte(dst, b)
 		r.open = mark > 0
 	}
 	r.control.observe(src)
@@ -184,12 +185,8 @@ func (r *pasteReader) pasteByte(dst []byte, b byte, end bool) []byte {
 	r.held[r.n] = b
 	r.n++
 	if end {
-		if r.expandEnd {
-			dst = append(dst, ansi.BracketedPasteEnd...)
-		} else {
-			dst = append(dst, r.held[:r.n]...)
-		}
-		r.n, r.open, r.expandEnd = 0, false, false
+		dst = append(dst, r.held[:r.n]...)
+		r.n, r.open = 0, false
 		return dst
 	}
 	n := r.n - r.marker.Pending()

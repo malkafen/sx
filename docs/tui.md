@@ -329,7 +329,11 @@ markers are recognized immediately after an Alt key such as Alt+]. The pane also
 receives up to 16 MiB of ordinary text typed between Alt+] and the paste.
 The same bytes can begin a terminal reply. sx recognizes completed OSC
 title and icon reports and treats a numeric OSC command followed by a
-semicolon as a reply.
+semicolon as a reply. A control byte in a fragmented reply can also mean a
+key such as Enter. When the decoder cannot tell the two apart, sx allows
+50 ms for a terminator. If the ambiguous tail exceeds 4096 bytes, sx skips
+it to keep large replies out of the pane. In the legacy protocol, a
+sufficiently late reply can still look like typing.
 
 Terminal hyperlinks keep the cursor aligned when a URL contains non-ASCII
 characters. The displayed link may use percent escapes for these characters.
@@ -402,6 +406,9 @@ submits the filter as an address. Press `/` to edit it.
 Reattaching with just `sx` keeps the current selection and any search in progress.
 Switching terminals cancels an unfinished bracketed paste and mouse drag.
 An attached client preserves Alt+[ before a split eight-bit paste marker.
+After Alt+], Alt+Shift+P, Alt+Shift+X, Alt+^ or Alt+_, sx keeps the typed
+text and the following paste even if the terminal decoder times out between
+them. This applies to both seven-bit and eight-bit paste markers.
 Some terminals send the same first byte for Escape, Alt combinations and pasted
 text. On those terminals, sx waits up to 250 ms after Escape or Alt+[ for a
 paste marker. Ordinary typing after 20 ms counts as a separate key. A complete

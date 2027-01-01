@@ -201,20 +201,13 @@ func TestPasteControlLateReply(t *testing.T) {
 				time.Sleep(3 * uv.DefaultEscTimeout)
 				send(paste)
 				finish()
-				for event := range events {
-					switch event.(type) {
-					case uv.UnknownEvent:
-						continue
-					case uv.PasteStartEvent:
-						if <-events != (uv.PasteEvent{Content: "41"}) || <-events != (uv.PasteEndEvent{}) || len(events) != 0 {
-							t.Fatal("expected one intact paste")
-						}
-						return
-					default:
-						t.Fatalf("unexpected event %T", event)
-					}
+				if got := <-events; got != uv.UnknownEvent(seq) {
+					t.Fatalf("expected exactly the pending text, got %T %v", got, got)
 				}
-				t.Fatal("lost paste")
+				if seq == "\x1b^x" && <-events != uv.UnknownPmEvent(altBoundary) {
+					t.Fatal("expected a standalone boundary after timed-out text")
+				}
+				checkControlPaste(t, events)
 			})
 		}
 	}

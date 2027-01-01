@@ -21,6 +21,7 @@ history.
 - Preserve text typed after Alt+] when an eight-bit paste arrives in the same read.
 - Keep both the Alt key and the pasted text when an eight-bit paste immediately follows Alt+].
 - Forward Alt+[ from an attached client even when the next paste marker arrives in parts.
+- Keep Alt keys, typed text and the following paste when the decoder times out.
 - Keep combining marks on their base character at the right edge of a pane.
 - Keep Enter in the same input burst as a login cancellation from reconnecting.
 - Keep long lines typed during login. Skip incomplete batches and pastes with a warning

@@ -109,11 +109,10 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if cmd, handled := m.sessionUpdate(msg); handled {
 		return m, cmd
 	}
+	if data, ok := legacyData(msg); ok {
+		return m, m.legacyText(uv.UnknownEvent(data))
+	}
 	switch msg := msg.(type) {
-	case uv.UnknownSs3Event:
-		return m, m.legacyText(uv.UnknownEvent(msg))
-	case uv.UnknownEvent:
-		return m, m.legacyText(msg)
 	case applyMsg:
 		return m, msg(m)
 	case tea.MouseMsg:
