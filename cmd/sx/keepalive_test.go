@@ -6,11 +6,16 @@ import (
 	"context"
 	"os"
 	"os/exec"
+	"path/filepath"
+	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
 	"github.com/creack/pty"
+
+	"github.com/malkafen/sx/internal/app"
 )
 
 func TestCommandKeepalives(t *testing.T) {
@@ -62,10 +67,12 @@ func TestCopyTimeout(t *testing.T) {
 	setupCopy(t, `#!/bin/sh
 if [ "$STAGE" = probe ]; then exec sleep 30; fi
 `, `#!/bin/sh
+if [ "$STAGE" = warmup ]; then exit 0; fi
 if [ "$STAGE" != copy ]; then echo started; exit 7; fi
 sleep 10 &
 child=$!
 trap '' TERM
+echo "$child" > "$HOME/child"
 wait "$child" 2>/dev/null
 echo "child $?"
 `)
@@ -80,16 +87,47 @@ echo "child $?"
 		{"invalid", "-T 0", exitUsage, "", "bad value"},
 	} {
 		t.Run(tc.stage, func(t *testing.T) {
+			if tc.stage == "copy" {
+				warmCopyStubs(t)
+			}
 			t.Setenv("STAGE", tc.stage)
 			var out, stderr bytes.Buffer
 			code := run(strings.Fields("cp -t lab "+tc.flags+" web1:/file ."), &out, &stderr)
 			if code != tc.code || out.String() != tc.out || !strings.Contains(stderr.String(), tc.diagnostic) {
 				t.Errorf("exit %d, stdout %q, stderr %q", code, out.String(), stderr.String())
 			}
+			if tc.stage == "copy" {
+				checkCopyChild(t)
+			}
 			if left := snapshotFiles(t); len(left) != 0 {
 				t.Errorf("snapshot left: %v", left)
 			}
 		})
+	}
+}
+
+// macOS can spend the whole copy deadline on first launch of a new executable.
+func warmCopyStubs(t *testing.T) {
+	t.Helper()
+	for _, prog := range []string{app.SSHProg, app.SCPProg} {
+		cmd := exec.CommandContext(t.Context(), prog)
+		cmd.Env = append(os.Environ(), "STAGE=warmup")
+		if err := cmd.Run(); err != nil {
+			t.Fatalf("warm up %s: %v", prog, err)
+		}
+	}
+}
+
+func checkCopyChild(t *testing.T) {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join(os.Getenv("HOME"), "child"))
+	if err != nil {
+		t.Errorf("scp did not reach wait: %v", err)
+		return
+	}
+	pid, err := strconv.Atoi(strings.TrimSpace(string(b)))
+	if err != nil || pid <= 0 || syscall.Kill(pid, 0) != syscall.ESRCH {
+		t.Errorf("expected reaped scp child, got PID %q", b)
 	}
 }
 
