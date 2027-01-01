@@ -66,7 +66,7 @@ func (c *connecting) update(m *model, msg tea.Msg) tea.Cmd {
 	case "esc", "ctrl+c":
 		m.abortLogin(c)
 	case m.prefixKey().Key:
-		c.prefix = true // a tab command is not for the session
+		c.prefix = !c.prefix
 	default:
 		if !c.typeAhead(k) {
 			c.typedErr = "pane input full, key skipped"

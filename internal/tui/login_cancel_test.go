@@ -9,6 +9,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/malkafen/sx/internal/app"
+	"github.com/malkafen/sx/internal/config"
 )
 
 func checkLoginReplay(t *testing.T, m *model, want string) {
@@ -129,4 +130,32 @@ func TestLoginAwayAfterCompleteInput(t *testing.T) {
 		}
 		checkLoginReplay(t, m, "")
 	}
+}
+
+func TestLoginPrefixPair(t *testing.T) {
+	const command = "echo OK\r"
+	paste := ansi.BracketedPasteStart + "echo OK" + ansi.BracketedPasteEnd
+	for _, tc := range []struct{ name, records string }{
+		{"pair", inputRecord("\x02\x02" + command)},
+		{"split", inputRecord("\x02") + inputRecord("\x02"+command)},
+		{"paste", inputRecord("\x02\x02" + paste + "\r")},
+		{"alias", inputRecord("\x02b" + command)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			checkLoginReplay(t, loginInput(t, tc.records), command)
+		})
+	}
+}
+
+func TestCustomLoginPrefixPair(t *testing.T) {
+	pfx, err := config.ParsePrefix("ctrl+a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := &connecting{s: &app.Session{}}
+	m := &model{pfx: pfx, conn: c, ov: c}
+	for _, key := range []string{"\x01", "\x01", "x", "\r"} {
+		c.update(m, decodeKey(t, key))
+	}
+	checkLoginReplay(t, m, "x\r")
 }

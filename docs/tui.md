@@ -144,6 +144,8 @@ In narrow windows the list drops the host count before shortening the title.
 
 How connecting works:
 
+- During login, sx consumes prefix commands, including a repeated prefix. Text typed or
+  pasted after the pair reaches the session once login succeeds.
 - A "connecting to …" screen is shown while ssh logs in; Esc cancels. Unreachable hosts fail
   after 15s by default; a `ConnectTimeout` in the host's options, in `~/.ssh/config` or
   `-o ConnectTimeout=…` wins. A session whose host drops off the network ends after about 30s

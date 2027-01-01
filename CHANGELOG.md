@@ -26,6 +26,7 @@ history.
 - Keep OSC 52 clipboard replies out of panes when the terminal pauses between Base64 lines.
 - Keep combining marks on their base character at the right edge of a pane.
 - Keep Enter in the same input burst as a login cancellation from reconnecting.
+- Keep the full command typed or pasted after two prefix keys during login.
 - Keep long lines typed during login. Skip incomplete batches and pastes with a warning
   when the pane input queue fills up.
 - Preserve the next shell command when quitting sx right after startup or detaching.
