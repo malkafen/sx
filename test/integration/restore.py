@@ -62,6 +62,12 @@ class TUI:
         os.write(self.fd, s.encode())
         time.sleep(pause)
 
+    def pane_at(self, x, marker):
+        # A redraw can update the shell prompt without repainting the divider.
+        self.send(f"\x1b[<0;{x};10M\x1b[<0;{x};10m")
+        self.send(f"echo AT-{x}-$sx_pane" + ENTER)
+        return self.expect(f"AT-{x}-{marker}")
+
     def drain(self, t=0.5):
         end = time.time() + t
         while time.time() < end and self._read(0.1) is not None:
@@ -106,10 +112,16 @@ t = TUI("-t", "rs", "keyuser@bastion", "-i", "~/.ssh/k")
 ok(t.expect(r'Tenant "rs" does not exist'), "new tenant asks")
 t.send("y")
 ok(t.expect(r"keyuser@bastion:~\$", 20), "logged in")
+# Keep a redraw of the left shell from matching the new shell's prompt.
+t.send(r"sx_pane=1; PS1='left> '; printf '\033[2J\033[H'" + ENTER)
 t.send("\x02%")
 ok(t.expect(r"new pane in bastion"), "split: pick the host")
 t.send("/bastion" + ENTER + ENTER)
-ok(t.expect(r"│keyuser@bastion:~\$", 20), "second pane beside the first")
+prompt = t.expect(r"keyuser@bastion:~\$")
+t.send("echo PANE-${sx_pane:=4}" + ENTER)
+focused = t.expect(r"PANE-4")
+left, right = t.pane_at(10, 1), t.pane_at(110, 4)
+ok(prompt and focused and left and right, "second pane beside the first")
 t.send("\x02m")
 ok(t.expect(r"enter opens the host in a new tab"), "host list")
 t.send("/bastion" + ENTER + ENTER)

@@ -65,6 +65,12 @@ class TUI:
         os.write(self.fd, s.encode())
         time.sleep(pause)
 
+    def pane_at(self, x, marker):
+        # A redraw can update the shell prompt without repainting the divider.
+        self.send(f"\x1b[<0;{x};10M\x1b[<0;{x};10m")
+        self.send(f"echo AT-{x}-$sx_pane" + ENTER)
+        return self.expect(f"AT-{x}-{marker}")
+
     def esc(self):
         self.send("\x1b", 0.4)  # bubbletea needs a gap to tell Esc from a sequence
 
@@ -154,14 +160,18 @@ t.send("echo ESC-$((2+3))" + ENTER)
 ok(t.expect(r"ESC-5"), "esc returns to the live session")
 t.send("\x02" + "m")
 t.send("\x02" + "1")
-t.send("echo TAB-$((1+2))" + ENTER)
+# Keep a redraw of the left shell from matching the new shell's prompt.
+t.send(r"sx_pane=1; PS1='left> '; printf '\033[2J\033[H'; echo TAB-$((1+2))" + ENTER)
 ok(t.expect(r"TAB-3"), "prefix 1 returns to the live session")
 t.send("\x02" + "%")  # split: the host is chosen in the list
 ok(t.expect(r"new pane in bastion"), "prefix % opens the list to pick a host")
 t.send("/bastion" + ENTER + ENTER)  # the filter, then the host
-ok(t.expect(r"│keyuser@bastion:~\$"), "second pane beside the first")
-t.send("echo PANE-$((2+2))" + ENTER)
-ok(t.expect(r"PANE-4"), "input goes to the new pane")
+prompt = t.expect(r"keyuser@bastion:~\$")
+t.send("echo PANE-${sx_pane:=4}" + ENTER)
+focused = t.expect(r"PANE-4")
+left, right = t.pane_at(10, 1), t.pane_at(110, 4)
+ok(prompt and left and right, "second pane beside the first")
+ok(focused, "input goes to the new pane")
 t.send("\x02" + "x")
 ok(t.expect(r"Close pane bastion"), "close pane asks")
 t.send("y")
