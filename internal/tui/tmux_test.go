@@ -2,6 +2,7 @@ package tui
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"testing"
 
@@ -11,6 +12,7 @@ import (
 // fakeTmux answers like tmux with prefix $PFX and the b binding kept in $D/b.
 const fakeTmux = `#!/bin/sh
 case "$*" in
+warmup) exit 0 ;;
 "show -gv prefix") echo "$PFX" ;;
 "show -gv prefix2") echo None ;;
 "list-keys -T prefix b") [ -f "$D/b" ] || { echo "unknown key: b" >&2; exit 1; }; cat "$D/b" ;;
@@ -20,7 +22,8 @@ case "$*" in
 esac
 `
 
-func TestTmuxVia(t *testing.T) {
+func stubTmuxVia(t *testing.T) string {
+	t.Helper()
 	d := t.TempDir()
 	if err := os.WriteFile(filepath.Join(d, "tmux"), []byte(fakeTmux), 0o755); err != nil {
 		t.Fatal(err)
@@ -28,6 +31,15 @@ func TestTmuxVia(t *testing.T) {
 	t.Setenv("PATH", d+string(os.PathListSeparator)+os.Getenv("PATH"))
 	t.Setenv("D", d)
 	t.Setenv("PFX", "C-b")
+	// On macOS the first launch of a new executable can take the entire tmux deadline.
+	if err := exec.CommandContext(t.Context(), "tmux", "warmup").Run(); err != nil {
+		t.Fatalf("warm up fake tmux: %v", err)
+	}
+	return d
+}
+
+func TestTmuxVia(t *testing.T) {
+	d := stubTmuxVia(t)
 	pfx, _ := config.ParsePrefix("ctrl+b")
 
 	t.Setenv("TMUX", "")
