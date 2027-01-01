@@ -198,3 +198,39 @@ func TestClickAcrossTenantMenu(t *testing.T) {
 		t.Fatal("release after Esc started a double click on the host list")
 	}
 }
+
+func TestTenantMenuScrollDuringClick(t *testing.T) {
+	for _, keys := range []string{"jjj", "G"} {
+		t.Run(keys, func(t *testing.T) {
+			setup(t, "global", "lab")
+			m := New(Options{Tenant: "global"}).(*model)
+			sized(m, 88, 7)
+			m.Update(tea.KeyPressMsg{Code: 't', Mod: tea.ModCtrl})
+			m.View()
+			u := m.ov.(*menu)
+			press := tea.MouseClickMsg{X: 5, Y: 2, Button: tea.MouseLeft}
+			release := tea.MouseReleaseMsg(press)
+			if m.hit(press.X, press.Y).item != 0 {
+				t.Fatal("expected global under the pointer")
+			}
+			m.Update(press)
+			m.Update(digitKey(keys))
+			m.View()
+			if item := m.hit(press.X, press.Y).item; item <= 0 {
+				t.Fatalf("menu did not scroll, item %d", item)
+			}
+			m.Update(release)
+			if saved := config.CurrentTenant(""); m.ov != u || m.tenant != "global" || saved != "global" {
+				t.Fatalf("release after scroll: overlay %T, tenant %q, saved %q", m.ov, m.tenant, saved)
+			}
+			m.Update(digitKey("g"))
+			m.View()
+			press.Y++
+			m.Update(press)
+			m.Update(tea.MouseReleaseMsg(press))
+			if saved := config.CurrentTenant(""); m.ov != nil || m.tenant != "lab" || saved != "lab" {
+				t.Fatalf("click on lab: overlay %T, tenant %q, saved %q", m.ov, m.tenant, saved)
+			}
+		})
+	}
+}

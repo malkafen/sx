@@ -34,6 +34,7 @@ history.
 - Keep OSC 52 clipboard replies out of panes when the terminal pauses between Base64 lines.
 - Recognize Russian-layout Ctrl keys when the terminal omits the physical key in a CSI-u report.
 - Keep combining marks on their base character at the right edge of a pane.
+- Cancel a pending mouse click when a menu scrolls so the release cannot select a different item.
 - Cancel a pending mouse click when a dialog opens or closes so the release cannot select another tenant.
 - Keep Enter in the same input burst as a login cancellation from reconnecting.
 - Keep the full command typed or pasted after two prefix keys during login.

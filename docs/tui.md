@@ -58,7 +58,8 @@ first key. The prefix also cancels it even if you then press Esc.
 
 Menus (ctrl+t tenants and vault, ctrl+x tools, the tab menu, the password menu) move with
 ↑ ↓ / `j` `k`, `g` / `G` jump to the first / last item, Enter chooses, Esc or `q` closes;
-a menu longer than the window scrolls with the chosen item.
+a menu longer than the window scrolls with the chosen item. If the menu scrolls while
+you hold the mouse button, releasing it leaves the menu open.
 Text windows (help, import, doctor) scroll with `j` `k`, PgUp PgDn (`b` `f`), ctrl+u ctrl+d
 and `g` `G`.
 
