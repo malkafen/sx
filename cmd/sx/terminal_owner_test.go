@@ -31,7 +31,7 @@ func TestTerminalHandoff(t *testing.T) {
 	case "supervisor":
 		superviseHandoff(t)
 		return
-	case "attached":
+	case "attached", "signal":
 		os.Exit(attach(nil, tui.Options{}, false, os.Stderr))
 	case "direct":
 		if err := tui.Run(tui.Options{Tenant: "global"}); err != nil {
@@ -40,7 +40,7 @@ func TestTerminalHandoff(t *testing.T) {
 		}
 		os.Exit(0)
 	}
-	for _, kind := range []string{"direct", "attached", "prepare"} {
+	for _, kind := range []string{"direct", "attached", "prepare", "signal"} {
 		for _, stop := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s/tostop=%v", kind, stop), func(t *testing.T) {
 				handoffPTY(t, kind, stop)
@@ -97,7 +97,7 @@ func superviseHandoff(t *testing.T) {
 	}
 	marker := "no hosts yet"
 	var detach func()
-	if kind == "attached" {
+	if kind == "attached" || kind == "signal" {
 		marker = "\x1b[?2004h"
 		detach = handoffServer(t)
 	}
@@ -121,16 +121,14 @@ func superviseHandoff(t *testing.T) {
 	if _, err := master.WriteString("x"); err != nil {
 		t.Fatal(err)
 	}
-	if detach != nil {
+	if kind == "attached" {
 		detach()
 	} else if kind != "prepare" {
 		if err := child.Process.Signal(syscall.SIGTERM); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if err := child.Wait(); err != nil {
-		t.Fatalf("background exit: %v", err)
-	}
+	waitHandoffChild(t, child, kind)
 	checkHandoff(t, master, initial)
 }
 
@@ -250,5 +248,17 @@ func prepareAfterHandoff(t *testing.T) {
 	}
 	if err := ttyio.PollReads(0); err != io.EOF {
 		t.Fatalf("prepared background input: %v", err)
+	}
+}
+
+func waitHandoffChild(t *testing.T, child *exec.Cmd, kind string) {
+	t.Helper()
+	err := child.Wait()
+	if kind == "signal" {
+		if child.ProcessState.Sys().(syscall.WaitStatus).Signal() != syscall.SIGTERM {
+			t.Fatalf("background termination: %v", child.ProcessState)
+		}
+	} else if err != nil {
+		t.Fatalf("background exit: %v", err)
 	}
 }

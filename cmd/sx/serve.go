@@ -39,7 +39,7 @@ func attach(args []string, o tui.Options, explicit bool, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "sx: server:", err)
 		return 1
 	}
-	r, err := server.Attach(c, os.Stdin, os.Stdout, open)
+	r, err := relayClient(c, open)
 	stderr = ttyio.Foreground(stderr)
 	switch {
 	case err != nil:
