@@ -89,6 +89,8 @@ restoring the file. This also applies when another session ends and sx
 refreshes the list. A tenant opened without a `hosts.yaml` still accepts
 a typed address for the first login. A missing tenant directory or a
 broken link to the inventory blocks that login.
+If an inventory error is too wide for the status line, sx shortens the path
+to `hosts.yaml` to show the cause. Widen the window to see the full path.
 
 Type `web1 @vpn` in the search line to use a preset once. After a space and `@`,
 Tab completes the first matching preset. For a new address such as `10.0.1.15 @vpn +web`,

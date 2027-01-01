@@ -136,7 +136,7 @@ func TestBrokenTenantShowsError(t *testing.T) {
 		t.Fatal(err)
 	}
 	tm := start(t, Options{Tenant: "lab"})
-	waitAll(t, tm, "hosts.yaml", "yaml:")
+	waitFor(t, tm, "hosts.yaml: yaml: line 1:")
 }
 
 func TestSwitchToBrokenTenantDropsAliases(t *testing.T) {

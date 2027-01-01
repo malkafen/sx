@@ -7,6 +7,9 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
+
+	"github.com/malkafen/sx/internal/paths"
 )
 
 // TestSwitchToBrokenTenantKeepsLoadError: switching to a tenant whose hosts
@@ -54,4 +57,22 @@ func runMenuItem(t *testing.T, m *model, o overlay, label string) {
 		}
 	}
 	t.Fatalf("no menu item %q", label)
+}
+
+func TestTenantErrorFitsStatusLine(t *testing.T) {
+	setup(t, "lab")
+	file := paths.HostsFile("lab")
+	if err := os.WriteFile(file, []byte("hosts: [\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	m := New(Options{Tenant: "lab"}).(*model)
+	defer m.shutdown()
+	m.Update(tea.WindowSizeMsg{Width: 70, Height: 24})
+	if !strings.Contains(m.View().Content, "hosts.yaml: yaml: line 1:") {
+		t.Fatalf("missing parser diagnostic for %q", m.status)
+	}
+	m.Update(tea.WindowSizeMsg{Width: ansi.StringWidth(m.status) + 4, Height: 24})
+	if !strings.Contains(m.View().Content, file+": yaml:") {
+		t.Error("full path did not return after resize")
+	}
 }
