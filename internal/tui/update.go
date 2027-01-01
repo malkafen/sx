@@ -262,9 +262,11 @@ func (m *model) routeInput(msg tea.Msg) tea.Cmd {
 	case tea.PasteMsg:
 		return m.pasteText(e)
 	case tea.KeyPressMsg:
+		e = controlBase(e)
 		if cmd, handled := m.guardKey(e); handled {
 			return cmd
 		}
+		msg = e
 	}
 	if m.ov != nil {
 		return m.ov.update(m, msg)
