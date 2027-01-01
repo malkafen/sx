@@ -4,6 +4,8 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -14,6 +16,7 @@ import (
 	"time"
 
 	"github.com/creack/pty"
+	"golang.org/x/sys/unix"
 
 	"github.com/malkafen/sx/internal/app"
 )
@@ -152,35 +155,93 @@ func TestCopyFullPipe(t *testing.T) {
 
 func TestCopySuspend(t *testing.T) {
 	if os.Getenv("SX_TEST_COPY_JOB") == "1" {
+		fmt.Println(os.Getpid())
 		os.Exit(run(strings.Fields("cp -t lab -T 10 web1:/file ."), os.Stdout, os.Stderr))
 	}
-	setupCopy(t, "#!/bin/sh\nexit 0\n", "#!/bin/sh\necho ready\nexec sleep 30\n")
+	setupCopy(t, "#!/bin/sh\nexit 0\n", `#!/bin/sh
+echo "$$"
+echo ready
+read -r line </dev/tty && [ "$line" = resume ] || exit 1
+exit 42
+`)
 	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "bash", "--noprofile", "--norc", "-ic", `
 "$SX_TEST_BIN" -test.run=^TestCopySuspend$
-[[ -n $(jobs -sp) ]] || exit 1
-kill -CONT %1
-kill -TERM %1
-wait
+[[ $? == $((128 + $(kill -l TSTP))) ]] || exit 1
+echo stopped
+fg %1
+[[ $? == 42 ]]
 `)
 	cmd.Env = append(os.Environ(), "TERM=dumb", "SX_TEST_BIN="+os.Args[0], "SX_TEST_COPY_JOB=1",
 		"PATH="+os.Getenv("HOME")+":"+os.Getenv("PATH"))
+	// A stopped job can retain the PTY slave after Bash exits.
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	deadline, _ := ctx.Deadline()
+	if err := r.SetReadDeadline(deadline); err != nil {
+		w.Close()
+		t.Fatal(err)
+	}
+	cmd.Stdout = w
 	tty, err := pty.Start(cmd)
+	w.Close()
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer tty.Close()
-	sc := bufio.NewScanner(tty)
+	// Darwin can wait for pending terminal output before changing job control.
+	go io.Copy(io.Discard, tty)
+	checkCopyJob(t, cmd, tty, r)
+}
+
+func checkCopyJob(t *testing.T, cmd *exec.Cmd, tty, events *os.File) {
+	t.Helper()
+	var jobs []int
+	sc := bufio.NewScanner(events)
 	for sc.Scan() {
-		if sc.Text() == "ready" {
+		switch sc.Text() {
+		case "ready":
 			if _, err := tty.Write([]byte{0x1a}); err != nil {
 				t.Error(err)
 			}
-			break
+		case "stopped":
+			if _, err := tty.WriteString("resume\n"); err != nil {
+				t.Error(err)
+			}
+		default:
+			if pid, err := strconv.Atoi(sc.Text()); err == nil {
+				jobs = append(jobs, pid)
+			}
 		}
 	}
+	for _, pid := range jobs {
+		stopCopyJob(t, cmd.Process.Pid, pid)
+	}
+	if err := sc.Err(); err != nil {
+		t.Errorf("copy job: %v", err)
+	}
 	if err := cmd.Wait(); err != nil {
-		t.Fatalf("Ctrl+Z did not stop the sx job: %v", err)
+		t.Fatalf("Ctrl+Z and fg did not stop and resume the sx job: %v", err)
+	}
+}
+
+func stopCopyJob(t *testing.T, session, pid int) {
+	if pid <= 1 {
+		return
+	}
+	t.Helper()
+	group, err := unix.Getpgid(pid)
+	if err != nil || group <= 1 {
+		return
+	}
+	if sid, err := unix.Getsid(pid); err != nil || sid != session {
+		return
+	}
+	if err := unix.Kill(-group, unix.SIGKILL); err != nil && err != unix.ESRCH {
+		t.Errorf("kill copy job: %v", err)
 	}
 }
