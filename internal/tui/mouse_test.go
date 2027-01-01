@@ -7,6 +7,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/malkafen/sx/internal/app"
+	"github.com/malkafen/sx/internal/config"
 )
 
 func mousePanes(t *testing.T) (*model, *pane, *pane) {
@@ -155,5 +156,45 @@ func TestPointerClickThreshold(t *testing.T) {
 		if m.down != nil || m.active != tc.active {
 			t.Errorf("motion (%d,%d): down %v, tab %d, want tab %d", tc.dx, tc.dy, m.down, m.active, tc.active)
 		}
+	}
+}
+
+func TestClickAcrossTenantMenu(t *testing.T) {
+	setup(t, "global", "lab")
+	for _, tenant := range []string{"global", "lab"} {
+		if err := app.AddHost(tenant, config.Host{Name: "web", Host: "web.example.com"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	m := New(Options{Tenant: "global"}).(*model)
+	sized(m, 88, 8)
+	press := tea.MouseClickMsg{X: 5, Y: 3, Button: tea.MouseLeft}
+	release := tea.MouseReleaseMsg(press)
+	menuKey := tea.KeyPressMsg{Code: 't', Mod: tea.ModCtrl}
+	check := func(want string, ov overlay) {
+		t.Helper()
+		if saved := config.CurrentTenant(""); m.tenant != want || saved != want || m.ov != ov {
+			t.Fatalf("expected %q with %T, got %q with %T, saved %q", want, ov, m.tenant, m.ov, saved)
+		}
+	}
+
+	m.Update(press)
+	m.Update(menuKey)
+	u, ok := m.ov.(*menu)
+	if !ok || u.cur != 0 {
+		t.Fatalf("expected the tenant menu with global selected, got %#v", m.ov)
+	}
+	m.Update(release)
+	check("global", u)
+	m.Update(press)
+	m.Update(release)
+	check("lab", nil)
+
+	m.Update(menuKey)
+	m.Update(press)
+	m.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
+	m.Update(release)
+	if !m.clickAt.IsZero() {
+		t.Fatal("release after Esc started a double click on the host list")
 	}
 }

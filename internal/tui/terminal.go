@@ -219,7 +219,8 @@ func (m *model) resetMouse() {
 		s.selClear()
 	}
 	m.stopDrag()
-	m.down, m.clickRow, m.clickAt = nil, 0, time.Time{}
+	m.down, m.uiPress = nil, false
+	m.clickRow, m.clickAt = 0, time.Time{}
 	m.dragAt, m.pressPt = point{}, point{}
 	m.clicks, m.pressAt = 0, time.Time{}
 	m.pressTab, m.pressScr = weak.Pointer[tab]{}, weak.Pointer[screen]{}

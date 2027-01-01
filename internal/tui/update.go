@@ -27,7 +27,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if cmd, ok := m.statsUpdate(msg); ok {
 		return m, cmd
 	}
-	gen, hadOv := m.statusGen, m.ov != nil
+	gen, previous := m.statusGen, m.ov
 	cmd, ok := m.saveUpdate(msg)
 	if !ok {
 		_, cmd = m.update(msg)
@@ -50,7 +50,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if c := m.saveAfter(msg, queued); c != nil {
 		cmd = tea.Batch(cmd, c)
 	}
-	m.noteOverlayGen(gen, hadOv)
+	m.syncOverlay(gen, previous)
 	return m, m.scheduleTimers(cmd)
 }
 
@@ -83,8 +83,11 @@ func (m *model) saveAfter(msg tea.Msg, queued bool) tea.Cmd {
 	return m.saveCheck()
 }
 
-func (m *model) noteOverlayGen(gen int, hadOv bool) {
-	if !hadOv && m.ov != nil {
+func (m *model) syncOverlay(gen int, previous overlay) {
+	if previous != m.ov {
+		m.down, m.clickAt = nil, time.Time{}
+	}
+	if previous == nil && m.ov != nil {
 		m.ovGen = gen
 	}
 }

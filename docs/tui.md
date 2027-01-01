@@ -353,7 +353,8 @@ New output does not move the view. The tab bar shows the focused pane's position
 sx takes the mouse in every terminal, inside tmux or not. A click on a tab in the tab bar shows it, a click on a pane
 focuses it, a drag on a border between panes resizes them, a click on a host selects it and a double click
 on the same host without a list refresh connects (or opens it in the new
-pane), and a click on a menu item (tenants, tools, tabs) chooses it. When the remote program
+pane), and a click on a menu item (tenants, tools, tabs) chooses it. Opening or closing a dialog
+cancels a click in progress. When the remote program
 requests mouse reporting (for example tmux with `mouse on`, vim or htop), sx forwards mouse
 events to it. Hold Alt while dragging or using the wheel to select text or scroll in sx instead;
 sx's scroll mode also keeps the mouse for sx. Otherwise the wheel scrolls: the pane
