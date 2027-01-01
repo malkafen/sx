@@ -31,6 +31,8 @@ history.
 - Skip pending OSC 52 clipboard writes after another job takes over the terminal.
 - Keep incomplete bracketed pastes from absorbing input from a new client.
 - Let sx exit or detach after a foreground handoff without changing the new job’s terminal settings.
+- Skip the final redraw after the shell reclaims both output streams so a rendering panic
+  cannot stop sx during exit.
 - Start askpass even when both the runtime directory and `TMPDIR` make the socket path too long.
 
 ## [0.50.2] - 2026-12-29

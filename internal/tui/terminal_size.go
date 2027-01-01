@@ -7,6 +7,8 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"golang.org/x/term"
+
+	"github.com/malkafen/sx/internal/ttyio"
 )
 
 func terminalSize(f *os.File) (tea.WindowSizeMsg, bool) {
@@ -37,6 +39,12 @@ type attachSizeMsg attachedMsg
 // SIGWINCH. Check the PTY on the event loop before the renderer sees it.
 func (o *terminalOutput) filterTerminal(m tea.Model, msg tea.Msg) tea.Msg {
 	switch msg := msg.(type) {
+	case tea.QuitMsg:
+		// Bubble Tea v2 calls View once more after quitting. Keep the
+		// last frame so a redraw cannot print a panic to another job's tty.
+		if state, ok := m.(*model); ok && ttyio.Background(int(o.Fd())) && ttyio.Background(int(os.Stderr.Fd())) {
+			state.holdFrame(nil)
+		}
 	case attachSizeMsg:
 		// Authentication can finish before the subsequent mode replay.
 		if state, ok := m.(*model); ok {
