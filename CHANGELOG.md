@@ -24,6 +24,7 @@ history.
 - Preserve long runs of text after Alt+] before an eight-bit paste.
 - Offer Ctrl+D only for saved presets so cancelling a new preset leaves the inventory untouched.
 - Preserve text typed after Alt+] when an eight-bit paste arrives in the same read.
+- Keep text past 512 characters when adding or editing hosts, including pasted group lists and notes.
 - Keep both the Alt key and the pasted text when an eight-bit paste immediately follows Alt+].
 - Keep the focused pane’s multi-input mark visible even when a status fills a narrow tab bar.
 - Forward Alt+[ from an attached client even when the next paste marker arrives in parts.

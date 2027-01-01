@@ -7,7 +7,6 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-	"unicode/utf8"
 
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
@@ -90,7 +89,6 @@ func hostFormWithConfig(title, tenant, old string, h config.Host, cfg *config.Ho
 	for i := range f.in {
 		in := newInput()
 		in.Prompt = ""
-		in.CharLimit = max(512, utf8.RuneCountInString(vals[i]))
 		in.Placeholder = fieldHints[i]
 		in.SetValue(vals[i])
 		if i == fPassword {
