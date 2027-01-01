@@ -74,3 +74,9 @@ func TestTmuxVia(t *testing.T) {
 		}
 	}
 }
+
+func TestNoInheritedTmuxProbe(t *testing.T) {
+	if tmuxCheck(defaultPrefix) != nil {
+		t.Fatal("TUI tests can start background probes against the caller's tmux")
+	}
+}

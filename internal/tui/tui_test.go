@@ -80,6 +80,10 @@ func TestMain(m *testing.M) {
 	if askpass.IsClient() { // ssh runs the test binary as askpass
 		os.Exit(askpass.ClientMain(os.Args[1:]))
 	}
+	// Background probes must not outlive a test and run against another test's tmux stub.
+	if err := os.Unsetenv("TMUX"); err != nil {
+		panic(err)
+	}
 	os.Exit(m.Run())
 }
 

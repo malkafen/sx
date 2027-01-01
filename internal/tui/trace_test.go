@@ -20,6 +20,7 @@ func (exitOnStart) View() tea.View                        { return tea.NewView("
 
 func TestNoInputTrace(t *testing.T) {
 	if os.Getenv("SX_TEST_TRACE") == "1" {
+		t.Setenv("TMUX", "fixture")
 		p := newProgram(exitOnStart{}, &pasteReader{File: os.Stdin}, &terminalOutput{File: os.Stdout})
 		if _, err := p.Run(); err != nil {
 			t.Fatal(err)
@@ -40,7 +41,7 @@ func TestNoInputTrace(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(bin, "tmux"), []byte("#!/bin/sh\n: > \"$PATH/invoked\"\n"), 0700); err != nil {
 		t.Fatal(err)
 	}
-	cmd.Env = append(os.Environ(), "SX_TEST_TRACE=1", "TEA_TRACE="+file, "PATH="+bin, "TTY_FORCE=1", "TMUX=fixture", "TERM=tmux-256color", "COLORTERM=")
+	cmd.Env = append(os.Environ(), "SX_TEST_TRACE=1", "TEA_TRACE="+file, "PATH="+bin, "TTY_FORCE=1", "TERM=tmux-256color", "COLORTERM=")
 	cmd.Stdin, cmd.Stdout = tty, tty
 	if err := cmd.Run(); err != nil {
 		t.Fatal(err)
