@@ -76,7 +76,8 @@ only the clicked host and keeps the marks for Enter. Clicking the preset
 or group completion hint leaves the selection and search unchanged.
 If a filter has no matches after a deletion or tenant switch, press `/` to edit
 it or Esc to clear it.
-Editing a host keeps it selected, clearing the filter if it hides the edited row.
+After adding, copying or editing a host in the form, sx selects the saved host
+and clears the filter if it hides that row.
 
 If a selected host or one of its jump hosts has changed since the list was
 loaded, sx refreshes the list and asks you to select again. This check covers

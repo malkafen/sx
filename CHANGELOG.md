@@ -37,6 +37,7 @@ history.
   when the pane input queue fills up.
 - Reject duplicate SSH options in the host form instead of silently keeping the last value.
 - Preserve the next shell command when quitting sx right after startup or detaching.
+- Show and select a newly added or copied host when a list filter hides it.
 - Restore the attached terminal when the client receives SIGHUP, SIGTERM or SIGINT.
 - Warn and pause input if a pane cannot accept a key or paste. Ctrl+C resumes input.
 - Keep the cursor aligned after terminal hyperlinks containing UTF-8 text.
