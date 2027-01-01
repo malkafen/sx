@@ -20,6 +20,7 @@ func TestJumpCleanup(t *testing.T) {
 	const stub = `#!/bin/sh
 [ "$1" != -G ] || exit 0
 sx=$PPID
+trap 'echo INT; exit 130' INT
 (
 	(
 		trap '' INT TERM HUP
@@ -52,6 +53,9 @@ wait
 			code := run(strings.Fields(tc.args), &out, &stderr)
 			if code != tc.exit || !strings.Contains(out.String(), "ready") {
 				t.Errorf("exit %d, stdout %q, stderr %q", code, out.String(), stderr.String())
+			}
+			if tc.signal == "INT" && out.String() != "ready\nINT\n" {
+				t.Errorf("expected forwarded SIGINT, stdout %q", out.String())
 			}
 			// The last reader closes on exit, even if init hasn't reaped it.
 			for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(5 * time.Millisecond) {
