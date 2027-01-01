@@ -15,31 +15,41 @@ type clientScreen struct {
 	released bool
 	state    ansi.State
 	message  []byte
+	query    terminalQueries
 }
 
 // An older server may switch screens before asking for the last terminal
 // reply. Hold the switch (even across frames) until the input relay stops.
 func (s *clientScreen) frame(p []byte) {
-	if s.released {
-		s.afterRelease(p)
-		return
-	}
 	if len(s.pending) > 0 {
 		p = append(s.pending, p...)
 		s.pending = nil
 	}
+	if i := bytes.LastIndexByte(p, ansi.ESC); i >= 0 && partialMode(p[i:]) {
+		s.pending = bytes.Clone(p[i:])
+		p = p[:i]
+	}
+	if s.released {
+		s.afterRelease(p)
+		return
+	}
 	reset := []byte(ansi.ResetModeAltScreenSaveCursor)
 	if before, after, ok := bytes.Cut(p, reset); ok {
-		_, _ = ttyio.Foreground(s.out).Write(before)
+		s.query.write(before, ttyio.Foreground(s.out))
 		s.released = true
 		s.afterRelease(after)
 		return
 	}
-	if i := bytes.LastIndexByte(p, ansi.ESC); i >= 0 && bytes.HasPrefix(reset, p[i:]) {
-		s.pending = bytes.Clone(p[i:])
-		p = p[:i]
+	s.query.write(p, ttyio.Foreground(s.out))
+}
+
+func partialMode(tail []byte) bool {
+	for _, mode := range []string{ansi.ResetModeAltScreenSaveCursor, ansi.RequestModeSynchronizedOutput, "\x1b[0c"} {
+		if len(tail) < len(mode) && bytes.HasPrefix([]byte(mode), tail) {
+			return true
+		}
 	}
-	_, _ = ttyio.Foreground(s.out).Write(p)
+	return false
 }
 
 // Terminal queries still need an answer. Text following the mode changes
@@ -50,12 +60,12 @@ func (s *clientScreen) afterRelease(p []byte) {
 		if n == 0 {
 			break
 		}
-		_, _ = ttyio.Foreground(s.out).Write(seq)
+		s.query.write(seq, ttyio.Foreground(s.out))
 		p, s.state = p[n:], state
 	}
 	if len(s.message)+len(p) > pendingMax {
 		_, _ = ttyio.Foreground(s.out).Write(s.message)
-		_, _ = ttyio.Foreground(s.out).Write(p)
+		s.query.write(p, ttyio.Foreground(s.out))
 		s.message = nil
 		s.released = false
 		return

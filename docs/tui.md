@@ -421,8 +421,10 @@ the line and resume input, then retype the command. Other synchronized
 panes continue to receive keys, including Ctrl+C. If Ctrl+C is your prefix,
 press it twice to send the interrupt to the pane.
 
-If you quit right after startup, sx may wait briefly for terminal replies. Once the
-main screen returns, you can type the next shell command.
+If you quit, detach, or lose the server right after startup, sx may wait briefly
+for terminal replies. On detach or loss of the server it waits up to half a second
+for synchronized output and device attributes replies. Once the main screen
+returns, you can type the next shell command.
 
 Quitting sx (ctrl+q on the host list) ends the server and all live sessions. Panes showing the output
 of completed commands receive no further signals. sx started inside a local shell of sx
