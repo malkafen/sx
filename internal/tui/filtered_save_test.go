@@ -38,3 +38,39 @@ func TestSavedHostFromAppliedFilter(t *testing.T) {
 		})
 	}
 }
+
+func TestPasteFromAppliedFilter(t *testing.T) {
+	for _, tc := range []struct{ filter, want string }{
+		{"beta", ""},
+		{"alpha", "alpha"},
+	} {
+		t.Run(tc.filter, func(t *testing.T) {
+			setup(t, "lab")
+			for _, h := range []config.Host{
+				{Name: "alpha", Host: "192.0.2.1"},
+				{Name: "beta", Host: "192.0.2.2"},
+			} {
+				if err := app.AddHost("lab", h); err != nil {
+					t.Fatal(err)
+				}
+			}
+			m := New(Options{Tenant: "lab"}).(*model)
+			defer m.shutdown()
+			enter := tea.KeyPressMsg{Code: tea.KeyEnter}
+			m.Update(digitKey("yy"))
+			m.Update(digitKey("/" + tc.filter))
+			m.Update(enter)
+			if m.typing || m.filter.Value() != tc.filter {
+				t.Fatal("expected an applied filter")
+			}
+			m.Update(digitKey("p"))
+			if h := m.selected(); h == nil || h.Name != "alpha-2" || m.filter.Value() != tc.want {
+				t.Errorf("after paste: selected %v, filter %q", h, m.filter.Value())
+			}
+			m.Update(enter)
+			if m.conn == nil || m.conn.s.Retry().Target != "alpha-2" {
+				t.Fatal("Enter did not open the pasted host")
+			}
+		})
+	}
+}

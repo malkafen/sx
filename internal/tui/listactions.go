@@ -152,7 +152,12 @@ func (m *model) paste() tea.Cmd {
 		m.setErr(err)
 		return nil
 	}
-	m.reload(h.Name)
+	if m.reload(h.Name) != nil {
+		return nil
+	}
+	if selected := m.selected(); selected == nil || selected.Name != h.Name {
+		m.clearFilter(h.Name)
+	}
 	m.setStatus("pasted "+h.Name, false)
 	if err != nil {
 		m.setErr(err)
