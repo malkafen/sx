@@ -150,7 +150,7 @@ func TestRestoreSnapshot(t *testing.T) {
 	if strings.Join(order, " ") != "db1 web1 local" {
 		t.Fatalf("reconnect order %v", order)
 	}
-	if n := m.liveSessions(); n != 0 || len(m.openHostNames()) != 0 {
+	if n := len(m.liveSessions()); n != 0 || len(m.openHostNames()) != 0 {
 		t.Fatalf("live %d open %v", n, m.openHostNames())
 	}
 	if last := ansi.Strip(m.renderPane(web, ps[0], 60, 3)[2]); !strings.Contains(last, "web1: not connected · r reconnect · enter close") {

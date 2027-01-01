@@ -144,13 +144,13 @@ func TestPrefixTabAndPanePriority(t *testing.T) {
 		t.Fatal("right in a zoomed pane should advance to the next tab")
 	}
 	m.prefixCmd(digitKey("&"))
-	if c, ok := m.ov.(*confirm); !ok || c.text[0] != "Close tab db and its ssh session? [y/N]" {
+	if c, ok := m.ov.(*confirm); !ok || c.text[0] != "Close tab db and its session? [y/N]" {
 		t.Fatalf("single session: %#v", m.ov)
 	}
 	m.update(tea.KeyPressMsg{Code: tea.KeyEsc})
 	m.switchTab(m.tabIndex(first))
 	m.prefixCmd(digitKey("&"))
-	if c, ok := m.ov.(*confirm); !ok || c.text[0] != "Close tab web and its 2 ssh sessions? [y/N]" {
+	if c, ok := m.ov.(*confirm); !ok || c.text[0] != "Close tab web and its 2 sessions? [y/N]" {
 		t.Fatalf("split tab: %#v", m.ov)
 	}
 	m.update(digitKey("y"))
@@ -168,4 +168,43 @@ func TestPrefixCloseFinishedPane(t *testing.T) {
 	if m.ov != nil || len(m.tabs) != 0 {
 		t.Fatal("closing a finished pane should skip confirmation")
 	}
+}
+
+func TestCloseSessionPrompts(t *testing.T) {
+	m, mk := guestModel(t)
+	tab := mk("local", m.tenant)
+	m.switchTab(m.tabIndex(tab))
+	check := func(want string) {
+		t.Helper()
+		if c, ok := m.ov.(*confirm); !ok || c.text[0] != want+" [y/N]" {
+			t.Errorf("expected %q, got %#v", want, m.ov)
+		}
+		m.update(tea.KeyPressMsg{Code: tea.KeyEsc})
+		if m.ov != nil || tab.focus.closing {
+			t.Fatal("cancel did not leave the shell running")
+		}
+	}
+
+	m.prefixCmd(digitKey("x"))
+	check("Close tab local and its session?")
+	m.quit()
+	check("1 session is open. Close and quit?")
+	other := mkSession(t, "other", m.tenant)
+	tab.split(tab.focus, other, true)
+	m.quit()
+	check("2 sessions are open. Close and quit?")
+
+	remote := prepared(t, app.Request{Tenant: m.tenant, Target: "user@example.com"})
+	t.Cleanup(remote.scr.close)
+	other.s = remote.s
+	m.prefixCmd(digitKey("&"))
+	check("Close tab local and its 2 sessions?")
+	m.quit()
+	check("2 sessions are open. Close and quit?")
+	tab.focus = other
+	m.prefixCmd(digitKey("x"))
+	check("Close pane user@example.com and its ssh session?")
+	tab.own()[0].done = true
+	m.quit()
+	check("1 ssh session is open. Close and quit?")
 }

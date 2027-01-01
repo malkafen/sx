@@ -248,8 +248,8 @@ except the prefix (`ctrl+b` as in tmux; `prefix:` in `config.yaml` changes it; i
 | `alt` + ← ↓ ↑ → / `H` `J` `K` `L` | resize the pane by 5 cells |
 | `o` | the next pane |
 | `z` | zoom the pane to the whole tab and back |
-| `x` | close the pane and its ssh session (confirm with `y`) |
-| `&` | close the tab with all its panes |
+| `x` | close the pane and its local or SSH session (confirm with `y`) |
+| `&` | close the tab with all its local and SSH sessions |
 | `s` / `a` | multi-input: mark the pane / all panes of the tab (again: unmark) |
 | `g` | guest: show a pane of another tab, of any tenant, here on the right too (see [Guest panes](#guest-panes)) |
 | `G` | the same guest list to pin the chosen pane in every session tab, also in new ones; choosing a pinned pane again unpins it |

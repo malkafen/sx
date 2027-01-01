@@ -149,18 +149,22 @@ func (m *model) endTab(t *tab) tea.Cmd {
 	return tea.Batch(cmds...)
 }
 
-func (m *model) liveSessions() int {
-	n := 0
-	for _, p := range m.allPanes() {
-		if !p.done {
-			n++
+func sessionNoun(ps ...*pane) string {
+	for _, p := range ps {
+		if p.s.Retry().Local {
+			return "session"
 		}
 	}
-	return n
+	return "ssh session"
+}
+
+func (m *model) liveSessions() []*pane {
+	return slices.DeleteFunc(m.allPanes(), func(p *pane) bool { return p.done })
 }
 
 func (m *model) quit() tea.Cmd {
-	n := m.liveSessions()
+	live := m.liveSessions()
+	n := len(live)
 	if n == 0 {
 		return tea.Quit
 	}
@@ -168,7 +172,7 @@ func (m *model) quit() tea.Cmd {
 	if n == 1 {
 		s = " is"
 	}
-	m.ov = &confirm{ttl: "quit", text: []string{fmt.Sprintf("%d ssh session%s open. Close and quit? [y/N]", n, s)},
+	m.ov = &confirm{ttl: "quit", text: []string{fmt.Sprintf("%d %s%s open. Close and quit? [y/N]", n, sessionNoun(live...), s)},
 		yes: func(m *model) tea.Cmd { return tea.Quit }} // shutdown closes them
 	return nil
 }
