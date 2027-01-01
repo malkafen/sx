@@ -21,7 +21,7 @@ type pasteControl struct {
 	esc, body              bool
 	reply, started, waited bool
 	oscCommand, oscDigits  bool
-	pendingEsc             bool
+	pendingEsc, lastCR     bool
 }
 
 // UV can still hold the previous read when our escape timer expires.
@@ -94,7 +94,7 @@ func (r *pasteReader) drainLateReply(now time.Time, src []byte, due bool) bool {
 	if c.replyDeadline.IsZero() {
 		s.until = now.Add(time.Second)
 	}
-	s.continued = !ended
+	s.resumePayload(c, src, ended)
 	r.short = s
 	return true
 }
@@ -220,6 +220,7 @@ func (c *pasteControl) beforeBody() bool {
 func (c *pasteControl) observe(src []byte) {
 	if c.kind != 0 && len(src) != 0 {
 		c.last = time.Now()
+		c.lastCR = src[len(src)-1] == '\r'
 	}
 }
 

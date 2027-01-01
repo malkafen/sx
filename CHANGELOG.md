@@ -22,6 +22,7 @@ history.
 - Keep both the Alt key and the pasted text when an eight-bit paste immediately follows Alt+].
 - Forward Alt+[ from an attached client even when the next paste marker arrives in parts.
 - Keep Alt keys, typed text and the following paste when the decoder times out.
+- Keep OSC 52 clipboard replies out of panes when the terminal pauses between Base64 lines.
 - Keep combining marks on their base character at the right edge of a pane.
 - Keep Enter in the same input burst as a login cancellation from reconnecting.
 - Keep long lines typed during login. Skip incomplete batches and pastes with a warning

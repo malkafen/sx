@@ -329,11 +329,13 @@ markers are recognized immediately after an Alt key such as Alt+]. The pane also
 receives up to 16 MiB of ordinary text typed between Alt+] and the paste.
 The same bytes can begin a terminal reply. sx recognizes completed OSC
 title and icon reports and treats a numeric OSC command followed by a
-semicolon as a reply. A control byte in a fragmented reply can also mean a
-key such as Enter. When the decoder cannot tell the two apart, sx allows
-50 ms for a terminator. If the ambiguous tail exceeds 4096 bytes, sx skips
-it to keep large replies out of the pane. In the legacy protocol, a
-sufficiently late reply can still look like typing.
+semicolon as a reply. A CRLF pair between Base64 lines in an OSC 52
+clipboard reply stays out of the pane. If CR and LF span two reads, LF
+must arrive less than 50 ms after CR. A lone CR can still mean Enter.
+When the decoder cannot tell a control byte in a fragmented reply from
+a key, sx allows 50 ms for a terminator. If the ambiguous tail exceeds
+4096 bytes, sx skips it to keep large replies out of the pane. In the
+legacy protocol, a sufficiently late reply can still look like typing.
 
 Terminal hyperlinks keep the cursor aligned when a URL contains non-ASCII
 characters. The displayed link may use percent escapes for these characters.
