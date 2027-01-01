@@ -36,6 +36,23 @@ func TestSplitTerminalReport(t *testing.T) {
 	}
 }
 
+func TestWaitForCompletedRead(t *testing.T) {
+	rd, wr, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rd.Close()
+	if err := wr.Close(); err != nil {
+		t.Fatal(err)
+	}
+	r := pasteReader{File: rd}
+	var buf [4096]byte
+	if n, err := r.Read(buf[:]); n != 0 || err != io.EOF {
+		t.Fatalf("expected EOF, got %d, %v", n, err)
+	}
+	waitForReader(t, &r)
+}
+
 func TestShutdownReplyRead(t *testing.T) {
 	rd, wr, err := os.Pipe()
 	if err != nil {
@@ -44,45 +61,44 @@ func TestShutdownReplyRead(t *testing.T) {
 	defer rd.Close()
 	defer wr.Close()
 	r := pasteReader{File: rd}
-	defer r.quitting.Store(true)
-	read := func() error {
-		var buf [4096]byte
-		for {
-			n, err := r.Read(buf[:])
-			if n > 0 || err != nil || r.quitting.Load() {
-				return err
-			}
-		}
+	type result struct {
+		data string
+		err  error
 	}
-	first, drain := make(chan error, 1), make(chan error, 1)
-	go func() { first <- read() }()
+	first, drain := make(chan result, 1), make(chan result, 1)
+	go func() {
+		var buf [4096]byte
+		n, err := r.Read(buf[:])
+		first <- result{string(buf[:n]), err}
+	}()
 	waitForReader(t, &r)
 	r.quitting.Store(true)
-	go func() { drain <- read() }()
-	select {
-	case err := <-drain:
-		t.Fatalf("drain ended before the reply: %v", err)
-	case <-time.After(15 * time.Millisecond):
-	}
-	writeInput(t, wr, "\x1b[?1;2c")
+	go func() {
+		data, err := io.ReadAll(&r)
+		drain <- result{string(data), err}
+	}()
+	const reply = "\x1b[?1;2c"
+	writeInput(t, wr, reply)
 	wr.Close()
-	for _, done := range []chan error{first, drain} {
+	check := func(done <-chan result, want string) {
+		t.Helper()
 		select {
-		case err := <-done:
-			if err != nil && err != io.EOF {
-				t.Fatal(err)
+		case got := <-done:
+			if got.err != nil || got.data != want {
+				t.Fatalf("read %q, %v, want %q", got.data, got.err, want)
 			}
 		case <-time.After(500 * time.Millisecond):
 			t.Fatal("shutdown read did not finish")
 		}
 	}
+	check(first, "")
+	check(drain, reply)
 }
 
 func waitForReader(t *testing.T, r *pasteReader) {
 	t.Helper()
 	deadline := time.Now().Add(500 * time.Millisecond)
-	for r.reading.TryLock() {
-		r.reading.Unlock()
+	for !r.started.Load() {
 		if time.Now().After(deadline) {
 			t.Fatal("read did not start")
 		}
