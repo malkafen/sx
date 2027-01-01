@@ -32,3 +32,37 @@ func TestPrefixCancelsListOperator(t *testing.T) {
 		})
 	}
 }
+
+func TestSelectionCancelsListOperator(t *testing.T) {
+	setup(t, "lab")
+	for _, name := range []string{"alpha", "beta"} {
+		if err := app.AddHost("lab", config.Host{Name: name, Host: name + ".example.com"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, op := range []string{"d", "y"} {
+		for _, move := range []string{"click", "wheel", "keyboard"} {
+			t.Run(op+"/"+move, func(t *testing.T) {
+				m := New(Options{Tenant: "lab"}).(*model)
+				defer m.shutdown()
+				m.Update(digitKey(op))
+				switch move {
+				case "click":
+					m.press(5, 5)
+					m.release(5, 5)
+				case "wheel":
+					m.wheelList(false)
+				case "keyboard":
+					m.Update(digitKey("j"))
+				}
+				if m.selected().Name != "beta" {
+					t.Fatal("selection did not move")
+				}
+				m.Update(digitKey(op))
+				if m.ov != nil || m.yanked != nil || m.pending != op {
+					t.Fatalf("%s carried over to the next host", op)
+				}
+			})
+		}
+	}
+}
