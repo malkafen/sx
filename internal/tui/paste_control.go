@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"strconv"
 	"time"
+	"unicode/utf8"
 
 	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/ansi"
@@ -12,35 +13,146 @@ import (
 // UV consumes the ESC that cancels a control string. Remember only a
 // bounded prefix until the next key or control terminator.
 type pasteControl struct {
-	kind                  byte
-	typing                []byte
-	last                  time.Time
-	intermediate          bool
-	params                int
-	esc, body             bool
-	reply, started        bool
-	oscCommand, oscDigits bool
-	pendingEsc            bool
+	kind                   byte
+	typing                 []byte
+	last, replyDeadline    time.Time
+	intermediate           bool
+	params                 int
+	esc, body              bool
+	reply, started, waited bool
+	oscCommand, oscDigits  bool
+	pendingEsc             bool
 }
 
-// UV resolves a bare introducer as an Alt key on timeout. A new
-// escape sequence also ends its wait for a longer terminal reply.
-func (c *pasteControl) resume(src []byte) bool {
-	if c.kind == 0 || len(src) == 0 || time.Since(c.last) < uv.DefaultEscTimeout {
+// UV can still hold the previous read when our escape timer expires.
+// This C1 PM terminates a pending string or decodes as a standalone
+// event. Quoting 0xff in control payloads reserves this suffix for sx.
+const altBoundary = "\x9e\xff\x9c"
+
+func (r *pasteReader) resumeControl(dst, src []byte) []byte {
+	c := &r.control
+	if c.kind == 0 || len(src) == 0 || splitEnd(src) {
+		return dst
+	}
+	now := time.Now()
+	due := c.replyDue(now)
+	if !r.drainLateReply(now, src, due) && !due {
+		if c.replyDeadline.IsZero() && now.Sub(c.last) < uv.DefaultEscTimeout || !c.startsInput(src) {
+			return dst
+		}
+	}
+	dst = r.finishAlt(dst)
+	*c = pasteControl{}
+	return dst
+}
+
+// The first pause can start UV's one-second reply timer. At exact
+// equality UV needs another tick. If no pause has spanned both ticks,
+// end the ambiguity while UV must still have the text, before another
+// short read can cross the deadline and cause a duplicate replay.
+func (c *pasteControl) replyDue(now time.Time) bool {
+	if !c.reply {
 		return false
 	}
-	if splitEnd(src) {
+	idle := now.Sub(c.last)
+	if idle >= uv.DefaultEscTimeout && c.replyDeadline.IsZero() {
+		c.replyDeadline = c.last.Add(uv.DefaultEscTimeout + time.Second)
+	}
+	if c.replyDeadline.IsZero() {
 		return false
 	}
-	if !c.reply || time.Since(c.last) >= time.Second {
-		*c = pasteControl{}
+	if idle > 2*uv.DefaultEscTimeout {
+		c.waited = true
+	}
+	if !c.waited {
+		now = now.Add(2 * uv.DefaultEscTimeout)
+	}
+	return !now.Before(c.replyDeadline)
+}
+
+// UV can release an incomplete reply even while it keeps arriving.
+// A late tail still belongs to the reply until a key or terminator.
+func (r *pasteReader) drainLateReply(now time.Time, src []byte, due bool) bool {
+	c := &r.control
+	// UV can start its one-second wait on the second escape tick.
+	if !c.reply || now.Sub(c.last) >= time.Second+2*uv.DefaultEscTimeout {
 		return false
 	}
-	if src[0] == ansi.ESC || src[0] == ansi.CSI {
-		*c = pasteControl{}
-		return src[0] == ansi.CSI
+	kind := byte(ansi.OSC)
+	switch c.kind {
+	case 'P':
+		kind = ansi.DCS
+	case '_':
+		kind = ansi.APC
 	}
-	return false
+	s := shortReply{kind: kind, last: now}
+	key, ended := s.controlSuffix(src)
+	if !due && !key || legacyTyping(string(c.typing)) && !c.splitOSC(src) {
+		return false
+	}
+	s.until = c.replyDeadline.Add(time.Second)
+	if c.replyDeadline.IsZero() {
+		s.until = now.Add(time.Second)
+	}
+	s.continued = !ended
+	r.short = s
+	return true
+}
+
+func (c *pasteControl) splitOSC(src []byte) bool {
+	return c.oscDigits && bytes.HasPrefix(bytes.TrimLeft(src, "0123456789"), []byte(";"))
+}
+
+func (r *pasteReader) finishAlt(dst []byte) []byte {
+	c := &r.control
+	// A later semicolon confirmed the OSC command. Cancel the numeric
+	// prefix without letting UV or the Alt fallback replay it as typing.
+	if c.oscDigits && r.short.kind == ansi.OSC {
+		return append(dst, ansi.PM, ansi.CAN)
+	}
+	if !c.reply {
+		return append(dst, altBoundary...)
+	}
+	if !c.waited {
+		return c.interruptReply(dst)
+	}
+	// An ESC interrupts UV's reply wait. A canceled PM produces no
+	// event even if UV already delivered the text between reads.
+	return append(dst, "\x1b^\x18"...)
+}
+
+// A new read can contain text before a paste or more of a terminal
+// reply. C1 bytes inside a UTF-8 rune are text.
+func (c *pasteControl) startsInput(src []byte) bool {
+	for len(src) > 0 {
+		switch b := src[0]; {
+		case b == ansi.ESC:
+			return len(src) > 1 && src[1] != '\\' && !splitEnd(src)
+		case b == ansi.CSI || replyKey(b):
+			return true
+		case b < ansi.SP || b == ansi.ST:
+			return c.controlKey(b)
+		case c.reply:
+			// A later CSI must see the full reply header and payload.
+			return false
+		}
+		_, n := utf8.DecodeRune(src)
+		src = src[n:]
+	}
+	return true
+}
+
+// UV waits a full second for a partial reply. CAN cancels OSC and APC,
+// while only ST ends a DCS body without consuming the following Escape.
+func (c *pasteControl) interruptReply(dst []byte) []byte {
+	if !c.body {
+		return append(dst, altBoundary...)
+	}
+	if c.kind == 'P' {
+		return c.interrupt(append(dst, ansi.ST))
+	}
+	// The PM also absorbs CAN if the reply timed out between reads.
+	return c.interrupt(append(dst, ansi.PM, ansi.CAN))
 }
 
 func (c *pasteControl) appendByte(dst []byte, b byte, c1 bool) []byte {
@@ -92,18 +204,10 @@ func (c *pasteControl) replyStart(b byte) bool {
 	return false
 }
 
-// UV interrupts a pending reply only when the next read begins with ESC.
-// An expanded paste opener also needs its matching seven-bit terminator.
-func (r *pasteReader) controlByte(dst []byte, b byte, expand bool) []byte {
+func (r *pasteReader) controlByte(dst []byte, b byte) []byte {
 	c1 := r.marker.C1()
 	if b == ansi.CSI && c1 && r.control.beforeBody() {
 		dst = r.control.interruptControl(dst)
-	}
-	if b == ansi.ESC || b == ansi.CSI && c1 {
-		r.expandEnd = expand && c1
-	}
-	if expand && c1 {
-		return append(dst, ansi.ESC, '[')
 	}
 	return r.control.appendByte(dst, b, c1)
 }

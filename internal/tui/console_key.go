@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"encoding/hex"
 	"strings"
 	"unicode/utf8"
 
@@ -12,6 +13,13 @@ import (
 // incomplete control string. Never interpret a reply payload as input.
 func (m *model) legacyText(raw uv.UnknownEvent) tea.Cmd {
 	data := string(raw)
+	if encoded, ok := strings.CutPrefix(data, replyKeyPrefix); ok {
+		keys, err := hex.DecodeString(encoded)
+		if err != nil || len(keys) == 0 || !replyKey(keys[0]) {
+			return nil
+		}
+		return m.legacyKeys(keys)
+	}
 	if strings.IndexByte(data, 0xff) >= 0 {
 		data = unquoteControl.Replace(data)
 	}
@@ -26,9 +34,12 @@ func (m *model) legacyText(raw uv.UnknownEvent) tea.Cmd {
 		}
 		return nil
 	}
+	return m.legacyKeys([]byte(data))
+}
+
+func (m *model) legacyKeys(buf []byte) tea.Cmd {
 	// Validate before dispatch, without retaining a key object for each
 	// character in an arbitrarily long run.
-	buf := []byte(data)
 	if !walkLegacyKeys(buf, nil) {
 		return nil
 	}
@@ -43,7 +54,7 @@ func (m *model) legacyText(raw uv.UnknownEvent) tea.Cmd {
 
 func walkLegacyKeys(data []byte, send func(tea.KeyPressMsg)) bool {
 	var d uv.EventDecoder
-	for n := 2; len(data) > 0; n = len(data) {
+	for n := min(2, len(data)); len(data) > 0; n = len(data) {
 		size, event := d.Decode(data[:n])
 		key, ok := event.(uv.KeyPressEvent)
 		if !ok || size == 0 {
@@ -91,3 +102,25 @@ func oscCommand(text string) bool {
 }
 
 var unquoteControl = strings.NewReplacer("\xffs", "\x9c", "\xfff", "\xff")
+
+// Only recover bytes UV still held at the boundary. If the timeout
+// already delivered the keys as an UnknownEvent, the PM stands alone.
+func legacyData(msg tea.Msg) (string, bool) {
+	switch e := msg.(type) {
+	case uv.UnknownEvent:
+		return string(e), true
+	case uv.UnknownSs3Event:
+		return string(e), true
+	case uv.UnknownDcsEvent:
+		return strings.CutSuffix(string(e), altBoundary)
+	case uv.UnknownPmEvent:
+		return strings.CutSuffix(string(e), altBoundary)
+	case uv.UnknownSosEvent:
+		return strings.CutSuffix(string(e), altBoundary)
+	case uv.UnknownApcEvent:
+		return strings.CutSuffix(string(e), altBoundary)
+	case uv.UnknownOscEvent:
+		return strings.CutSuffix(string(e), altBoundary)
+	}
+	return "", false
+}
