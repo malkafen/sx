@@ -41,6 +41,8 @@ or the tenant is missing, [commands, copies and listings](cli.md) require `-t` a
 exit 2. A type error in another setting can produce a warning without changing the tenant.
 
 The TUI falls back to `global` when the last tenant is missing or its name is invalid.
+If a tenant disappears while the tenant or tab menu is open, selecting its
+host list keeps the current tenant and leaves the saved default unchanged.
 An invalid explicit `-t` remains an error. Both the TUI and
 commands with `-t` warn on stderr if `config.yaml` cannot be parsed. sx leaves the broken
 file untouched and cannot save a new last tenant until you fix it.

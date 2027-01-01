@@ -270,3 +270,31 @@ func TestTenantDeleteReplacementFailure(t *testing.T) {
 		t.Error("persisted missing replacement")
 	}
 }
+
+func TestRemovedTenantInOpenMenu(t *testing.T) {
+	for _, menu := range []string{"tenants", "tabs"} {
+		t.Run(menu, func(t *testing.T) {
+			setup(t, "global", "lab")
+			m := New(Options{Tenant: "global"}).(*model)
+			defer m.shutdown()
+			m.ov = m.tenantMenu()
+			if menu == "tabs" {
+				m.ov = m.tabMenu()
+			}
+			if err := os.Rename(paths.TenantDir("lab"), paths.TenantDir("lab")+".offline"); err != nil {
+				t.Fatal(err)
+			}
+			m.Update(digitKey("j"))
+			m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+			if m.tenant != "global" || !m.isErr || !strings.Contains(m.status, "lab") {
+				t.Errorf("selected %q with status %q", m.tenant, m.status)
+			}
+			if saved, err := config.RecordedTenant(); err != nil || saved != "global" {
+				t.Errorf("saved tenant %q, error %v", saved, err)
+			}
+			if len(m.tenants) != 1 || m.tenants[0] != "global" {
+				t.Errorf("stale tenant list: %v", m.tenants)
+			}
+		})
+	}
+}

@@ -50,9 +50,13 @@ func (m *model) prune() tea.Cmd {
 	return func() tea.Msg { _ = app.PruneVault(master); return nil }
 }
 
-// showTenant enters tenant t and shows its host list, also from a session
-// tab (prefix t). It returns any error from enterTenant.
 func (m *model) showTenant(t string) error {
+	if !app.TenantExists(t) {
+		m.tenants = app.Tenants()
+		err := fmt.Errorf("tenant %s is unavailable", t)
+		m.setErr(err)
+		return err
+	}
 	err := m.enterTenant(t)
 	if m.active != 0 {
 		m.switchTab(0)
