@@ -121,11 +121,17 @@ func (m *model) confirmTenantDelete(cur string) tea.Cmd {
 		m.setStatus("tenant "+cur+" has "+what, true)
 		return nil
 	}
+	remove, err := app.PrepareTenantRemoval(cur)
+	if err != nil {
+		m.setErr(err)
+		return nil
+	}
 	m.ov = &confirm{ttl: "delete tenant",
 		text: []string{fmt.Sprintf("Delete tenant %s with all its hosts, passwords and history? [y/N]", cur)},
 		yes: func(m *model) tea.Cmd {
-			warning := app.RemoveTenant(cur)
+			warning := remove()
 			if warning != nil && !app.IsWarning(warning) {
+				m.reload("")
 				m.setErr(warning)
 				return nil
 			}
