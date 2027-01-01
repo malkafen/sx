@@ -76,9 +76,7 @@ func Attach(c net.Conn, in *os.File, out io.Writer, open []byte) (Result, error)
 		// Closing the connection also interrupts a blocked input or size frame.
 		c.Close()
 		senders.Wait()
-		if state != nil && !ttyio.Background(fd) {
-			_ = term.Restore(fd, state)
-		}
+		screen.query.restore(in, state)
 		if screen.out != nil {
 			screen.restore()
 		}
@@ -114,7 +112,7 @@ func Attach(c net.Conn, in *os.File, out io.Writer, open []byte) (Result, error)
 	defer close(winch)
 	defer signal.Stop(winch)
 	senders.Go(func() { f.sendSizes(fd, winch) })
-	senders.Go(func() { f.sendInput(in, stop) })
+	senders.Go(func() { f.sendInput(in, stop, &screen.query) })
 	return f.receiveOutput(&screen)
 }
 
@@ -126,7 +124,7 @@ func (f *frameConn) sendSizes(fd int, winch <-chan os.Signal) {
 	}
 }
 
-func (f *frameConn) sendInput(in, stop *os.File) {
+func (f *frameConn) sendInput(in, stop *os.File, query *terminalQueries) {
 	defer stop.Close()
 	fds := []unix.PollFd{
 		{Fd: int32(in.Fd()), Events: unix.POLLIN},
@@ -146,6 +144,7 @@ func (f *frameConn) sendInput(in, stop *os.File) {
 			continue
 		}
 		n, err := ttyio.ReadReady(in, buf)
+		query.observe(buf[:n])
 		if n > 0 && f.send(fData, buf[:n]) != nil {
 			return
 		}
@@ -169,6 +168,7 @@ func (f *frameConn) receiveOutput(screen *clientScreen) (Result, error) {
 			if len(p) == 4 {
 				code = int(int32(binary.BigEndian.Uint32(p)))
 			}
+			screen.query.completed = code == 0
 			return Result{Code: code}, nil
 		case fDetached:
 			return Result{Detached: string(p)}, nil
