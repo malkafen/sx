@@ -32,6 +32,7 @@ history.
 - Keep Alt keys, typed text and the following paste when the decoder times out.
 - Distinguish SSH-only confirmations from those that include local shells when closing or quitting.
 - Keep OSC 52 clipboard replies out of panes when the terminal pauses between Base64 lines.
+- Accept Russian-layout shortcuts for choosing key or password authentication in the host form.
 - Recognize Russian-layout Ctrl keys when the terminal omits the physical key in a CSI-u report.
 - Keep combining marks on their base character at the right edge of a pane.
 - Cancel a pending mouse click when a dialog opens or closes so the release cannot select another tenant.

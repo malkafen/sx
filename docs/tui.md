@@ -134,8 +134,10 @@ Ctrl+d and `dd` check the saved host, its inherited settings and its host-specif
 policy rule when you confirm deletion. If any changed, sx refreshes the list and
 cancels the deletion.
 
-In the add/edit form, auth is a key/password choice (space, ←/→, k or p select
-it, no free text). Esc asks to discard changes if the form was touched. In a short
+In the add/edit form, press `k` or Russian `л` to select key authentication and
+`p` or Russian `з` to select password authentication. Space and ←/→ toggle the
+choice. The auth field ignores pasted text.
+Esc asks to discard changes if the form was touched. In a short
 window the form scrolls to keep the focused field and any validation error visible.
 Separate SSH options with semicolons. Enter each option only once, regardless of case.
 Put double quotes around a value containing a
