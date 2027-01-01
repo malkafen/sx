@@ -1,7 +1,9 @@
 package tui
 
 import (
+	"bytes"
 	"encoding/hex"
+	"io"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -16,13 +18,7 @@ func TestLinuxConsoleKeys(t *testing.T) {
 	for i := range 5 {
 		raw := "\x1b[[" + string(rune('A'+i))
 		want := uv.KeyPressEvent{Code: uv.KeyF1 + rune(i)}
-		for cut := range len(raw) + 1 {
-			wire := readDelayed(t, raw[:cut], time.Millisecond, raw[cut:])
-			events := legacyEvents(t, strings.NewReader(wire))
-			if got := <-events; got != want || len(events) != 0 {
-				t.Fatalf("split %d: got %v, want %v", cut, got, want)
-			}
-		}
+		checkKeySplits(t, raw, want)
 		m := loginInput(t, inputRecord(raw))
 		if got := m.conn.typed; len(got) != 1 || got[0] != tea.KeyPressMsg(want) {
 			t.Fatalf("console key F%d changed during login", i+1)
@@ -73,20 +69,67 @@ func TestLegacyAltBracketTyping(t *testing.T) {
 }
 
 func TestAlternateKeyReports(t *testing.T) {
-	for _, tc := range []struct{ raw, want string }{
-		{"[OA", "[1;2A"}, {"[OD", "[1;2D"}, {"[Oa", "[1;7A"}, {"[Od", "[1;7D"},
-		{"\x1b[OA", "[1;4A"}, {"\x1b[Od", "[1;7D"}, {"\x1b[[A", "[1;3P"},
-		{"[7$", "[1;2H"}, {"[8$", "[1;2F"}, {"\x1b[7$", "[1;4H"},
+	for _, tc := range []struct {
+		raw  string
+		code rune
+		mod  uv.KeyMod
+	}{
+		{"[OA", uv.KeyUp, uv.ModShift},
+		{"[OD", uv.KeyLeft, uv.ModShift},
+		{"[Oa", uv.KeyUp, uv.ModCtrl | uv.ModAlt},
+		{"[Od", uv.KeyLeft, uv.ModCtrl | uv.ModAlt},
+		{"\x1b[OA", uv.KeyUp, uv.ModAlt | uv.ModShift},
+		{"\x1b[Od", uv.KeyLeft, uv.ModCtrl | uv.ModAlt},
+		{"\x1b[[A", uv.KeyF1, uv.ModAlt},
+		{"[7$", uv.KeyHome, uv.ModShift},
+		{"[8$", uv.KeyEnd, uv.ModShift},
+		{"\x1b[7$", uv.KeyHome, uv.ModAlt | uv.ModShift},
 	} {
-		raw := "\x1b" + tc.raw + "z"
-		for cut := range len(raw) {
-			got := legacyEvents(t, strings.NewReader(readDelayed(t, raw[:cut], time.Millisecond, raw[cut:])))
-			want := legacyEvents(t, strings.NewReader("\x1b"+tc.want+"z"))
-			if <-got != <-want || <-got != <-want || len(got) != 0 {
-				t.Errorf("changed %q or next key at split %d", raw, cut)
+		key := uv.KeyPressEvent{Code: tc.code, Mod: tc.mod}
+		checkKeySplits(t, "\x1b"+tc.raw+"z", key, uv.KeyPressEvent{Code: 'z', Text: "z"})
+	}
+}
+
+func checkKeySplits(t *testing.T, raw string, want ...uv.KeyPressEvent) {
+	t.Helper()
+	synctest.Test(t, func(t *testing.T) {
+		for cut := range len(raw) + 1 {
+			r, first := splitKeyReader(t, raw, cut, time.Millisecond)
+			events := legacyEvents(t, io.MultiReader(bytes.NewReader(first), r))
+			if len(events) != len(want) {
+				t.Fatalf("%q split at %d: got %d events, want %d", raw, cut, len(events), len(want))
+			}
+			for i, key := range want {
+				if got := <-events; got != key {
+					t.Fatalf("%q split at %d, event %d: got %v, want %v", raw, cut, i, got, key)
+				}
 			}
 		}
-	}
+	})
+}
+
+func TestConsoleKeyDeadline(t *testing.T) {
+	const deadline = 20 * time.Millisecond
+	synctest.Test(t, func(t *testing.T) {
+		for _, tc := range []struct {
+			cut  int
+			gap  time.Duration
+			want string
+		}{
+			{1, deadline - 1, "\x1bOP"},
+			{1, deadline, "\x1b[27u[[A"},
+			{2, deadline - 1, "\x1bOP"},
+			{2, deadline, "\x1b[91;3u[A"},
+		} {
+			got, err := io.ReadAll(unicodeReader(t, "\x1b[[A", tc.cut, tc.gap))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if string(got) != tc.want {
+				t.Fatalf("F1 split at %d after %v: got %q, want %q", tc.cut, tc.gap, got, tc.want)
+			}
+		}
+	})
 }
 
 func TestExtendedPaneKeys(t *testing.T) {
