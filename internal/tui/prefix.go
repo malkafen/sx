@@ -222,7 +222,7 @@ func (m *model) closePaneKey(t *tab, p *pane, panes bool) tea.Cmd {
 	if panes {
 		what = "pane " + p.label()
 	}
-	m.ov = &confirm{ttl: "close", text: []string{fmt.Sprintf("Close %s and its ssh session? [y/N]", what)},
+	m.ov = &confirm{ttl: "close", text: []string{fmt.Sprintf("Close %s and its %s? [y/N]", what, sessionNoun(p))},
 		yes: func(m *model) tea.Cmd { return m.endPane(p) }}
 	return nil
 }
@@ -231,10 +231,11 @@ func (m *model) closeTabKey(t *tab) tea.Cmd {
 	if t == nil {
 		return nil
 	}
-	n := len(t.own())
-	what := "its ssh session"
-	if n > 1 {
-		what = fmt.Sprintf("its %d ssh sessions", n)
+	owned := t.own()
+	noun := sessionNoun(owned...)
+	what := "its " + noun
+	if n := len(owned); n > 1 {
+		what = fmt.Sprintf("its %d %ss", n, noun)
 	}
 	m.ov = &confirm{ttl: "close tab", text: []string{fmt.Sprintf("Close tab %s and %s? [y/N]", t.name, what)},
 		yes: func(m *model) tea.Cmd { return m.endTab(t) }}
