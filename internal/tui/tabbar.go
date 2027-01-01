@@ -92,7 +92,7 @@ func (m *model) rightMax(share, keys string) int {
 	if m.noteShown() {
 		room = max(0, m.w-12)
 	}
-	if share != "" && m.broadcastFocus() {
+	if m.broadcastFocus() {
 		room = max(room, min(m.w, lipgloss.Width(share)+lipgloss.Width(keys)))
 	}
 	return room
@@ -150,10 +150,10 @@ func (m *model) barRight() string {
 	status := m.barStatus(note)
 	right := m.barKeys()
 	share := m.shareMark()
-	if share != "" && m.broadcastFocus() {
+	if m.broadcastFocus() {
 		space := m.w - lipgloss.Width(right)
 		if space < 3 {
-			return m.compactMarks()
+			return m.compactMarks(share != "")
 		}
 		share = ansi.Truncate(share, space, "…")
 	}
@@ -223,12 +223,12 @@ func (m *model) barKeys() string {
 	return right
 }
 
-func (m *model) compactMarks() string {
+func (m *model) compactMarks(sharing bool) string {
 	marks := stBar.Foreground(uiColor(179, 3)).Render("≡")
-	if m.w >= 2 {
+	if sharing && m.w >= 2 {
 		marks = stShare.Render("◉") + marks
 	}
-	if m.w >= 4 {
+	if m.w >= lipgloss.Width(marks)+2 {
 		marks += m.keyboardStyle().Render(" ⌨")
 	}
 	return marks

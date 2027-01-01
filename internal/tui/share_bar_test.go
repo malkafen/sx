@@ -57,3 +57,41 @@ func TestFocusMarkWhileReading(t *testing.T) {
 		t.Fatal("unmarked focus still broadcasts")
 	}
 }
+
+func TestFocusMarkWithoutShare(t *testing.T) {
+	setup(t, "lab")
+	m := twoTabs(t)
+	m.switchTab(1)
+	tab := m.tab()
+	if !tab.zoom || len(tab.targets()) != 2 {
+		t.Fatal("expected zoom and two input targets")
+	}
+	m.setStatus("no tab 9", true)
+	for _, expired := range []bool{false, true} {
+		if expired {
+			m.noteDone = m.statusGen
+		}
+		for _, p := range tab.own() {
+			tab.focus = p
+			checkBroadcastWidths(t, m, p.sync)
+		}
+	}
+}
+
+func checkBroadcastWidths(t *testing.T, m *model, marked bool) {
+	t.Helper()
+	for w := 1; w <= 40; w++ {
+		m.w = w
+		right := ansi.Strip(m.barRight())
+		bar := ansi.Strip(m.tabBar())
+		if strings.Contains(right, "≡") != marked || strings.Contains(right, "◉") {
+			t.Errorf("width %d, status %v, marked %v: %q", w, m.noteShown(), marked, right)
+		}
+		if marked && w >= 3 && !strings.Contains(bar, "≡ ⌨") {
+			t.Errorf("width %d: missing focus mark in %q", w, bar)
+		}
+		if ansi.StringWidth(bar) != w {
+			t.Errorf("width %d: %q", w, bar)
+		}
+	}
+}
