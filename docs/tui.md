@@ -390,6 +390,8 @@ attaches again from any terminal (another attached terminal is detached then). A
 that takes no output for 10 seconds (its connection hung) is detached too, so the sessions go
 on and another terminal can attach. `sx web1`,
 `sx -t lab` or `sx -f prod` with sx already running opens that in the running sx.
+Sending SIGHUP, SIGTERM or SIGINT to an attached client restores the terminal
+and leaves the server running. In raw mode, pressing Ctrl+C sends a key.
 When you reattach with `-f` or sx uses an unknown host name as a filter, sx focuses
 the list, selects the first match and scrolls to the top. Enter in the list never
 submits the filter as an address. Press `/` to edit it.
