@@ -64,8 +64,6 @@ func TestFormatUptime(t *testing.T) {
 	}
 }
 
-// TestLocal: this machine gives all figures (macOS without /proc too), and
-// the CPU counters go on.
 func TestLocal(t *testing.T) {
 	a, err := Local()
 	if err != nil {
@@ -74,12 +72,27 @@ func TestLocal(t *testing.T) {
 	if a.CPUTotal == 0 || a.MemTotal == 0 || a.MemAvail == 0 || a.MemAvail > a.MemTotal || a.DiskUsed+a.DiskAvail == 0 {
 		t.Fatalf("local sample: %+v", a)
 	}
-	time.Sleep(100 * time.Millisecond)
-	b, _ := Local()
+	b := nextCPUSample(t, a)
 	if b.CPUTotal <= a.CPUTotal {
 		t.Fatalf("cpu ticks: %d then %d", a.CPUTotal, b.CPUTotal)
 	}
 	if u := b.Usage(a); u.CPU < 0 || u.CPU > 100 || u.Mem < 0 || u.Mem > 100 {
 		t.Fatalf("usage: %+v", u)
+	}
+}
+
+func nextCPUSample(t *testing.T, prev Sample) Sample {
+	t.Helper()
+	// macOS can return the same host CPU counters across several samples.
+	deadline := time.Now().Add(3 * time.Second)
+	for {
+		time.Sleep(100 * time.Millisecond)
+		next, err := Local()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if next.CPUTotal != prev.CPUTotal || time.Now().After(deadline) {
+			return next
+		}
 	}
 }
