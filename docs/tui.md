@@ -89,6 +89,8 @@ restoring the file. This also applies when another session ends and sx
 refreshes the list. A tenant opened without a `hosts.yaml` still accepts
 a typed address for the first login. A missing tenant directory or a
 broken link to the inventory blocks that login.
+Adding, copying or pasting a host also stops if the tenant or a previously loaded
+inventory disappears. Restore it and retry with the same form or yanked host.
 If an inventory error is too wide for the status line, sx shortens the path
 to `hosts.yaml` to show the cause. Widen the window to see the full path.
 

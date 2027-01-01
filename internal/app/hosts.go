@@ -173,12 +173,16 @@ func HostExists(t, name string) bool {
 // AddHost adds a new host to tenant t without connecting.
 func AddHost(t string, h config.Host) error {
 	return editHosts(t, func(f *config.HostsFile) error {
-		if f.Find(h.Name) != nil {
-			return fmt.Errorf("host %q already exists in tenant %s", h.Name, t)
-		}
-		f.Hosts = append(f.Hosts, h)
-		return nil
+		return appendHost(t, f, h)
 	})
+}
+
+func appendHost(t string, f *config.HostsFile, h config.Host) error {
+	if f.Find(h.Name) != nil {
+		return fmt.Errorf("host %q already exists in tenant %s", h.Name, t)
+	}
+	f.Hosts = append(f.Hosts, h)
+	return nil
 }
 
 // UpdateHost replaces the stored host original with h if it is unchanged.
