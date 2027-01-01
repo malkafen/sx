@@ -51,8 +51,14 @@ func (r *pasteReader) Fd() uintptr {
 			r.beforeRestore()
 		}
 	}
+	stopped := r.stopped
 	r.reading.Unlock()
-	return r.File.Fd()
+	fd := r.File.Fd()
+	// Returning a closed descriptor skips Bubble Tea's termios restore.
+	if stopped && ttyio.Background(int(fd)) {
+		return ^uintptr(0)
+	}
+	return fd
 }
 
 func (r *pasteReader) Write(p []byte) (int, error) { return r.File.Write(p) }
@@ -242,6 +248,10 @@ func (r *pasteReader) poll(ms int) (bool, error) {
 	end := time.Now().Add(time.Duration(ms) * time.Millisecond)
 	for ms > 0 {
 		ready, err := unix.Poll(fds, ms)
+		if ready > 0 && ttyio.Background(int(fds[0].Fd)) {
+			time.Sleep(20 * time.Millisecond)
+			return false, nil
+		}
 		if err != unix.EINTR {
 			return ready > 0, err
 		}

@@ -5,6 +5,8 @@ import (
 	"io"
 
 	"github.com/charmbracelet/x/ansi"
+
+	"github.com/malkafen/sx/internal/ttyio"
 )
 
 type clientScreen struct {
@@ -28,7 +30,7 @@ func (s *clientScreen) frame(p []byte) {
 	}
 	reset := []byte(ansi.ResetModeAltScreenSaveCursor)
 	if before, after, ok := bytes.Cut(p, reset); ok {
-		_, _ = s.out.Write(before)
+		_, _ = ttyio.Foreground(s.out).Write(before)
 		s.released = true
 		s.afterRelease(after)
 		return
@@ -37,7 +39,7 @@ func (s *clientScreen) frame(p []byte) {
 		s.pending = bytes.Clone(p[i:])
 		p = p[:i]
 	}
-	_, _ = s.out.Write(p)
+	_, _ = ttyio.Foreground(s.out).Write(p)
 }
 
 // Terminal queries still need an answer. Text following the mode changes
@@ -48,12 +50,12 @@ func (s *clientScreen) afterRelease(p []byte) {
 		if n == 0 {
 			break
 		}
-		_, _ = s.out.Write(seq)
+		_, _ = ttyio.Foreground(s.out).Write(seq)
 		p, s.state = p[n:], state
 	}
 	if len(s.message)+len(p) > pendingMax {
-		_, _ = s.out.Write(s.message)
-		_, _ = s.out.Write(p)
+		_, _ = ttyio.Foreground(s.out).Write(s.message)
+		_, _ = ttyio.Foreground(s.out).Write(p)
 		s.message = nil
 		s.released = false
 		return
@@ -63,7 +65,7 @@ func (s *clientScreen) afterRelease(p []byte) {
 
 func (s *clientScreen) restore() {
 	if len(s.pending) > 0 {
-		_, _ = s.out.Write(s.pending)
+		_, _ = ttyio.Foreground(s.out).Write(s.pending)
 	}
-	_, _ = io.WriteString(s.out, modesOff+string(s.message))
+	_, _ = io.WriteString(ttyio.Foreground(s.out), modesOff+string(s.message))
 }

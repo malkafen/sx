@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/malkafen/sx/internal/server"
+	"github.com/malkafen/sx/internal/ttyio"
 	"github.com/malkafen/sx/internal/tui"
 )
 
@@ -39,6 +40,7 @@ func attach(args []string, o tui.Options, explicit bool, stderr io.Writer) int {
 		return 1
 	}
 	r, err := server.Attach(c, os.Stdin, os.Stdout, open)
+	stderr = ttyio.Foreground(stderr)
 	switch {
 	case err != nil:
 		fmt.Fprintln(stderr, "sx:", err)

@@ -76,7 +76,7 @@ func Attach(c net.Conn, in *os.File, out io.Writer, open []byte) (Result, error)
 		// Closing the connection also interrupts a blocked input or size frame.
 		c.Close()
 		senders.Wait()
-		if state != nil {
+		if state != nil && !ttyio.Background(fd) {
 			_ = term.Restore(fd, state)
 		}
 		if screen.out != nil {
@@ -108,7 +108,7 @@ func Attach(c net.Conn, in *os.File, out io.Writer, open []byte) (Result, error)
 		return Result{}, err
 	}
 	screen.out = out
-	_, _ = io.WriteString(out, modesOn)
+	_, _ = io.WriteString(ttyio.Foreground(out), modesOn)
 	winch := make(chan os.Signal, 1)
 	signal.Notify(winch, syscall.SIGWINCH)
 	defer close(winch)
@@ -140,6 +140,10 @@ func (f *frameConn) sendInput(in, stop *os.File) {
 		}
 		if err != nil || fds[1].Revents != 0 {
 			return
+		}
+		if ttyio.Background(int(fds[0].Fd)) {
+			time.Sleep(20 * time.Millisecond)
+			continue
 		}
 		n, err := ttyio.ReadReady(in, buf)
 		if n > 0 && f.send(fData, buf[:n]) != nil {

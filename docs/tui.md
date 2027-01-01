@@ -206,7 +206,9 @@ it). While sx runs detached nothing is read; attaching reads the focused pane at
 
 When a program prints binary data, sx shows control characters in cells as
 `�`. The renderer controls wrapping at the edge of the screen to keep combining
-marks with their letters. Exit and detach restore terminal autowrap.
+marks with their letters. On exit or detach, sx checks which job is in the
+foreground before restoring terminal settings and autowrap. It skips cleanup
+if the shell has already taken the terminal back.
 
 ## Tabs and panes
 
