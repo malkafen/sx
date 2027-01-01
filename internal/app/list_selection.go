@@ -22,6 +22,24 @@ func LoadHostList(tenant string, previous *config.HostsFile) (*config.HostsFile,
 	return settings.HostsFile, nil
 }
 
+// AddHostToList adds h to the current inventory. It may create hosts.yaml
+// only if the displayed list started without it and the tenant still exists.
+func AddHostToList(tenant string, h config.Host, displayed *config.HostsFile) error {
+	return locked(func() error {
+		current, err := LoadSettings(tenant)
+		if err != nil {
+			return err
+		}
+		if displayed != nil && current.missing {
+			return fmt.Errorf("inventory removed, restore hosts.yaml")
+		}
+		if err := appendHost(tenant, current.HostsFile, h); err != nil {
+			return err
+		}
+		return saveHosts(tenant, current.HostsFile)
+	})
+}
+
 // PinList checks every selected host and its jumps against the displayed
 // inventory before the first login. Requests share this snapshot while queued.
 // A nil displayed inventory permits a first login without a hosts file.

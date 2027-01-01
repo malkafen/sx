@@ -147,7 +147,7 @@ func (m *model) paste() tea.Cmd {
 	}
 	h := *m.yanked
 	h.Name = app.CopyName(m.tenant, h.Name)
-	err := app.AddHost(m.tenant, h)
+	err := app.AddHostToList(m.tenant, h, m.listCfg)
 	if err != nil && !app.IsWarning(err) {
 		m.setErr(err)
 		return nil

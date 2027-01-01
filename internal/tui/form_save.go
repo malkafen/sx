@@ -103,7 +103,7 @@ func fieldForError(msg string) int {
 
 func (f *hostForm) writeHost(m *model, h config.Host) error {
 	if f.old == "" {
-		return app.AddHost(f.tenant, h)
+		return app.AddHostToList(f.tenant, h, m.listCfg)
 	}
 	err := app.UpdateHost(f.tenant, f.orig, h)
 	if err != nil && !app.IsWarning(err) {
