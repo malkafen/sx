@@ -11,6 +11,8 @@ import (
 	"syscall"
 	"testing"
 
+	"github.com/creack/pty"
+
 	"github.com/malkafen/sx/internal/config"
 	"github.com/malkafen/sx/internal/paths"
 )
@@ -295,10 +297,11 @@ echo "end $2" >> events
 
 func TestRunScriptTerminal(t *testing.T) {
 	snapshotSetup(t, fakeSSH)
-	tty, err := os.OpenFile("/dev/ptmx", os.O_RDWR|syscall.O_NOCTTY, 0)
+	master, tty, err := pty.Open()
 	if err != nil {
-		t.Skip("no pty:", err)
+		t.Fatal(err)
 	}
+	defer master.Close()
 	defer tty.Close()
 	if err := syscall.SetNonblock(int(tty.Fd()), true); err != nil {
 		t.Fatal(err)
