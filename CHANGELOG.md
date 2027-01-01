@@ -16,6 +16,7 @@ history.
 
 ### Fixed
 
+- Keep the inventory error visible when a long path fills the host list status line.
 - Keep late terminal replies out of the shell after an early detach or server disconnect.
 - Preserve long runs of text after Alt+] before an eight-bit paste.
 - Preserve text typed after Alt+] when an eight-bit paste arrives in the same read.

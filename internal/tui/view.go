@@ -9,6 +9,8 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
+
+	"github.com/malkafen/sx/internal/paths"
 )
 
 func stBlock(bg color.Color) lipgloss.Style {
@@ -167,7 +169,16 @@ func (m *model) statusLine() string {
 		return ""
 	}
 	if m.isErr {
-		return stErr.Render(m.status)
+		return stErr.Render(m.statusError())
 	}
 	return stOK.Render(m.status)
+}
+
+func (m *model) statusError() string {
+	if ansi.StringWidth(m.status) > m.w-4 {
+		if cause, ok := strings.CutPrefix(m.status, paths.HostsFile(m.tenant)+": "); ok {
+			return "hosts.yaml: " + cause
+		}
+	}
+	return m.status
 }
