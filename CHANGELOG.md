@@ -22,6 +22,7 @@ history.
 - Preserve text typed after Alt+] when an eight-bit paste arrives in the same read.
 - Keep both the Alt key and the pasted text when an eight-bit paste immediately follows Alt+].
 - Forward Alt+[ from an attached client even when the next paste marker arrives in parts.
+- Close a local shell that exits with code 255 and report its exit status without a reconnect prompt.
 - Keep Alt keys, typed text and the following paste when the decoder times out.
 - Keep OSC 52 clipboard replies out of panes when the terminal pauses between Base64 lines.
 - Keep combining marks on their base character at the right edge of a pane.

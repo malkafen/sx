@@ -11,6 +11,7 @@ import (
 // Result describes a finished connection.
 type Result struct {
 	Code      int
+	local     bool
 	Authed    bool   // login succeeded
 	Cancelled bool   // the user stopped the login
 	Host      string // saved host used or created ("" if the address was not saved)
@@ -28,7 +29,7 @@ type Result struct {
 
 // Lost reports a session that logged in and then ended with ssh's own error
 // (exit 255): the connection dropped or was closed by the remote side.
-func (r Result) Lost() bool { return r.Authed && !r.Cancelled && r.Code == 255 }
+func (r Result) Lost() bool { return !r.local && r.Authed && !r.Cancelled && r.Code == 255 }
 
 // LostWhy is a short reason of a lost connection from ssh's last message,
 // "" when ssh said nothing more than that the connection was closed.
@@ -81,13 +82,14 @@ func (s *Session) Finish() Result {
 		code, answers, err := s.proc.Result()
 		s.proc.Close()
 		res.Code = code
+		res.local = s.req.Local
 		res.LastLine = s.output.get()
 		res.Cancelled = s.cancelled.Load()
 		if err != nil {
 			res.Err = err
 			return
 		}
-		if s.req.Local {
+		if res.local {
 			res.Authed = !res.Cancelled
 			return
 		}

@@ -2,6 +2,7 @@ package app
 
 import (
 	"errors"
+	"fmt"
 	"net"
 	"os"
 	"path/filepath"
@@ -340,5 +341,26 @@ func TestFinishBrokenInventory(t *testing.T) {
 				t.Fatalf("Finish: %+v", r)
 			}
 		})
+	}
+}
+
+func TestLocalExitStatus(t *testing.T) {
+	e := setup(t)
+	sh := filepath.Join(t.TempDir(), "sh")
+	t.Setenv("SHELL", sh)
+	for _, code := range []int{254, 255} {
+		script := fmt.Sprintf("#!/bin/sh\nexit %d\n", code)
+		if err := os.WriteFile(sh, []byte(script), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		_, r := e.connectReq("", Request{Tenant: "lab", Local: true})
+		if !r.Authed || r.Code != code || r.Lost() {
+			t.Errorf("local exit %d: code %d, authed %v, lost %v", code, r.Code, r.Authed, r.Lost())
+		}
+	}
+
+	_, r := e.connect("drop", "user@example.com")
+	if !r.Lost() {
+		t.Errorf("expected a dropped SSH connection, got code %d, authed %v", r.Code, r.Authed)
 	}
 }
