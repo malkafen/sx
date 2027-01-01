@@ -245,6 +245,7 @@ func (m *model) press(x, y int) *pane {
 	case h.pane != nil:
 		m.tab().focus = h.pane
 	case h.host >= 0:
+		m.pending = ""
 		m.cur = h.host
 	}
 	return h.pane
@@ -319,6 +320,7 @@ func (m *model) wheelText(key tea.KeyPressMsg) {
 }
 
 func (m *model) wheelList(up bool) {
+	m.pending = ""
 	if up {
 		m.cur = max(0, m.cur-1)
 	} else {
