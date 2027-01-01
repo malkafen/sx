@@ -280,7 +280,7 @@ Multi-input: keys typed in a marked (`≡`) pane go to every marked pane of the 
 command on several servers. An unmarked pane still gets only its own input. The tab shows
 `≡` while it has marked panes. The `≡` beside the keyboard icon means the focused pane is
 marked in this tab. It stays visible when zoomed because hidden marked panes still receive input.
-On narrow terminals, sx shortens the guest label first to keep this indicator visible.
+On narrow terminals, sx shortens guest labels and status messages to keep this indicator visible.
 During Unison reads, the tab bar reserves space for the focused mark and shortens
 the sharing status if needed. On the narrowest displays, sx keeps `≡` for
 broadcasting and adds `◉` for sharing when a second column is available.
