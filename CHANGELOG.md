@@ -28,6 +28,7 @@ history.
 - Restore the attached terminal when the client receives SIGHUP, SIGTERM or SIGINT.
 - Warn and pause input if a pane cannot accept a key or paste. Ctrl+C resumes input.
 - Keep the cursor aligned after terminal hyperlinks containing UTF-8 text.
+- Skip pending OSC 52 clipboard writes after another job takes over the terminal.
 - Keep incomplete bracketed pastes from absorbing input from a new client.
 - Let sx exit or detach after a foreground handoff without changing the new job’s terminal settings.
 - Start askpass even when both the runtime directory and `TMPDIR` make the socket path too long.
