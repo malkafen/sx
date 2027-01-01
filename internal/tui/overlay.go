@@ -204,13 +204,13 @@ func (u *menu) update(m *model, msg tea.Msg) tea.Cmd {
 	}
 	switch qwerty(k).String() {
 	case "up", "k", "ctrl+k", "shift+tab":
-		u.cur = u.next(u.cur, -1)
+		u.move(m, u.next(u.cur, -1))
 	case "down", "j", "ctrl+j", "tab":
-		u.cur = u.next(u.cur, 1)
+		u.move(m, u.next(u.cur, 1))
 	case "home", "g":
-		u.cur = u.next(-1, 1)
+		u.move(m, u.next(-1, 1))
 	case "end", "G":
-		u.cur = u.next(len(u.items), -1)
+		u.move(m, u.next(len(u.items), -1))
 	case "enter":
 		if u.items[u.cur].run == nil {
 			return nil
@@ -221,6 +221,13 @@ func (u *menu) update(m *model, msg tea.Msg) tea.Cmd {
 		m.close(u)
 	}
 	return nil
+}
+
+func (u *menu) move(m *model, i int) {
+	u.cur = i
+	if i < u.top || i >= u.top+m.overlayHeight()-1 {
+		m.down = nil
+	}
 }
 
 // next is the first item from i in the direction d (1 or -1) that is not a
