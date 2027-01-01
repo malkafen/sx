@@ -22,7 +22,11 @@ var underServer bool
 // (passing the tenant, filter and target of this command line when given)
 // or starts one with these arguments.
 func attach(args []string, o tui.Options, explicit bool, stderr io.Writer) int {
-	sock := server.SocketPath()
+	sock, err := server.SocketPath()
+	if err != nil {
+		fmt.Fprintln(stderr, "sx: server:", err)
+		return 1
+	}
 	c, err := server.Dial(sock)
 	var open []byte
 	switch {
@@ -76,7 +80,11 @@ func serve(args []string) int {
 	}
 	cmd := exec.Command(self, args...)
 	cmd.Env = append(os.Environ(), server.RoleEnv+"=tui", server.InsideEnv+"=1")
-	code, err := server.Serve(server.SocketPath(), cmd)
+	sock, err := server.SocketPath()
+	if err != nil {
+		return 1
+	}
+	code, err := server.Serve(sock, cmd)
 	if err != nil {
 		return 1
 	}

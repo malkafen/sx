@@ -414,9 +414,11 @@ pane with the same options. If the server refuses the connection, the same row s
 `web1: server refused the connection` alongside the keys for another 3.5 seconds.
 These errors stay out of the tab bar and host list.
 
-Detach, as in tmux or dtach: sx runs in the background (a server on
-`$XDG_RUNTIME_DIR/sx/server.sock`, the user's alone), the terminal only shows it. Prefix `d`
-detaches, and so does closing the terminal: sessions, tabs and the unlocked vault stay. `sx`
+With detach enabled, sx runs in the background. Its private socket normally lives at
+`$XDG_RUNTIME_DIR/sx/server.sock`. If the socket path is too long, sx uses a private
+directory under `/tmp`, with a separate socket for each runtime directory.
+
+Prefix `d` and closing the terminal both detach. Sessions, tabs and the unlocked vault stay. `sx`
 attaches again from any terminal (another attached terminal is detached then). A terminal
 that takes no output for 10 seconds (its connection hung) is detached too, so the sessions go
 on and another terminal can attach. `sx web1`,
