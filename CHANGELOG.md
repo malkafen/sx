@@ -44,6 +44,7 @@ history.
 - Show and select a newly added or copied host when a list filter hides it.
 - Restore the attached terminal when the client receives SIGHUP, SIGTERM or SIGINT.
 - Cancel a pending dd or yy when selecting a host with the mouse.
+- Require two fresh clicks to connect after the host list changes while the mouse button is held.
 - Warn and pause input if a pane cannot accept a key or paste. Ctrl+C resumes input.
 - Keep the cursor aligned after terminal hyperlinks containing UTF-8 text.
 - Skip pending OSC 52 clipboard writes after another job takes over the terminal.
