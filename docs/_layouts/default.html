@@ -14,8 +14,16 @@
   <meta property="og:description" content="{{ description | escape }}">
   <meta property="og:url" content="{{ canonical }}">
   <meta property="og:type" content="website">
-  <meta property="og:image" content="{{ '/demo.gif' | absolute_url }}">
-  <meta property="og:image:alt" content="Three SSH sessions side by side in sx">
+  {% assign preview = '/sx-social.jpg' | absolute_url %}
+  {% assign preview_alt = 'sx SSH connection manager. A robot peeks over a terminal.' %}
+  <meta property="og:image" content="{{ preview }}">
+  <meta property="og:image:type" content="image/jpeg">
+  <meta property="og:image:width" content="1774">
+  <meta property="og:image:height" content="887">
+  <meta property="og:image:alt" content="{{ preview_alt }}">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:image" content="{{ preview }}">
+  <meta name="twitter:image:alt" content="{{ preview_alt }}">
   <link rel="stylesheet" href="{{ '/style.css' | relative_url }}">
   {% if canonical == home %}
   <script type="application/ld+json">

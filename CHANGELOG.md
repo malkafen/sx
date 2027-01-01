@@ -8,6 +8,7 @@ history.
 
 ### Changed
 
+- Show the sx logo and SSH connection manager artwork when sharing documentation links.
 - Building sx from source now requires Go 1.26 or newer.
 - Use Charm v2 for the terminal interface and its input handling.
 - Recognize xterm Shift+Delete separately from Alt+Insert and forward keypad divide as `/`.
