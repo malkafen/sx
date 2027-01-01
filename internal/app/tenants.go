@@ -3,8 +3,10 @@ package app
 import (
 	"context"
 	"fmt"
+	"os"
 
 	"github.com/malkafen/sx/internal/config"
+	"github.com/malkafen/sx/internal/paths"
 	"github.com/malkafen/sx/internal/sshconfig"
 )
 
@@ -27,9 +29,35 @@ func UseTenant(t string) error { return config.SetCurrentTenant(t) }
 
 // RemoveTenant deletes tenant t with its hosts, vault and history.
 func RemoveTenant(t string) error {
+	return removeTenant(t, nil)
+}
+
+// PrepareTenantRemoval returns a removal that checks the confirmed directory
+// again under the configuration lock.
+func PrepareTenantRemoval(t string) (func() error, error) {
+	before, err := tenantDirectory(t)
+	if err != nil {
+		return nil, err
+	}
+	return func() error { return removeTenant(t, before) }, nil
+}
+
+func tenantDirectory(t string) (os.FileInfo, error) {
+	dir, err := os.Stat(paths.TenantDir(t))
+	if err != nil || !dir.IsDir() {
+		return nil, fmt.Errorf("tenant %q: %w", t, config.ErrNotFound)
+	}
+	return dir, nil
+}
+
+func removeTenant(t string, before os.FileInfo) error {
 	err := locked(func() error {
-		if !config.TenantExists(t) {
-			return fmt.Errorf("tenant %q: %w", t, config.ErrNotFound)
+		now, err := tenantDirectory(t)
+		if err != nil {
+			return err
+		}
+		if before != nil && (!os.SameFile(before, now) || !before.ModTime().Equal(now.ModTime())) {
+			return fmt.Errorf("tenant %s changed, review it before deleting", t)
 		}
 		return config.RemoveTenant(t)
 	})

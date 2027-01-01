@@ -229,7 +229,9 @@ only that tenant's tabs and numbers them on their own (`1`..`n` per tenant), whi
 the other tenants keep running unseen; the tenant menu shows how many tabs each tenant has
 (`lab (2 tabs)`), prefix `w` shows the tabs of all tenants as a tree to switch to any of them (both list the
 tenants in alphabetical order, the current one marked `●`),
-and a tenant with open tabs or panes cannot be deleted. In a session all keys go to ssh
+and a tenant with open tabs or panes cannot be deleted. If the tenant directory disappears
+or is replaced while the delete prompt is open, sx cancels the deletion.
+Review the current tenant before trying again. In a session all keys go to ssh
 except the prefix (`ctrl+b` as in tmux; `prefix:` in `config.yaml` changes it; inside tmux
 `ctrl+b b`, see [sx inside tmux](tmux.md#sx-inside-tmux)) followed by:
 
