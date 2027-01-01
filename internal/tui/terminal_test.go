@@ -1,15 +1,22 @@
 package tui
 
 import (
+	"context"
+	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
+	"github.com/creack/pty"
 
 	"github.com/malkafen/sx/internal/app"
+	"github.com/malkafen/sx/internal/resurrect"
+	"github.com/malkafen/sx/internal/server"
 )
 
 func TestTerminalModeFragments(t *testing.T) {
@@ -113,5 +120,169 @@ func TestAttachClearsLoginPrefix(t *testing.T) {
 		if len(c.typed) != 1 || c.typed[0] != msg {
 			t.Errorf("login lost the new client's first %T", msg)
 		}
+	}
+}
+
+func TestEarlyQuit(t *testing.T) {
+	if mode := os.Getenv("SX_TEST_EARLY_QUIT"); mode != "" {
+		if mode == "interrupt" || mode == "immediate" || strings.HasPrefix(mode, "panic") {
+			runInterruptedTUI(t, mode)
+			if strings.HasPrefix(mode, "panic") {
+				fmt.Fprintln(os.Stdout, "trace complete")
+			}
+			os.Stdout.Close()
+			return
+		}
+		o := Options{Tenant: "global"}
+		if mode != "direct" {
+			o.Control = os.NewFile(server.ControlFd, "sx-control")
+		}
+		if mode == "save error" {
+			o.Restore = &resurrect.Store{Dir: os.Getenv("HOME"), KeyFile: os.Getenv("HOME")}
+		}
+		if err := Run(o); err != nil {
+			fmt.Fprintln(os.Stderr, "sx:", err)
+			os.Exit(1)
+		}
+		os.Stdout.Close()
+		return
+	}
+	for _, mode := range []string{"direct", "interrupt", "immediate", "panic", "panic view", "attached", "save error"} {
+		t.Run(mode, func(t *testing.T) { checkEarlyQuit(t, mode) })
+	}
+}
+
+func checkEarlyQuit(t *testing.T, mode string) {
+	setup(t, "global")
+	master, tty, err := pty.Open()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer master.Close()
+	defer tty.Close()
+	if err := pty.Setsize(tty, &pty.Winsize{Rows: 30, Cols: 100}); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), waitLimit)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestEarlyQuit$")
+	cmd.Env = append(os.Environ(), "TERM=xterm-kitty", "SX_TEST_EARLY_QUIT="+mode)
+	wait := runExitChild(t, cmd, tty, mode)
+	if mode == "immediate" {
+		checkInterruptedBeforeFrame(t, master, tty, wait)
+		return
+	}
+	terminalUntil(t, master, "no hosts yet")
+	quit := time.Now()
+	writeInput(t, master, "\x11")
+	const off = ansi.ResetModeAltScreenSaveCursor
+	query := terminalUntil(t, master, ansi.RequestPrimaryDeviceAttributes)
+	if strings.Contains(query, off) {
+		t.Fatal("returned to the main screen before draining replies")
+	}
+	writeInput(t, master, "\x1b[?2026;2$y\x1b[?1;2c")
+	output := terminalUntil(t, master, off)
+	_, tail, _ := strings.Cut(output, off)
+	writeInput(t, master, "next\n")
+	// A panic trace can fill the PTY before the child exits.
+	if strings.HasPrefix(mode, "panic") {
+		tail = readThrough(t, master, "trace complete", tail)
+	}
+	wait()
+	if elapsed := time.Since(quit); elapsed > 5*time.Second {
+		t.Errorf("terminal shutdown took %v", elapsed)
+	}
+	checkExitDiagnostic(t, master, mode, tail)
+	writeInput(t, master, "last\n")
+	if got := terminalUntil(t, tty, "\n"); got != "next\n" {
+		t.Errorf("shell input: %q", got)
+	}
+}
+
+func runExitChild(t *testing.T, cmd *exec.Cmd, tty *os.File, mode string) func() {
+	t.Helper()
+	if mode == "direct" || mode == "interrupt" || mode == "immediate" || strings.HasPrefix(mode, "panic") {
+		cmd.Stdin, cmd.Stdout, cmd.Stderr = tty, tty, tty
+		if err := cmd.Start(); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() {
+			if cmd.ProcessState == nil {
+				_ = cmd.Process.Kill()
+				_ = cmd.Wait()
+			}
+		})
+		return func() {
+			if err := cmd.Wait(); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	return runAttachedExit(t, cmd, tty, mode)
+}
+
+// The server sends both the quit key and terminal replies via CtlInput on
+// fd 3. Bubble Tea's final read on the child PTY can only time out.
+func runAttachedExit(t *testing.T, cmd *exec.Cmd, tty *os.File, mode string) func() {
+	cmd.Env = append(cmd.Env, server.RoleEnv+"=tui")
+	dir, err := os.MkdirTemp("", "sx-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.Remove(dir) })
+	sock := filepath.Join(dir, "s")
+	done := make(chan error, 2)
+	want := 0
+	if mode == "save error" {
+		want = 1
+	}
+	go func() {
+		code, err := server.Serve(sock, cmd)
+		if err == nil && code != want {
+			err = fmt.Errorf("server exit: %d, want %d", code, want)
+		}
+		done <- err
+	}()
+	conn, err := server.DialWait(sock, waitLimit)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { conn.Close() })
+	go func() {
+		res, err := server.Attach(conn, tty, tty, nil)
+		if err == nil && res != (server.Result{Code: want}) {
+			err = fmt.Errorf("client result: %+v, want exit %d", res, want)
+		}
+		done <- err
+	}()
+	return func() {
+		for range 2 {
+			select {
+			case err := <-done:
+				if err != nil {
+					t.Fatal(err)
+				}
+			case <-time.After(waitLimit):
+				t.Fatal("attached shutdown timed out")
+			}
+		}
+	}
+}
+
+func checkExitDiagnostic(t *testing.T, master *os.File, mode, tail string) {
+	t.Helper()
+	if strings.HasPrefix(mode, "panic") {
+		if !strings.Contains(tail, "test renderer failure") || !strings.Contains(tail, "terminal_exit_test.go:") {
+			t.Fatal("panic diagnostic lost on alternate screen")
+		}
+		return
+	}
+	tail += terminalUntil(t, master, "next")
+	if mode == "save error" {
+		if !strings.HasPrefix(tail, "sx: layout not saved:") {
+			t.Fatalf("missing diagnostic after screen restoration: %q", tail)
+		}
+	} else if !strings.HasPrefix(tail, "next") {
+		t.Fatalf("late terminal output: %q", tail)
 	}
 }

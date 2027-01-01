@@ -24,6 +24,7 @@ history.
 - Keep Enter in the same input burst as a login cancellation from reconnecting.
 - Keep long lines typed during login. Skip incomplete batches and pastes with a warning
   when the pane input queue fills up.
+- Preserve the next shell command when quitting sx right after startup or detaching.
 - Warn and pause input if a pane cannot accept a key or paste. Ctrl+C resumes input.
 - Keep the cursor aligned after terminal hyperlinks containing UTF-8 text.
 - Keep incomplete bracketed pastes from absorbing input from a new client.

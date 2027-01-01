@@ -8,10 +8,14 @@ import (
 	"net"
 	"os"
 	"os/signal"
+	"sync"
 	"syscall"
 	"time"
 
+	"golang.org/x/sys/unix"
 	"golang.org/x/term"
+
+	"github.com/malkafen/sx/internal/ttyio"
 )
 
 // ErrNoServer means nothing listens on the socket.
@@ -64,69 +68,105 @@ type Result struct {
 // or the client is detached. open (JSON) asks the TUI to open a tenant or
 // host. A terminal in is put into raw mode and its size followed.
 func Attach(c net.Conn, in *os.File, out io.Writer, open []byte) (Result, error) {
-	f := newFrameConn(c)
-	defer c.Close()
+	var senders sync.WaitGroup
+	var state *term.State
+	var screen clientScreen
 	fd := int(in.Fd())
+	defer func() {
+		// Closing the connection also interrupts a blocked input or size frame.
+		c.Close()
+		senders.Wait()
+		if state != nil {
+			_ = term.Restore(fd, state)
+		}
+		if screen.out != nil {
+			screen.restore()
+		}
+	}()
 	rows, cols := 24, 80
 	if term.IsTerminal(fd) {
 		st, err := term.MakeRaw(fd)
 		if err != nil {
 			return Result{}, err
 		}
-		defer func() { _ = term.Restore(fd, st) }()
+		state = st
+		if err := ttyio.PollReads(fd); err != nil {
+			return Result{}, err
+		}
 		if w, h, err := term.GetSize(fd); err == nil {
 			rows, cols = h, w
 		}
 	}
-	if err := f.send(fHello, append(sizeBytes(rows, cols), open...)); err != nil {
+	stop, cancel, err := os.Pipe()
+	if err != nil {
 		return Result{}, err
 	}
+	defer cancel.Close()
+	f := newFrameConn(c)
+	if err := f.send(fHello, append(sizeBytes(rows, cols), open...)); err != nil {
+		stop.Close()
+		return Result{}, err
+	}
+	screen.out = out
 	_, _ = io.WriteString(out, modesOn)
-
 	winch := make(chan os.Signal, 1)
 	signal.Notify(winch, syscall.SIGWINCH)
+	defer close(winch)
 	defer signal.Stop(winch)
-	go func() {
-		for range winch {
-			if w, h, err := term.GetSize(fd); err == nil {
-				_ = f.send(fSize, sizeBytes(h, w))
-			}
-		}
-	}()
-	go func() {
-		buf := make([]byte, 4096)
-		for {
-			n, err := in.Read(buf)
-			if n > 0 && f.send(fData, buf[:n]) != nil {
-				return
-			}
-			if err != nil {
-				return
-			}
-		}
-	}()
-	return f.receiveOutput(out)
+	senders.Go(func() { f.sendSizes(fd, winch) })
+	senders.Go(func() { f.sendInput(in, stop) })
+	return f.receiveOutput(&screen)
 }
 
-func (f *frameConn) receiveOutput(out io.Writer) (Result, error) {
+func (f *frameConn) sendSizes(fd int, winch <-chan os.Signal) {
+	for range winch {
+		if w, h, err := term.GetSize(fd); err == nil {
+			_ = f.send(fSize, sizeBytes(h, w))
+		}
+	}
+}
+
+func (f *frameConn) sendInput(in, stop *os.File) {
+	defer stop.Close()
+	fds := []unix.PollFd{
+		{Fd: int32(in.Fd()), Events: unix.POLLIN},
+		{Fd: int32(stop.Fd()), Events: unix.POLLIN},
+	}
+	buf := make([]byte, 4096)
+	for {
+		_, err := unix.Poll(fds, -1)
+		if err == unix.EINTR {
+			continue
+		}
+		if err != nil || fds[1].Revents != 0 {
+			return
+		}
+		n, err := ttyio.ReadReady(in, buf)
+		if n > 0 && f.send(fData, buf[:n]) != nil {
+			return
+		}
+		if err != nil {
+			return
+		}
+	}
+}
+
+func (f *frameConn) receiveOutput(screen *clientScreen) (Result, error) {
 	for {
 		t, p, err := f.recv()
 		if err != nil {
-			_, _ = io.WriteString(out, modesOff)
 			return Result{Detached: "lost the sx server"}, fmt.Errorf("lost the sx server: %w", err)
 		}
 		switch t {
 		case fData:
-			_, _ = out.Write(p)
+			screen.frame(p)
 		case fExit:
-			_, _ = io.WriteString(out, modesOff)
 			code := 1
 			if len(p) == 4 {
 				code = int(int32(binary.BigEndian.Uint32(p)))
 			}
 			return Result{Code: code}, nil
 		case fDetached:
-			_, _ = io.WriteString(out, modesOff)
 			return Result{Detached: string(p)}, nil
 		}
 	}
