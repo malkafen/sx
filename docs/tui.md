@@ -358,6 +358,8 @@ clipboard (through tmux's buffer, which tmux 3.2+ passes on to the terminal, or 
 tmux, and `pbcopy` / `wl-copy` / `xclip` / `xsel` when present) and drops the highlight. A
 double click selects and copies a word, a triple click
 a line. Only clicks in the same tab and pane count together.
+If another job takes control of the terminal, sx skips OSC 52 for pending copies.
+The other clipboard methods remain available.
 The terminal's own selection is still there with its modifier: Shift-drag in tmux, xterm,
 GNOME Terminal, Konsole and most Linux terminals, Option-drag in iTerm2, Fn-drag in Terminal.app
 (or turn View › Allow Mouse Reporting off and on with Cmd-R).

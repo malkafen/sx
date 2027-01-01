@@ -3,6 +3,7 @@ package tui
 import (
 	"context"
 	"encoding/base64"
+	"io"
 	"os"
 	"os/exec"
 	"runtime"
@@ -13,6 +14,8 @@ import (
 
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
+
+	"github.com/malkafen/sx/internal/ttyio"
 )
 
 const clipWait = 2 * time.Second
@@ -95,7 +98,12 @@ var copyText = func(s string) error {
 			err = pipeTo(s, "tmux", "load-buffer", "-")
 		}
 	} else {
-		_, err = os.Stdout.WriteString("\x1b]52;c;" + base64.StdEncoding.EncodeToString([]byte(s)) + "\a")
+		wire := "\x1b]52;c;" + base64.StdEncoding.EncodeToString([]byte(s)) + "\a"
+		if ttyio.Background(int(os.Stdout.Fd())) {
+			err = io.ErrClosedPipe
+		} else {
+			_, err = os.Stdout.WriteString(wire)
+		}
 	}
 	if tool := clipTool(); tool != nil && pipeTo(s, tool[0], tool[1:]...) == nil {
 		return nil
