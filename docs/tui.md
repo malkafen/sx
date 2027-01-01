@@ -383,6 +383,7 @@ larger than 1 MiB; set `osc52: false` in `config.yaml` to disable remote clipboa
 
 ## Closing, reconnecting and detach
 
+A local shell closes its pane on exit, including exit code 255.
 When the remote shell exits its pane closes, and the last pane closes the tab. When the shown
 tab closes, its neighbour is shown, the tab on its right (the last tab: the one on its left);
 with `close_to_last: true` the tab of the tenant shown last before it (if none was shown yet, e.g. after a restore,
