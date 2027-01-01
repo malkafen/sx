@@ -21,7 +21,7 @@ func PollReads(fd int) error {
 	if err != nil {
 		return err
 	}
-	if state.Lflag&unix.ICANON != 0 {
+	if state.Lflag&unix.ICANON != 0 || Background(fd) {
 		return io.EOF
 	}
 	state.Cc[unix.VMIN], state.Cc[unix.VTIME] = 0, 1
@@ -46,4 +46,24 @@ func ReadReady(in *os.File, buf []byte) (int, error) {
 		}
 		return 0, nil
 	}
+}
+
+// Background reports whether another process group owns the foreground
+// of this terminal. Non-controlling descriptors have no job-control owner.
+// A TIOCGPGRP snapshot cannot make a subsequent TCSETS atomic with a handoff.
+func Background(fd int) bool {
+	for {
+		group, err := unix.IoctlGetInt(fd, unix.TIOCGPGRP)
+		if err != unix.EINTR {
+			return err == nil && int32(group) > 0 && group != unix.Getpgrp()
+		}
+	}
+}
+
+// Foreground discards output to another job's terminal. Check on each write.
+func Foreground(w io.Writer) io.Writer {
+	if f, ok := w.(*os.File); ok && Background(int(f.Fd())) {
+		return io.Discard
+	}
+	return w
 }

@@ -301,7 +301,7 @@ func startTUI(args []string, fs *flag.FlagSet, o tui.Options, stderr io.Writer) 
 		}
 	}
 	if err := tui.Run(o); err != nil {
-		fmt.Fprintln(stderr, "sx:", err)
+		fmt.Fprintln(ttyio.Foreground(stderr), "sx:", err)
 		return 1
 	}
 	return 0

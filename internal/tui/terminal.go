@@ -3,6 +3,7 @@ package tui
 import (
 	"bytes"
 	"encoding/hex"
+	"io"
 	"os"
 	"strings"
 	"sync"
@@ -12,6 +13,8 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 	"golang.org/x/term"
+
+	"github.com/malkafen/sx/internal/ttyio"
 )
 
 // A client can detach before the renderer shuts down. Leave its keyboard
@@ -68,7 +71,7 @@ func (o *terminalOutput) Write(p []byte) (int, error) {
 		o.replay = false
 	}
 	o.observe(wire)
-	if _, err := o.File.WriteString(wire); err != nil {
+	if _, err := io.WriteString(ttyio.Foreground(o.File), wire); err != nil {
 		return 0, err
 	}
 	return n, nil
@@ -86,7 +89,8 @@ func (r *pasteReader) stop() {
 // Run returns. At its final Fd call the reply drain has finished. Restore
 // the same input state here so the screen can switch before diagnostics.
 func (o *terminalOutput) beforeRestore() {
-	if o.initial != nil && term.Restore(int(o.input.File.Fd()), o.initial) == nil {
+	fd := int(o.input.File.Fd())
+	if o.initial != nil && !ttyio.Background(fd) && term.Restore(fd, o.initial) == nil {
 		o.restore()
 	}
 }
@@ -102,7 +106,7 @@ func (o *terminalOutput) restore() {
 	if o.release {
 		modes += ansi.ResetModeAltScreenSaveCursor
 	}
-	_, _ = o.File.WriteString(modes)
+	_, _ = io.WriteString(ttyio.Foreground(o.File), modes)
 }
 
 var cursorStyles = []string{
