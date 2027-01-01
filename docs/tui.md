@@ -44,7 +44,9 @@ Command keys also work in the Russian layout: a Russian letter gives the command
 key it is on (`о` is `j`, prefix `т` is `n`, `ж` is `;`, `н` answers yes); keys that type an
 ASCII character in both layouts keep it (`/` is shift+`\` in the PC ЙЦУКЕН layout). This covers the host
 list, the keys after the prefix, menus, confirmations, help, scroll mode and an exited pane;
-text (the search line, forms, sessions) is kept as typed.
+text (the search line, forms, sessions) is kept as typed. For Ctrl combinations,
+sx honors the physical key reported by the terminal and uses the Russian layout
+mapping when that key is missing from a CSI-u report.
 
 `p` saves the yanked host at once, under its name or, if that is taken, a free one (`web1-2`);
 switch the tenant with Tab first to copy a host into another tenant. The stored password is not

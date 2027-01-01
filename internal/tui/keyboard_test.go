@@ -74,3 +74,47 @@ func TestControlSpacePrefix(t *testing.T) {
 		}
 	})
 }
+
+func TestCyrillicControlReports(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		m, p, _ := mousePanes(t)
+		var input strings.Builder
+		p.scr.connect(&input)
+		for _, raw := range []string{"\x1b[1080;5u", "\x1b[1080::98;5u", "\x1b[98;5u", "\x02"} {
+			m.Update(decodeKey(t, raw))
+			m.Update(digitKey("9"))
+			synctest.Wait()
+			if input.Len() != 0 || m.status != "no tab 9" {
+				t.Errorf("%q: input %q, status %q", raw, input.String(), m.status)
+			}
+			m.setStatus("", false)
+			input.Reset()
+		}
+		for _, tc := range []struct{ raw, want string }{
+			{"\x1b[1094;5u", "\x17"},
+			{"\x1b[1080::119;5u", "\x17"},
+			{"и", "и"},
+		} {
+			m.Update(decodeKey(t, tc.raw))
+			synctest.Wait()
+			if input.String() != tc.want {
+				t.Errorf("%q: input %q, want %q", tc.raw, input.String(), tc.want)
+			}
+			input.Reset()
+		}
+	})
+}
+
+func TestCyrillicControlInList(t *testing.T) {
+	setup(t, "lab")
+	m := New(Options{Tenant: "lab"}).(*model)
+	m.Update(decodeKey(t, "\x1b[1092;5u"))
+	f, ok := m.ov.(*hostForm)
+	if !ok {
+		t.Fatalf("Ctrl+A opened %T", m.ov)
+	}
+	m.Update(decodeKey(t, "ф"))
+	if got := f.in[fName].Value(); got != "ф" {
+		t.Errorf("name field: %q", got)
+	}
+}

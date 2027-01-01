@@ -32,6 +32,7 @@ history.
 - Keep Alt keys, typed text and the following paste when the decoder times out.
 - Distinguish SSH-only confirmations from those that include local shells when closing or quitting.
 - Keep OSC 52 clipboard replies out of panes when the terminal pauses between Base64 lines.
+- Recognize Russian-layout Ctrl keys when the terminal omits the physical key in a CSI-u report.
 - Keep combining marks on their base character at the right edge of a pane.
 - Keep Enter in the same input burst as a login cancellation from reconnecting.
 - Keep the full command typed or pasted after two prefix keys during login.

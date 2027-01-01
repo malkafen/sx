@@ -42,6 +42,14 @@ func qwerty(k tea.KeyPressMsg) tea.KeyPressMsg {
 	return k
 }
 
+// CSI-u can omit the physical key used for shortcuts in non-ASCII layouts.
+func controlBase(k tea.KeyPressMsg) tea.KeyPressMsg {
+	if k.Mod&tea.ModCtrl != 0 && k.BaseCode == 0 && k.Text == "" {
+		k.BaseCode = ruKeys[k.Code]
+	}
+	return k
+}
+
 func keyName(k tea.KeyPressMsg) string {
 	if k.String() == "ctrl+space" {
 		return "ctrl+@"
