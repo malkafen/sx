@@ -20,6 +20,7 @@ history.
 - Keep late terminal replies out of the shell after an early detach or server disconnect.
 - Preserve long runs of text after Alt+] before an eight-bit paste.
 - Preserve text typed after Alt+] when an eight-bit paste arrives in the same read.
+- Keep text past 512 characters when adding or editing hosts, including pasted group lists and notes.
 - Keep both the Alt key and the pasted text when an eight-bit paste immediately follows Alt+].
 - Forward Alt+[ from an attached client even when the next paste marker arrives in parts.
 - Keep Alt keys, typed text and the following paste when the decoder times out.

@@ -97,8 +97,9 @@ Tab completes the first matching preset. For a new address such as `10.0.1.15 @v
 the saved host keeps the preset by name. To assign or clear it later, use ctrl+e.
 The preset field appears once the tenant has presets. Blank fields show inherited values.
 
-Editing a host keeps the full group list even when the spaces between names
-push the field past 512 characters.
+When adding or editing a host, you can type or paste more than 512 characters
+in a field. The form keeps long notes and full group lists, including when it
+adds spaces between group names.
 
 Type `web1 +` to see groups used by hosts in the current tenant. Keep typing to narrow
 the list and press Tab to complete the first match. Groups already in the line are
