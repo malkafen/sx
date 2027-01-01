@@ -340,6 +340,9 @@ func parseOptions(s string) (map[string]string, error) {
 		if !allowed {
 			return nil, fmt.Errorf("ssh option %q is not allowed", k)
 		}
+		if _, exists := out[c]; exists {
+			return nil, fmt.Errorf("duplicate SSH option %s", c)
+		}
 		out[c] = v
 	}
 	return out, nil

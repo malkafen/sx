@@ -28,6 +28,7 @@ history.
 - Keep Enter in the same input burst as a login cancellation from reconnecting.
 - Keep long lines typed during login. Skip incomplete batches and pastes with a warning
   when the pane input queue fills up.
+- Reject duplicate SSH options in the host form instead of silently keeping the last value.
 - Preserve the next shell command when quitting sx right after startup or detaching.
 - Restore the attached terminal when the client receives SIGHUP, SIGTERM or SIGINT.
 - Warn and pause input if a pane cannot accept a key or paste. Ctrl+C resumes input.

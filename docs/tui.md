@@ -129,7 +129,8 @@ cancels the deletion.
 In the add/edit form, auth is a key/password choice (space, ←/→, k or p select
 it, no free text). Esc asks to discard changes if the form was touched. In a short
 window the form scrolls to keep the focused field and any validation error visible.
-Separate SSH options with semicolons. Put double quotes around a value containing a
+Separate SSH options with semicolons. Enter each option only once, regardless of case.
+Put double quotes around a value containing a
 semicolon or leading or trailing spaces, as in `SetEnv="LABEL=red;blue"; Compression=yes`.
 The form displays tabs as spaces and preserves literal tabs in unchanged notes
 and SSH options. If you edit a value containing tabs and the result still has

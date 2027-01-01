@@ -32,3 +32,21 @@ func TestQuotedOptions(t *testing.T) {
 		}
 	}
 }
+
+func TestHostFormRejectsDuplicateOptions(t *testing.T) {
+	setup(t, "lab")
+	m := New(Options{Tenant: "lab"}).(*model)
+	defer m.shutdown()
+	for _, key := range []string{"LocalForward", "localforward"} {
+		f := newHostForm("add", "lab", "", config.Host{Name: "web", Host: "web.example.com"})
+		f.in[fOptions].SetValue("LocalForward=8080 127.0.0.1:80; " + key + "=8081 127.0.0.1:81")
+		m.ov = f
+		f.save(m)
+		if m.ov != f || f.err != "duplicate SSH option LocalForward" || !f.in[fOptions].Focused() {
+			t.Errorf("duplicate %s not flagged in the options field: %q", key, f.err)
+		}
+		if hostsOf(t, "lab").Find("web") != nil {
+			t.Fatal("saved a host with incomplete forwarding options")
+		}
+	}
+}
