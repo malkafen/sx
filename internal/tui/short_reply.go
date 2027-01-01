@@ -20,7 +20,9 @@ type shortReply struct {
 	until, last time.Time
 	esc         bool
 	continued   bool
-	overflow    bool
+	draining    bool
+	clipboard   bool
+	heldCR      bool
 	held        int
 }
 
@@ -38,11 +40,11 @@ func (s *shortReply) resume(src []byte) []byte {
 	now := time.Now()
 	if s.expired(now) {
 		*s = shortReply{}
-	} else if s.overflow && now.Sub(s.last) < uv.DefaultEscTimeout {
+	} else if s.draining && now.Sub(s.last) < uv.DefaultEscTimeout {
 		s.last = now
-	} else if s.continued || s.overflow {
+	} else if s.continued || s.draining {
 		// A pause permits a new key, but plain text is still reply data.
-		s.overflow = false
+		s.draining = false
 		s.last = now
 		_, ended := s.controlSuffix(src)
 		s.continued = !ended
@@ -56,7 +58,7 @@ func (s *shortReply) expired(now time.Time) bool {
 	if !now.After(s.until) {
 		return false
 	}
-	return !s.continued && !s.overflow || now.Sub(s.last) >= 200*time.Millisecond || now.Sub(s.until) >= time.Second
+	return !s.continued && !s.draining || now.Sub(s.last) >= 200*time.Millisecond || now.Sub(s.until) >= time.Second
 }
 
 func (r *pasteReader) discardReply(src []byte) int {
@@ -134,13 +136,37 @@ func replyKeyBytes(text []byte) int {
 	return len(text)
 }
 
+func (s *shortReply) resumePayload(c *pasteControl, src []byte, ended bool) {
+	s.clipboard = clipboardReply(c.typing, src)
+	// The first read may have included the header and the first line up to CR.
+	s.draining = !ended && s.clipboard && c.lastCR && src[0] == '\n' &&
+		s.last.Sub(c.last) < uv.DefaultEscTimeout
+	s.continued = !ended && !s.draining
+}
+
+func clipboardReply(prefix, src []byte) bool {
+	rest, ok := bytes.CutPrefix([]byte("\x1b]52;"), prefix)
+	return ok && bytes.HasPrefix(src, rest)
+}
+
+// OSC 52 data can wrap between Base64 lines. A lone CR can still be
+// Enter, so wait for LF even when the pair spans two reads.
+func (s *shortReply) wrappedClipboard(text []byte) bool {
+	if !s.clipboard || len(text) == 0 {
+		return false
+	}
+	split := s.held > 0 && s.heldCR && text[0] == '\n'
+	s.heldCR = text[len(text)-1] == '\r'
+	return split || bytes.Contains(text, []byte("\r\n"))
+}
+
 func (s *shortReply) holdText(dst, src []byte) ([]byte, []byte) {
 	text := bytes.TrimSuffix(src, []byte{ansi.ESC})
 	// A long reply with embedded line breaks must not become typing
 	// when the bounded key probe fills up.
 	n := replyKeyBytes(text)
-	if s.held+n > maxLegacyInput {
-		s.overflow = true
+	if s.held+n > maxLegacyInput || s.wrappedClipboard(text[:n]) {
+		s.draining = true
 		s.last = time.Now()
 		return s.discardHeld(dst), src
 	}
