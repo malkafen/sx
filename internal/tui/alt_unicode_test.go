@@ -43,6 +43,15 @@ func checkTerminalUnicode(t *testing.T, code rune, cut int, gap time.Duration) {
 
 func unicodeReader(t *testing.T, key string, cut int, gap time.Duration) *pasteReader {
 	t.Helper()
+	r, early := splitKeyReader(t, key, cut, gap)
+	if len(early) != 0 {
+		t.Fatalf("split at %d released %d bytes early", cut, len(early))
+	}
+	return r
+}
+
+func splitKeyReader(t *testing.T, key string, cut int, gap time.Duration) (*pasteReader, []byte) {
+	t.Helper()
 	rd, wr, err := os.Pipe()
 	if err != nil {
 		t.Fatal(err)
@@ -50,15 +59,19 @@ func unicodeReader(t *testing.T, key string, cut int, gap time.Duration) *pasteR
 	t.Cleanup(func() { rd.Close() })
 	defer wr.Close()
 	r := &pasteReader{File: rd}
-	writeInput(t, wr, key[:cut])
 	var buf [4096]byte
-	if n, err := r.batch(buf[:], false); err != nil || n != 0 {
-		t.Fatalf("split at %d released %d bytes early, err %v", cut, n, err)
+	var n int
+	if cut > 0 {
+		writeInput(t, wr, key[:cut])
+		n, err = r.batch(buf[:], false)
+		if err != nil {
+			t.Fatal(err)
+		}
 	}
 	time.Sleep(gap)
 	writeInput(t, wr, key[cut:])
 	if err := wr.Close(); err != nil {
 		t.Fatal(err)
 	}
-	return r
+	return r, buf[:n]
 }
