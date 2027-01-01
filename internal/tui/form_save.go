@@ -150,14 +150,11 @@ func (f *hostForm) finishSave(m *model, h config.Host, replacement app.PasswordR
 	}
 	m.close(f)
 	m.reloadHosts(h.Name, hostRename{f.old, h.Name})
-	if f.old != "" {
-		m.search(false)
-		if selected := m.selected(); selected == nil || selected.Name != h.Name {
-			m.clearFilter(h.Name)
-		}
-	} else if m.typing {
-		m.search(false)
+	selected := m.selected()
+	if (f.old == "" && m.typing) || selected == nil || selected.Name != h.Name {
 		m.clearFilter(h.Name)
+	} else {
+		m.search(false)
 	}
 	if err != nil {
 		m.setStatus(err.Error(), true)
