@@ -116,7 +116,8 @@ jump host first. If you repeat an option or use an unsupported option
 such as `-vJ` or `-o`, sx keeps the search line open for correction.
 The form never runs a trailing command.
 
-Open connection defaults and presets with ctrl+t. If someone changes the same
+Open connection defaults and presets with ctrl+t. Ctrl+d deletes a saved preset.
+Press Esc to cancel a new preset without saving it. If someone changes the same
 settings while the menu or form is open, sx refuses to save or delete them.
 Reopen the menu to review the latest values. Edits to other presets are kept.
 If the tenant or its inventory disappears after the menu opens, sx cancels the

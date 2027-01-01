@@ -103,6 +103,14 @@ func (f *hostForm) saveSettings(m *model) tea.Cmd {
 	return nil
 }
 
+func (f *hostForm) canDeletePreset() bool {
+	if f.settingsAt == nil || f.preset == "" {
+		return false
+	}
+	_, saved := f.settingsAt.Presets[f.preset]
+	return saved
+}
+
 func (f *hostForm) deletePreset(m *model) {
 	m.ov = &confirm{ttl: "delete preset", text: []string{fmt.Sprintf("Delete preset %s? [y/N]", f.preset)},
 		no: func(m *model) tea.Cmd { m.ov = f; return nil },

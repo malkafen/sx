@@ -22,6 +22,7 @@ history.
 - Keep late terminal replies out of the shell after an early detach or server disconnect.
 - Keep the current tenant when a host list selected from a menu no longer exists.
 - Preserve long runs of text after Alt+] before an eight-bit paste.
+- Offer Ctrl+D only for saved presets so cancelling a new preset leaves the inventory untouched.
 - Preserve text typed after Alt+] when an eight-bit paste arrives in the same read.
 - Keep both the Alt key and the pasted text when an eight-bit paste immediately follows Alt+].
 - Keep the focused pane’s multi-input mark visible even when a status fills a narrow tab bar.
