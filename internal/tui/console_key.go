@@ -26,30 +26,39 @@ func (m *model) legacyText(raw uv.UnknownEvent) tea.Cmd {
 		}
 		return nil
 	}
-	var d uv.EventDecoder
-	var keys []tea.KeyPressMsg
-	for len(data) > 0 {
-		n := len(data)
-		if len(keys) == 0 {
-			n = 2
-		}
-		size, event := d.Decode([]byte(data[:n]))
-		key, ok := event.(uv.KeyPressEvent)
-		if !ok || size == 0 {
-			return nil
-		}
-		keys = append(keys, tea.KeyPressMsg(key))
-		data = data[size:]
+	// Validate before dispatch, without retaining a key object for each
+	// character in an arbitrarily long run.
+	buf := []byte(data)
+	if !walkLegacyKeys(buf, nil) {
+		return nil
 	}
 	var cmds []tea.Cmd
-	for _, key := range keys {
-		cmds = append(cmds, m.routeInput(key))
-	}
+	walkLegacyKeys(buf, func(k tea.KeyPressMsg) {
+		if cmd := m.routeInput(k); cmd != nil {
+			cmds = append(cmds, cmd)
+		}
+	})
 	return tea.Sequence(cmds...)
 }
 
+func walkLegacyKeys(data []byte, send func(tea.KeyPressMsg)) bool {
+	var d uv.EventDecoder
+	for n := 2; len(data) > 0; n = len(data) {
+		size, event := d.Decode(data[:n])
+		key, ok := event.(uv.KeyPressEvent)
+		if !ok || size == 0 {
+			return false
+		}
+		if send != nil {
+			send(tea.KeyPressMsg(key))
+		}
+		data = data[size:]
+	}
+	return true
+}
+
 func legacyIntro(data string) bool {
-	return len(data) >= 2 && len(data) <= maxLegacyInput && data[0] == '\x1b' &&
+	return len(data) >= 2 && len(data) <= legacyLimit(data[1]) && data[0] == '\x1b' &&
 		strings.ContainsRune("]PX^_O", rune(data[1])) && utf8.ValidString(data) &&
 		!strings.ContainsAny(data[2:], "\x1b\x07\x18\x1a\u009c")
 }

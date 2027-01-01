@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"bytes"
 	"strconv"
 	"time"
 
@@ -11,13 +12,15 @@ import (
 // UV consumes the ESC that cancels a control string. Remember only a
 // bounded prefix until the next key or control terminator.
 type pasteControl struct {
-	kind           byte
-	typing         []byte
-	last           time.Time
-	intermediate   bool
-	params         int
-	esc, body      bool
-	reply, started bool
+	kind                  byte
+	typing                []byte
+	last                  time.Time
+	intermediate          bool
+	params                int
+	esc, body             bool
+	reply, started        bool
+	oscCommand, oscDigits bool
+	pendingEsc            bool
 }
 
 // UV resolves a bare introducer as an Alt key on timeout. A new
@@ -155,7 +158,11 @@ func (c *pasteControl) payload(dst []byte, b byte, c1 bool) []byte {
 }
 
 func (c *pasteControl) altUnicode(b byte) bool {
-	return c.kind == ']' && !c.body && b >= 0xc2 && b <= 0xf4
+	if c.kind != ']' || c.body || b < 0xc2 || b > 0xf4 {
+		return false
+	}
+	// OSC l, OSC L and an empty OSC command can contain UTF-8 text.
+	return len(c.typing) == 0 || c.typing[2] != 'l' && c.typing[2] != 'L' && c.typing[2] != ';'
 }
 
 // UV releases an invalid DCS header as soon as the first byte
@@ -182,4 +189,30 @@ func appendPlainRune(dst []byte, code rune) []byte {
 	dst = append(dst, "\x1b[27;1;"...)
 	dst = strconv.AppendInt(dst, int64(code), 10)
 	return append(dst, '~')
+}
+
+// An ESC at the end of an attached record may be the start of ST.
+// Wait for its second byte before cancelling a possible OSC reply.
+func (c *pasteControl) resumeEscape(src []byte) []byte {
+	if !c.pendingEsc || len(src) == 0 {
+		return src
+	}
+	c.pendingEsc = false
+	return append([]byte{ansi.ESC}, src...)
+}
+
+func (r *pasteReader) report(dst, data []byte) ([]byte, int) {
+	if r.control.kind != ']' {
+		return r.keyReport(dst, data)
+	}
+	if len(data) == 1 && data[0] == ansi.ESC {
+		r.control.pendingEsc = true
+		return dst, 1
+	}
+	// UV can release an interrupted OSC as keys, including the quoted
+	// continuation bytes. Cancel it before forwarding any other report.
+	if !splitEnd(data) && !bytes.HasPrefix(data, []byte("\x1b\\")) {
+		dst = r.control.interruptControl(dst)
+	}
+	return r.keyReport(dst, data)
 }
