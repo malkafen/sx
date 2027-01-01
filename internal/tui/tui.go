@@ -310,6 +310,9 @@ func (m *model) setHostList(name string, rename hostRename, cfg *config.HostsFil
 
 func (m *model) apply() {
 	m.clickAt = time.Time{}
+	if m.ov == nil && m.tab() == nil {
+		m.down = nil
+	}
 	q := strings.TrimSpace(m.filter.Value())
 	m.shown = app.Filter(q, m.all)
 	m.nameMax, m.addrMax = 0, 0

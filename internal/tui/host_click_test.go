@@ -3,6 +3,8 @@ package tui
 import (
 	"testing"
 
+	tea "charm.land/bubbletea/v2"
+
 	"github.com/malkafen/sx/internal/app"
 	"github.com/malkafen/sx/internal/config"
 )
@@ -17,22 +19,37 @@ func TestDoubleClickAfterHostListChange(t *testing.T) {
 	if err := app.AddHost("ops", config.Host{Name: "db1", Host: "192.0.2.1"}); err != nil {
 		t.Fatal(err)
 	}
+	press := tea.MouseClickMsg{X: 5, Y: 4, Button: tea.MouseLeft}
+	release := tea.MouseReleaseMsg(press)
+	tab := tea.KeyPressMsg{Code: tea.KeyTab}
 	for _, tc := range []struct {
-		name, want string
-		change     func(*model)
+		name, tenant, want string
+		change             tea.KeyPressMsg
+		held               bool
 	}{
-		{"filter", "web1", func(m *model) { m.Update(digitKey("/web1")) }},
-		{"tenant", "db1", func(m *model) { m.enterTenant("ops") }},
+		{"filter", "lab", "web1", digitKey("/web1"), false},
+		{"tenant", "ops", "db1", tab, false},
+		{"held across filter", "lab", "web1", digitKey("/web1"), true},
+		{"held across tenant", "ops", "db1", tab, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			m := New(Options{Tenant: "lab"}).(*model)
 			t.Cleanup(m.shutdown)
-			click := func() { m.press(5, 4); m.release(5, 4) }
+			click := func() { m.Update(press); m.Update(release) }
+			if tc.held {
+				m.Update(press)
+				m.Update(tc.change)
+				m.Update(release)
+			} else {
+				click()
+				m.Update(tc.change)
+			}
+			if !m.clickAt.IsZero() {
+				t.Fatal("list change carried a click to the new row")
+			}
 			click()
-			tc.change(m)
-			click()
-			if m.conn != nil || m.selected().Name != tc.want {
-				t.Fatalf("one click started a connection or missed %s", tc.want)
+			if h := m.selected(); m.conn != nil || m.tenant != tc.tenant || h == nil || h.Name != tc.want {
+				t.Fatalf("one click started a connection or missed %s.%s", tc.tenant, tc.want)
 			}
 			click()
 			if m.conn == nil || m.conn.s.Retry().Target != tc.want {

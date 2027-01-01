@@ -76,8 +76,9 @@ more to leave the pane picker if it is open.
 Only Enter in the search field submits a typed address or command. A failed
 login restores the full line for editing, including options for a saved host.
 In the list, Enter and double-click use saved rows only. A double-click opens
-only the clicked host and keeps the marks for Enter. Clicking the preset
-or group completion hint leaves the selection and search unchanged.
+only the clicked host and keeps the marks for Enter. A list refresh, including
+a tenant or filter change, cancels a host click in progress. Clicking the
+preset or group completion hint leaves the selection and search unchanged.
 If a filter has no matches after a deletion or tenant switch, press `/` to edit
 it or Esc to clear it.
 After adding, copying or editing a host in the form, sx selects the saved host
