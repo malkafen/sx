@@ -208,7 +208,9 @@ When a program prints binary data, sx shows control characters in cells as
 `�`. The renderer controls wrapping at the edge of the screen to keep combining
 marks with their letters. On exit or detach, sx checks which job is in the
 foreground before restoring terminal settings and autowrap. It skips cleanup
-if the shell has already taken the terminal back.
+if the shell has already taken the terminal back. If both the screen and
+standard error belong to another job, sx also skips the final redraw on quit.
+Redirected diagnostics still go to their destination.
 
 ## Tabs and panes
 
