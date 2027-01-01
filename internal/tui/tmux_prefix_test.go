@@ -2,6 +2,7 @@ package tui
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -10,6 +11,7 @@ import (
 )
 
 const tmuxProbe = `#!/bin/sh
+if [ "$1" = warmup ]; then exit 0; fi
 printf '%s\000' "$@" >> "$LOG"
 printf '\n' >> "$LOG"
 case "$*" in
@@ -84,6 +86,10 @@ func stubTmuxProbe(t *testing.T) (config.Prefix, string) {
 	t.Setenv("TMUX", "test")
 	log := filepath.Join(d, "log")
 	t.Setenv("LOG", log)
+	// On macOS the first launch of a new executable can take the entire tmux deadline.
+	if err := exec.CommandContext(t.Context(), "tmux", "warmup").Run(); err != nil {
+		t.Fatalf("warm up tmux probe: %v", err)
+	}
 	pfx, err := config.ParsePrefix("ctrl+@")
 	if err != nil {
 		t.Fatal(err)
