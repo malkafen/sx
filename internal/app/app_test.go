@@ -95,7 +95,10 @@ func TestMain(m *testing.M) {
 
 func setup(t *testing.T) *env {
 	t.Helper()
-	dir := t.TempDir()
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
 	t.Setenv("HOME", dir)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(dir, "cfg"))
 	t.Setenv("XDG_STATE_HOME", filepath.Join(dir, "state"))

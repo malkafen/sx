@@ -288,9 +288,8 @@ func TestInclude(t *testing.T) {
 }
 
 func TestIncludeForms(t *testing.T) {
-	home := t.TempDir()
-	t.Setenv("HOME", home)
-	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
+	testHome(t)
+	home := os.Getenv("HOME")
 	cfg := filepath.Join(home, ".ssh", "config")
 	if err := os.Mkdir(filepath.Dir(cfg), 0o700); err != nil {
 		t.Fatal(err)
