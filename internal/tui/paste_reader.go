@@ -105,7 +105,7 @@ func (r *pasteReader) split(dst, data []byte) []byte {
 }
 
 func (r *pasteReader) encode(dst, src []byte) []byte {
-	src = r.short.resume(src)
+	src = r.control.resumeEscape(r.short.resume(src))
 	dst, src = r.resumeTyping(dst, src)
 	expand := r.control.resume(src)
 	for j := 0; j < len(src); j++ {
@@ -246,7 +246,7 @@ func (r *pasteReader) startsReport(b byte) bool {
 
 // UV emits both F3 and a cursor position for a first-row CPR.
 // Use the extended report so the terminal response cannot type a key.
-func (r *pasteReader) report(dst, data []byte) ([]byte, int) {
+func (r *pasteReader) keyReport(dst, data []byte) ([]byte, int) {
 	if n := bracket.LongReply(data); n > 0 {
 		return r.control.beforeReport(dst), n
 	}

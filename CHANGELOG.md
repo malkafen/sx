@@ -16,6 +16,7 @@ history.
 
 ### Fixed
 
+- Preserve long runs of text after Alt+] before an eight-bit paste.
 - Preserve text typed after Alt+] when an eight-bit paste arrives in the same read.
 - Keep both the Alt key and the pasted text when an eight-bit paste immediately follows Alt+].
 - Forward Alt+[ from an attached client even when the next paste marker arrives in parts.

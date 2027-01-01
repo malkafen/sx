@@ -27,7 +27,7 @@ func (c *pasteControl) controlKey(b byte) bool {
 	if b == 3 {
 		return true
 	}
-	if b >= 0x20 || b == ansi.BEL && c.kind == ']' {
+	if c.oscCommand || b >= 0x20 || b == ansi.BEL && c.kind == ']' {
 		return false
 	}
 	return (len(c.typing) == 0 || legacyTyping(string(c.typing)))
@@ -63,13 +63,28 @@ func (c *pasteControl) replayAlt(dst []byte) []byte {
 
 const maxLegacyInput = 4096
 
+// OSC title and icon replies can look like Alt+] followed by arbitrary
+// text until the terminator arrives. Bound replay by the login text budget
+// plus the two-byte introducer. One extra byte marks a rejected prefix.
+func legacyLimit(kind byte) int {
+	if kind == ']' {
+		return typeAheadLimit + 2
+	}
+	return maxLegacyInput
+}
+
 func (c *pasteControl) remember(b byte) {
 	if c.typing == nil {
 		c.typing = []byte{ansi.ESC, c.kind}
 	}
-	if len(c.typing) <= maxLegacyInput {
-		c.typing = append(c.typing, b)
+	if c.oscCommand || len(c.typing) > legacyLimit(c.kind) {
+		return
 	}
+	if c.kind == ']' {
+		c.oscCommand = c.oscDigits && b == ';'
+		c.oscDigits = (len(c.typing) == 2 || c.oscDigits) && b >= '0' && b <= '9'
+	}
+	c.typing = append(c.typing, b)
 }
 
 // A recovered Alt sequence may have started in an earlier read.
