@@ -139,8 +139,11 @@ func handoffServer(t *testing.T) func() {
 	}
 	t.Cleanup(func() { os.RemoveAll(dir) })
 	t.Setenv("XDG_RUNTIME_DIR", dir)
-	socket := server.SocketPath()
-	if err := os.Mkdir(filepath.Dir(socket), 0700); err != nil {
+	socket, err := server.SocketPath()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Dir(socket), 0700); err != nil {
 		t.Fatal(err)
 	}
 	ln, err := net.ListenUnix("unix", &net.UnixAddr{Name: socket, Net: "unix"})

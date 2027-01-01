@@ -211,7 +211,11 @@ its child process, askpass socket and log.
 
 dtach-style, so the TUI itself does not change: `sx` (TUI mode, `detach` not false in
 config.yaml, not inside sx) is a client of a server on `RuntimeDir()/server.sock` (dir 0700,
-socket 0600). Without one it starts `sx <args>` again with `SX_ROLE=server` in its own session
+socket 0600). If the path exceeds the local Unix socket limit, both client and server
+use `/tmp/sx-server-<uid>/<sha256>.sock` with the hash of the full original socket path.
+They require a real directory owned by the effective user with mode 0700.
+
+Without a server, sx starts `sx <args>` again with `SX_ROLE=server` in its own session
 (setsid, stdio /dev/null) and dials it for up to 5 s. The server runs `sx <args>` with
 `SX_ROLE=tui` and `SX_INSIDE=1` on a pty it owns; the TUI child reads its control socket on
 fd 3 (a socketpair). Both roles unset `SX_ROLE` at once; `SX_INSIDE` stays, so sx in a local

@@ -24,7 +24,6 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/malkafen/sx/internal/fsutil"
-	"github.com/malkafen/sx/internal/paths"
 )
 
 // Environment of the processes around the server.
@@ -62,9 +61,6 @@ const (
 
 // CtlLineMax is the longest control line with its newline that the TUI reads.
 const CtlLineMax = 1 << 20
-
-// SocketPath is where the server listens.
-func SocketPath() string { return filepath.Join(paths.RuntimeDir(), "server.sock") }
 
 type frameConn struct {
 	c       net.Conn
