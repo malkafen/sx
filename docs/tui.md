@@ -419,6 +419,9 @@ the line and resume input, then retype the command. Other synchronized
 panes continue to receive keys, including Ctrl+C. If Ctrl+C is your prefix,
 press it twice to send the interrupt to the pane.
 
+If you quit right after startup, sx may wait briefly for terminal replies. Once the
+main screen returns, you can type the next shell command.
+
 Quitting sx (ctrl+q on the host list) ends the server and all live sessions. Panes showing the output
 of completed commands receive no further signals. sx started inside a local shell of sx
 runs on its own, without the server. `detach: false` in `config.yaml` turns this off: then

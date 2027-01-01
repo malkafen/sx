@@ -11,6 +11,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
+	"golang.org/x/term"
 )
 
 // A client can detach before the renderer shuts down. Leave its keyboard
@@ -36,6 +37,9 @@ type terminalOutput struct {
 	pending           []byte
 	replay            bool
 	visible, mouseOff bool
+	input             *pasteReader
+	release, restored bool
+	initial           *term.State
 	shape             string
 }
 
@@ -52,6 +56,13 @@ func (o *terminalOutput) Write(p []byte) (int, error) {
 		p = p[:i]
 	}
 	wire := filterModes.Replace(string(p))
+	// Bubble Tea still reads terminal replies after closing its renderer.
+	// The attached client owns the final switch back to the main screen.
+	if o.input != nil && strings.Contains(wire, ansi.ResetModeAltScreenSaveCursor) {
+		o.input.quitting.Store(true)
+		wire = strings.ReplaceAll(wire, ansi.ResetModeAltScreenSaveCursor, "")
+		o.release = true
+	}
 	if o.replay {
 		wire = o.modes() + wire
 		o.replay = false
@@ -63,12 +74,44 @@ func (o *terminalOutput) Write(p []byte) (int, error) {
 	return n, nil
 }
 
+// A cancelled fallback reader can still be in poll after Run returns.
+func (r *pasteReader) stop() {
+	r.quitting.Store(true)
+	r.reading.Lock()
+	r.stopped = true
+	r.reading.Unlock()
+}
+
+// Bubble Tea prints panic diagnostics after restoring termios, before
+// Run returns. At its final Fd call the reply drain has finished. Restore
+// the same input state here so the screen can switch before diagnostics.
+func (o *terminalOutput) beforeRestore() {
+	if o.initial != nil && term.Restore(int(o.input.File.Fd()), o.initial) == nil {
+		o.restore()
+	}
+}
+
+func (o *terminalOutput) restore() {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	if o.restored {
+		return
+	}
+	o.restored = true
+	modes := ansi.SetModeAutoWrap + ansi.SetCursorStyle(0)
+	if o.release {
+		modes += ansi.ResetModeAltScreenSaveCursor
+	}
+	_, _ = o.File.WriteString(modes)
+}
+
 var cursorStyles = []string{
 	ansi.SetCursorStyle(0), ansi.SetCursorStyle(1), ansi.SetCursorStyle(2), ansi.SetCursorStyle(3),
 	ansi.SetCursorStyle(4), ansi.SetCursorStyle(5), ansi.SetCursorStyle(6),
 }
 
 var reportedModes = append([]string{
+	ansi.ResetModeAltScreenSaveCursor,
 	ansi.ShowCursor, ansi.HideCursor, ansi.SetModeMouseButtonEvent, ansi.ResetModeMouseButtonEvent,
 }, cursorStyles...)
 

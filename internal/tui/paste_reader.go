@@ -16,6 +16,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/malkafen/sx/internal/bracket"
+	"github.com/malkafen/sx/internal/ttyio"
 )
 
 // Ultraviolet decodes escape sequences inside a paste as terminal events.
@@ -23,20 +24,37 @@ import (
 // Keep the terminal interface but omit Name. An outer cancelreader poll
 // would strand a buffered key until the terminal becomes readable again.
 type pasteReader struct {
-	File            *os.File
-	pending         bracket.Prefix
-	buffered        []byte
-	reading         sync.Mutex
-	quitting        atomic.Bool
-	marker          bracket.Marker
-	control         pasteControl
-	short           shortReply
-	open, expandEnd bool
-	held            [len(ansi.BracketedPasteEnd)]byte
-	n               int
+	File             *os.File
+	pending          bracket.Prefix
+	buffered         []byte
+	reading          sync.Mutex
+	quitting         atomic.Bool
+	started, stopped bool
+	prepare          bool
+	beforeRestore    func()
+	marker           bracket.Marker
+	control          pasteControl
+	short            shortReply
+	open, expandEnd  bool
+	held             [len(ansi.BracketedPasteEnd)]byte
+	n                int
 }
 
-func (r *pasteReader) Fd() uintptr                 { return r.File.Fd() }
+// On Unix, Bubble Tea only asks for the input descriptor after reading
+// starts to restore termios. This also happens on errors without QuitMsg.
+// Join the final raw read before canonical mode disables VTIME.
+func (r *pasteReader) Fd() uintptr {
+	r.reading.Lock()
+	if r.started || r.quitting.Load() {
+		r.stopped = true
+		if r.beforeRestore != nil {
+			r.beforeRestore()
+		}
+	}
+	r.reading.Unlock()
+	return r.File.Fd()
+}
+
 func (r *pasteReader) Write(p []byte) (int, error) { return r.File.Write(p) }
 func (r *pasteReader) Close() error                { return r.File.Close() }
 
@@ -51,22 +69,35 @@ func (r *pasteReader) Read(p []byte) (int, error) {
 		r.reading.Lock()
 	}
 	defer r.reading.Unlock()
+	if r.stopped {
+		return 0, io.EOF
+	}
+	r.started = true
 	if len(p) < bracket.MaxPrefix+len(bracket.Escape)+2*len(r.held) {
 		return 0, io.ErrShortBuffer
 	}
+	if r.prepare {
+		if err := ttyio.PollReads(int(r.File.Fd())); err != nil {
+			return 0, err
+		}
+		r.prepare = false
+	}
+	if drain {
+		return r.batch(p, true)
+	}
+	return r.readKeys(p)
+}
+
+func (r *pasteReader) readKeys(p []byte) (int, error) {
 	if len(r.buffered) > 0 {
 		return r.deliver(p, r.buffered), nil
 	}
 	if r.pending.Deadline().IsZero() {
-		n, err := r.batch(p, drain)
+		n, err := r.batch(p, false)
 		if n > 0 || err != nil || r.pending.Deadline().IsZero() {
 			return n, err
 		}
 	}
-	return r.readPending(p)
-}
-
-func (r *pasteReader) readPending(p []byte) (int, error) {
 	data, err := r.complete(nil, 0)
 	out := r.finishPrefix(r.encode(p[:0:len(p)], data))
 	// UV ignores bytes returned alongside EOF.
@@ -83,11 +114,16 @@ func (r *pasteReader) batch(p []byte, drain bool) (int, error) {
 	if !ready || err != nil {
 		return 0, err
 	}
+	// The shutdown reader only parses terminal replies. The paste parser
+	// would hold a partial DA1 reply and drop it on seeing quitting.
+	if drain {
+		return ttyio.ReadReady(r.File, p)
+	}
 	// A run of Escapes expands fivefold. A split closing delimiter
 	// can also release previously buffered paste bytes as hex.
 	var src [2048]byte
 	size := min(len(src), (len(p)-2*len(r.held))/len(bracket.Escape))
-	n, err := r.File.Read(src[:size])
+	n, err := ttyio.ReadReady(r.File, src[:size])
 	return r.deliver(p, r.split(p[:0:len(p)], src[:n])), err
 }
 
@@ -181,7 +217,7 @@ func (r *pasteReader) complete(buf []byte, n int) ([]byte, error) {
 		if !ready || err != nil {
 			return r.pending.Expire(), err
 		}
-		n, err := r.File.Read(next[:])
+		n, err := ttyio.ReadReady(r.File, next[:])
 		if n == 0 || err != nil {
 			return r.pending.Expire(), err
 		}
@@ -202,7 +238,7 @@ func (r *pasteReader) retain(data []byte) []byte {
 }
 
 func (r *pasteReader) poll(ms int) (bool, error) {
-	fds := []unix.PollFd{{Fd: int32(r.Fd()), Events: unix.POLLIN}}
+	fds := []unix.PollFd{{Fd: int32(r.File.Fd()), Events: unix.POLLIN}}
 	end := time.Now().Add(time.Duration(ms) * time.Millisecond)
 	for ms > 0 {
 		ready, err := unix.Poll(fds, ms)
@@ -300,17 +336,12 @@ func (r *pasteReader) resumeTyping(dst, src []byte) ([]byte, []byte) {
 	return appendPlainRune(dst, code), src[n:]
 }
 
-// A cancelled fallback reader can still be in poll when the terminal
-// is restored. Only the subsequent drain may read the pending reply.
+// An idle fallback reader must release the parser quickly on exit,
+// even if there are no replies to drain.
 func (r *pasteReader) inputReady(drain bool) (bool, error) {
-	if !drain {
-		ready, err := r.poll(150)
-		return ready && !r.quitting.Load(), err
+	if drain {
+		return r.poll(20)
 	}
-	fds := []unix.PollFd{{Fd: int32(r.Fd()), Events: unix.POLLIN}}
-	n, err := unix.Poll(fds, 0)
-	if n == 0 && err == nil {
-		time.Sleep(20 * time.Millisecond)
-	}
-	return n > 0, err
+	ready, err := r.readable(time.Now().Add(150 * time.Millisecond))
+	return ready && !r.quitting.Load(), err
 }

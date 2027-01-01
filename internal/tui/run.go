@@ -15,7 +15,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/colorprofile"
-	"github.com/charmbracelet/x/ansi"
+	"golang.org/x/term"
 
 	"github.com/malkafen/sx/internal/app"
 	"github.com/malkafen/sx/internal/config"
@@ -103,11 +103,15 @@ func Run(o Options) error {
 	probes, stopProbes := context.WithCancel(context.Background())
 	defer stopProbes()
 	m.probes = probes
-	p := newProgram(m)
+	// Bubble Tea sets VMIN when entering raw mode before the first Read.
+	in := &pasteReader{File: os.Stdin, prepare: term.IsTerminal(int(os.Stdin.Fd()))}
+	out := &terminalOutput{File: os.Stdout}
+	p := newProgram(m, in, out)
 	hup := make(chan os.Signal, 1)
 	signal.Notify(hup, syscall.SIGHUP, syscall.SIGTERM, syscall.SIGINT)
 	defer signal.Stop(hup)
-	defer os.Stdout.WriteString(ansi.SetModeAutoWrap + ansi.SetCursorStyle(0))
+	defer out.restore()
+	defer in.stop()
 	done := make(chan struct{})
 	go func() {
 		select {
@@ -203,15 +207,16 @@ func parseAttached(line string) (attachedMsg, bool) {
 
 // Bubble Tea reads TEA_TRACE from the process, even with WithEnvironment.
 // Its input log includes keystrokes before password masking.
-func newProgram(m tea.Model) *tea.Program {
+func newProgram(m tea.Model, in *pasteReader, out *terminalOutput) *tea.Program {
 	if path := os.Getenv("TEA_TRACE"); path != "" {
 		os.Unsetenv("TEA_TRACE")
 		defer os.Setenv("TEA_TRACE", path)
 	}
 	// The signals are handled here only: Bubble Tea's own handler would
 	// race this one and can block the shutdown. In raw mode ctrl+c is a key.
-	in := &pasteReader{File: os.Stdin}
-	out := &terminalOutput{File: os.Stdout}
+	out.input = in
+	out.initial, _ = term.GetState(int(in.File.Fd()))
+	in.beforeRestore = out.beforeRestore
 	env := slices.DeleteFunc(os.Environ(), func(s string) bool { return strings.HasPrefix(s, "TMUX=") })
 	return tea.NewProgram(m,
 		tea.WithEnvironment(env),
@@ -219,7 +224,8 @@ func newProgram(m tea.Model) *tea.Program {
 		tea.WithInput(in),
 		tea.WithOutput(out),
 		tea.WithFilter(func(model tea.Model, msg tea.Msg) tea.Msg {
-			if _, quit := msg.(tea.QuitMsg); quit {
+			switch msg.(type) {
+			case tea.QuitMsg, tea.InterruptMsg:
 				in.quitting.Store(true)
 			}
 			return out.filterTerminal(model, msg)

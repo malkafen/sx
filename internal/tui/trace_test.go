@@ -20,7 +20,7 @@ func (exitOnStart) View() tea.View                        { return tea.NewView("
 
 func TestNoInputTrace(t *testing.T) {
 	if os.Getenv("SX_TEST_TRACE") == "1" {
-		p := newProgram(exitOnStart{})
+		p := newProgram(exitOnStart{}, &pasteReader{File: os.Stdin}, &terminalOutput{File: os.Stdout})
 		if _, err := p.Run(); err != nil {
 			t.Fatal(err)
 		}
