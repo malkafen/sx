@@ -3,6 +3,7 @@ package tui
 import (
 	"bytes"
 	"os"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -91,5 +92,41 @@ func TestEditNoteWithOuterTabs(t *testing.T) {
 	f.in[fNote].SetValue("changed")
 	if got, _, err := f.host(); err != nil || got.Note != "changed" {
 		t.Error("could not replace the note")
+	}
+}
+
+func TestHostFormNoteWhitespace(t *testing.T) {
+	for _, tc := range []struct {
+		name, note, edit, want string
+		port                   int
+	}{
+		{"unchanged", "  preserve  ", "", "  preserve  ", 0},
+		{"port only", "  preserve  ", "", "  preserve  ", 2222},
+		{"spaces only", "   ", "", "   ", 0},
+		{"tabs and spaces", " \twork\t ", "", " \twork\t ", 2222},
+		{"edited", "  preserve  ", "  updated  ", "updated", 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			setup(t, "lab")
+			h := config.Host{Name: "web", Host: "192.0.2.1", Note: tc.note}
+			if err := app.AddHost("lab", h); err != nil {
+				t.Fatal(err)
+			}
+			m := New(Options{Tenant: "lab"}).(*model)
+			t.Cleanup(m.shutdown)
+			m.Update(tea.KeyPressMsg{Code: 'e', Mod: tea.ModCtrl})
+			f := m.ov.(*hostForm)
+			if tc.port != 0 {
+				f.in[fPort].SetValue(strconv.Itoa(tc.port))
+			}
+			if tc.edit != "" {
+				f.in[fNote].SetValue(tc.edit)
+			}
+			m.Update(tea.KeyPressMsg{Code: 's', Mod: tea.ModCtrl})
+			got := hostsOf(t, "lab").Find(h.Name)
+			if m.ov != nil || got == nil || got.Port != tc.port || got.Note != tc.want {
+				t.Fatalf("want port %d, note %q, got %+v, form error %q", tc.port, tc.want, got, f.err)
+			}
+		})
 	}
 }
