@@ -133,7 +133,7 @@ func (f *hostForm) setFocus(i int) {
 
 func (f *hostForm) title() string { return f.ttl }
 func (f *hostForm) hints() string {
-	if f.settings && f.preset != "" {
+	if f.canDeletePreset() {
 		return "tab/↑↓ field · ctrl+s save · ctrl+d delete · esc cancel"
 	}
 	return "tab/↑↓ field · enter next · ctrl+s save · esc cancel"
@@ -161,7 +161,7 @@ func (f *hostForm) update(m *model, msg tea.Msg) tea.Cmd {
 func (f *hostForm) formKey(m *model, key string) (tea.Cmd, bool) {
 	switch key {
 	case "ctrl+d":
-		if !f.settings || f.preset == "" {
+		if !f.canDeletePreset() {
 			return nil, false
 		}
 		f.deletePreset(m)

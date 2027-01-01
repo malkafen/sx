@@ -34,8 +34,13 @@ func TestFormPresetKeys(t *testing.T) {
 
 func TestFormCancelPresetDeletion(t *testing.T) {
 	setup(t, "lab")
+	if err := app.SavePreset("lab", "dev", &config.Preset{}); err != nil {
+		t.Fatal(err)
+	}
 	m := &model{tenant: "lab"}
-	m.editSettings(nil, "dev", config.Preset{})
+	m.connectionMenu()
+	m.ov.update(m, tea.KeyPressMsg{Code: tea.KeyDown})
+	m.ov.update(m, tea.KeyPressMsg{Code: tea.KeyEnter})
 	f := m.ov.(*hostForm)
 	f.setFocus(fPort)
 	f.in[fPort].SetValue("2222")

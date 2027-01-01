@@ -227,3 +227,44 @@ func TestSettingsInitiallyMissingInventory(t *testing.T) {
 		}
 	}
 }
+
+func TestUnsavedPresetDeletion(t *testing.T) {
+	for _, state := range []string{"missing", "commented"} {
+		t.Run(state, func(t *testing.T) {
+			setup(t, "lab")
+			path := paths.HostsFile("lab")
+			const original = "# keep this comment\nversion: 1\nhosts: []\n"
+			if state == "missing" {
+				if err := os.Remove(path); err != nil {
+					t.Fatal(err)
+				}
+			} else if err := os.WriteFile(path, []byte(original), 0600); err != nil {
+				t.Fatal(err)
+			}
+			m := New(Options{Tenant: "lab"}).(*model)
+			defer m.shutdown()
+			m.connectionMenu()
+			runMenuItem(t, m, m.ov, "+ new preset…")
+			m.ov.(*prompt).submit(m, "qa")
+			f := m.ov.(*hostForm)
+			if strings.Contains(f.hints(), "ctrl+d") {
+				t.Error("advertised deletion of an unsaved preset")
+			}
+			m.Update(tea.KeyPressMsg{Code: 'd', Mod: tea.ModCtrl})
+			if m.ov != f {
+				t.Error("left the new preset form on Ctrl+D")
+				m.Update(digitKey("y"))
+			} else {
+				m.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
+			}
+			data, err := os.ReadFile(path)
+			if state == "missing" {
+				if !os.IsNotExist(err) {
+					t.Errorf("created inventory: %v", err)
+				}
+			} else if err != nil || string(data) != original {
+				t.Errorf("changed inventory: %q, %v", data, err)
+			}
+		})
+	}
+}
