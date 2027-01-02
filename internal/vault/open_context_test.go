@@ -13,28 +13,8 @@ import (
 	"github.com/malkafen/sx/internal/paths"
 )
 
-func vaultTempDir(t *testing.T) string {
-	t.Helper()
-	dir, err := filepath.Abs(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	return dir
-}
-
-func freshOpenContext(t *testing.T) {
-	t.Helper()
-	factor := WorkFactor
-	t.Cleanup(func() { WorkFactor = factor })
-	t.Setenv("XDG_CONFIG_HOME", vaultTempDir(t))
-	t.Setenv("XDG_RUNTIME_DIR", vaultTempDir(t))
-	WorkFactor = 10
-	Forget()
-	t.Cleanup(Forget)
-}
-
 func TestOpenContextCache(t *testing.T) {
-	freshOpenContext(t)
+	fresh(t)
 	const master = "test master phrase"
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
@@ -67,7 +47,7 @@ func TestOpenContextCache(t *testing.T) {
 }
 
 func TestOpenContextCanceledAfterDecrypt(t *testing.T) {
-	freshOpenContext(t)
+	fresh(t)
 	const master = "test master phrase"
 	if err := Save(master, &Data{}); err != nil {
 		t.Fatal(err)

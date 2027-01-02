@@ -21,8 +21,7 @@ import (
 )
 
 func TestRoundTrip(t *testing.T) {
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	WorkFactor = 10
+	fresh(t)
 	if _, err := Open("x"); !errors.Is(err, ErrNoVault) {
 		t.Fatalf("missing vault: %v", err)
 	}
@@ -70,8 +69,7 @@ func TestRoundTrip(t *testing.T) {
 // TestOpenCaches: a decrypted vault is reused while the file and the master
 // password are unchanged, and callers cannot change it for others.
 func TestOpenCaches(t *testing.T) {
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	WorkFactor = 10
+	fresh(t)
 	d := &Data{}
 	d.Set("t1", "web", "s3cret")
 	if err := Save("correct horse battery", d); err != nil {
@@ -139,8 +137,7 @@ func TestOpenCaches(t *testing.T) {
 // TestForget: after Forget the next Open decrypts again, so locking the
 // vault does not leave the passwords readable in memory.
 func TestForget(t *testing.T) {
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	WorkFactor = 10
+	fresh(t)
 	d := &Data{}
 	d.Set("t1", "web", "s3cret")
 	if err := Save("correct horse battery", d); err != nil {
@@ -174,9 +171,7 @@ func TestForget(t *testing.T) {
 // must leave the cache empty; the decrypt that was in flight must not refill
 // it, or the passwords would outlive the forgotten master password.
 func TestForgetDuringOpen(t *testing.T) {
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	WorkFactor = 10
-	Forget()
+	fresh(t)
 	d := &Data{}
 	d.Set("lab", "web", "pw")
 	if err := Save("master password 1", d); err != nil {
@@ -194,16 +189,6 @@ func TestForgetDuringOpen(t *testing.T) {
 	if master != "" || data != nil {
 		t.Fatalf("cache refilled after Forget during the decrypt: master %q", master)
 	}
-}
-
-// fresh points the vault at an empty config directory with an empty cache:
-// the cache is process-wide and does not know the path.
-func fresh(t *testing.T) {
-	t.Helper()
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	WorkFactor = 10
-	Forget()
-	t.Cleanup(Forget)
 }
 
 func decrypts() int {
@@ -265,7 +250,6 @@ func TestValidateMaster(t *testing.T) {
 func TestSaveFormat(t *testing.T) {
 	fresh(t)
 	WorkFactor = 11
-	defer func() { WorkFactor = 10 }()
 	d := &Data{Tenants: map[string]map[string]string{"empty": {}}}
 	d.Set("lab", "web", "pw")
 	if err := Save("correct horse battery", d); err != nil {
@@ -360,7 +344,7 @@ func TestOpenErrors(t *testing.T) {
 	})
 	t.Run("unreadable config", func(t *testing.T) {
 		fresh(t)
-		file := filepath.Join(t.TempDir(), "file")
+		file := filepath.Join(vaultTempDir(t), "file")
 		if err := os.WriteFile(file, nil, 0o600); err != nil {
 			t.Fatal(err)
 		}
@@ -497,9 +481,7 @@ func TestOpenConcurrent(t *testing.T) {
 // TestForgetDuringSave: a Forget while the vault is being written must not
 // re-cache what was written.
 func TestForgetDuringSave(t *testing.T) {
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	WorkFactor = 10
-	Forget()
+	fresh(t)
 	d := &Data{}
 	d.Set("lab", "web", "pw")
 	afterWrite = Forget
@@ -517,7 +499,6 @@ func TestForgetDuringSave(t *testing.T) {
 
 func TestScryptLock(t *testing.T) {
 	fresh(t)
-	t.Setenv("XDG_RUNTIME_DIR", t.TempDir())
 	const master = "correct horse battery"
 	if err := Save(master, &Data{}); err != nil {
 		t.Fatal(err)
@@ -559,7 +540,7 @@ func TestScryptLock(t *testing.T) {
 }
 
 func TestCancelScrypt(t *testing.T) {
-	t.Setenv("XDG_RUNTIME_DIR", t.TempDir())
+	t.Setenv("XDG_RUNTIME_DIR", vaultTempDir(t))
 	synctest.Test(t, func(t *testing.T) {
 		ctx, cancel := context.WithCancel(t.Context())
 		defer cancel()
