@@ -128,8 +128,9 @@ Open connection defaults and presets with ctrl+t. Ctrl+d deletes a saved preset.
 Press Esc to cancel a new preset without saving it. If someone changes the same
 settings while the menu or form is open, sx refuses to save or delete them.
 Reopen the menu to review the latest values. Edits to other presets are kept.
-If the tenant or its inventory disappears after the menu opens, sx cancels the
-save. If the tenant had no `hosts.yaml` to begin with, saving creates it.
+If the tenant or a previously loaded `hosts.yaml` disappears, sx refuses to
+open connection settings or save changes. Restore the directory or file and
+retry. If the tenant had no `hosts.yaml` to begin with, saving creates it.
 
 Ctrl+e reads the latest values for the selected host. If the host changed
 while you were editing, sx keeps your form open and refuses to overwrite

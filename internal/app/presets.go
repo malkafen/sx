@@ -86,6 +86,16 @@ func LoadSettings(t string) (*SettingsSnapshot, error) {
 	return &SettingsSnapshot{HostsFile: &config.HostsFile{Version: 1}, missing: true}, nil
 }
 
+// LoadListSettings opens connection settings for the displayed tenant.
+// A previously loaded inventory must still exist.
+func LoadListSettings(t string, displayed *config.HostsFile) (*SettingsSnapshot, error) {
+	cfg, err := LoadSettings(t)
+	if err == nil && displayed != nil && cfg.missing {
+		return nil, fmt.Errorf("inventory removed, restore hosts.yaml")
+	}
+	return cfg, err
+}
+
 // SavePresetIfUnchanged is like SavePreset but checks the selected settings
 // against the inventory shown to the user when original is non-nil.
 func SavePresetIfUnchanged(t, name string, p *config.Preset, original *SettingsSnapshot) error {

@@ -111,6 +111,59 @@ func TestPresetUsesCurrentInheritanceHints(t *testing.T) {
 	}
 }
 
+func selectConnectionSettings(t *testing.T, m *model) {
+	t.Helper()
+	u := m.ov.(*menu)
+	u.cur = menuItemIndex(t, u, "connection defaults & presets")
+	m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+}
+
+func TestSettingsInventoryMissingAtMenu(t *testing.T) {
+	setup(t, "lab")
+	if err := app.AddHost("lab", config.Host{Name: "app", Host: "192.0.2.1"}); err != nil {
+		t.Fatal(err)
+	}
+	m := New(Options{Tenant: "lab"}).(*model)
+	defer m.shutdown()
+	path := paths.HostsFile("lab")
+	ctrlT := tea.KeyPressMsg{Code: 't', Mod: tea.ModCtrl}
+	m.Update(ctrlT)
+	if err := os.Rename(path, path+".offline"); err != nil {
+		t.Fatal(err)
+	}
+	selectConnectionSettings(t, m)
+	checkMissingSettingsInventory(t, m, path)
+	if err := os.Rename(path+".offline", path); err != nil {
+		t.Fatal(err)
+	}
+	m.Update(ctrlT)
+	selectConnectionSettings(t, m)
+	m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	m.ov.(*hostForm).in[fUser].SetValue("deploy")
+	m.Update(tea.KeyPressMsg{Code: 's', Mod: tea.ModCtrl})
+	f := hostsOf(t, "lab")
+	if f.Defaults.User != "deploy" || f.Find("app") == nil {
+		t.Fatalf("failed to save defaults after restoring hosts.yaml: %q", m.status)
+	}
+}
+
+func checkMissingSettingsInventory(t *testing.T, m *model, path string) {
+	t.Helper()
+	if m.ov != nil || !m.isErr || !strings.Contains(m.status, "hosts.yaml") {
+		t.Fatalf("expected inventory error, got %T and %q", m.ov, m.status)
+	}
+	if _, err := os.Lstat(path); !os.IsNotExist(err) {
+		t.Fatalf("recreated inventory: %v", err)
+	}
+	if h := m.selected(); h == nil || h.Name != "app" {
+		t.Fatal("lost selected host")
+	}
+	aliases, err := os.ReadFile(paths.GeneratedSSHConfig())
+	if err != nil || !bytes.Contains(aliases, []byte("lab.app")) {
+		t.Fatalf("lost alias: %q, %v", aliases, err)
+	}
+}
+
 func TestSettingsInventoryRemoved(t *testing.T) {
 	for _, mode := range []string{"tenant", "inventory"} {
 		for _, field := range []string{"defaults", "new"} {
@@ -172,7 +225,8 @@ func TestSettingsInitiallyMissingInventory(t *testing.T) {
 				must(os.Remove(path))
 				m := New(Options{Tenant: "lab"}).(*model)
 				t.Cleanup(m.shutdown)
-				m.connectionMenu()
+				m.Update(tea.KeyPressMsg{Code: 't', Mod: tea.ModCtrl})
+				selectConnectionSettings(t, m)
 				name := ""
 				if field == "new" {
 					name = "vpn"
