@@ -15,11 +15,15 @@ import (
 const cpUsage = `usage: sx cp [--dry-run] [--json] [--atomic] [--verify] [--no-clobber|--backup] [--progress] [-t tenant] [--preset name] [-T time] [-r] [-p] source... target
 
 Copies between here and one saved host, written name:path.
-Use --hosts for one local file and a remote path without a host prefix.
+Use --hosts, -g or --regex for one file and a path without a host prefix.
 Use the exact saved name. Jumps, keys and vault passwords work as for ssh.
 All files use the same saved address and jump hosts throughout the copy.
 If ssh -G reports no positive ServerAliveInterval, sx sets it to 10 seconds.
 
+  -g, --groups <list>  upload to hosts in any listed group
+      --and <list>     require every listed group
+      --exclude <list> skip hosts in any listed group
+      --regex <regexp> match entire saved names
       --hosts <names>  upload to comma-separated saved names (exit 1 on transfer failure)
       --progress       show file byte counts on stderr (implies --atomic)
       --backup         save the previous file as PATH.bak (implies --atomic)
@@ -37,6 +41,7 @@ If ssh -G reports no positive ServerAliveInterval, sx sets it to 10 seconds.
   -p                   keep times and modes
 
 Examples:
+  sx cp -g web --exclude maintenance --dry-run ./app /tmp/app
   sx cp --hosts web1,web2 ./app.tar.gz /tmp/
   sx cp -T 5m ./app.tar.gz web1:/tmp/
   sx cp web1:a.conf web1:b.conf ./
@@ -91,7 +96,7 @@ func cpSub(args []string, stdout, stderr io.Writer) int {
 func (c *copyCommand) flags() *flag.FlagSet {
 	fs := flag.NewFlagSet("sx cp", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
-	c.registerHostNames(fs)
+	c.registerSelectionFlags(fs)
 	fs.BoolVar(&c.progress, "progress", false, "")
 	fs.BoolVar(&c.backup, "backup", false, "")
 	fs.BoolVar(&c.noClobber, "no-clobber", false, "")
@@ -115,6 +120,9 @@ func (c *copyCommand) executeCopy(ctx context.Context, fs *flag.FlagSet, args []
 	c.atomic = c.atomic || c.stagedCopy()
 	c.rest = fs.Args()
 	if msg := c.validateArgs(args, fs); msg != "" {
+		return copyUsageError(stderr, msg)
+	}
+	if msg := c.validateGroups(); msg != "" {
 		return copyUsageError(stderr, msg)
 	}
 	if msg := c.safetyFlags(args); msg != "" {

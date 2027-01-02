@@ -131,8 +131,15 @@ func (o *runOptions) validateGroups() string {
 	if len(o.groupLists) > 1 {
 		return "repeated -g: use one comma-separated list"
 	}
+	return o.validateSelectors()
+}
+
+func (o *runOptions) validateSelectors() string {
 	if len(o.sel.Hosts) > 0 && (len(o.sel.Groups) > 0 || o.sel.Pattern != nil) {
 		return "choose --hosts, -g or --regex"
+	}
+	if len(o.sel.Require)+len(o.sel.Exclude) > 0 && !o.sel.Active() {
+		return "--and and --exclude need -g, --hosts or --regex"
 	}
 	if o.sel.Pattern != nil && len(o.sel.Groups) > 0 {
 		return "choose -g or --regex"
@@ -142,9 +149,6 @@ func (o *runOptions) validateGroups() string {
 
 func (o *runOptions) validateSelection(sep bool) string {
 	filtered := len(o.sel.Require)+len(o.sel.Exclude) > 0
-	if filtered && !o.sel.Active() {
-		return "--and and --exclude need -g, --hosts or --regex"
-	}
 	if o.script {
 		var msg string
 		sep, msg = o.scriptCommand(sep)
