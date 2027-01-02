@@ -489,7 +489,9 @@ the agent access menu:
 - **share pane web1 with an agent** or **share tab 2 … with an agent, all its panes** (a pane
   split into that tab later joins). If the panes change while you choose what to share,
   the menu closes. Press prefix `A` again to choose from the current panes.
-  A window shows the command to give the agent; Enter copies it:
+  The link dialog shows the command to give the agent. Enter, `c` or `y`
+  copies the instructions and closes the dialog. Once a newer copy finishes,
+  a delayed success or error message from this dialog cannot replace its status.
 
   ```
   Read-only view of my terminal in sx (lab: pane web1 in tab 2 web1): I type, you watch. Start with:

@@ -74,17 +74,18 @@ func (m *model) pasteInto(field *textinput.Model) tea.Cmd {
 var (
 	clipSeq  atomic.Uint64
 	clipMu   sync.Mutex
-	clipDone uint64 // number of the latest copy, guarded by clipMu
+	clipDone atomic.Uint64 // Update must not wait for a clipboard command holding clipMu.
 )
 
 func copyNewer(at uint64, s string) (ok bool, err error) {
 	clipMu.Lock()
 	defer clipMu.Unlock()
-	if at <= clipDone {
+	if at <= clipDone.Load() {
 		return false, nil
 	}
-	clipDone = at
-	return true, copyText(s)
+	err = copyText(s)
+	clipDone.Store(at)
+	return true, err
 }
 
 // copyText puts s into tmux's buffer inside tmux (tmux 3.2+ passes it on to
