@@ -67,10 +67,12 @@ func TestEarlySignal(t *testing.T) {
 		{"lock", "run a -- true", syscall.SIGTERM},
 		{"lock", "a -- true", syscall.SIGHUP},
 		{"lock", "cp file a:path", syscall.SIGINT},
+		{"lock", "cp --json file a:path", syscall.SIGTERM},
 		{"lock", "cp --hosts a,b ssh target", syscall.SIGTERM},
 		{"prompt", "run --json a -- true", syscall.SIGINT},
 		{"prompt", "a -- true", syscall.SIGTERM},
 		{"prompt", "cp file a:path", syscall.SIGHUP},
+		{"prompt", "cp --json file a:path", syscall.SIGINT},
 		{"prompt", "cp --hosts a,b ssh target", syscall.SIGINT},
 		{"paused-before-prompt", "cp file a:path", syscall.SIGTERM},
 		{"paused-at-prompt", "run a -- true", syscall.SIGTERM},
@@ -115,7 +117,7 @@ func TestEarlySignal(t *testing.T) {
 			if _, err := os.Stat(filepath.Join(dir, "started")); !os.IsNotExist(err) {
 				t.Fatal("ssh or scp started")
 			}
-			checkEarlySignal(t, tc.args, cmd.ProcessState, &out, &stderr)
+			checkEarlyResult(t, tc.args, cmd.ProcessState, &out, &stderr)
 		})
 	}
 }
@@ -250,5 +252,22 @@ func checkEarlySignal(t *testing.T, args string, state *os.ProcessState, out, st
 	slices.Sort(got)
 	if !slices.Equal(got, hosts) || stderr.Len() != 0 {
 		t.Fatalf("hosts %v, stderr %q", got, stderr.String())
+	}
+}
+
+func checkEarlyResult(t *testing.T, args string, state *os.ProcessState, out, stderr *bytes.Buffer) {
+	t.Helper()
+	if !strings.HasPrefix(args, "cp --json ") {
+		checkEarlySignal(t, args, state, out, stderr)
+		return
+	}
+	var report copyReport
+	if state.ExitCode() != 2 || stderr.Len() != 0 || json.Unmarshal(out.Bytes(), &report) != nil || len(report.Hosts) != 1 {
+		t.Fatalf("%v, stdout %q, stderr %q", state, out.String(), stderr.String())
+	}
+	want := copyStatus{Status: "failed", Exit: 2, ErrorKind: "interrupted"}
+	host := report.Hosts[0]
+	if report.copyStatus != want || host.copyStatus != want || host.Host != "a" || host.Stage != "prepare" {
+		t.Fatalf("unexpected result %s", out.String())
 	}
 }

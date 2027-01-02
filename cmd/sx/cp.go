@@ -217,6 +217,9 @@ func (c copyCommand) transfer(ctx context.Context, s *app.CopySession, remotes [
 	if s.NeedsVault() {
 		pw, err = readPasswords(ctx, s.PasswordHosts(), interactive, s.Passwords)
 		if ctx.Err() != nil {
+			if c.result != nil {
+				c.result.interrupted = true
+			}
 			err = runner.ErrNotRun
 		}
 		if err != nil {

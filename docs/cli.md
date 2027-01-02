@@ -568,7 +568,8 @@ transfers have already finished when the group summary is written.
 scp can start a separate login for each remote source. sx tries each stored
 password once per login, including on jump hosts. If the password is rejected,
 sx can prompt on the terminal for a single host. Group transfers and
-non-interactive copies refuse the retry.
+non-interactive copies refuse the retry. Interrupting a single-host copy
+during vault unlock exits 2 and reports `interrupted` at the `prepare` stage.
 
 Each host keeps its saved address and jump hosts throughout the copy, even
 if another sx process refreshes the aliases between files. As with group runs, sx takes a

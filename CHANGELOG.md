@@ -31,6 +31,7 @@ history.
 ### Fixed
 
 - Clarify group copy policy, timeout and reporting rules in the CLI guide.
+- Report `interrupted` when a single-host `sx cp` is cancelled during vault unlock.
 - Exit 2 when a group copy is interrupted during vault unlock.
 - Report an occupied local backup name during `sx cp --dry-run --backup`.
 - Bound blocked `sx cp` summary, preview and JSON output when a timeout is set.
