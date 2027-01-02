@@ -11,6 +11,7 @@ tmuxhosts=""
 for v in $versions; do tmuxhosts="$tmuxhosts tmux-$(echo "$v" | tr -cd 'a-z0-9')"; done
 here=$(cd "$(dirname "$0")" && pwd)
 bin=$(cd "$here/../../bin" && pwd)
+(cd "$here/../.." && ${GO:-go} build -trimpath -o bin/it-screen ./test/integration/screen)
 work=$(mktemp -d /tmp/sx-it.XXXXXX)
 cleanup() {
   docker rm -f sx-it-client sx-it-bastion sx-it-target >/dev/null 2>&1 || true
@@ -42,7 +43,7 @@ done
 sleep 1
 docker run --rm --name sx-it-client --network sx-it-front \
   -v "$bin:/sx:ro" -v "$work:/keys:ro" -v "$here/it.py:/it.py:ro" -v "$here/tmux.py:/tmux.py:ro" \
-  -v "$here/restore.py:/restore.py:ro" \
+  -v "$here/restore.py:/restore.py:ro" -v "$here/status.py:/status.py:ro" \
   -e TMUX_HOSTS="$tmuxhosts" -e IT_SCRIPTS="${IT_SCRIPTS:-it tmux restore}" \
   sx-it-client sh -c 'mkdir -m700 -p ~/.ssh && cp /keys/k ~/.ssh/k && chmod 600 ~/.ssh/k &&
     touch ~/.ssh/config && ssh-keyscan -q bastion $TMUX_HOSTS > ~/.ssh/known_hosts 2>/dev/null &&

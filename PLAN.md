@@ -750,6 +750,7 @@ make it              # Docker integration: bastion (key) -> target (password), p
                      # Debian's package and releases built from source) with prefix
                      # passthrough, mouse, OSC 52 and focus events;
                      # restore.py: tabs and panes back after a restart, restore: false
+                     # it-screen renders PTY frames for pane and layout status checks
 ```
 
 For `make metrics`, fetch the latest `origin/main` first. CI uses the first parent of the

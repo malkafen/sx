@@ -4,7 +4,9 @@
 bastion: keyuser (key ~/.ssh/k), pwuser (password); target: pwuser (password),
 reachable only through bastion.
 """
-import fcntl, glob, json, os, pty, re, select, signal, struct, subprocess, termios, time
+import codecs, fcntl, glob, json, os, pty, re, select, signal, struct, subprocess, termios, time
+
+from status import expect_status
 
 SX = "/sx/sx"
 M = "Master-Pass-0042"
@@ -34,6 +36,7 @@ class TUI:
         if self.pid == 0:
             os.execv(SX, [SX, *args])
         fcntl.ioctl(self.fd, termios.TIOCSWINSZ, struct.pack("HHHH", 36, 120, 0, 0))
+        self.decode = codecs.getincrementaldecoder("utf-8")(errors="replace")
         self.raw = ""
         self.buf = ""
 
@@ -42,7 +45,7 @@ class TUI:
         if not r:
             return False
         try:
-            d = os.read(self.fd, 65536).decode(errors="replace")
+            d = self.decode.decode(os.read(self.fd, 65536))
         except OSError:
             return None
         self.raw += d
@@ -175,7 +178,7 @@ ok(focused, "input goes to the new pane")
 t.send("\x02" + "x")
 ok(t.expect(r"Close pane bastion"), "close pane asks")
 t.send("y")
-ok(t.expect(r"bastion closed"), "pane closed, the first stays")
+ok(expect_status(t, r"bastion closed"), "pane closed, the first stays")
 t.send("echo MARK-$((6+6))" + ENTER)
 ok(t.expect(r"MARK-12"), "marker before detach")
 t.send("\x02" + "d")  # detach: sx and the ssh session keep running
@@ -272,7 +275,7 @@ t.drain()
 t.send("/bastion" + ENTER + ENTER)  # lab/bastion: stored password, master remembered
 ok(t.expect(r"pwuser@bastion:~\$|\$ $", 20), "lab/bastion with the stored password, no prompts")
 t.send("exit" + ENTER)
-ok(t.expect(r"bastion closed"), "back from lab/bastion")
+ok(expect_status(t, r"bastion closed"), "back from lab/bastion")
 t.send(CTRL["q"])
 ok(t.wait() == 0, "ctrl+q quits with 0")
 ok("current: lab" in open(f"{CFG}/config.yaml").read(), "last tenant remembered")
