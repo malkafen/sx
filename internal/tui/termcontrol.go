@@ -28,6 +28,10 @@ func (s *screen) registerControls() {
 
 	s.vt.RegisterCsiHandler(ansi.Command(0, 0, 'J'), s.handleEraseDisplay)
 	s.vt.RegisterCsiHandler('K', s.handleEraseLine)
+	s.vt.RegisterCsiHandler('X', s.handleEraseCells)
+	s.vt.RegisterCsiHandler('@', s.handleShiftCells)
+	s.vt.RegisterCsiHandler('P', s.handleShiftCells)
+	s.vt.RegisterCsiHandler('b', func(ansi.Params) bool { return s.splitREP })
 	s.vt.RegisterCsiHandler('n', s.handleStatusReport)
 
 	s.vt.RegisterCsiHandler('r', s.handleVerticalMargins)
@@ -79,7 +83,13 @@ func (s *screen) handleEraseDisplay(params ansi.Params) bool {
 	if !s.vt.IsAltScreen() && s.erasesRegionStart(n) {
 		s.regionWrap = 0
 	}
-	if n == 2 || n == 3 {
+	switch n {
+	case 0:
+		s.eraseWraps(s.vt.CursorPosition().Y, s.vt.Height())
+	case 1:
+		// x/vt erases the entire cursor row along with the rows above it.
+		s.eraseWraps(0, s.vt.CursorPosition().Y+1)
+	case 2, 3:
 		s.clearWraps(n)
 	}
 	return false // the emulator clears the screen
@@ -96,12 +106,30 @@ func (s *screen) erasesRegionStart(mode int) bool {
 	return mode == 2 || mode == 3
 }
 
-func (s *screen) handleEraseLine(ansi.Params) bool {
-	line := s.added + s.vt.ScrollbackLen() + s.vt.CursorPosition().Y
-	if s.vt.IsAltScreen() {
-		delete(s.altWrap, line)
-	} else {
-		delete(s.wrapped, line)
+func (s *screen) handleEraseLine(params ansi.Params) bool {
+	pos := s.vt.CursorPosition()
+	mode, _, _ := params.Param(0, 0)
+	if mode == 0 || mode == 2 || mode == 1 && pos.X+1 >= s.wrapEdge(pos.Y) {
+		s.eraseWraps(pos.Y, pos.Y+1)
+	}
+	return false
+}
+
+func (s *screen) handleEraseCells(params ansi.Params) bool {
+	pos := s.vt.CursorPosition()
+	n, _, _ := params.Param(0, 1)
+	if pos.X+max(1, n) >= s.wrapEdge(pos.Y) {
+		s.eraseWraps(pos.Y, pos.Y+1)
+	}
+	return false
+}
+
+func (s *screen) handleShiftCells(params ansi.Params) bool {
+	n, _, _ := params.Param(0, 1)
+	pos, r := s.vt.CursorPosition(), s.scrollRows()
+	if n > 0 && pos.Y >= r.top && pos.Y < r.end && r.containsColumn(pos.X) &&
+		(r.right == 0 || r.right >= s.wrapEdge(pos.Y)) {
+		s.eraseWraps(pos.Y, pos.Y+1)
 	}
 	return false
 }
@@ -142,6 +170,11 @@ func (s *screen) handleHorizontalMargins(params ansi.Params) bool {
 }
 
 func (s *screen) handleReset() bool {
+	clear(s.altWrap)
+	top := s.added + s.vt.ScrollbackLen()
+	for y := range s.vt.Height() {
+		delete(s.wrapped, top+y)
+	}
 	s.shareMargin = [2]shareMargins{}
 	s.regions = [2]rowRange{}
 	s.regionWrap = 0
