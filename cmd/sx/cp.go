@@ -91,7 +91,9 @@ func cpSub(args []string, stdout, stderr io.Writer) int {
 	}
 	c.result = &copyResult{}
 	code := c.executeCopy(ctx, fs, args, err, runStreams{stdout: io.Discard, stderr: io.Discard})
-	return c.reportCopy(streams.stdout, code)
+	return c.writeReport(ctx, streams.stdout, func(out io.Writer) int {
+		return c.reportCopy(out, code)
+	})
 }
 
 func (c *copyCommand) flags() *flag.FlagSet {
@@ -201,7 +203,9 @@ func (c *copyCommand) run(ctx context.Context, tenant string, ops []string, stdo
 		return fail(err)
 	}
 	if c.dryRun {
-		return c.preview(s, remotes, stdout, stderr)
+		return c.writeReport(ctx, stdout, func(out io.Writer) int {
+			return c.preview(s, remotes, out, stderr)
+		})
 	}
 	return c.transfer(ctx, s, remotes, stdout, stderr)
 }

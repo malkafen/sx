@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"time"
 
 	"github.com/malkafen/sx/internal/app"
 	"github.com/malkafen/sx/internal/runner"
@@ -42,6 +43,16 @@ func (r *copyResult) finish(code int, dry bool) {
 	} else if dry {
 		r.Status = "planned"
 	}
+}
+
+func (c copyCommand) writeReport(ctx context.Context, out io.Writer, write func(io.Writer) int) int {
+	h := hostContext(ctx, time.Duration(c.timeout), out, io.Discard)
+	defer h.stop()
+	code := write(h.stdout)
+	if h.failed.Load() {
+		return 1
+	}
+	return code
 }
 
 func (c copyCommand) reportCopy(out io.Writer, code int) int {

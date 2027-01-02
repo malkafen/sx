@@ -26,7 +26,7 @@ func (c *copyCommand) copyGroup(ctx context.Context, tenant string, streams runS
 		return diag.fail("prepare_failed", err)
 	}
 	if c.dryRun {
-		return c.previewGroup(streams.stdout)
+		return c.writeReport(ctx, streams.stdout, c.previewGroup)
 	}
 	if len(need) > 0 {
 		if code := plan.loadPasswords(ctx, tenant, need, diag); code != 0 {
@@ -102,6 +102,10 @@ func (c *copyCommand) uploadAll(ctx context.Context, jobs []copyJob, pw map[stri
 		c.result.Stage = "transfer"
 	}
 	c.transferGroup(ctx, jobs, pw)
+	return c.writeReport(ctx, out, c.groupStatus)
+}
+
+func (c copyCommand) groupStatus(out io.Writer) int {
 	code := 0
 	for _, r := range c.results {
 		status := r.Status
@@ -109,7 +113,10 @@ func (c *copyCommand) uploadAll(ctx context.Context, jobs []copyJob, pw map[stri
 			status = r.ErrorKind
 		}
 		_, err := fmt.Fprintf(out, "%s %s (exit %d)\n", r.Host, status, r.Exit)
-		if r.Exit != 0 || err != nil {
+		if err != nil {
+			return 1
+		}
+		if r.Exit != 0 {
 			code = 1
 		}
 	}
