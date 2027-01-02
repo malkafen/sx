@@ -5,7 +5,7 @@ sx [-t tenant] [--preset name] [-f filter] [-n name] [-g groups] [target [ssh op
 sx [-t tenant] [--preset name] target [ssh options] -- command
 sx -l [--json] [-t tenant] [filter]
 sx run [--dry-run|--diff] [-t tenant] [--preset name] [--json|--ndjson] [-T time] [-M size] [-P n] (target [ssh options] | -g groups | --regex pattern | --hosts names) [--and groups] [--exclude groups] -- command
-sx cp [--dry-run] [--json] [--atomic] [--verify] [--no-clobber|--backup] [-t tenant] [--preset name] [-T time] [-r] [-p] source... target
+sx cp [--dry-run] [--json] [--atomic] [--verify] [--no-clobber|--backup] [--progress] [-t tenant] [--preset name] [-T time] [-r] [-p] source... target
 ```
 
 `sx -h`, `sx run -h` and `sx cp -h` give a short help with examples. A usage error
@@ -506,6 +506,11 @@ An existing backup or a backup failure stops replacement (`backup_failed`).
 A completed backup can remain if replacement fails. A missing destination is
 created exclusively without a backup. Coordinate other writers to existing
 files. Choose either `--backup` or `--no-clobber`.
+
+`--progress` implies `--atomic` and prints the host and byte count to stderr,
+even without a terminal. It measures bytes read from the upload source or
+written to the staged download. Check the exit code or JSON report for the
+final outcome. A dry run prints no progress.
 
 scp can start a separate login for each remote source. sx tries each stored
 password once per login, including on jump hosts. If the password is rejected,

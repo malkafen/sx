@@ -13,11 +13,18 @@ import (
 	"github.com/malkafen/sx/internal/app"
 )
 
+func (c copyCommand) stagedCopy() bool {
+	return c.verify || c.noClobber || c.backup || c.progress
+}
+
 func (c copyCommand) safetyFlags(args []string) string {
 	if c.backup && c.noClobber {
 		return "choose --backup or --no-clobber"
 	}
-	flags := map[string]bool{"backup": c.backup, "dry-run": c.dryRun, "atomic": c.atomic, "verify": c.verify, "no-clobber": c.noClobber}
+	flags := map[string]bool{
+		"backup": c.backup, "dry-run": c.dryRun, "atomic": c.atomic,
+		"verify": c.verify, "no-clobber": c.noClobber, "progress": c.progress,
+	}
 	return c.checkFlagPositions(args, flags)
 }
 
