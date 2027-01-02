@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"sync"
 	"sync/atomic"
 	"time"
 )
@@ -69,4 +70,15 @@ func (j copyJob) startProgress(file string) func() {
 		close(stop)
 		<-done
 	}
+}
+
+type sharedProgress struct {
+	mu  sync.Mutex
+	out io.Writer
+}
+
+func (w *sharedProgress) Write(p []byte) (int, error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.out.Write(p)
 }

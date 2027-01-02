@@ -8,6 +8,7 @@ history.
 
 ### Added
 
+- Limit parallel uploads with `sx cp -P` or `--parallel`.
 - Select `sx cp` destinations with `-g`, `--regex` and the group filters from `sx run`.
 - Upload one file to selected saved hosts with `sx cp --hosts`.
 - Show byte counts on stderr with `sx cp --progress`, including with `--json`.

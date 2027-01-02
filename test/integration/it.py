@@ -348,6 +348,16 @@ finally:
     open(path, "w").write(y)
 src = HOME + "/cp-src.txt"
 open(src, "w").write("CP-DATA\n")
+r = subprocess.run([SX, "cp", "-t", "global", "-g", "it", "-P", "2", "--json",
+                    "--progress", "--verify", src, "/tmp/parallel.txt"],
+                   stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=60, env=env)
+copy_hosts = json.loads(r.stdout)["hosts"] if r.returncode == 0 else []
+ok([(h["host"], h["status"]) for h in copy_hosts] == [("bastion", "ok"), ("target", "ok")] and
+   all(f"{name}: 8 bytes" in r.stderr for name in ("bastion", "target")),
+   "sx cp verifies parallel uploads with a vault password and jump host")
+r = subprocess.run([SX, "run", "-t", "global", "-g", "it", "--", "cat /tmp/parallel.txt"],
+                   stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=60, env=env)
+ok(r.returncode == 0 and r.stdout.count("CP-DATA") == 2, "sx cp delivered both files")
 r = subprocess.run([SX, "cp", "-t", "global", src, "target:/tmp/cp.txt"],
                    stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=60, env=env)
 ok(r.returncode == 0, "sx cp up to target (jump, vault password)", r)
