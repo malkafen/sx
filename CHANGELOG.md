@@ -30,6 +30,7 @@ history.
 
 ### Fixed
 
+- Exit 2 when a group copy is interrupted during vault unlock.
 - Report an occupied local backup name during `sx cp --dry-run --backup`.
 - Bound blocked `sx cp` summary, preview and JSON output when a timeout is set.
 - Report a blocked progress write after a completed `sx cp` transfer as a timeout.

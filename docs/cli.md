@@ -534,7 +534,9 @@ for safe replacement on each host. There is no cross-host rollback.
 does not stop the others. Results are in host name order. JSON includes
 `not_run` for resolved hosts skipped after cancellation or a preparation
 error. Group transfers exit 0 on success or 1 if any failed or did not run.
-Preparation, policy and usage errors retain exits 2, 3 and 64.
+Preparation, policy and usage errors retain exits 2, 3 and 64. Interrupting
+a group copy during vault unlock exits 2 with `interrupted` and marks every
+selected host `not_run`.
 
 `sx cp -g web --and linux --exclude maintenance --dry-run ./app /tmp/app`
 selects hosts just like `sx run`. Choose one of `--hosts`, `-g` / `--groups`

@@ -67,9 +67,11 @@ func TestEarlySignal(t *testing.T) {
 		{"lock", "run a -- true", syscall.SIGTERM},
 		{"lock", "a -- true", syscall.SIGHUP},
 		{"lock", "cp file a:path", syscall.SIGINT},
+		{"lock", "cp --hosts a,b ssh target", syscall.SIGTERM},
 		{"prompt", "run --json a -- true", syscall.SIGINT},
 		{"prompt", "a -- true", syscall.SIGTERM},
 		{"prompt", "cp file a:path", syscall.SIGHUP},
+		{"prompt", "cp --hosts a,b ssh target", syscall.SIGINT},
 		{"paused-before-prompt", "cp file a:path", syscall.SIGTERM},
 		{"paused-at-prompt", "run a -- true", syscall.SIGTERM},
 	} {
@@ -78,6 +80,7 @@ func TestEarlySignal(t *testing.T) {
 			defer cancel()
 			cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestEarlySignal$")
 			var out, stderr bytes.Buffer
+			cmd.Dir = dir
 			cmd.Stdout, cmd.Stderr = &out, &stderr
 			ready, ptmx := earlySignalInput(t, cmd, tc.wait, lock.Name())
 			cmd.Env = append(os.Environ(), "SX_EARLY_ARGS="+tc.args)

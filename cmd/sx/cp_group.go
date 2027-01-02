@@ -9,6 +9,7 @@ import (
 	"sync"
 
 	"github.com/malkafen/sx/internal/app"
+	"github.com/malkafen/sx/internal/runner"
 )
 
 func (c *copyCommand) copyGroup(ctx context.Context, tenant string, streams runStreams) int {
@@ -32,6 +33,12 @@ func (c *copyCommand) copyGroup(ctx context.Context, tenant string, streams runS
 		if code := plan.loadPasswords(ctx, tenant, need, diag); code != 0 {
 			return code
 		}
+	}
+	if ctx.Err() != nil {
+		if c.result != nil {
+			c.result.interrupted = true
+		}
+		return diag.fail("interrupted", runner.ErrNotRun)
 	}
 	remove, err := plan.snapshot()
 	if err != nil {
