@@ -215,6 +215,11 @@ socket 0600). If the path exceeds the local Unix socket limit, both client and s
 use `/tmp/sx-server-<uid>/<sha256>.sock` with the hash of the full original socket path.
 They require a real directory owned by the effective user with mode 0700.
 
+Serialize the socket check and server startup with an exclusive directory lock.
+The first client keeps the lock until the first server reply or disconnect
+so its initial command line takes effect before another client sends an open
+request. Clients waiting for the lock time out after five seconds.
+
 Without a server, sx starts `sx <args>` again with `SX_ROLE=server` in its own session
 (setsid, stdio /dev/null) and dials it for up to 5 s. The server runs `sx <args>` with
 `SX_ROLE=tui` and `SX_INSIDE=1` on a pty it owns; the TUI child reads its control socket on
