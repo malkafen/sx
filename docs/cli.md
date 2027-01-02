@@ -5,7 +5,7 @@ sx [-t tenant] [--preset name] [-f filter] [-n name] [-g groups] [target [ssh op
 sx [-t tenant] [--preset name] target [ssh options] -- command
 sx -l [--json] [-t tenant] [filter]
 sx run [--dry-run|--diff] [-t tenant] [--preset name] [--json|--ndjson] [-T time] [-M size] [-P n] (target [ssh options] | -g groups | --regex pattern | --hosts names) [--and groups] [--exclude groups] -- command
-sx cp [-t tenant] [--preset name] [-T time] [-r] [-p] source... target
+sx cp [--dry-run] [-t tenant] [--preset name] [-T time] [-r] [-p] source... target
 ```
 
 `sx -h`, `sx run -h` and `sx cp -h` give a short help with examples. A usage error
@@ -444,6 +444,13 @@ expires, sx [stops scp](#stopping-local-ssh-processes), prints `sx: web1: timed 
 exits 124. Writes to full pipes, sockets or paused terminals get up to 2 more seconds, so a
 blocked stderr can lose the timeout message. As with scp, a partially
 copied file can remain at the destination.
+
+Use `sx cp --dry-run ./app.tar.gz web1:/tmp/` to preview an upload or download.
+It checks the saved route, policy and local file types, then prints the host,
+direction and paths. It never connects, refreshes SSH aliases or unlocks the
+vault. Remote existence, permissions and space remain unchecked. Use one
+direction per preview and put flags before paths. Use `--` before literal paths
+named like flags.
 
 scp can start a separate login for each remote source. sx tries each stored
 password once per login, including on jump hosts. If the password is rejected,

@@ -6,6 +6,10 @@ history.
 
 ## [Unreleased]
 
+### Added
+
+- Preview uploads and downloads offline with `sx cp --dry-run`.
+
 ### Changed
 
 - Building sx from source now requires Go 1.26 or newer.

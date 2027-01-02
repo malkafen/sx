@@ -26,6 +26,19 @@ func PrepareCopy(ctx context.Context, t, preset, host string) (*CopySession, err
 	if err != nil {
 		return nil, err
 	}
+	return prepareCopy(t, preset, host, f)
+}
+
+// PreviewCopy resolves a saved host without refreshing aliases or invoking SSH.
+func PreviewCopy(t, preset, host string) (*CopySession, error) {
+	f, err := config.LoadHosts(t)
+	if err != nil {
+		return nil, err
+	}
+	return prepareCopy(t, preset, host, f)
+}
+
+func prepareCopy(t, preset, host string, f *config.HostsFile) (*CopySession, error) {
 	r := Request{Tenant: t, Preset: preset, Target: host, SavedOnly: true}
 	s, err := prepare(r, f, nil)
 	if err != nil {
