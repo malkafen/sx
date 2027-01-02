@@ -522,7 +522,10 @@ plain GET requests; the address of a share answers with this help:
 | `screen?pane=N` | the live viewport after an idle resize or exit, excluding the exit status row (at least one output row): `lines`, `cursor`, `alt` (a full-screen program), `seq` |
 | `lines?pane=N&n=200` | the last n lines of history (1000 kept per pane) and screen |
 | `lines?pane=N&from=L` | lines from number L; `next` for the next call (lines before it are final, the rest is the live screen), `skipped` (left the history unread), `reset` (the pane started again) |
-| `wait?pane=N&seq=S` | waits until the screen changes from `seq` S and stays quiet for 0.5 s (`quiet=`), 30 s at most (`timeout=`, up to 120): `{seq, changed, state}` |
+| `wait?pane=N&seq=S` | waits for the screen to change from `seq` S and stay quiet for `quiet` seconds (default 0.5), with a total `timeout` of 30 seconds by default. Returns `{seq, changed, state}` |
+
+`wait` accepts finite, nonnegative seconds, including fractions. It caps
+`timeout` at 120 seconds and `quiet` at 10 seconds. Invalid values return HTTP 400.
 
 `pane=` may be left out while one pane is shared; `format=text` gives `screen` and `lines` as
 plain text. A request with an `Origin` header (a web page) is refused. An unknown token while

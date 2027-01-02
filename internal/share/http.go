@@ -206,10 +206,10 @@ func parseWait(q url.Values) (waitOptions, bool) {
 			return def, true
 		}
 		f, err := strconv.ParseFloat(v, 64)
-		if err != nil || f < 0 || math.IsNaN(f) {
+		if err != nil || f < 0 || math.IsNaN(f) || math.IsInf(f, 0) {
 			return 0, false
 		}
-		return min(hi, time.Duration(f*float64(time.Second))), true
+		return time.Duration(min(f, hi.Seconds()) * float64(time.Second)), true
 	}
 	timeout, ok1 := secs("timeout", defWait, maxWait)
 	quiet, ok2 := secs("quiet", defQuiet, maxQuiet)
@@ -318,8 +318,9 @@ Paths (GET), JSON unless format=text:
       "reset" means the pane started again (a reconnect)
   %[2]s '%[3]s/wait?%[4]sseq=S'
       waits until the screen changes from seq S (of any answer) and then
-      stays quiet for 0.5 s (quiet=, seconds), 30 s at most (timeout=, up
-      to 120): the command printed its output; "changed" false on timeout
+      stays quiet (quiet=0.5, capped at 10 s). The total wait (timeout=30)
+      is capped at 120 s. Use finite, nonnegative seconds for both.
+      "changed" is false if the timeout expires before any change.
 `, what, curl, base, pane)
 	if len(ps) > 1 {
 		b.WriteString("pane=N picks a pane; with one pane shared it may be left out.\n")
