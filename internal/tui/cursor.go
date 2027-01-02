@@ -14,7 +14,9 @@ import (
 
 var cellRe = regexp.MustCompile("\x1b_sxc;([0-6])(;1)?\x1b\\\\")
 
-const continuationMark = "\x1b_sxc;0;1\x1b\\"
+func continuationMark(shape int) string {
+	return "\x1b_sxc;" + strconv.Itoa(shape) + ";1\x1b\\"
+}
 
 // The zero-width mark follows a cell through clipping and pane layout.
 func cellMark(shape int) string {
@@ -139,7 +141,7 @@ func markInput(v string, x int) string {
 	mark := cellMark(0)
 	// A marker between a base character and VS16 breaks the grapheme.
 	if cells < x {
-		mark = continuationMark
+		mark = continuationMark(0)
 	}
 	return head + mark + v[len(head):]
 }

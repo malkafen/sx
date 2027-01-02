@@ -39,6 +39,8 @@ type screen struct {
 	clipAt    uint64        // its clipSeq, guarded by mu
 	osc52     bool
 	scan      ansi.Parser
+	runeTail  []byte
+	edgeGlyph *uv.Cell
 	wrapped   map[int]int // absolute line to column where text wrapped
 	altWrap   map[int]int
 	hist      []histLine // ring, the oldest line at head once full
@@ -74,7 +76,7 @@ var seqGen atomic.Uint64
 func newScreen(w, h int) *screen {
 	w, h = max(1, w), max(1, h)
 	s := &screen{vt: vt.NewEmulator(w, h), cols: w, rows: h,
-		q: make(chan []byte, 1024), changed: make(chan struct{}, 1), mouse: make(map[ansi.Mode]bool), osc52: true}
+		q: make(chan []byte, 1024), changed: make(chan struct{}, 1), mouse: map[ansi.Mode]bool{ansi.ModeAutoWrap: true}, osc52: true}
 	s.wrapped, s.altWrap = make(map[int]int), make(map[int]int)
 	s.scan.SetParamsSize(1)
 	s.scan.SetDataSize(1)
@@ -182,7 +184,7 @@ func (s *screen) writeSharedControl(p []byte, text bool, op shareOp, prev parser
 	s.writeRun(p, text, op, ground)
 }
 
-func (s *screen) writeRun(p []byte, text bool, op shareOp, ground bool) {
+func (s *screen) writeCells(p []byte, text bool, op shareOp, ground bool) {
 	if len(p) == 0 {
 		return
 	}
