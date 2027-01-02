@@ -51,6 +51,10 @@ func (c copyCommand) preview(s *app.CopySession, remotes []copyRemote, stdout, s
 
 func (c copyCommand) checkLocal(direction string) error {
 	last := len(c.rest) - 1
+	if c.atomic {
+		_, err := downloadPath(remoteRe.FindStringSubmatch(c.rest[0])[2], c.rest[1])
+		return err
+	}
 	if direction == "download" {
 		return checkDownloadTarget(c.rest[last], last > 1)
 	}
