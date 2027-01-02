@@ -94,12 +94,6 @@ func (o *runOptions) flags() *flag.FlagSet {
 	})
 	o.parallel = 10
 	registerTenant(fs, &o.tenant)
-	for _, n := range []string{"g", "groups"} {
-		fs.Func(n, "", func(v string) error {
-			o.groupLists = append(o.groupLists, v)
-			return nil
-		})
-	}
 	for _, n := range []string{"P", "parallel"} {
 		fs.IntVar(&o.parallel, n, 10, "")
 	}
@@ -142,6 +136,13 @@ func (o *runOptions) registerHostNames(fs *flag.FlagSet) {
 
 func (o *runOptions) registerSelectionFlags(fs *flag.FlagSet) {
 	o.registerHostNames(fs)
+	for _, n := range []string{"g", "groups"} {
+		fs.Func(n, "", func(v string) error {
+			o.groupLists = append(o.groupLists, v)
+			return nil
+		})
+	}
+
 	for name, dst := range map[string]*[]string{"and": &o.sel.Require, "exclude": &o.sel.Exclude} {
 		fs.Func(name, "", func(v string) error {
 			gs, err := config.ParseGroups(v)
