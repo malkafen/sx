@@ -13,6 +13,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/creack/pty"
+	"golang.org/x/sys/unix"
 
 	"github.com/malkafen/sx/internal/app"
 	"github.com/malkafen/sx/internal/resurrect"
@@ -125,12 +126,18 @@ func TestAttachClearsLoginPrefix(t *testing.T) {
 
 func TestEarlyQuit(t *testing.T) {
 	if mode := os.Getenv("SX_TEST_EARLY_QUIT"); mode != "" {
+		// The coverage reporter writes to stdout after the test returns.
+		t.Cleanup(func() {
+			if _, err := fmt.Fprintln(os.Stdout, "test report"); err != nil {
+				t.Fatal(err)
+			}
+		})
 		if mode == "interrupt" || mode == "immediate" || strings.HasPrefix(mode, "panic") {
 			runInterruptedTUI(t, mode)
 			if strings.HasPrefix(mode, "panic") {
 				fmt.Fprintln(os.Stdout, "trace complete")
 			}
-			os.Stdout.Close()
+			discardTestOutput(t)
 			return
 		}
 		o := Options{Tenant: "global"}
@@ -144,11 +151,23 @@ func TestEarlyQuit(t *testing.T) {
 			fmt.Fprintln(os.Stderr, "sx:", err)
 			os.Exit(1)
 		}
-		os.Stdout.Close()
+		discardTestOutput(t)
 		return
 	}
 	for _, mode := range []string{"direct", "interrupt", "immediate", "panic", "panic view", "attached", "save error"} {
 		t.Run(mode, func(t *testing.T) { checkEarlyQuit(t, mode) })
+	}
+}
+
+func discardTestOutput(t *testing.T) {
+	t.Helper()
+	sink, err := os.OpenFile(os.DevNull, os.O_WRONLY, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer sink.Close()
+	if err := unix.Dup2(int(sink.Fd()), int(os.Stdout.Fd())); err != nil {
+		t.Fatal(err)
 	}
 }
 
