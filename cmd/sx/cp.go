@@ -12,13 +12,14 @@ import (
 	"github.com/malkafen/sx/internal/runner"
 )
 
-const cpUsage = `usage: sx cp [-t tenant] [--preset name] [-T time] [-r] [-p] source... target
+const cpUsage = `usage: sx cp [--dry-run] [-t tenant] [--preset name] [-T time] [-r] [-p] source... target
 
 Copies with scp between here and one saved host, written name:path.
 Use the exact saved name. Jumps, keys and vault passwords work as for ssh.
 All files use the same saved address and jump hosts throughout the copy.
 If ssh -G reports no positive ServerAliveInterval, sx sets it to 10 seconds.
 
+      --dry-run        check paths and policy offline, without opening the vault
       --preset <name>  use a connection preset of this tenant
   -t, --tenant <t>     tenant (default: last used, else global)
                        required outside the TUI if the last tenant is unavailable
@@ -44,9 +45,8 @@ Vault master password without a terminal: SX_MASTER.
 var remoteRe = regexp.MustCompile(`(?s)^([^/:]+):(.*)$`)
 
 type copyCommand struct {
-	preset              string
+	runOptions
 	recursive, preserve bool
-	timeout             timeoutFlag
 }
 
 func copyUsageError(stderr io.Writer, msg string) int {
@@ -61,10 +61,10 @@ func cpSub(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("sx cp", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	var c copyCommand
-	var tenant string
+	fs.BoolFunc("dry-run", "", c.setDryRun)
 	registerPreset(fs, &c.preset)
 	registerTimeout(fs, &c.timeout)
-	registerTenant(fs, &tenant)
+	registerTenant(fs, &c.tenant)
 	fs.BoolVar(&c.recursive, "r", false, "")
 	fs.BoolVar(&c.preserve, "p", false, "")
 	if err := fs.Parse(args); err != nil {
@@ -74,12 +74,19 @@ func cpSub(args []string, stdout, stderr io.Writer) int {
 		}
 		return copyUsageError(stderr, flagMsg(err))
 	}
-	ops := fs.Args()
+	c.rest = fs.Args()
+	if msg := c.validateArgs(args, fs); msg != "" {
+		return copyUsageError(stderr, msg)
+	}
+	if misplacedPreview(args, c.rest) {
+		return copyUsageError(stderr, "--dry-run goes before the paths")
+	}
+	ops := c.rest
 	if len(ops) < 2 {
 		return copyUsageError(stderr, "a source and a target are needed")
 	}
-	opts := tenantOptions{createGlobal: true, syncMissing: true}
-	t, code := commandTenant(ctx, tenant, opts, runDiagnostics{Writer: stderr})
+	opts := tenantOptions{createGlobal: !c.dryRun, syncMissing: !c.dryRun}
+	t, code := commandTenant(ctx, c.tenant, opts, runDiagnostics{Writer: stderr})
 	if code != 0 {
 		return code
 	}
@@ -121,7 +128,7 @@ func (c copyCommand) run(ctx context.Context, tenant string, ops []string, stdou
 	if host == "" {
 		return copyUsageError(stderr, "no remote path: write it as host:path")
 	}
-	s, err := app.PrepareCopy(ctx, tenant, c.preset, host)
+	s, err := c.prepare(ctx, tenant, host)
 	if err == context.Canceled {
 		return fail(runner.ErrNotRun)
 	}
@@ -133,18 +140,27 @@ func (c copyCommand) run(ctx context.Context, tenant string, ops []string, stdou
 			return fail(err)
 		}
 	}
+	if c.dryRun {
+		return c.preview(s, remotes, stdout, stderr)
+	}
+	return c.transfer(ctx, s, remotes, stdout, stderr)
+}
+
+func (c copyCommand) transfer(ctx context.Context, s *app.CopySession, remotes []copyRemote, stdout, stderr io.Writer) int {
 	interactive := stdinTerminal()
+	var err error
 	var pw map[string]string
 	if s.NeedsVault() {
 		pw, err = readPasswords(ctx, s.PasswordHosts(), interactive, s.Passwords)
 		if ctx.Err() != nil {
-			return fail(runner.ErrNotRun)
+			err = runner.ErrNotRun
 		}
 		if err != nil {
-			return fail(err)
+			fmt.Fprintln(stderr, "sx:", err)
+			return failureCode(err)
 		}
 	}
-	scpArgs := c.scpArgs(s, ops, remotes)
+	scpArgs := c.scpArgs(s, c.rest, remotes)
 	h := hostContext(ctx, time.Duration(c.timeout), stdout, stderr)
 	defer h.stop()
 	stdout, stderr = h.streams(0)
