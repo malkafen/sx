@@ -247,8 +247,7 @@ func (m *model) replacePane(old *pane, n *node, p *pane) tea.Cmd {
 	here := m.tab() != nil && m.tab().root.find(old) != nil
 	n.p, p.t, p.sync, p.passthrough, p.roams = p, t, old.sync, old.passthrough, old.roams
 	m.replacePaneRefs(old, p)
-	close(old.gone)
-	old.scr.close()
+	old.releaseScreen()
 	status, isErr := m.status, m.isErr
 	var cmd tea.Cmd
 	if !old.s.Restored() {

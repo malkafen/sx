@@ -198,12 +198,7 @@ func TestRestoreReconnects(t *testing.T) {
 			t.Fatalf("%s opened during the restore", target)
 		}
 	}
-	tm := startModel(t, m)
-	// lowest free numbers: c.shell, d.shell, e.shell opened in this order
-	waitAll(t, tm, " 1 c.shell ", " 2 work ", " 3 d.shell ", " 4 cmds ", " 5 e.shell ")
-	_ = tm.Quit()
-	m = tm.FinalModel(t, finalOpt()).(*model)
-	defer m.shutdown()
+	m = runRestore(t, m, " 1 c.shell ", " 2 work ", " 3 d.shell ", " 4 cmds ", " 5 e.shell ")
 	if len(m.tabs) != 5 || len(m.opens) != 0 || m.filter.Value() != "shell" {
 		t.Fatalf("%d tabs, %d waiting, filter %q", len(m.tabs), len(m.opens), m.filter.Value())
 	}
