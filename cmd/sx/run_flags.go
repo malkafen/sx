@@ -92,11 +92,8 @@ func (o *runOptions) flags() *flag.FlagSet {
 		o.mode.tail = n
 		return nil
 	})
-	o.parallel = 10
 	registerTenant(fs, &o.tenant)
-	for _, n := range []string{"P", "parallel"} {
-		fs.IntVar(&o.parallel, n, 10, "")
-	}
+	o.registerParallel(fs)
 	registerTimeout(fs, &o.timeout)
 	for _, n := range []string{"M", "max-output"} {
 		fs.Var(&o.maxOut, n, "")
@@ -119,6 +116,12 @@ func (o *runOptions) setDryRun(v string) error {
 	o.dryRunFlags++
 	o.dryRun = enabled
 	return nil
+}
+
+func (o *runOptions) registerParallel(fs *flag.FlagSet) {
+	for _, n := range []string{"P", "parallel"} {
+		fs.IntVar(&o.parallel, n, 10, "")
+	}
 }
 
 func (o *runOptions) registerHostNames(fs *flag.FlagSet) {

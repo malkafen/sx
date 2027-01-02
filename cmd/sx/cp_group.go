@@ -2,9 +2,11 @@ package main
 
 import (
 	"context"
+	"flag"
 	"fmt"
 	"io"
 	"slices"
+	"sync"
 
 	"github.com/malkafen/sx/internal/app"
 )
@@ -99,13 +101,9 @@ func (c *copyCommand) uploadAll(ctx context.Context, jobs []copyJob, pw map[stri
 	if c.asJSON {
 		c.result.Stage = "transfer"
 	}
+	c.transferGroup(ctx, jobs, pw)
 	code := 0
-	for _, j := range jobs {
-		r := j.result
-		if ctx.Err() == nil {
-			j.passwords = pw
-			r.finish(j.execute(ctx, io.Discard, io.Discard), false)
-		}
+	for _, r := range c.results {
 		status := r.Status
 		if r.ErrorKind != "" {
 			status = r.ErrorKind
@@ -116,4 +114,45 @@ func (c *copyCommand) uploadAll(ctx context.Context, jobs []copyJob, pw map[stri
 		}
 	}
 	return code
+}
+
+func (c copyCommand) checkParallel(fs *flag.FlagSet) string {
+	if c.parallel < 1 {
+		return "-P needs a number from 1"
+	}
+	var msg string
+	fs.Visit(func(f *flag.Flag) {
+		if !c.sel.Active() && (f.Name == "P" || f.Name == "parallel") {
+			msg = "-P needs -g, --hosts or --regex"
+		}
+	})
+	return msg
+}
+
+func (c copyCommand) transferGroup(ctx context.Context, jobs []copyJob, pw map[string]string) {
+	var wg sync.WaitGroup
+	queue := make(chan copyJob)
+	for range min(c.parallel, len(jobs)) {
+		wg.Go(func() {
+			for job := range queue {
+				if ctx.Err() == nil {
+					job.passwords = pw
+					job.result.finish(job.execute(ctx, io.Discard, io.Discard), false)
+				}
+			}
+		})
+	}
+	progress := c.progressOut
+	if _, pipe := progress.(*pipeWriter); c.progress && !pipe {
+		progress = &sharedProgress{out: progress}
+	}
+	for _, job := range jobs {
+		if ctx.Err() != nil {
+			break
+		}
+		job.progressOut = progress
+		queue <- job
+	}
+	close(queue)
+	wg.Wait()
 }

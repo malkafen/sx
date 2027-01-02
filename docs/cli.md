@@ -6,7 +6,7 @@ sx [-t tenant] [--preset name] target [ssh options] -- command
 sx -l [--json] [-t tenant] [filter]
 sx run [--dry-run|--diff] [-t tenant] [--preset name] [--json|--ndjson] [-T time] [-M size] [-P n] (target [ssh options] | -g groups | --regex pattern | --hosts names) [--and groups] [--exclude groups] -- command
 sx cp [--dry-run] [--json] [--atomic] [--verify] [--no-clobber|--backup] [--progress] [-t tenant] [--preset name] [-T time] [-r] [-p] source... target
-sx cp (-g groups | --regex pattern | --hosts names) [--and groups] [--exclude groups] [options] file remote-path
+sx cp [-P n] (-g groups | --regex pattern | --hosts names) [--and groups] [--exclude groups] [options] file remote-path
 ```
 
 `sx -h`, `sx run -h` and `sx cp -h` give a short help with examples. A usage error
@@ -531,6 +531,12 @@ selects hosts just like `sx run`. Choose one of `--hosts`, `-g` / `--groups`
 (any listed group) or `--regex` (match a whole saved name). Add `--and` to
 require every listed group and `--exclude` to skip hosts in any listed
 group. Unknown groups and empty selections fail before connecting.
+
+Group uploads run up to ten transfers at once. Set `-P 1` for sequential
+copies or use `--parallel N` with a positive limit. For example,
+`sx cp -g web -P 2 --verify --json ./app /tmp/app` starts at most two
+uploads at a time. Cancellation stops active transfers and skips queued
+hosts. Progress can arrive in any order. Results stay in host name order.
 
 scp can start a separate login for each remote source. sx tries each stored
 password once per login, including on jump hosts. If the password is rejected,

@@ -20,6 +20,7 @@ Use the exact saved name. Jumps, keys and vault passwords work as for ssh.
 All files use the same saved address and jump hosts throughout the copy.
 If ssh -G reports no positive ServerAliveInterval, sx sets it to 10 seconds.
 
+  -P, --parallel <n>   maximum simultaneous uploads per selection (default 10)
   -g, --groups <list>  upload to hosts in any listed group
       --and <list>     require every listed group
       --exclude <list> skip hosts in any listed group
@@ -97,6 +98,7 @@ func (c *copyCommand) flags() *flag.FlagSet {
 	fs := flag.NewFlagSet("sx cp", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	c.registerSelectionFlags(fs)
+	c.registerParallel(fs)
 	fs.BoolVar(&c.progress, "progress", false, "")
 	fs.BoolVar(&c.backup, "backup", false, "")
 	fs.BoolVar(&c.noClobber, "no-clobber", false, "")
@@ -123,6 +125,9 @@ func (c *copyCommand) executeCopy(ctx context.Context, fs *flag.FlagSet, args []
 		return copyUsageError(stderr, msg)
 	}
 	if msg := c.validateGroups(); msg != "" {
+		return copyUsageError(stderr, msg)
+	}
+	if msg := c.checkParallel(fs); msg != "" {
 		return copyUsageError(stderr, msg)
 	}
 	if msg := c.safetyFlags(args); msg != "" {
