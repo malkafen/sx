@@ -22,6 +22,7 @@ history.
 
 ### Fixed
 
+- Check complete pane and layout messages across partial redraws in `make it`.
 - Cancel tenant deletion if the tenant directory changed during confirmation.
 - Keep the inventory error visible when a long path fills the host list status line.
 - Keep host additions, copies and pastes from recreating a missing inventory or tenant.

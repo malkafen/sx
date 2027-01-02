@@ -5,7 +5,9 @@ restore_text: true a pane's text comes back above the new prompt.
 
 Runs inside the client container after it.py (keyuser@bastion with ~/.ssh/k).
 """
-import fcntl, glob, os, pty, re, select, signal, stat, struct, termios, time
+import codecs, fcntl, glob, os, pty, re, select, signal, stat, struct, termios, time
+
+from status import expect_status
 
 SX = "/sx/sx"
 ENTER = "\r"
@@ -31,6 +33,7 @@ class TUI:
         if self.pid == 0:
             os.execv(SX, [SX, *args])
         fcntl.ioctl(self.fd, termios.TIOCSWINSZ, struct.pack("HHHH", 36, 120, 0, 0))
+        self.decode = codecs.getincrementaldecoder("utf-8")(errors="replace")
         self.raw = ""
         self.buf = ""
 
@@ -39,7 +42,7 @@ class TUI:
         if not r:
             return False
         try:
-            d = os.read(self.fd, 65536).decode(errors="replace")
+            d = self.decode.decode(os.read(self.fd, 65536))
         except OSError:
             return None
         self.raw += d
@@ -131,7 +134,7 @@ ok(t.expect(r"rename tab"), "rename asks")
 t.send("\x15logs" + ENTER)
 ok(t.expect(r"tab renamed to logs"), "second tab renamed")
 t.send("\x02\x13")
-ok(t.expect(r"layout (saved|unchanged)"), "prefix ctrl+s saves the layout")
+ok(expect_status(t, r"layout (saved|unchanged)"), "prefix ctrl+s saves the layout")
 quit(t, 3, "first run")
 
 files = snaps()
@@ -143,7 +146,7 @@ ok(stat.S_IMODE(os.stat(SNAPS).st_mode) == 0o700, "resurrect directory 0700")
 
 # --- the next start brings the tabs back and logs in again ---
 t = TUI("-t", "rs")
-ok(t.expect(r"restored 2 tabs · 3 of 3 panes connected", 90), "restored at start, every pane logged in again")
+ok(expect_status(t, r"restored 2 tabs · 3 of 3 panes connected", 90), "restored at start, every pane logged in again")
 plain = ANSI.sub("", t.raw)
 ok(" 1 bastion " in plain and " 2 logs " in plain, "both tabs with their names", plain[-600:])
 t.send("\x021")
@@ -177,7 +180,7 @@ open(cfg, "w").write(orig)
 
 # --- restore_text off (the default): the text does not come back ---
 t = TUI("-t", "rs")
-ok(t.expect(r"restored 2 tabs · 3 of 3 panes connected", 90), "restored without text")
+ok(expect_status(t, r"restored 2 tabs · 3 of 3 panes connected", 90), "restored without text")
 seg = shown(t, "\x022")
 ok("KEEP-OFF-10" not in seg and "── saved" not in seg, "no saved text without restore_text", seg[-600:])
 quit(t, 3, "third run")
@@ -185,14 +188,14 @@ quit(t, 3, "third run")
 # --- restore_text: true: the text comes back above the new prompt ---
 open(cfg, "a").write("restore_text: true\n")
 t = TUI("-t", "rs")
-ok(t.expect(r"restored 2 tabs · 3 of 3 panes connected", 90), "restored with restore_text")
+ok(expect_status(t, r"restored 2 tabs · 3 of 3 panes connected", 90), "restored with restore_text")
 t.send("\x022")
 t.send("echo KEEP-ON-$((6+6))" + ENTER)
 ok(t.expect(r"KEEP-ON-12"), "a marker with restore_text")
 quit(t, 3, "fourth run")
 ok(all(b"KEEP-ON" not in open(f, "rb").read() for f in snaps()), "saved text is encrypted")
 t = TUI("-t", "rs")
-ok(t.expect(r"restored 2 tabs · 3 of 3 panes connected", 90), "restored with text")
+ok(expect_status(t, r"restored 2 tabs · 3 of 3 panes connected", 90), "restored with text")
 seg = shown(t, "\x022")
 at = seg.find("── saved")
 ok(0 <= seg.find("KEEP-ON-12") < at and seg.find("keyuser@bastion:~$", at) > at,
