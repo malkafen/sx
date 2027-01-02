@@ -116,11 +116,25 @@ func (c *copyCommand) previewGroup(out io.Writer) int {
 }
 
 func (c *copyCommand) uploadAll(ctx context.Context, jobs []copyJob, pw map[string]string, out io.Writer) int {
-	if c.asJSON {
-		c.result.Stage = "transfer"
-	}
 	c.transferGroup(ctx, jobs, pw)
+	if c.asJSON {
+		c.result.Stage = c.groupStage()
+	}
 	return c.writeReport(ctx, out, c.groupStatus)
+}
+
+func (c copyCommand) groupStage() string {
+	stage := "transfer"
+	for _, r := range c.results {
+		if r.Exit == 0 {
+			continue
+		}
+		if r.ErrorKind != "progress_failed" {
+			return "transfer"
+		}
+		stage = "progress"
+	}
+	return stage
 }
 
 func (c copyCommand) groupStatus(out io.Writer) int {

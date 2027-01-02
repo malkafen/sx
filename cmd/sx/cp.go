@@ -247,7 +247,7 @@ func (job copyJob) execute(ctx context.Context, stdout, stderr io.Writer) int {
 	if c.result != nil {
 		_, finalErr := h.result(code, err)
 		c.result.classify(ctx, finalErr)
-		if c.progress && code == 0 && err == nil && c.result.TimedOut {
+		if c.progress && code == 0 && err == nil && (c.result.TimedOut || h.writeErr != nil) {
 			c.result.Stage = "progress"
 		}
 	}

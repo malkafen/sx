@@ -462,8 +462,9 @@ after that flag. The report omits paths, raw diagnostics and file contents.
 The top-level `exit` matches the command exit code unless writing the report
 fails (exit 1). `status` is `ok`, `planned` or `failed`. The `hosts` array
 is empty before host resolution. A failing result includes `error_kind`
-(`usage`, `prepare_failed`, `policy_denied`, `transfer_failed`, `timeout`
-or `interrupted`). Check `stage` before interpreting a transfer exit code.
+such as `usage`, `prepare_failed`, `policy_denied`, `transfer_failed`,
+`progress_failed`, `timeout` or `interrupted`. Check `stage` before
+interpreting a transfer exit code.
 
 ```json
 {"status":"planned","exit":0,"dry_run":true,"hosts":[{"status":"planned","exit":0,"host":"web1","direction":"upload","stage":"prepare","timed_out":false}]}
@@ -522,9 +523,12 @@ files. Choose either `--backup` or `--no-clobber`.
 `--progress` implies `--atomic` and prints the host and byte count to stderr,
 even without a terminal. It measures bytes read from the upload source or
 written to the staged download. Check the exit code or JSON report for the
-final outcome. A dry run prints no progress. A timeout writing progress
-after confirmed replacement reports `stage: "progress"`, `timed_out: true`
-and exit 124 for the host. The file is already in place. Check the result
+final outcome. A dry run prints no progress. If the copy succeeds but
+writing progress fails, the host reports `stage: "progress"` with
+`error_kind: "progress_failed"` and exit 1. A timeout at this stage reports
+`error_kind: "timeout"`, `timed_out: true` and exit 124. In both cases the
+file is already in place. A group reports `progress_failed` at the top
+level only when all its failures have that kind. Check individual hosts
 before retrying.
 
 ### Group uploads
