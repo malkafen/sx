@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -13,13 +12,14 @@ import (
 	"github.com/malkafen/sx/internal/runner"
 )
 
-const cpUsage = `usage: sx cp [--dry-run] [--json] [--atomic] [--verify] [--no-clobber] [-t tenant] [--preset name] [-T time] [-r] [-p] source... target
+const cpUsage = `usage: sx cp [--dry-run] [--json] [--atomic] [--verify] [--no-clobber|--backup] [-t tenant] [--preset name] [-T time] [-r] [-p] source... target
 
 Copies with scp between here and one saved host, written name:path.
 Use the exact saved name. Jumps, keys and vault passwords work as for ssh.
 All files use the same saved address and jump hosts throughout the copy.
 If ssh -G reports no positive ServerAliveInterval, sx sets it to 10 seconds.
 
+      --backup         save the previous file as PATH.bak (implies --atomic)
       --no-clobber     require a new destination file (implies --atomic)
       --verify         check SHA-256 before replacement (implies --atomic)
       --atomic         replace one file after a successful transfer
@@ -53,7 +53,7 @@ type copyCommand struct {
 	runOptions
 	result                              *copyResult
 	recursive, preserve, atomic, verify bool
-	noClobber                           bool
+	noClobber, backup                   bool
 }
 
 func copyUsageError(stderr io.Writer, msg string) int {
@@ -82,6 +82,7 @@ func cpSub(args []string, stdout, stderr io.Writer) int {
 func (c *copyCommand) flags() *flag.FlagSet {
 	fs := flag.NewFlagSet("sx cp", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
+	fs.BoolVar(&c.backup, "backup", false, "")
 	fs.BoolVar(&c.noClobber, "no-clobber", false, "")
 	fs.BoolVar(&c.verify, "verify", false, "")
 	fs.BoolVar(&c.atomic, "atomic", false, "")
@@ -100,7 +101,7 @@ func (c *copyCommand) executeCopy(ctx context.Context, fs *flag.FlagSet, args []
 	if err != nil {
 		return copyUsageError(stderr, flagMsg(err))
 	}
-	c.atomic = c.atomic || c.verify || c.noClobber
+	c.atomic = c.atomic || c.verify || c.noClobber || c.backup
 	c.rest = fs.Args()
 	if msg := c.validateArgs(args, fs); msg != "" {
 		return copyUsageError(stderr, msg)
@@ -201,17 +202,7 @@ func (c copyCommand) transfer(ctx context.Context, s *app.CopySession, remotes [
 	job := copyJob{c, s, remotes, pw, app.CopyOptions{Stdout: stdout, Stderr: stderr, Interactive: interactive}}
 	code, err := job.copy(h.ctx)
 	if c.asJSON {
-		c.result.TimedOut = errors.Is(err, runner.ErrTimeout)
-		c.result.interrupted = ctx.Err() != nil
-		if errors.Is(err, app.ErrNoClobber) {
-			c.result.Stage = "create"
-		}
-		if errors.Is(err, app.ErrVerification) {
-			c.result.Stage = "verify"
-		}
-		if errors.Is(err, app.ErrCommitUnknown) {
-			c.result.Stage = "commit"
-		}
+		c.result.classify(ctx, err)
 	}
 	return h.commandExit(ctx, s.Label(), code, err, stderr)
 }
@@ -233,6 +224,11 @@ func (c copyCommand) scpArgs(s *app.CopySession, ops []string, remotes []copyRem
 func (c copyCommand) checkPolicy(s *app.CopySession, remotes []copyRemote) error {
 	for _, r := range remotes {
 		if err := s.CheckCopy(r.i == len(c.rest)-1, r.path); err != nil {
+			return err
+		}
+	}
+	if c.backup && remotes[0].i == 1 {
+		if err := s.CheckCopy(true, remotes[0].path+".bak"); err != nil {
 			return err
 		}
 	}

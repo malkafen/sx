@@ -8,6 +8,7 @@ history.
 
 ### Added
 
+- Save the previous file with `sx cp --backup` before replacement.
 - Prevent overwrites even with concurrent writers using `sx cp --no-clobber`.
 - Verify SHA-256 before replacing the destination with `sx cp --verify`.
 - Upload a regular file atomically with `sx cp --atomic`.

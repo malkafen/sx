@@ -1,8 +1,13 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"io"
+
+	"github.com/malkafen/sx/internal/app"
+	"github.com/malkafen/sx/internal/runner"
 )
 
 type copyStatus struct {
@@ -56,6 +61,8 @@ func (r copyResult) failure() string {
 		return "timeout"
 	case r.interrupted:
 		return "interrupted"
+	case r.Stage == "backup":
+		return "backup_failed"
 	case r.Stage == "create":
 		return "no_clobber"
 	case r.Stage == "verify":
@@ -68,4 +75,19 @@ func (r copyResult) failure() string {
 		return "policy_denied"
 	}
 	return "prepare_failed"
+}
+
+func (r *copyResult) classify(ctx context.Context, err error) {
+	r.TimedOut = errors.Is(err, runner.ErrTimeout)
+	r.interrupted = ctx.Err() != nil
+	switch {
+	case errors.Is(err, app.ErrBackup):
+		r.Stage = "backup"
+	case errors.Is(err, app.ErrNoClobber):
+		r.Stage = "create"
+	case errors.Is(err, app.ErrVerification):
+		r.Stage = "verify"
+	case errors.Is(err, app.ErrCommitUnknown):
+		r.Stage = "commit"
+	}
 }

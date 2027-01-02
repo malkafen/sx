@@ -14,7 +14,14 @@ import (
 )
 
 func (c copyCommand) safetyFlags(args []string) string {
-	flags := map[string]bool{"dry-run": c.dryRun, "atomic": c.atomic, "verify": c.verify, "no-clobber": c.noClobber}
+	if c.backup && c.noClobber {
+		return "choose --backup or --no-clobber"
+	}
+	flags := map[string]bool{"backup": c.backup, "dry-run": c.dryRun, "atomic": c.atomic, "verify": c.verify, "no-clobber": c.noClobber}
+	return c.checkFlagPositions(args, flags)
+}
+
+func (c copyCommand) checkFlagPositions(args []string, flags map[string]bool) string {
 	prefix := args[:len(args)-len(c.rest)]
 	for _, arg := range prefix {
 		name, enabled := copyFlagValue(arg)
