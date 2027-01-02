@@ -480,7 +480,9 @@ Use a relative or absolute path. An existing directory receives the local
 basename. Files default to 0600. Use `-p` to keep permissions and mtime
 to the second. A private temporary directory beside the destination holds
 the upload until the expected byte count and a separate completion line
-arrive. A failed rename never falls back to copying over the destination.
+arrive. The source must end at its reported size. An early end, a read
+error or extra data (including nonempty files reporting zero bytes under
+`/proc`) prevents replacement. A failed rename never falls back to copying over the destination.
 
 If SSH loses the confirmation, `commit_unknown` means the file may
 already have been replaced. Inspect the destination before retrying.

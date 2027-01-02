@@ -30,6 +30,7 @@ history.
 
 ### Fixed
 
+- Require the source to end at the reported size before committing atomic uploads.
 - Reject misplaced `--json` and option-like group paths before starting `sx cp`.
 - Check complete pane and layout messages across partial redraws in `make it`.
 - Cancel tenant deletion if the tenant directory changed during confirmation.
