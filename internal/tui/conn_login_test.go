@@ -194,3 +194,61 @@ func TestConnEventFailedTenant(t *testing.T) {
 		})
 	}
 }
+
+func TestConnectCancelBeforeMasterRetry(t *testing.T) {
+	for _, key := range []tea.KeyPressMsg{{Code: tea.KeyEsc}, {Code: 'c', Mod: tea.ModCtrl}} {
+		t.Run(key.String(), func(t *testing.T) {
+			m, r := vaultLogin(t)
+			m.master = "expired master phrase"
+			b := &batch{n: 2, reqs: []app.Request{r}}
+			m.batch = b
+			result := runLoginProbe(t, m.connect(r))
+			c := m.conn
+			m.Update(key)
+			m.Update(result)
+			checkCancelledLogin(t, m, c, b)
+			if m.master != "" {
+				t.Fatal("kept the rejected master password")
+			}
+			m.connect(r)
+			completeMasterPrompt(t, m)
+		})
+	}
+}
+
+func TestConnectStaleMasterRetry(t *testing.T) {
+	m, r := vaultLogin(t)
+	m.master = "expired master phrase"
+	result := runLoginProbe(t, m.connect(r))
+	m.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
+	m.endConn(m.conn)
+	m.master = ""
+	m.connect(r)
+	current, question := m.conn, m.ov
+	m.Update(result)
+	if m.conn != current || m.ov != question {
+		t.Fatal("late result replaced the new login or its prompt")
+	}
+	completeMasterPrompt(t, m)
+}
+
+func TestConnectActiveMasterRetry(t *testing.T) {
+	m, r := vaultLogin(t)
+	m.master = "expired master phrase"
+	result := runLoginProbe(t, m.connect(r))
+	m.Update(result)
+	completeMasterPrompt(t, m)
+}
+
+func completeMasterPrompt(t *testing.T, m *model) {
+	t.Helper()
+	p, ok := m.ov.(*prompt)
+	if !ok || p.label != "master password" || p.busy {
+		t.Fatalf("expected a master password prompt, got %T", m.ov)
+	}
+	c := m.conn
+	m.Update(p.submit(m, loginTestMaster)())
+	if m.conn != c || m.ov != c || c.s == nil || m.master != loginTestMaster {
+		t.Fatalf("login did not start after unlock: %q", m.status)
+	}
+}

@@ -182,14 +182,21 @@ var errCancelled = errors.New("cancelled")
 // remembered one, or one typed by the user (3 attempts).
 // done gets op's final error.
 func (m *model) askMaster(title string, op func(master string) error, done func(m *model, err error) tea.Cmd) tea.Cmd {
+	return m.askMasterFor(nil, title, op, done)
+}
+
+func (m *model) askMasterFor(login *connecting, title string, op func(string) error, done func(*model, error) tea.Cmd) tea.Cmd {
 	if m.master != "" {
 		master := m.master
 		return background(func() error { return op(master) }, func(m *model, err error) tea.Cmd {
+			if login != nil && m.conn != login {
+				return nil
+			}
 			if errors.Is(err, vault.ErrBadPassword) || errors.Is(err, vault.ErrNoVault) {
 				m.master = ""
 				vault.Forget()
-				if app.VaultExists() {
-					return m.askMaster(title, op, done)
+				if (login == nil || !login.aborted) && app.VaultExists() {
+					return m.askMasterFor(login, title, op, done)
 				}
 			}
 			return done(m, err)

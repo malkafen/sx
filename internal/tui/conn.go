@@ -199,7 +199,7 @@ func (m *model) connect(r app.Request) tea.Cmd {
 	if m.master != "" {
 		m.ov = c
 	}
-	return tea.Batch(c.tick(), m.askMaster("connect "+s.Label(), func(master string) error {
+	return tea.Batch(c.tick(), m.askMasterFor(c, "connect "+s.Label(), func(master string) error {
 		pw, err := s.Passwords(parent, master)
 		if err != nil {
 			return err

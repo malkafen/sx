@@ -67,6 +67,7 @@ history.
 - Cancel a pending mouse click when a menu scrolls so the release cannot select a different item.
 - Cancel a pending mouse click when a dialog opens or closes so the release cannot select another tenant.
 - Keep Enter in the same input burst as a login cancellation from reconnecting.
+- Skip the master password prompt if the login was cancelled while checking a remembered password.
 - Keep the full command typed or pasted after two prefix keys during login.
 - Keep long lines typed during login. Skip incomplete batches and pastes with a warning
   when the pane input queue fills up.
