@@ -77,6 +77,10 @@ func editHostsLocked(t string, fn func(f *config.HostsFile) error) error {
 	if err != nil {
 		return err
 	}
+	return applyHostEdit(t, f, fn)
+}
+
+func applyHostEdit(t string, f *config.HostsFile, fn func(*config.HostsFile) error) error {
 	if err := fn(f); err != nil {
 		if err == errNoChange {
 			return nil

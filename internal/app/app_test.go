@@ -945,7 +945,7 @@ Host edge
 	if err := os.WriteFile(file, []byte(cfg), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	res, err := ImportSSHConfig("lab", file)
+	res, err := ImportSSHConfig("lab", file, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -977,7 +977,7 @@ func TestImportSkipReasons(t *testing.T) {
 	if err := os.WriteFile(file, []byte(cfg), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	res, err := ImportSSHConfig("lab", file)
+	res, err := ImportSSHConfig("lab", file, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

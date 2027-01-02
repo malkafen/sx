@@ -46,6 +46,7 @@ history.
 - Cancel tenant deletion if the tenant directory changed during confirmation.
 - Keep the inventory error visible when a long path fills the host list status line.
 - Keep host additions, copies and pastes from recreating a missing inventory or tenant.
+- Stop Ctrl+X SSH imports from recreating a removed inventory or tenant.
 - Select the host pasted with `p` even when the current filter hides it.
 - Keep late terminal replies out of the shell after an early detach or server disconnect.
 - Keep the current tenant when a host list selected from a menu no longer exists.

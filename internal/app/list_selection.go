@@ -25,6 +25,12 @@ func LoadHostList(tenant string, previous *config.HostsFile) (*config.HostsFile,
 // AddHostToList adds h to the current inventory. It may create hosts.yaml
 // only if the displayed list started without it and the tenant still exists.
 func AddHostToList(tenant string, h config.Host, displayed *config.HostsFile) error {
+	return editHostList(tenant, displayed, func(f *config.HostsFile) error {
+		return appendHost(tenant, f, h)
+	})
+}
+
+func editHostList(tenant string, displayed *config.HostsFile, fn func(*config.HostsFile) error) error {
 	return locked(func() error {
 		current, err := LoadSettings(tenant)
 		if err != nil {
@@ -33,10 +39,7 @@ func AddHostToList(tenant string, h config.Host, displayed *config.HostsFile) er
 		if displayed != nil && current.missing {
 			return fmt.Errorf("inventory removed, restore hosts.yaml")
 		}
-		if err := appendHost(tenant, current.HostsFile, h); err != nil {
-			return err
-		}
-		return saveHosts(tenant, current.HostsFile)
+		return applyHostEdit(tenant, current.HostsFile, fn)
 	})
 }
 
