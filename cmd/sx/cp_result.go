@@ -95,6 +95,10 @@ func (r copyResult) failure() string {
 func (r *copyResult) classify(ctx context.Context, err error) {
 	r.TimedOut = errors.Is(err, runner.ErrTimeout)
 	r.interrupted = ctx.Err() != nil
+	r.classifyStage(err)
+}
+
+func (r *copyResult) classifyStage(err error) {
 	switch {
 	case errors.Is(err, app.ErrBackup):
 		r.Stage = "backup"
