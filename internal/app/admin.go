@@ -29,8 +29,9 @@ type ImportResult struct {
 type Skip struct{ Name, Reason string }
 
 // ImportSSHConfig imports concrete Host blocks of an ssh_config file into
-// tenant t. Hosts whose name already exists are skipped.
-func ImportSSHConfig(t, file string) (*ImportResult, error) {
+// tenant t, skipping existing names. A nil displayed list permits a first
+// import into a tenant without hosts.yaml.
+func ImportSSHConfig(t, file string, displayed *config.HostsFile) (*ImportResult, error) {
 	if file == "" {
 		file = paths.UserSSHConfig()
 	}
@@ -41,7 +42,7 @@ func ImportSSHConfig(t, file string) (*ImportResult, error) {
 	defer r.Close()
 	imported, warns := sshconfig.Parse(r)
 	res := &ImportResult{Warnings: warns}
-	err = editHosts(t, func(f *config.HostsFile) error {
+	err = editHostList(t, displayed, func(f *config.HostsFile) error {
 		candidates := *f
 		candidates.Hosts = slices.Clone(f.Hosts)
 		reasons := make([]string, len(imported))

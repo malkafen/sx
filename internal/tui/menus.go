@@ -212,18 +212,18 @@ func (m *model) appendVaultItems(u *menu) {
 }
 
 func (m *model) toolsMenu() overlay {
-	t := m.tenant
+	t, displayed := m.tenant, m.listCfg
 	return &menu{ttl: "tools", items: []menuItem{
 		{"import hosts from ~/.ssh/config into " + t, func(m *model) tea.Cmd {
-			return m.importHosts(t)
+			return m.importHosts(t, displayed)
 		}},
 		includeItem(t),
 		{"doctor", (*model).showDoctor},
 	}}
 }
 
-func (m *model) importHosts(t string) tea.Cmd {
-	res, err := app.ImportSSHConfig(t, "")
+func (m *model) importHosts(t string, displayed *config.HostsFile) tea.Cmd {
+	res, err := app.ImportSSHConfig(t, "", displayed)
 	if err != nil && !app.IsWarning(err) {
 		m.setErr(err)
 		return nil

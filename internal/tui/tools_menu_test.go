@@ -10,6 +10,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/malkafen/sx/internal/app"
+	"github.com/malkafen/sx/internal/config"
 	"github.com/malkafen/sx/internal/paths"
 )
 
@@ -68,6 +69,68 @@ func TestToolsImport(t *testing.T) {
 	}
 	if hosts, err := app.Hosts("dev"); err != nil || len(hosts) != 2 {
 		t.Fatalf("dev hosts %v, error %v", hosts, err)
+	}
+}
+
+func TestToolsImportMissingInventory(t *testing.T) {
+	for _, missing := range []string{"file", "tenant"} {
+		t.Run(missing, func(t *testing.T) {
+			m := toolsModel(t, "Host app\n  HostName 192.0.2.5\n")
+			path := paths.HostsFile("dev")
+			if err := app.AddHost("dev", config.Host{Name: "alpha", Host: "192.0.2.1"}); err != nil {
+				t.Fatal(err)
+			}
+			if err := m.reload(""); err != nil {
+				t.Fatal(err)
+			}
+			u := openTools(t, m, "add Include to ~/.ssh/config")
+			if missing == "tenant" {
+				path = paths.TenantDir("dev")
+			}
+			if err := os.Rename(path, path+".offline"); err != nil {
+				t.Fatal(err)
+			}
+			u.update(m, tea.KeyPressMsg{Code: tea.KeyEnter})
+			checkImportConflict(t, m, path)
+			if err := os.Rename(path+".offline", path); err != nil {
+				t.Fatal(err)
+			}
+			u = openTools(t, m, "add Include to ~/.ssh/config")
+			u.update(m, tea.KeyPressMsg{Code: tea.KeyEnter})
+			f := hostsOf(t, "dev")
+			if f.Find("alpha") == nil || f.Find("app") == nil {
+				t.Fatalf("retry failed: %q", m.status)
+			}
+		})
+	}
+}
+
+func checkImportConflict(t *testing.T, m *model, path string) {
+	t.Helper()
+	if _, err := os.Lstat(path); !os.IsNotExist(err) {
+		t.Fatalf("import recreated %s: %v", path, err)
+	}
+	if !m.isErr || m.ov != nil || len(m.all) != 1 || m.all[0].Name != "alpha" {
+		t.Fatalf("missing conflict or lost host list: %q", m.status)
+	}
+	aliases, err := os.ReadFile(paths.GeneratedSSHConfig())
+	if err != nil || !strings.Contains(string(aliases), "dev.alpha") || strings.Contains(string(aliases), "dev.app") {
+		t.Fatalf("aliases after failed import: %q, %v", aliases, err)
+	}
+}
+
+func TestToolsFirstImportWithoutInventory(t *testing.T) {
+	m := toolsModel(t, "Host app\n  HostName 192.0.2.5\n")
+	if err := os.Remove(paths.HostsFile("lab")); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.enterTenant("lab"); err != nil {
+		t.Fatal(err)
+	}
+	m.Update(tea.KeyPressMsg{Code: 'x', Mod: tea.ModCtrl})
+	m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	if m.isErr || hostsOf(t, "lab").Find("app") == nil {
+		t.Fatalf("first import failed: %q", m.status)
 	}
 }
 

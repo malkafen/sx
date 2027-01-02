@@ -22,7 +22,13 @@ Host bastion
 
 Open `sx` and select the intended tenant with Tab before importing. The
 import keeps existing hosts. If a target is missing, check for a jump loop
-or an undefined gateway. Inspect the saved name and preview the route.
+or an undefined gateway.
+
+If the tenant directory or a previously loaded `hosts.yaml` disappears, sx stops
+the import. Restore the missing directory or file and retry. A first import can
+create `hosts.yaml` in a tenant that started without one.
+
+Inspect the saved name and preview the route.
 
 ```sh
 sx -l web1
