@@ -54,6 +54,7 @@ func (j copyJob) copy(ctx context.Context) (int, error) {
 			Source: j.rest[0], Target: j.remotes[0].path,
 			Preserve: j.preserve, Verify: j.verify, NoClobber: j.noClobber, Backup: j.backup,
 		}
+		defer j.startProgress("")()
 		return j.session.Copy(ctx, nil, j.passwords, j.options)
 	}
 	if j.verify {
@@ -112,7 +113,9 @@ func (j copyJob) download(ctx context.Context) (code int, err error) {
 			err = errors.Join(err, e)
 		}
 	}()
+	stop := j.startProgress(file)
 	code, err = j.scp(ctx, []string{j.rest[0], file})
+	stop()
 	if code != 0 || err != nil {
 		return code, err
 	}

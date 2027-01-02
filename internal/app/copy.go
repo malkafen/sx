@@ -115,6 +115,7 @@ func (s *CopySession) transfer(ctx context.Context, opts, args []string, pw map[
 type Upload struct {
 	Source, Target                      string
 	Preserve, Verify, NoClobber, Backup bool
+	Progress                            io.Writer // optional byte counter, must discard the file contents
 }
 
 // ErrBackup means the previous file could not be saved.
@@ -147,7 +148,11 @@ func (s *CopySession) upload(ctx context.Context, opts []string, o CopyOptions) 
 	// A closed pipe also looks like EOF to the remote shell. Require a separate
 	// line after exactly the advertised number of bytes before committing.
 	commit := strings.NewReader("commit\n")
-	input := io.MultiReader(io.LimitReader(f, info.Size()), commit)
+	data := io.LimitReader(f, info.Size())
+	if u.Progress != nil {
+		data = io.TeeReader(data, u.Progress)
+	}
+	input := io.MultiReader(data, commit)
 	var ack copyReply
 	code, err := s.exec(ctx, execSpec{
 		prog: SSHProg, op: "scp", args: append(opts, "-T", "--", s.dest(), u.command(info, digest)),

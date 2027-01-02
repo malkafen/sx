@@ -12,13 +12,14 @@ import (
 	"github.com/malkafen/sx/internal/runner"
 )
 
-const cpUsage = `usage: sx cp [--dry-run] [--json] [--atomic] [--verify] [--no-clobber|--backup] [-t tenant] [--preset name] [-T time] [-r] [-p] source... target
+const cpUsage = `usage: sx cp [--dry-run] [--json] [--atomic] [--verify] [--no-clobber|--backup] [--progress] [-t tenant] [--preset name] [-T time] [-r] [-p] source... target
 
 Copies with scp between here and one saved host, written name:path.
 Use the exact saved name. Jumps, keys and vault passwords work as for ssh.
 All files use the same saved address and jump hosts throughout the copy.
 If ssh -G reports no positive ServerAliveInterval, sx sets it to 10 seconds.
 
+      --progress       show file byte counts on stderr (implies --atomic)
       --backup         save the previous file as PATH.bak (implies --atomic)
       --no-clobber     require a new destination file (implies --atomic)
       --verify         check SHA-256 before replacement (implies --atomic)
@@ -53,7 +54,8 @@ type copyCommand struct {
 	runOptions
 	result                              *copyResult
 	recursive, preserve, atomic, verify bool
-	noClobber, backup                   bool
+	noClobber, backup, progress         bool
+	progressOut                         io.Writer
 }
 
 func copyUsageError(stderr io.Writer, msg string) int {
@@ -71,6 +73,9 @@ func cpSub(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprint(streams.stdout, cpUsage)
 		return 0
 	}
+	if c.progress {
+		c.progressOut = streams.stderr
+	}
 	if !c.asJSON {
 		return c.executeCopy(ctx, fs, args, err, streams)
 	}
@@ -82,6 +87,7 @@ func cpSub(args []string, stdout, stderr io.Writer) int {
 func (c *copyCommand) flags() *flag.FlagSet {
 	fs := flag.NewFlagSet("sx cp", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
+	fs.BoolVar(&c.progress, "progress", false, "")
 	fs.BoolVar(&c.backup, "backup", false, "")
 	fs.BoolVar(&c.noClobber, "no-clobber", false, "")
 	fs.BoolVar(&c.verify, "verify", false, "")
@@ -101,7 +107,7 @@ func (c *copyCommand) executeCopy(ctx context.Context, fs *flag.FlagSet, args []
 	if err != nil {
 		return copyUsageError(stderr, flagMsg(err))
 	}
-	c.atomic = c.atomic || c.verify || c.noClobber || c.backup
+	c.atomic = c.atomic || c.stagedCopy()
 	c.rest = fs.Args()
 	if msg := c.validateArgs(args, fs); msg != "" {
 		return copyUsageError(stderr, msg)
@@ -196,9 +202,12 @@ func (c copyCommand) transfer(ctx context.Context, s *app.CopySession, remotes [
 	if c.asJSON {
 		c.result.Stage = "transfer"
 	}
+	if c.progress {
+		stderr = c.progressOut
+	}
 	h := hostContext(ctx, time.Duration(c.timeout), stdout, stderr)
 	defer h.stop()
-	stdout, stderr = h.streams(0)
+	stdout, stderr = c.copyStreams(h)
 	job := copyJob{c, s, remotes, pw, app.CopyOptions{Stdout: stdout, Stderr: stderr, Interactive: interactive}}
 	code, err := job.copy(h.ctx)
 	if c.asJSON {
