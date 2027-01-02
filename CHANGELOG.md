@@ -49,6 +49,7 @@ history.
 - Stop Ctrl+X SSH imports from recreating a removed inventory or tenant.
 - Select the host pasted with `p` even when the current filter hides it.
 - Keep late terminal replies out of the shell after an early detach or server disconnect.
+- Keep the attached client's filter when several terminals start sx at once.
 - Keep the current tenant when a host list selected from a menu no longer exists.
 - Preserve long runs of text after Alt+] before an eight-bit paste.
 - Offer Ctrl+D only for saved presets so cancelling a new preset leaves the inventory untouched.

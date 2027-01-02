@@ -428,6 +428,9 @@ on and another terminal can attach. `sx web1`,
 `sx -t lab` or `sx -f prod` with sx already running opens that in the running sx.
 Sending SIGHUP, SIGTERM or SIGINT to an attached client restores the terminal
 and leaves the server running. In raw mode, pressing Ctrl+C sends a key.
+If two terminals start sx together, they share one server. Each explicit
+filter, tenant or target is sent once. If the first client stalls during
+startup, the other waits up to five seconds before reporting a timeout.
 When you reattach with `-f` or sx uses an unknown host name as a filter, sx focuses
 the list, selects the first match and scrolls to the top. Enter in the list never
 submits the filter as an address. Press `/` to edit it.

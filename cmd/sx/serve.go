@@ -5,10 +5,15 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"os"
 	"os/exec"
+	"path/filepath"
+	"sync"
 	"syscall"
 	"time"
+
+	"golang.org/x/sys/unix"
 
 	"github.com/malkafen/sx/internal/server"
 	"github.com/malkafen/sx/internal/ttyio"
@@ -27,18 +32,11 @@ func attach(args []string, o tui.Options, explicit bool, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "sx: server:", err)
 		return 1
 	}
-	c, err := server.Dial(sock)
 	var open []byte
-	switch {
-	case err == nil:
-		if explicit {
-			open, _ = json.Marshal(o)
-		}
-	case errors.Is(err, server.ErrNoServer):
-		if err = startServer(args); err == nil {
-			c, err = server.DialWait(sock, 5*time.Second)
-		}
+	if explicit {
+		open, _ = json.Marshal(o)
 	}
+	c, open, err := connectServer(sock, open, func() error { return startServer(args) })
 	if err != nil {
 		fmt.Fprintln(stderr, "sx: server:", err)
 		return 1
@@ -54,6 +52,76 @@ func attach(args []string, o tui.Options, explicit bool, stderr io.Writer) int {
 		return 0
 	}
 	return r.Code
+}
+
+const startupTimeout = 5 * time.Second
+
+func lockStartup(dir string, timeout time.Duration) (*os.File, error) {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return nil, err
+	}
+	lock, err := os.Open(dir)
+	if err != nil {
+		return nil, err
+	}
+	end := time.Now().Add(timeout)
+	for {
+		err = unix.Flock(int(lock.Fd()), unix.LOCK_EX|unix.LOCK_NB)
+		if err == nil {
+			return lock, nil
+		}
+		if !errors.Is(err, unix.EWOULDBLOCK) {
+			break
+		}
+		left := time.Until(end)
+		if left <= 0 {
+			err = errors.New("timed out waiting for startup")
+			break
+		}
+		time.Sleep(min(left, 20*time.Millisecond))
+	}
+	lock.Close()
+	return nil, err
+}
+
+func connectServer(sock string, open []byte, start func() error) (net.Conn, []byte, error) {
+	lock, err := lockStartup(filepath.Dir(sock), startupTimeout)
+	if err != nil {
+		return nil, nil, err
+	}
+	c, err := server.Dial(sock)
+	if !errors.Is(err, server.ErrNoServer) {
+		lock.Close()
+		return c, open, err
+	}
+	if err := start(); err != nil {
+		lock.Close()
+		return nil, nil, err
+	}
+	c, err = server.DialWait(sock, startupTimeout)
+	if err != nil {
+		lock.Close()
+		return nil, nil, err
+	}
+	return &startupConn{c, sync.OnceFunc(func() { lock.Close() })}, nil, nil
+}
+
+// The server gets its first request from argv. Until its first reply confirms
+// attachment, a second hello could apply a filter before the first client attaches.
+type startupConn struct {
+	net.Conn
+	release func()
+}
+
+func (c *startupConn) Read(p []byte) (int, error) {
+	n, err := c.Conn.Read(p)
+	c.release()
+	return n, err
+}
+
+func (c *startupConn) Close() error {
+	c.release()
+	return c.Conn.Close()
 }
 
 // startServer runs this program as the sx server in its own session, away
