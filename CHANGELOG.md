@@ -84,6 +84,7 @@ history.
 - Show and select a newly added or copied host when a list filter hides it.
 - Preserve the full name of a pasted host when it is available in the target tenant.
 - Restore the attached terminal when the client receives SIGHUP, SIGTERM or SIGINT.
+- Skip pending CPU samples while sx is detached.
 - Cancel a pending dd or yy when selecting a host with the mouse.
 - Require two fresh clicks to connect after the host list changes while the mouse button is held.
 - Warn and pause input if a pane cannot accept a key or paste. Ctrl+C resumes input.
