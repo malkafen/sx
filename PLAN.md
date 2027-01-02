@@ -149,11 +149,11 @@ and [copying files](docs/cli.md#copying-files) for SCP operands.
 - Exit 255 cannot distinguish transport failure from a remote exit. Derive only
   an untrusted hint from the first 4 KiB of unfiltered stderr. Keep run-wide
   errors off stdout for [machine readers](docs/cli.md#machine-readable-failures).
-- For SCP, resolve saved hosts through the generated aliases and put the operands
-  after `--`. Use one loaded inventory for the route, policy and vault bindings.
-  After the master prompt, create the same private snapshot as for group runs.
-  Keep it for all `ssh -G` probes and until scp exits.
-  Use one hostContext after the prompt for all probes, files and output.
+- For copies, bind all routes, policies and vault entries to one inventory.
+  Share a private SSH snapshot and give each host its own deadline. Pass scp
+  operands after `--`. Stage atomic files beside their destination. Upload
+  through SSH with an exact byte count, a separate commit line and explicit
+  confirmation. Never retry an unconfirmed replacement automatically.
 - Cancel `ssh -G` probes with the same process-group and terminal rules as commands.
   The TUI cancels outstanding probes on shutdown and waits for active password
   probes to release their children before exiting.

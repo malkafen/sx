@@ -108,8 +108,12 @@ Use `sx` for SSH and SCP on authorized hosts. Check `sx run -h` and `sx cp -h` f
   `-M 64k` keeps the first
   64 KiB of stdout and of stderr of each host, so a large log does not flood the context.
 - `sx cp [-t tenant] [-r] SRC... HOST:PATH` / `sx cp HOST:PATH... DST` copies files to or from one saved host.
-  `sx cp -T 5m ...` limits the whole copy after vault unlock, including SSH checks.
-  A timeout exits 124 and can leave a partial file.
+  `sx cp --json --atomic --verify SRC HOST:PATH` checks SHA-256 before replacing a file.
+  `sx cp --json -g web -P 2 SRC PATH` uploads to at most two hosts at once.
+  Use `--dry-run` to check the selection and local paths offline. A copy JSON report
+  goes to stdout even on preparation failure. Use `--progress` for byte counts on stderr.
+  `-T 5m` limits each host after vault unlock, including SSH checks. A host timeout
+  returns 124 for that host and 1 for the group. Plain scp can leave a partial file.
 - When stdin is not a terminal, timeouts and signals stop local SSH jump processes too.
   With a terminal on stdin, ssh and scp stay in the same job as sx so Ctrl+Z and `fg` work.
   See [terminal limitations](docs/cli.md#stopping-local-ssh-processes).
@@ -117,7 +121,7 @@ Use `sx` for SSH and SCP on authorized hosts. Check `sx run -h` and `sx cp -h` f
   in about 30 seconds by default. Quiet commands can keep running. A positive
   `ServerAliveInterval` wins. Even an explicit zero looks unset to `ssh -G`, so sx uses 10 seconds.
 - sx exits 2 on preparation errors and 64 on usage errors. A remote command
-  can return the same codes. For JSON preparation failures, read the last stderr
+  can return the same codes. For `sx run` JSON preparation failures, read the last stderr
   line when stdout is empty. SSH exit 255 hints cannot establish whether a command ran.
 ```
 

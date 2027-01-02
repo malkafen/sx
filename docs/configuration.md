@@ -272,7 +272,7 @@ policy:
 | `allow`, `deny` | command patterns for `readonly` and `allow` mode |
 | `cp` | `none`, `download`, `upload` or `both`. Default: `both` in `allow` mode, else `none` |
 | `cp_paths` | copies must stay at or below one of these absolute remote paths |
-| `max_hosts` | the most hosts one `sx run` may target when it includes a host with this rule |
+| `max_hosts` | maximum total destinations for an `sx run` or `sx cp` selection that includes this host |
 
 The rules of the tenant, of every group of the host and of the host itself all apply. Each
 must permit the action, so the strictest wins and a host rule cannot relax a group rule.
@@ -302,10 +302,15 @@ must permit the action, so the strictest wins and a host rule cannot relax a gro
   rules of `node`. Without an exact spelling, all case variants apply. Even with an exact
   match, sx keeps the rules of variants at the same address and of the lowercase spelling,
   since ssh can match again in lowercase with `CanonicalizeHostname` or `Match final`.
+- Atomic uploads and `--verify` in either direction require permission to
+  run scripts as well as permission to copy. This also applies when another
+  option implies an atomic upload.
 - Jump hosts are not checked. `max_hosts` applies separately to each invocation.
+  Lowering `-P` changes concurrency only. The limit still covers the full selection.
 
 All hosts are checked before the vault is opened or anything starts. One denied host stops
-the whole run. `sx run --dry-run` applies the same check. A denial exits 3 with a message
+the entire operation. Both `sx run --dry-run` and `sx cp --dry-run` check policy.
+A denial exits 3. Text mode prints a message
 such as `sx: web1: denied by policy: prod readonly`.
 
 An unknown key, an invalid value or a rule for a missing host makes `hosts.yaml` invalid, so
