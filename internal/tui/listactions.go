@@ -145,9 +145,16 @@ func (m *model) paste() tea.Cmd {
 		m.setStatus("nothing to paste: yy copies the selected host", true)
 		return nil
 	}
+	cfg, err := config.LoadHosts(m.tenant)
+	if err != nil {
+		m.setErr(err)
+		return nil
+	}
 	h := *m.yanked
-	h.Name = app.CopyName(m.tenant, h.Name)
-	err := app.AddHostToList(m.tenant, h, m.listCfg)
+	if cfg.Find(h.Name) != nil {
+		h.Name = cfg.FreeName(h.Name)
+	}
+	err = app.AddHostToList(m.tenant, h, m.listCfg)
 	if err != nil && !app.IsWarning(err) {
 		m.setErr(err)
 		return nil

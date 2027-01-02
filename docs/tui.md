@@ -48,8 +48,9 @@ text (the search line, forms, sessions) is kept as typed. For Ctrl combinations,
 sx honors the physical key reported by the terminal and uses the Russian layout
 mapping when that key is missing from a CSI-u report.
 
-`p` saves the yanked host at once, under its name or, if that is taken, a free one (`web1-2`);
-switch the tenant with Tab first to copy a host into another tenant. sx selects the pasted host
+`p` saves the yanked host at once. It keeps the full name, including trailing punctuation,
+unless the name is taken. In that case sx picks a free name (for example, `web1-2`).
+Switch tenants with Tab first to copy a host into another tenant. sx selects the pasted host
 and clears the filter only if it hides that host. The stored password is not copied, and a
 jump host must exist in the target tenant. Press the two keys of
 `dd` or `yy` consecutively. Clicking a host or using the wheel in the list cancels the
