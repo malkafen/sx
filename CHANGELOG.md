@@ -60,6 +60,7 @@ history.
 - Preserve leading and trailing spaces in unchanged host notes when saving the form.
 - Keep both the Alt key and the pasted text when an eight-bit paste immediately follows Alt+].
 - Keep the focused pane’s multi-input mark visible even when a status fills a narrow tab bar.
+- Use the first listed pane in Unison help examples even after the original pane closes.
 - Forward Alt+[ from an attached client even when the next paste marker arrives in parts.
 - Close a local shell that exits with code 255 and report its exit status without a reconnect prompt.
 - Keep Alt keys, typed text and the following paste when the decoder times out.
