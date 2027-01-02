@@ -5,7 +5,7 @@ sx [-t tenant] [--preset name] [-f filter] [-n name] [-g groups] [target [ssh op
 sx [-t tenant] [--preset name] target [ssh options] -- command
 sx -l [--json] [-t tenant] [filter]
 sx run [--dry-run|--diff] [-t tenant] [--preset name] [--json|--ndjson] [-T time] [-M size] [-P n] (target [ssh options] | -g groups | --regex pattern | --hosts names) [--and groups] [--exclude groups] -- command
-sx cp [--dry-run] [--json] [--atomic] [--verify] [-t tenant] [--preset name] [-T time] [-r] [-p] source... target
+sx cp [--dry-run] [--json] [--atomic] [--verify] [--no-clobber] [-t tenant] [--preset name] [-T time] [-r] [-p] source... target
 ```
 
 `sx -h`, `sx run -h` and `sx cp -h` give a short help with examples. A usage error
@@ -491,6 +491,12 @@ permission for scripts. Downloads use a second SSH login with the same
 configuration to hash the remote source. Use relative or absolute paths.
 A missing checksum or mismatch fails with `verification_failed` and
 leaves the destination intact. Keep the source unchanged while copying.
+
+`--no-clobber` implies `--atomic` and fails if a destination file already
+exists. A single hard link publishes the staged file only if the name is
+still free at the end of the transfer. The destination
+filesystem must support hard links. Uploads need GNU `ln -T`. If exclusive
+creation fails, sx reports `no_clobber` without replacing the existing file.
 
 scp can start a separate login for each remote source. sx tries each stored
 password once per login, including on jump hosts. If the password is rejected,

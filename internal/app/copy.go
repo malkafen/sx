@@ -113,9 +113,12 @@ func (s *CopySession) transfer(ctx context.Context, opts, args []string, pw map[
 
 // Upload specifies a single atomic upload over a non-PTY SSH session.
 type Upload struct {
-	Source, Target   string
-	Preserve, Verify bool
+	Source, Target              string
+	Preserve, Verify, NoClobber bool
 }
+
+// ErrNoClobber means an exclusive create failed.
+var ErrNoClobber = errors.New("cannot create destination exclusively")
 
 // ErrCommitUnknown means the replacement may have happened before SSH failed.
 var ErrCommitUnknown = errors.New("upload outcome unknown, check the destination before retrying")
@@ -177,6 +180,13 @@ func (a copyReply) result(sent bool, code int, err error, stderr io.Writer) (int
 	if err != nil {
 		return code, err
 	}
+	return uploadFailure(code, stderr)
+}
+
+func uploadFailure(code int, stderr io.Writer) (int, error) {
+	if code == 43 {
+		return 1, ErrNoClobber
+	}
 	if code == 42 {
 		return 1, ErrVerification
 	}
@@ -194,8 +204,8 @@ func (u Upload) command(info os.FileInfo, digest string) string {
 		mode = fmt.Sprintf("%o", info.Mode().Perm())
 		timestamp = fmt.Sprintf("@%d", info.ModTime().Unix())
 	}
-	return fmt.Sprintf("sh -c %s sx %s %s %d %s %s %s", quoteArg(uploadScript), quoteArg(u.Target),
-		quoteArg(filepath.Base(u.Source)), info.Size(), mode, quoteArg(timestamp), quoteArg(digest))
+	return fmt.Sprintf("sh -c %s sx %s %s %d %s %s %s %t", quoteArg(uploadScript), quoteArg(u.Target),
+		quoteArg(filepath.Base(u.Source)), info.Size(), mode, quoteArg(timestamp), quoteArg(digest), u.NoClobber)
 }
 
 const uploadScript = `set -eu
@@ -218,6 +228,10 @@ fi
 if [ -n "$5" ]; then touch -d "$5" -- "$tmp"; fi
 sync -- "$tmp"
 chmod "$4" -- "$tmp"
-mv --no-copy -fT -- "$tmp" "$dst"
+if [ "$7" = true ]; then
+    ln -T -- "$tmp" "$dst" || exit 43
+else
+    mv --no-copy -fT -- "$tmp" "$dst"
+fi
 echo committed
 `

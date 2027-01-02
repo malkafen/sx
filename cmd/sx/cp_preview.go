@@ -7,22 +7,40 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	"github.com/malkafen/sx/internal/app"
 )
 
-func misplacedPreview(args, ops []string) bool {
-	if len(args) > len(ops) && args[len(args)-len(ops)-1] == "--" {
-		return false
-	}
-	for _, op := range ops {
-		name, _, _ := strings.Cut(op, "=")
-		if name == "--dry-run" || name == "-dry-run" {
-			return true
+func (c copyCommand) safetyFlags(args []string) string {
+	flags := map[string]bool{"dry-run": c.dryRun, "atomic": c.atomic, "verify": c.verify, "no-clobber": c.noClobber}
+	prefix := args[:len(args)-len(c.rest)]
+	for _, arg := range prefix {
+		name, enabled := copyFlagValue(arg)
+		if active, ok := flags[name]; ok && enabled && !active {
+			return "use option=value for a literal flag name"
 		}
 	}
-	return false
+	if len(prefix) > 0 && prefix[len(prefix)-1] == "--" {
+		return ""
+	}
+	for _, arg := range c.rest {
+		name, _ := copyFlagValue(arg)
+		if _, ok := flags[name]; ok {
+			return "copy options go before the paths"
+		}
+	}
+	return ""
+}
+
+func copyFlagValue(arg string) (string, bool) {
+	if !strings.HasPrefix(arg, "-") {
+		return "", false
+	}
+	name, value, inline := strings.Cut(strings.TrimLeft(arg, "-"), "=")
+	enabled, _ := strconv.ParseBool(value)
+	return name, !inline || enabled
 }
 
 func (c copyCommand) prepare(ctx context.Context, tenant, host string) (*app.CopySession, error) {
@@ -52,7 +70,7 @@ func (c copyCommand) preview(s *app.CopySession, remotes []copyRemote, stdout, s
 func (c copyCommand) checkLocal(direction string) error {
 	last := len(c.rest) - 1
 	if c.atomic && direction == "download" {
-		_, err := downloadPath(remoteRe.FindStringSubmatch(c.rest[0])[2], c.rest[1])
+		_, err := c.downloadPath(remoteRe.FindStringSubmatch(c.rest[0])[2], c.rest[1])
 		return err
 	}
 	if direction == "download" {
