@@ -71,10 +71,12 @@ func (s *shareInfo) copyInstructions(m *model) tea.Cmd {
 	cp := func() tea.Msg {
 		ok, err := copyNewer(at, text)
 		return applyMsg(func(m *model) tea.Cmd {
-			switch {
-			case err != nil:
+			if !ok || at != clipDone.Load() {
+				return nil
+			}
+			if err != nil {
 				m.setStatus("copy failed: "+err.Error(), true)
-			case ok:
+			} else {
 				m.setStatus("copied: give it to the agent", false)
 			}
 			return nil

@@ -501,6 +501,8 @@ for gestures, key bindings and clipboard configuration.
   the decoded data at 1 MiB. Queue only the latest copy with the output notification
   so the writer never blocks. Number local and remote copies at creation. Commands
   run concurrently and hidden panes deliver late, so stale copies must never win.
+  Apply a Unison copy result only if it still matches the most recent completed
+  copy attempt. A queued OSC 52 request can still be waiting in a hidden pane.
 
 ## Auto-save
 
