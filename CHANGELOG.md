@@ -70,6 +70,7 @@ history.
 - Accept Russian-layout shortcuts for choosing key or password authentication in the host form.
 - Recognize Russian-layout Ctrl keys when the terminal omits the physical key in a CSI-u report.
 - Keep combining marks on their base character at the right edge of a pane.
+- Preserve accents and joined emoji in pane output and copied text across separate reads.
 - Preserve wide characters at pane edges and omit padding when copying wrapped text.
 - Keep wrapped text joined when copying after a program edits the start of a row.
 - Cancel a pending mouse click when a menu scrolls so the release cannot select a different item.

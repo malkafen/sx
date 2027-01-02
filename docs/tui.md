@@ -231,8 +231,9 @@ then every 5 minutes. It reads `⌨ cpu 12% mem 43% disk 71% ↑ 3d`; on a narro
 `⌨` is the prefix: grey, lit while the prefix is armed (the next key is a command).
 
 When a program prints binary data, sx shows control characters in cells as
-`�`. The renderer controls wrapping at the edge of the screen to keep combining
-marks with their letters. With autowrap on, a wide character fills the final
+`�`. Combining marks and joined emoji stay together on screen and in copied
+text even when they arrive in separate reads, provided the character keeps
+the same width. With autowrap on, a wide character fills the final
 two columns or moves to the next row if only one column remains. Copying
 wrapped text skips that unused column.
 On exit or detach, sx checks which job is in the
