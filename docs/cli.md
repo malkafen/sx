@@ -506,7 +506,10 @@ to save the previous contents in `/opt/app/config.yaml.bak` after verification
 and before replacement. In either direction `--backup` implies `--atomic`.
 The backup is a separate copy with mode 0600, published using a hard link.
 An existing backup or a backup failure stops replacement (`backup_failed`).
-A completed backup can remain if replacement fails. A missing destination is
+For downloads, `--dry-run` checks the backup name when the destination
+exists, including inside a target directory. Remote backup names are
+checked only during upload. A completed backup can remain if replacement
+fails. A missing destination is
 created exclusively without a backup. Coordinate other writers to existing
 files. Choose either `--backup` or `--no-clobber`.
 

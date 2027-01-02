@@ -88,6 +88,9 @@ func (c copyCommand) downloadPath(source, target string) (string, error) {
 	if !info.Mode().IsRegular() {
 		return "", errors.New("expected a regular destination file")
 	}
+	if c.dryRun && c.backup {
+		return target, previewBackup(target)
+	}
 	return target, nil
 }
 

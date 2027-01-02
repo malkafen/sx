@@ -75,6 +75,9 @@ func (c copyCommand) preview(s *app.CopySession, remotes []copyRemote, stdout, s
 		return copyUsageError(stderr, "preview needs one copy direction")
 	}
 	if err := c.checkLocal(direction); err != nil {
+		if c.result != nil {
+			c.result.classifyStage(err)
+		}
 		fmt.Fprintln(stderr, "sx:", err)
 		return exitNotRun
 	}
@@ -104,6 +107,17 @@ func (c copyCommand) checkLocal(direction string) error {
 		}
 	}
 	return nil
+}
+
+func previewBackup(target string) error {
+	_, err := os.Lstat(target + ".bak")
+	if os.IsNotExist(err) {
+		return nil
+	}
+	if err == nil {
+		err = os.ErrExist
+	}
+	return fmt.Errorf("%w: %w", app.ErrBackup, err)
 }
 
 func checkDownloadTarget(target string, multiple bool) error {
