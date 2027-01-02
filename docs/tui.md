@@ -163,9 +163,11 @@ How connecting works:
 
 - During login, sx consumes prefix commands, including a repeated prefix. Text typed or
   pasted after the pair reaches the session once login succeeds.
-- A "connecting to …" screen is shown while ssh logs in; Esc cancels. Unreachable hosts fail
-  after 15s by default; a `ConnectTimeout` in the host's options, in `~/.ssh/config` or
-  `-o ConnectTimeout=…` wins. A session whose host drops off the network ends after about 30s
+- On the "connecting to …" screen, Esc or Ctrl+C cancels the login. If the vault rejects
+  a remembered master password, sx prompts again only while that login is active.
+  Unreachable hosts fail after 15s by default. A `ConnectTimeout` in the host's options,
+  in `~/.ssh/config` or `-o ConnectTimeout=…` wins.
+  A session whose host drops off the network ends after about 30s
   with the [default keepalive interval](cli.md#connection-keepalives) of 10 seconds.
   Its pane offers `r reconnect · enter close`.
 - Over a live ControlMaster of your ssh configuration ssh logs no login, so the session opens
