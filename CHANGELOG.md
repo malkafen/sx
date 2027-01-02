@@ -40,6 +40,7 @@ history.
 - Report a blocked progress write after a completed `sx cp` transfer as a timeout.
 - Report `progress_failed` when `sx cp` replaces the file but cannot write progress.
 - Require the source to end at the reported size before committing atomic uploads.
+- Preserve the access time on downloads with `sx cp --verify -p`.
 - Reject misplaced `--json` and option-like group paths before starting `sx cp`.
 - Check complete pane and layout messages across partial redraws in `make it`.
 - Cancel tenant deletion if the tenant directory changed during confirmation.

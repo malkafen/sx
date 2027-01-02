@@ -8,6 +8,8 @@ import (
 	"io"
 	"os"
 
+	"golang.org/x/sys/unix"
+
 	"github.com/malkafen/sx/internal/runner"
 )
 
@@ -47,11 +49,11 @@ func (s *CopySession) verifyDownload(ctx context.Context, opts []string, path st
 		return 1, err
 	}
 	defer f.Close()
-	info, err := f.Stat()
-	if err != nil {
+	var info unix.Stat_t
+	if err := unix.Fstat(int(f.Fd()), &info); err != nil {
 		return 1, err
 	}
-	digest, err := fileDigest(ctx, f, info.Size())
+	digest, err := fileDigest(ctx, f, info.Size)
 	if err != nil {
 		return copyCheckError(ctx, err)
 	}
@@ -65,6 +67,12 @@ func (s *CopySession) verifyDownload(ctx context.Context, opts []string, path st
 	}
 	if code != 0 || string(reply.buf[:reply.n]) != digest+"  -\n" {
 		return 1, ErrVerification
+	}
+	if o.PreserveTimes {
+		times := []unix.Timespec{info.Atim, info.Mtim}
+		if err := unix.UtimesNanoAt(unix.AT_FDCWD, path, times, unix.AT_SYMLINK_NOFOLLOW); err != nil {
+			return 1, fmt.Errorf("restore download times: %w", err)
+		}
 	}
 	return 0, nil
 }

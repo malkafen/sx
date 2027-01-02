@@ -72,6 +72,7 @@ type CopyOptions struct {
 	Interactive    bool
 	Upload         *Upload
 	VerifySource   string
+	PreserveTimes  bool
 }
 
 // Copy runs scp or a staged upload with one configuration for password prompts, probes and all operands.

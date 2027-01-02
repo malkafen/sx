@@ -499,7 +499,9 @@ A server crash or forced termination can leave a temporary directory.
 `--verify` implies `--atomic`. It compares the source and staged file
 with SHA-256 before replacement. The remote host needs `sha256sum` and
 permission for scripts. Downloads use a second SSH login with the same
-configuration to hash the remote source. Use relative or absolute paths.
+configuration to hash the remote source. With `-p`, sx restores the access
+and modification times from scp after verification, before replacing the
+destination. Use relative or absolute paths.
 A missing checksum or mismatch fails with `verification_failed` and
 leaves the destination intact. Keep the source unchanged while copying.
 
