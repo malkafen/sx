@@ -27,7 +27,12 @@ func (s *screen) cells(l int) uv.Line {
 	if l < s.added-len(s.hist) {
 		return nil
 	}
-	return s.hist[(s.head+l-(s.added-len(s.hist)))%len(s.hist)].unpack()
+	line := s.hist[(s.head+l-(s.added-len(s.hist)))%len(s.hist)].unpack()
+	// x/vt trims the second half of a trailing wide cell in scrollback.
+	if len(line) > 0 && line[len(line)-1].Width == 2 {
+		line = append(line, uv.Cell{})
+	}
+	return line
 }
 
 // selBg is the background of selected cells, the grey of stSel.
@@ -74,7 +79,7 @@ func (s *screen) lines(cursor bool) []string {
 		s.drawLiveRow(line, live-s.added+y)
 		s.prepareRow(line, live+y)
 		if cursor && pos.Y == y && pos.X >= 0 && pos.X < w {
-			s.markCursor(&line[pos.X])
+			s.markCursor(line, pos.X)
 		}
 		out[y] = renderRow(line)
 	}
@@ -112,7 +117,12 @@ func (s *screen) prepareRow(line uv.Line, l int) {
 }
 
 // markCursor uses the cursor shape protected by s.mu, held by the caller.
-func (s *screen) markCursor(c *uv.Cell) {
+func (s *screen) markCursor(line uv.Line, x int) {
+	if cont(line, x) {
+		line[x-1].Content = continuationMark(s.shape) + line[x-1].Content
+		return
+	}
+	c := &line[x]
 	if c.Content == "" {
 		c.Content, c.Width = " ", 1
 	}
@@ -167,7 +177,7 @@ func (s *screen) drawScrollRow(line uv.Line, i int) {
 	w := len(line)
 	var src uv.Line
 	if i < s.added {
-		src = s.hist[(s.head+i-(s.added-len(s.hist)))%len(s.hist)].unpack()
+		src = s.cells(i)
 	}
 	for x := range w {
 		line[x] = uv.EmptyCell

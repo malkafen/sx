@@ -482,7 +482,9 @@ for gestures, key bindings and clipboard configuration.
   Record the wrap column by absolute line number when printable text advances
   to a new row. Distinguish control sequences and explicit breaks. Reconstruct
   spaces trimmed by scrollback when joining soft wraps, and trim trailing spaces
-  at hard breaks and the selection end.
+  at hard breaks and the selection end. For a wide glyph that fills the row,
+  arm the emulator's pending wrap. If it needs to wrap one column early,
+  record the shorter row so copying skips the unused cell.
   Move wrap marks with full-width row shifts, including alternate-screen scrolling.
   Discard affected marks when only part of each row moves.
 - Clear selection on input to the pane, screen changes, resize or close. Scrolling
