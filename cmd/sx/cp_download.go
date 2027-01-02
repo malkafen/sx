@@ -48,7 +48,10 @@ func (j copyJob) copy(ctx context.Context) (int, error) {
 		return j.scp(ctx, j.rest)
 	}
 	if j.remotes[0].i == 1 {
-		j.options.Upload = &app.Upload{Source: j.rest[0], Target: j.remotes[0].path, Preserve: j.preserve, Verify: j.verify}
+		j.options.Upload = &app.Upload{
+			Source: j.rest[0], Target: j.remotes[0].path,
+			Preserve: j.preserve, Verify: j.verify, NoClobber: j.noClobber,
+		}
 		return j.session.Copy(ctx, nil, j.passwords, j.options)
 	}
 	if j.verify {
@@ -62,7 +65,7 @@ func (j copyJob) scp(ctx context.Context, paths []string) (int, error) {
 	return j.session.Copy(ctx, args, j.passwords, j.options)
 }
 
-func downloadPath(source, target string) (string, error) {
+func (c copyCommand) downloadPath(source, target string) (string, error) {
 	if err := checkDownloadTarget(target, false); err != nil {
 		return "", err
 	}
@@ -76,6 +79,9 @@ func downloadPath(source, target string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	if c.noClobber {
+		return "", app.ErrNoClobber
+	}
 	if !info.Mode().IsRegular() {
 		return "", errors.New("expected a regular destination file")
 	}
@@ -83,7 +89,7 @@ func downloadPath(source, target string) (string, error) {
 }
 
 func (j copyJob) download(ctx context.Context) (code int, err error) {
-	target, err := downloadPath(j.remotes[0].path, j.rest[1])
+	target, err := j.downloadPath(j.remotes[0].path, j.rest[1])
 	if err != nil {
 		return 1, err
 	}
@@ -117,7 +123,17 @@ func (j copyJob) download(ctx context.Context) (code int, err error) {
 	case context.Canceled:
 		return 1, runner.ErrInterrupted
 	}
-	return 0, os.Rename(file, target)
+	return 0, j.publish(file, target)
+}
+
+func (j copyJob) publish(file, target string) error {
+	if !j.noClobber {
+		return os.Rename(file, target)
+	}
+	if err := os.Link(file, target); err != nil {
+		return fmt.Errorf("%w: %w", app.ErrNoClobber, err)
+	}
+	return nil
 }
 
 func syncDownload(path string, preserve bool) error {

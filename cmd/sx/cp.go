@@ -13,13 +13,14 @@ import (
 	"github.com/malkafen/sx/internal/runner"
 )
 
-const cpUsage = `usage: sx cp [--dry-run] [--json] [--atomic] [--verify] [-t tenant] [--preset name] [-T time] [-r] [-p] source... target
+const cpUsage = `usage: sx cp [--dry-run] [--json] [--atomic] [--verify] [--no-clobber] [-t tenant] [--preset name] [-T time] [-r] [-p] source... target
 
 Copies with scp between here and one saved host, written name:path.
 Use the exact saved name. Jumps, keys and vault passwords work as for ssh.
 All files use the same saved address and jump hosts throughout the copy.
 If ssh -G reports no positive ServerAliveInterval, sx sets it to 10 seconds.
 
+      --no-clobber     require a new destination file (implies --atomic)
       --verify         check SHA-256 before replacement (implies --atomic)
       --atomic         replace one file after a successful transfer
       --json           write one copy report to stdout
@@ -52,6 +53,7 @@ type copyCommand struct {
 	runOptions
 	result                              *copyResult
 	recursive, preserve, atomic, verify bool
+	noClobber                           bool
 }
 
 func copyUsageError(stderr io.Writer, msg string) int {
@@ -80,6 +82,7 @@ func cpSub(args []string, stdout, stderr io.Writer) int {
 func (c *copyCommand) flags() *flag.FlagSet {
 	fs := flag.NewFlagSet("sx cp", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
+	fs.BoolVar(&c.noClobber, "no-clobber", false, "")
 	fs.BoolVar(&c.verify, "verify", false, "")
 	fs.BoolVar(&c.atomic, "atomic", false, "")
 	fs.BoolVar(&c.asJSON, "json", false, "")
@@ -97,13 +100,13 @@ func (c *copyCommand) executeCopy(ctx context.Context, fs *flag.FlagSet, args []
 	if err != nil {
 		return copyUsageError(stderr, flagMsg(err))
 	}
-	c.atomic = c.atomic || c.verify
+	c.atomic = c.atomic || c.verify || c.noClobber
 	c.rest = fs.Args()
 	if msg := c.validateArgs(args, fs); msg != "" {
 		return copyUsageError(stderr, msg)
 	}
-	if misplacedPreview(args, c.rest) {
-		return copyUsageError(stderr, "--dry-run goes before the paths")
+	if msg := c.safetyFlags(args); msg != "" {
+		return copyUsageError(stderr, msg)
 	}
 	ops := c.rest
 	if len(ops) < 2 {
@@ -200,6 +203,9 @@ func (c copyCommand) transfer(ctx context.Context, s *app.CopySession, remotes [
 	if c.asJSON {
 		c.result.TimedOut = errors.Is(err, runner.ErrTimeout)
 		c.result.interrupted = ctx.Err() != nil
+		if errors.Is(err, app.ErrNoClobber) {
+			c.result.Stage = "create"
+		}
 		if errors.Is(err, app.ErrVerification) {
 			c.result.Stage = "verify"
 		}
