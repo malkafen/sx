@@ -190,7 +190,7 @@ func (m *model) statsFocus() tea.Cmd {
 }
 
 func (m *model) sample(p *pane) tea.Cmd {
-	if p.done || p.closing || p.st.busy || p.s == nil {
+	if m.away || p.done || p.closing || p.st.busy || p.s == nil {
 		return nil
 	}
 	p.st.busy, p.st.tried = true, true
