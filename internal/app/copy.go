@@ -162,7 +162,8 @@ func (s *CopySession) upload(ctx context.Context, opts []string, o CopyOptions) 
 	// A closed pipe also looks like EOF to the remote shell. Require a separate
 	// line after exactly the advertised number of bytes before committing.
 	commit := strings.NewReader("commit\n")
-	data := io.LimitReader(f, info.Size())
+	source := &uploadSource{data: io.LimitedReader{R: f, N: info.Size()}}
+	var data io.Reader = source
 	if u.Progress != nil {
 		data = io.TeeReader(data, u.Progress)
 	}
@@ -172,6 +173,9 @@ func (s *CopySession) upload(ctx context.Context, opts []string, o CopyOptions) 
 		prog: SSHProg, op: "scp", args: append(opts, "-T", "--", s.dest(), u.command(info, digest)),
 		stdin: input, stdout: &ack, stderr: io.Discard, interactive: o.Interactive,
 	})
+	if source.err != nil && ctx.Err() == nil {
+		return 1, source.err
+	}
 	return ack.result(commit.Len() == 0, code, err, o.Stderr)
 }
 
