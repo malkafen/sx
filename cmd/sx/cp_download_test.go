@@ -65,3 +65,39 @@ chmod 640 "$target"
 		t.Fatalf("cleanup: exit %d, stderr %q", code, diag.String())
 	}
 }
+
+func TestDownloadParentResolution(t *testing.T) {
+	setupCopy(t, "#!/bin/sh\nexit 0\n", `#!/bin/sh
+for target do :; done
+printf new > "$target"
+`)
+	t.Chdir(paths.Home())
+	for _, dir := range []string{"nest/child", "nest/target"} {
+		if err := os.MkdirAll(dir, 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Symlink("nest/child", "link"); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		args string
+		code int
+	}{
+		{"--dry-run web1:file missing/../out", 2},
+		{"--dry-run --atomic web1:file missing/../out", 2},
+		{"--atomic web1:file missing/../out", 2},
+		{"--dry-run web1:file link/../target/out", 0},
+		{"--dry-run --atomic web1:file link/../target/out", 0},
+		{"--atomic web1:file link/../target/out", 0},
+	} {
+		var out, diag bytes.Buffer
+		code := cpSub(strings.Fields("-t lab "+tc.args), &out, &diag)
+		if code != tc.code {
+			t.Errorf("%s: exit %d, want %d: %s", tc.args, code, tc.code, diag.String())
+		}
+	}
+	if b, err := os.ReadFile("nest/target/out"); err != nil || string(b) != "new" {
+		t.Fatalf("download: %q (%v)", b, err)
+	}
+}

@@ -472,7 +472,8 @@ or `interrupted`). Check `stage` before interpreting a transfer exit code.
 ### Atomic file transfers
 
 `sx cp --atomic web1:/tmp/app ./app` stages a single download inside a
-private directory beside the destination. After scp succeeds, sx syncs
+private directory beside the destination. Both preview and download follow
+local directory symlinks before resolving `..`. After scp succeeds, sx syncs
 the file and renames it into place. An existing directory receives the
 source basename. Use a literal source without glob syntax. The destination
 file must be regular or absent. Use `-p` for source times and permissions,

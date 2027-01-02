@@ -32,6 +32,7 @@ history.
 
 - Clarify group copy policy, timeout and reporting rules in the CLI guide.
 - Exit 2 when a group copy is interrupted during vault unlock.
+- Resolve local directory symlinks before `..` in `sx cp` download paths.
 - Report an occupied local backup name during `sx cp --dry-run --backup`.
 - Bound blocked `sx cp` summary, preview and JSON output when a timeout is set.
 - Report a blocked progress write after a completed `sx cp` transfer as a timeout.

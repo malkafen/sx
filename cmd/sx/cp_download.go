@@ -94,16 +94,21 @@ func (c copyCommand) downloadPath(source, target string) (string, error) {
 	return target, nil
 }
 
+func downloadParent(target string) string {
+	// Cleaning the path before resolving symlinks can change what ".." refers to.
+	parent, _ := filepath.Split(target)
+	if parent == "" {
+		return "."
+	}
+	return parent
+}
+
 func (j copyJob) download(ctx context.Context) (code int, err error) {
 	target, err := j.downloadPath(j.remotes[0].path, j.rest[1])
 	if err != nil {
 		return 1, err
 	}
-	parent, _ := filepath.Split(target)
-	if parent == "" {
-		parent = "."
-	}
-	dir, err := os.MkdirTemp(parent, ".sx-")
+	dir, err := os.MkdirTemp(downloadParent(target), ".sx-")
 	if err != nil {
 		return 1, err
 	}
