@@ -8,6 +8,7 @@ history.
 
 ### Added
 
+- Report copy and preview results on stdout with `sx cp --json`.
 - Preview uploads and downloads offline with `sx cp --dry-run`.
 
 ### Changed
