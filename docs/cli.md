@@ -427,9 +427,10 @@ host list. `--diff` cannot be combined with `--ndjson` or `--dry-run`.
 
 ## Copying files
 
-`sx cp` is scp with the saved hosts: a remote path is `host:path`, where host is the exact
-saved name. Jump hosts, users, ports, keys and vault passwords
-work as for ssh; without a terminal the master password comes from `SX_MASTER`.
+For one saved host, use `host:path` with the exact saved name. To upload
+one file to a selection, give the remote path without a host prefix.
+Both forms use the saved jump hosts, users, ports, keys and vault passwords.
+Without a terminal the master password comes from `SX_MASTER`.
 
 ```sh
 sx cp -T 5m ./app.tar.gz web1:/tmp/    # upload within five minutes
@@ -439,12 +440,15 @@ sx cp web1:a.conf web1:b.conf ./       # download both files
 ```
 
 `-T` / `--timeout` accepts the same values as `sx run` (for example `30` for
-30 seconds, `90s` or `5m`). One deadline covers the `ssh -G` checks, all
-files and output, starting after preparation and any vault prompt. If it
-expires, sx [stops scp](#stopping-local-ssh-processes), prints `sx: web1: timed out after 30s` on stderr and
-exits 124. Writes to full pipes, sockets or paused terminals get up to 2 more seconds, so a
-blocked stderr can lose the timeout message. As with scp, a partially
-copied file can remain at the destination.
+30 seconds, `90s` or `5m`). Each host gets its own deadline for `ssh -G`,
+file transfers and progress output after preparation and any vault prompt.
+On timeout sx [stops the local processes](#stopping-local-ssh-processes).
+A single-host command exits 124. A selection exits 1 and reports 124 for
+the timed-out host, even for a selection of one. Writes to full pipes,
+sockets or paused terminals get up to two more seconds. With plain scp
+a partially copied file can remain at the destination.
+
+### Preview and JSON
 
 Use `sx cp --dry-run ./app.tar.gz web1:/tmp/` to preview an upload or download.
 It checks the saved route, policy and local file types, then prints the host,
@@ -464,6 +468,8 @@ or `interrupted`). Check `stage` before interpreting a transfer exit code.
 ```json
 {"status":"planned","exit":0,"dry_run":true,"hosts":[{"status":"planned","exit":0,"host":"web1","direction":"upload","stage":"prepare","timed_out":false}]}
 ```
+
+### Atomic file transfers
 
 `sx cp --atomic web1:/tmp/app ./app` stages a single download inside a
 private directory beside the destination. After scp succeeds, sx syncs
@@ -521,6 +527,8 @@ after confirmed replacement reports `stage: "progress"`, `timed_out: true`
 and exit 124 for the host. The file is already in place. Check the result
 before retrying.
 
+### Group uploads
+
 Use `sx cp --hosts web1,web2 ./app /tmp/app` to upload one regular file to
 each selected host. Omit the host prefix on both paths. Put all options
 before the paths. For literal names starting with a dash, put `--` before
@@ -555,12 +563,15 @@ stdout gets a separate deadline of the same length for the entire report,
 plus the usual output grace period. A failed report write exits 1. The
 transfers have already finished when the group summary is written.
 
+### Connections and scp
+
 scp can start a separate login for each remote source. sx tries each stored
 password once per login, including on jump hosts. If the password is rejected,
-sx asks on the terminal or refuses the retry when there is no terminal.
+sx can prompt on the terminal for a single host. Group transfers and
+non-interactive copies refuse the retry.
 
-All files in one copy use the same saved address and jump hosts, even if another
-sx process refreshes the aliases between files. As with group runs, sx takes a
+Each host keeps its saved address and jump hosts throughout the copy, even
+if another sx process refreshes the aliases between files. As with group runs, sx takes a
 private snapshot of the aliases and, if it includes them directly, `~/.ssh/config`.
 Other included files and a custom `ProxyCommand` can still use live settings.
 
@@ -568,9 +579,10 @@ With scp in SFTP mode (the default since OpenSSH 9.0), a remote file name
 can include a newline. Pass the entire `host:path` as one argument. Policies
 that restrict commands or copies, including `cp_paths`, reject such paths.
 
-One remote host per copy; a local path with a colon is written `./a:b`. `-r` copies
-directories, `-p` keeps times and modes. The exit code is scp's, 124 on timeout,
-2 when sx could not run it, or 3 when the [command policy](configuration.md#command-policy) forbids the copy.
+Write a local path with a colon as `./a:b`. For plain scp, `-r` copies
+directories and `-p` keeps times and modes. Without a selection, plain
+copies return scp's exit code, 124 on timeout, 2 if sx could not start
+scp or 3 on a [policy denial](configuration.md#command-policy).
 If sx cannot write scp's messages, it reports the error once if possible and exits 1
 even if scp failed or timed out. A closed pipe stops the copy. Other write failures
 let scp finish, so the file may already have been copied.
