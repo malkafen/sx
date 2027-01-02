@@ -14,6 +14,8 @@ func TestWaitInvalidQuery(t *testing.T) {
 		for _, query := range []string{
 			"timeout=bad", "timeout=-0.1", "timeout=NaN",
 			"quiet=bad", "quiet=-1", "quiet=NaN",
+			"timeout=Inf", "timeout=-Inf", "timeout=1e309",
+			"quiet=Inf", "quiet=%2BInfinity", "quiet=-Inf",
 			"seq=-1", "seq=1.5", "seq=18446744073709551616",
 		} {
 			src := &fake{}
@@ -39,9 +41,13 @@ func TestWaitDurations(t *testing.T) {
 		{"", 30 * time.Second, unchanged},
 		{"?seq=&timeout=0", 0, unchanged},
 		{"?seq=4&timeout=121", 120 * time.Second, unchanged},
+		{"?timeout=1e30", 120 * time.Second, unchanged},
+		{"?timeout=1.7976931348623157e308", 120 * time.Second, unchanged},
 		{"?seq=0", 500 * time.Millisecond, changed},
 		{"?seq=18446744073709551615&quiet=0", 0, changed},
 		{"?seq=5&quiet=11", 10 * time.Second, changed},
+		{"?seq=3&quiet=1e30", 10 * time.Second, changed},
+		{"?seq=3&timeout=1e30&quiet=1e30", 10 * time.Second, changed},
 		{"?seq=3&timeout=0.125&quiet=1", 125 * time.Millisecond, changed},
 	} {
 		synctest.Test(t, func(t *testing.T) {
