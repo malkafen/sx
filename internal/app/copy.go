@@ -3,8 +3,13 @@ package app
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
+	"os"
+	"path/filepath"
 	"slices"
+	"strings"
+	"syscall"
 
 	"github.com/malkafen/sx/internal/config"
 	"github.com/malkafen/sx/internal/runner"
@@ -50,13 +55,15 @@ func prepareCopy(t, preset, host string, f *config.HostsFile) (*CopySession, err
 // RemotePath is path on the session's host as an scp operand.
 func (s *CopySession) RemotePath(path string) string { return s.dest() + ":" + path }
 
-// CopyOptions sets the scp output streams and whether terminal prompts are allowed.
+// CopyOptions selects the transfer, streams and terminal prompt policy.
+// Upload requires CheckRun in script mode in addition to CheckCopy.
 type CopyOptions struct {
 	Stdout, Stderr io.Writer
 	Interactive    bool
+	Upload         *Upload
 }
 
-// Copy runs scp with one configuration for password prompts, probes and all operands.
+// Copy runs scp or a staged upload with one configuration for password prompts, probes and all operands.
 func (s *CopySession) Copy(ctx context.Context, args []string, pw map[string]string, o CopyOptions) (int, error) {
 	if ctx.Err() == context.Canceled {
 		return 1, runner.ErrNotRun
@@ -79,6 +86,10 @@ func (s *CopySession) Copy(ctx context.Context, args []string, pw map[string]str
 	dest := append(slices.Clone(s.opts), s.dest())
 	opts, _, _ := connectionArgs(ctx, s.base, dest)
 	opts = append(opts, s.opts...)
+	if o.Upload != nil {
+		defer s.clearCredentials()
+		return s.upload(ctx, opts, o)
+	}
 	code, err := s.exec(ctx, execSpec{
 		prog: SCPProg, op: "scp", args: append(opts, args...),
 		stdout: o.Stdout, stderr: o.Stderr, interactive: o.Interactive,
@@ -88,3 +99,100 @@ func (s *CopySession) Copy(ctx context.Context, args []string, pw map[string]str
 	}
 	return code, err
 }
+
+// Upload specifies a single atomic upload over a non-PTY SSH session.
+type Upload struct {
+	Source, Target string
+	Preserve       bool
+}
+
+// ErrCommitUnknown means the replacement may have happened before SSH failed.
+var ErrCommitUnknown = errors.New("upload outcome unknown, check the destination before retrying")
+
+func (s *CopySession) upload(ctx context.Context, opts []string, o CopyOptions) (int, error) {
+	u := o.Upload
+	f, err := os.OpenFile(u.Source, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		return 1, err
+	}
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil || !info.Mode().IsRegular() {
+		return 1, errors.New("expected a regular upload source")
+	}
+	// A closed pipe also looks like EOF to the remote shell. Require a separate
+	// line after exactly the advertised number of bytes before committing.
+	commit := strings.NewReader("commit\n")
+	input := io.MultiReader(io.LimitReader(f, info.Size()), commit)
+	var ack uploadAck
+	code, err := s.exec(ctx, execSpec{
+		prog: SSHProg, op: "scp", args: append(opts, "-T", "--", s.dest(), u.command(info)),
+		stdin: input, stdout: &ack, stderr: io.Discard, interactive: o.Interactive,
+	})
+	return ack.result(commit.Len() == 0, code, err, o.Stderr)
+}
+
+type uploadAck struct {
+	buf [16]byte
+	n   int
+}
+
+func (a *uploadAck) Write(p []byte) (int, error) {
+	a.n += copy(a.buf[a.n:], p)
+	return len(p), nil
+}
+
+func (a uploadAck) confirmed(code int, err error) bool {
+	return string(a.buf[:a.n]) == "committed\n" && err == nil && code == 0
+}
+
+func (a uploadAck) result(sent bool, code int, err error, stderr io.Writer) (int, error) {
+	if sent && a.confirmed(code, err) {
+		return 0, nil
+	}
+	if sent && (code == 0 || code == 255 || err != nil) {
+		if err != nil {
+			fmt.Fprintln(stderr, "sx:", ErrCommitUnknown)
+		}
+		return code, errors.Join(ErrCommitUnknown, err)
+	}
+	if err != nil {
+		return code, err
+	}
+	fmt.Fprintln(stderr, "sx: atomic upload failed")
+	return 1, nil
+}
+
+func quoteArg(v string) string {
+	return "'" + strings.ReplaceAll(v, "'", "'\\''") + "'"
+}
+
+func (u Upload) command(info os.FileInfo) string {
+	mode, timestamp := "600", ""
+	if u.Preserve {
+		mode = fmt.Sprintf("%o", info.Mode().Perm())
+		timestamp = fmt.Sprintf("@%d", info.ModTime().Unix())
+	}
+	return fmt.Sprintf("sh -c %s sx %s %s %d %s %s", quoteArg(uploadScript), quoteArg(u.Target),
+		quoteArg(filepath.Base(u.Source)), info.Size(), mode, quoteArg(timestamp))
+}
+
+const uploadScript = `set -eu
+dst=${1:-.}
+if [ -d "$dst" ]; then dst="$dst/$2"; fi
+[ ! -L "$dst" ] && { [ ! -e "$dst" ] || [ -f "$dst" ]; } || exit 1
+case "$dst" in */*) parent=${dst%/*} ;; *) parent=. ;; esac
+dir=$(mktemp -d -- "$parent/.sx-XXXXXXXXXX")
+tmp=$dir/data
+trap 'rm -f -- "$tmp" && rmdir -- "$dir" || exit 1' EXIT
+trap 'exit 1' HUP INT TERM
+head -c "$3" > "$tmp"
+IFS= read -r commit
+[ "$commit" = commit ] || exit 1
+[ "$(wc -c < "$tmp")" -eq "$3" ] || exit 1
+if [ -n "$5" ]; then touch -d "$5" -- "$tmp"; fi
+sync -- "$tmp"
+chmod "$4" -- "$tmp"
+mv --no-copy -fT -- "$tmp" "$dst"
+echo committed
+`

@@ -472,6 +472,19 @@ file must be regular or absent. Use `-p` for source times and permissions,
 otherwise the new file is private (0600). Replacement creates a new inode.
 A cleanup error can be reported after the new file is already in place.
 
+For uploads, `sx cp --atomic ./app web1:/tmp/app` streams the file through
+OpenSSH without a PTY. A remote POSIX shell needs GNU coreutils including
+`mv --no-copy -T`. The copy and script policies must both permit this.
+Use a relative or absolute path. An existing directory receives the local
+basename. Files default to 0600. Use `-p` to keep permissions and mtime
+to the second. A private temporary directory beside the destination holds
+the upload until the expected byte count and a separate completion line
+arrive. A failed rename never falls back to copying over the destination.
+
+If SSH loses the confirmation, `commit_unknown` means the file may
+already have been replaced. Inspect the destination before retrying.
+A server crash or forced termination can leave a temporary directory.
+
 scp can start a separate login for each remote source. sx tries each stored
 password once per login, including on jump hosts. If the password is rejected,
 sx asks on the terminal or refuses the retry when there is no terminal.
