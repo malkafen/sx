@@ -70,6 +70,8 @@ Removing a global include leaves conditional includes in place.
 The Ctrl+X tools menu has a separate action to include the generated
 `~/.config/sx/ssh_config` in your OpenSSH config. If `XDG_CONFIG_HOME` contains
 spaces, sx quotes the path. It backs up the existing config before editing it.
+If another sx session has already added the unconditional include, confirming
+the same action leaves the file unchanged and creates no additional backup.
 If the timestamped backup already exists, sx adds a numeric suffix to the new backup.
 Removing the include keeps unrelated comment lines, including notes beginning
 with `# Added by sx:`. For a host saved in the `lab` tenant, use

@@ -282,7 +282,7 @@ func (m *model) addInclude() tea.Cmd {
 	case backup != "":
 		m.setStatus("Include added; backup "+backup, false)
 	default:
-		m.setStatus("Include added to ~/.ssh/config", false)
+		m.setStatus("~/.ssh/config includes sx hosts", false)
 	}
 	return nil
 }

@@ -2,11 +2,14 @@ package sshconfig
 
 import (
 	"bytes"
+	"context"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
+
+	"golang.org/x/sys/unix"
 
 	"github.com/malkafen/sx/internal/fsutil"
 	"github.com/malkafen/sx/internal/paths"
@@ -105,6 +108,10 @@ func readIncludedConfig(conditional bool, aliases ...string) *includedConfig {
 	if err != nil {
 		return nil
 	}
+	return parseIncludedConfig(b, conditional, aliases...)
+}
+
+func parseIncludedConfig(b []byte, conditional bool, aliases ...string) *includedConfig {
 	if len(aliases) == 0 {
 		aliases = []string{""}
 	}
@@ -215,13 +222,31 @@ func writeBackup(f *os.File, data []byte) error {
 
 const includeComment = "# Added by sx: hosts from all sx tenants. Must stay above Host/Match blocks."
 
-// AddInclude prepends the Include line, backing up the existing file.
-// Returns the backup path ("" if there was no file).
+// Lock the directory because the edit replaces the file and different
+// XDG profiles can share the same SSH config.
+func includeLock(path string) (*os.File, error) {
+	dir, err := os.Open(filepath.Dir(path))
+	if os.IsNotExist(err) {
+		return nil, &os.PathError{Op: "open", Path: path, Err: unix.ENOENT}
+	}
+	if err != nil {
+		return nil, err
+	}
+	return lockDirectory(context.Background(), dir, unix.LOCK_EX, "~/.ssh/config")
+}
+
+// AddInclude prepends an unconditional Include if absent and returns the
+// backup path, or "" if no file existed or no change was needed.
 func AddInclude() (string, error) {
 	cfg := paths.UserSSHConfig()
 	if err := fsutil.EnsureDir(filepath.Dir(cfg)); err != nil {
 		return "", err
 	}
+	lock, err := includeLock(cfg)
+	if err != nil {
+		return "", err
+	}
+	defer lock.Close()
 	old, err := os.ReadFile(cfg)
 	if err != nil && !os.IsNotExist(err) {
 		return "", err
@@ -229,6 +254,9 @@ func AddInclude() (string, error) {
 	perm := os.FileMode(0o600)
 	backup := ""
 	if err == nil {
+		if parseIncludedConfig(old, false) != nil {
+			return "", nil
+		}
 		if st, e := os.Stat(cfg); e == nil {
 			perm = st.Mode().Perm() &^ 0o077
 		}
@@ -259,6 +287,11 @@ func replaceConfig(path string, data []byte, perm os.FileMode) error {
 // RemoveInclude removes sx's Include line and its comment.
 func RemoveInclude() error {
 	cfg := paths.UserSSHConfig()
+	lock, err := includeLock(cfg)
+	if err != nil {
+		return err
+	}
+	defer lock.Close()
 	old, err := os.ReadFile(cfg)
 	if err != nil {
 		return err
