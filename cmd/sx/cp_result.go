@@ -50,6 +50,8 @@ func (c copyCommand) reportCopy(out io.Writer, code int) int {
 
 func (r copyResult) failure() string {
 	switch {
+	case r.Stage == "commit":
+		return "commit_unknown"
 	case r.TimedOut:
 		return "timeout"
 	case r.interrupted:

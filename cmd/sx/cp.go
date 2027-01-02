@@ -20,7 +20,7 @@ Use the exact saved name. Jumps, keys and vault passwords work as for ssh.
 All files use the same saved address and jump hosts throughout the copy.
 If ssh -G reports no positive ServerAliveInterval, sx sets it to 10 seconds.
 
-      --atomic         replace one local file after a successful download
+      --atomic         replace one file after a successful transfer
       --json           write one copy report to stdout
       --dry-run        check paths and policy offline, without opening the vault
       --preset <name>  use a connection preset of this tenant
@@ -160,13 +160,11 @@ func (c *copyCommand) run(ctx context.Context, tenant string, ops []string, stdo
 		c.result.Host = s.Label()
 		c.result.Direction = copyDirection(remotes, len(ops)-1)
 	}
-	for _, r := range remotes {
-		if err := s.CheckCopy(r.i == len(ops)-1, r.path); err != nil {
-			return fail(err)
-		}
-	}
 	if msg := c.validateFile(remotes); msg != "" {
 		return copyUsageError(stderr, msg)
+	}
+	if err := c.checkPolicy(s, remotes); err != nil {
+		return fail(err)
 	}
 	if c.dryRun {
 		return c.preview(s, remotes, stdout, stderr)
@@ -199,6 +197,9 @@ func (c copyCommand) transfer(ctx context.Context, s *app.CopySession, remotes [
 	if c.asJSON {
 		c.result.TimedOut = errors.Is(err, runner.ErrTimeout)
 		c.result.interrupted = ctx.Err() != nil
+		if errors.Is(err, app.ErrCommitUnknown) {
+			c.result.Stage = "commit"
+		}
 	}
 	return h.commandExit(ctx, s.Label(), code, err, stderr)
 }
@@ -215,4 +216,16 @@ func (c copyCommand) scpArgs(s *app.CopySession, ops []string, remotes []copyRem
 		ops[r.i] = s.RemotePath(r.path)
 	}
 	return append(append(scpArgs, "--"), ops...)
+}
+
+func (c copyCommand) checkPolicy(s *app.CopySession, remotes []copyRemote) error {
+	for _, r := range remotes {
+		if err := s.CheckCopy(r.i == len(c.rest)-1, r.path); err != nil {
+			return err
+		}
+	}
+	if c.atomic && remotes[0].i == 1 {
+		return app.CheckRun([]*app.Session{s.Session}, true)
+	}
+	return nil
 }
