@@ -40,7 +40,7 @@ type screen struct {
 	osc52     bool
 	scan      ansi.Parser
 	runeTail  []byte
-	edgeGlyph *uv.Cell
+	lastGlyph *uv.Cell
 	wrapped   map[int]int // absolute line to column where text wrapped
 	altWrap   map[int]int
 	hist      []histLine // ring, the oldest line at head once full

@@ -17,8 +17,8 @@ func (s *screen) writeRun(p []byte, text bool, op shareOp, ground bool) {
 		p = append(s.runeTail, p...)
 		s.runeTail = nil
 	}
-	if !text || !s.mouse[ansi.ModeAutoWrap] || s.vt.Width() < 2 {
-		s.edgeGlyph = nil
+	if !text {
+		s.lastGlyph = nil
 		s.writeCells(p, text, op, ground)
 		return
 	}
@@ -26,44 +26,40 @@ func (s *screen) writeRun(p []byte, text bool, op shareOp, ground bool) {
 		p = s.completeRunes(p)
 	}
 	if len(p) > 0 {
-		s.writeClusters(p, op, ground)
+		s.writeClusters(s.extendGlyph(p, ground), op, ground)
 	}
 }
 
-// A read can end between code points of one wide glyph. Extend the
-// existing cell without consuming its pending wrap.
-func (s *screen) extendWide(p []byte, ground bool) []byte {
-	c, pos := s.edgeGlyph, s.vt.CursorPosition()
-	if c == nil || c.Width != 2 || p[0] < utf8.RuneSelf || len(c.Content) >= inputBlock {
-		return p
-	}
-	if c != s.vt.CellAt(pos.X-2, pos.Y) && c != s.vt.CellAt(s.vt.Width()-2, pos.Y) {
+// A read can end between code points of one glyph. Only a continuation
+// with the same width can extend a cell without moving the cursor or
+// consuming a pending wrap.
+func (s *screen) extendGlyph(p []byte, ground bool) []byte {
+	c := s.lastGlyph
+	if c == nil || c.Width < 1 || p[0] < utf8.RuneSelf || len(c.Content) >= inputBlock {
 		return p
 	}
 	g, width := ansi.FirstGraphemeCluster(c.Content+string(p), ansi.GraphemeWidth)
 	n := len(g) - len(c.Content)
-	if n > 0 && width == 2 {
+	if n > 0 && width == c.Width {
 		c.Content = strings.Clone(g)
 		p = p[n:]
-		s.updateShared(sharePosition{s.added, pos.Y, s.vt.IsAltScreen()}, true, shareStable, ground && len(p) == 0)
+		pos := sharePosition{s.added, s.vt.CursorPosition().Y, s.vt.IsAltScreen()}
+		s.updateShared(pos, true, shareStable, ground && len(p) == 0)
 	}
 	return p
 }
 
 func (s *screen) writeClusters(p []byte, op shareOp, ground bool) {
-	if p = s.extendWide(p, ground); len(p) == 0 {
-		return
-	}
-	start := 0
+	start, at := 0, 0
 	for i := 0; i < len(p); {
+		at = i
 		if p[i] < utf8.RuneSelf && (i+1 == len(p) || p[i+1] < utf8.RuneSelf) {
 			i++
 			continue
 		}
-		at := i
 		g, width := ansi.FirstGraphemeCluster(p[at:], ansi.GraphemeWidth)
 		i += max(1, len(g))
-		if width != 2 || s.vt.CursorPosition().X+(at-start) < s.vt.Width()-2 {
+		if width != 2 || !s.nearWrap(at-start) {
 			continue
 		}
 		s.writeCells(p[start:at], true, op, false)
@@ -71,8 +67,72 @@ func (s *screen) writeClusters(p []byte, op shareOp, ground bool) {
 		start = i
 	}
 	if start < len(p) {
-		s.edgeGlyph = nil
-		s.writeCells(p[start:], true, op, ground)
+		s.writeTail(p[start:], at-start, op, ground)
+	}
+}
+
+func (s *screen) nearWrap(bytes int) bool {
+	w := s.vt.Width()
+	return w >= 2 && s.mouse[ansi.ModeAutoWrap] && s.vt.CursorPosition().X+bytes >= w-2
+}
+
+// At the right margin the cursor points to the final column both before
+// and after printing it. Isolate the last glyph if it might reach that edge.
+func (s *screen) writeTail(p []byte, last int, op shareOp, ground bool) {
+	w := s.vt.Width()
+	g := p[last:]
+	if last > 0 && s.vt.CursorPosition().X+len(p) >= w {
+		s.writeCells(p[:last], true, op, false)
+		p = g
+	}
+	before := s.vt.CursorPosition()
+	right := s.vt.CellAt(w-1, before.Y)
+	scrolled := s.writeLast(p, op, ground)
+	after := s.vt.CursorPosition()
+	if w == 1 {
+		s.rememberLeft(1, after.Y, g)
+		return
+	}
+	if !scrolled && before.X == w-1 && after.X == w-1 && right != nil &&
+		right == s.vt.CellAt(w-1, after.Y) && right.Content == string(g) {
+		s.lastGlyph = right
+		return
+	}
+	s.rememberLeft(after.X, after.Y, g)
+}
+
+// In two columns a wrap can leave both the cursor and the last cell in
+// place. A single-row scroll touches column zero even for a blank glyph.
+func (s *screen) writeLast(p []byte, op shareOp, ground bool) bool {
+	if s.vt.Width() != 2 || s.vt.Height() != 1 || !s.vt.IsAltScreen() {
+		top := s.added + s.vt.ScrollbackLen()
+		s.writeCells(p, true, op, ground)
+		return top != s.added+s.vt.ScrollbackLen()
+	}
+	// Replacing either half of a wide cell erases both columns. Clear it
+	// before watching for a scroll so that erase cannot count as one.
+	if s.vt.CellAt(0, 0).Width == 2 {
+		s.vt.SetCell(s.vt.CursorPosition().X, 0, nil)
+	}
+	if rows := s.vt.Touched(); len(rows) > 0 && rows[0] != nil {
+		row := rows[0]
+		first := row.FirstCell
+		row.FirstCell = 1
+		defer func() { row.FirstCell = min(first, row.FirstCell) }()
+	}
+	s.writeCells(p, true, op, ground)
+	rows := s.vt.Touched()
+	return len(rows) > 0 && rows[0] != nil && rows[0].FirstCell == 0
+}
+
+func (s *screen) rememberLeft(x, y int, glyph []byte) {
+	c := s.vt.CellAt(x-1, y)
+	if c != nil && c.IsZero() {
+		c = s.vt.CellAt(x-2, y)
+	}
+	s.lastGlyph = nil
+	if c != nil && c.Content == string(glyph) {
+		s.lastGlyph = c
 	}
 }
 
@@ -107,7 +167,7 @@ func (s *screen) writeWide(g []byte, op shareOp, ground bool) {
 		s.armWrap()
 		x = w - 2
 	}
-	s.edgeGlyph = s.vt.CellAt(x, s.vt.CursorPosition().Y)
+	s.lastGlyph = s.vt.CellAt(x, s.vt.CursorPosition().Y)
 }
 
 func (s *screen) writeEarlyWrap(g []byte, op shareOp, ground bool) {

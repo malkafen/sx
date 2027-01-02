@@ -111,6 +111,7 @@ func (s *screen) fitGrid() {
 	if s.rows < s.vt.Height() || s.cols < s.vt.Width() {
 		s.clipWraps()
 	}
+	s.lastGlyph = nil
 	s.vt.Resize(s.cols, s.rows)
 	s.shareMargin = [2]shareMargins{}
 	s.regions = [2]rowRange{}

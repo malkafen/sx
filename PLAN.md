@@ -415,6 +415,9 @@ See [Tabs and panes](docs/tui.md#tabs-and-panes) for commands and indicators,
   The renderer temporarily disables wrapping around ordinary corner cells and
   rows with ambiguous widths. At the margin a combining mark needs autowrap
   enabled to attach to the final cell.
+- Extend the last printed cell across adjacent reads when a grapheme keeps its
+  width. Preserve the cursor, pending wrap and share masking. A control
+  sequence or grid resize ends the run.
 - Keys: bubbletea key -> bytes through the emulator's encoder, so cursor-key and
   bracketed-paste modes follow the remote program.
 - Focus reports: bubbletea and the detach client enable terminal focus reporting. After each
