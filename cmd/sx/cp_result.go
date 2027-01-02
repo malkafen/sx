@@ -31,8 +31,7 @@ type copyReport struct {
 	Hosts  []copyResult `json:"hosts"`
 }
 
-func (c copyCommand) reportCopy(out io.Writer, code int) int {
-	r := c.result
+func (r *copyResult) finish(code int, dry bool) {
 	if r.Stage == "" {
 		r.Stage = "prepare"
 	}
@@ -40,10 +39,15 @@ func (c copyCommand) reportCopy(out io.Writer, code int) int {
 	r.Status = "ok"
 	if code != 0 {
 		r.Status, r.ErrorKind = "failed", r.failure()
-	} else if c.dryRun {
+	} else if dry {
 		r.Status = "planned"
 	}
-	report := copyReport{r.copyStatus, c.dryRun, []copyResult{}}
+}
+
+func (c copyCommand) reportCopy(out io.Writer, code int) int {
+	r := c.result
+	r.finish(code, c.dryRun)
+	report := copyReport{r.copyStatus, c.dryRun, append([]copyResult{}, c.results...)}
 	if r.Host != "" {
 		report.Hosts = append(report.Hosts, *r)
 	}

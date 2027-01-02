@@ -52,6 +52,16 @@ func prepareCopy(t, preset, host string, f *config.HostsFile) (*CopySession, err
 	return &CopySession{Session: s, hosts: f}, nil
 }
 
+// CheckCopyCount enforces host limits across the entire upload selection.
+func (s *Session) CheckCopyCount(count int) error {
+	for _, r := range s.rules {
+		if r.MaxHosts > 0 && count > r.MaxHosts {
+			return &PolicyError{s.Label(), r.Label(), fmt.Sprintf("max_hosts %d", r.MaxHosts)}
+		}
+	}
+	return nil
+}
+
 // RemotePath is path on the session's host as an scp operand.
 func (s *CopySession) RemotePath(path string) string { return s.dest() + ":" + path }
 
@@ -69,12 +79,16 @@ func (s *CopySession) Copy(ctx context.Context, args []string, pw map[string]str
 	if ctx.Err() == context.Canceled {
 		return 1, runner.ErrNotRun
 	}
-	path, remove, err := sshconfig.Snapshot(s.req.Tenant, s.hosts, s.aliases...)
-	if err != nil {
-		return 1, err
+	if s.hosts != nil {
+		path, remove, err := sshconfig.Snapshot(s.req.Tenant, s.hosts, s.aliases...)
+		if err != nil {
+			return 1, err
+		}
+		defer remove()
+		s.base = []string{"-F", path}
+	} else if len(s.base) == 0 {
+		return 1, runner.ErrNotRun
 	}
-	defer remove()
-	s.base = []string{"-F", path}
 	if err := s.UsePasswordsContext(ctx, pw); err != nil {
 		switch ctx.Err() {
 		case context.DeadlineExceeded:

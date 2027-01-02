@@ -6,6 +6,7 @@ sx [-t tenant] [--preset name] target [ssh options] -- command
 sx -l [--json] [-t tenant] [filter]
 sx run [--dry-run|--diff] [-t tenant] [--preset name] [--json|--ndjson] [-T time] [-M size] [-P n] (target [ssh options] | -g groups | --regex pattern | --hosts names) [--and groups] [--exclude groups] -- command
 sx cp [--dry-run] [--json] [--atomic] [--verify] [--no-clobber|--backup] [--progress] [-t tenant] [--preset name] [-T time] [-r] [-p] source... target
+sx cp --hosts names [options] file remote-path
 ```
 
 `sx -h`, `sx run -h` and `sx cp -h` give a short help with examples. A usage error
@@ -511,6 +512,19 @@ files. Choose either `--backup` or `--no-clobber`.
 even without a terminal. It measures bytes read from the upload source or
 written to the staged download. Check the exit code or JSON report for the
 final outcome. A dry run prints no progress.
+
+Use `sx cp --hosts web1,web2 ./app /tmp/app` to upload one regular file to
+each selected host. Omit the host prefix on both paths. Repeat `--hosts` or
+separate names with commas. sx sorts and deduplicates names, checks all
+routes, copy policies and `max_hosts` before transferring, and unlocks the
+vault once. Each host has its own timeout and destination. Use `--atomic`
+for safe replacement on each host. There is no cross-host rollback.
+
+`--dry-run` previews the selection offline. A transfer failure on one host
+does not stop the others. Results are in host name order. JSON includes
+`not_run` for resolved hosts skipped after cancellation or a preparation
+error. Group transfers exit 0 on success or 1 if any failed or did not run.
+Preparation, policy and usage errors retain exits 2, 3 and 64.
 
 scp can start a separate login for each remote source. sx tries each stored
 password once per login, including on jump hosts. If the password is rejected,

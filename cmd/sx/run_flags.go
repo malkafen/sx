@@ -127,7 +127,7 @@ func (o *runOptions) setDryRun(v string) error {
 	return nil
 }
 
-func (o *runOptions) registerSelectionFlags(fs *flag.FlagSet) {
+func (o *runOptions) registerHostNames(fs *flag.FlagSet) {
 	fs.Func("hosts", "", func(v string) error {
 		for _, part := range strings.Split(v, ",") {
 			name := strings.TrimSpace(part)
@@ -138,6 +138,10 @@ func (o *runOptions) registerSelectionFlags(fs *flag.FlagSet) {
 		}
 		return nil
 	})
+}
+
+func (o *runOptions) registerSelectionFlags(fs *flag.FlagSet) {
+	o.registerHostNames(fs)
 	for name, dst := range map[string]*[]string{"and": &o.sel.Require, "exclude": &o.sel.Exclude} {
 		fs.Func(name, "", func(v string) error {
 			gs, err := config.ParseGroups(v)
