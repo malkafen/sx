@@ -74,6 +74,8 @@ func (r copyResult) failure() string {
 		return "commit_unknown"
 	case r.TimedOut:
 		return "timeout"
+	case r.Stage == "progress":
+		return "progress_failed"
 	case r.interrupted:
 		return "interrupted"
 	case r.Stage == "backup":
@@ -84,9 +86,15 @@ func (r copyResult) failure() string {
 		return "verification_failed"
 	case r.Stage == "transfer":
 		return "transfer_failed"
-	case r.Exit == exitUsage:
+	}
+	return r.prepareFailure()
+}
+
+func (r copyResult) prepareFailure() string {
+	switch r.Exit {
+	case exitUsage:
 		return "usage"
-	case r.Exit == exitDenied:
+	case exitDenied:
 		return "policy_denied"
 	}
 	return "prepare_failed"

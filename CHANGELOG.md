@@ -35,6 +35,7 @@ history.
 - Report an occupied local backup name during `sx cp --dry-run --backup`.
 - Bound blocked `sx cp` summary, preview and JSON output when a timeout is set.
 - Report a blocked progress write after a completed `sx cp` transfer as a timeout.
+- Report `progress_failed` when `sx cp` replaces the file but cannot write progress.
 - Require the source to end at the reported size before committing atomic uploads.
 - Reject misplaced `--json` and option-like group paths before starting `sx cp`.
 - Check complete pane and layout messages across partial redraws in `make it`.
