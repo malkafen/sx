@@ -113,9 +113,12 @@ func (s *CopySession) transfer(ctx context.Context, opts, args []string, pw map[
 
 // Upload specifies a single atomic upload over a non-PTY SSH session.
 type Upload struct {
-	Source, Target              string
-	Preserve, Verify, NoClobber bool
+	Source, Target                      string
+	Preserve, Verify, NoClobber, Backup bool
 }
+
+// ErrBackup means the previous file could not be saved.
+var ErrBackup = errors.New("cannot save backup")
 
 // ErrNoClobber means an exclusive create failed.
 var ErrNoClobber = errors.New("cannot create destination exclusively")
@@ -184,6 +187,9 @@ func (a copyReply) result(sent bool, code int, err error, stderr io.Writer) (int
 }
 
 func uploadFailure(code int, stderr io.Writer) (int, error) {
+	if code == 44 {
+		return 1, ErrBackup
+	}
 	if code == 43 {
 		return 1, ErrNoClobber
 	}
@@ -204,8 +210,8 @@ func (u Upload) command(info os.FileInfo, digest string) string {
 		mode = fmt.Sprintf("%o", info.Mode().Perm())
 		timestamp = fmt.Sprintf("@%d", info.ModTime().Unix())
 	}
-	return fmt.Sprintf("sh -c %s sx %s %s %d %s %s %s %t", quoteArg(uploadScript), quoteArg(u.Target),
-		quoteArg(filepath.Base(u.Source)), info.Size(), mode, quoteArg(timestamp), quoteArg(digest), u.NoClobber)
+	return fmt.Sprintf("sh -c %s sx %s %s %d %s %s %s %t %t", quoteArg(uploadScript), quoteArg(u.Target),
+		quoteArg(filepath.Base(u.Source)), info.Size(), mode, quoteArg(timestamp), quoteArg(digest), u.NoClobber, u.Backup)
 }
 
 const uploadScript = `set -eu
@@ -215,7 +221,7 @@ if [ -d "$dst" ]; then dst="$dst/$2"; fi
 case "$dst" in */*) parent=${dst%/*} ;; *) parent=. ;; esac
 dir=$(mktemp -d -- "$parent/.sx-XXXXXXXXXX")
 tmp=$dir/data
-trap 'rm -f -- "$tmp" && rmdir -- "$dir" || exit 1' EXIT
+trap 'rm -f -- "$tmp" "$dir/old" && rmdir -- "$dir" || exit 1' EXIT
 trap 'exit 1' HUP INT TERM
 head -c "$3" > "$tmp"
 IFS= read -r commit
@@ -228,7 +234,17 @@ fi
 if [ -n "$5" ]; then touch -d "$5" -- "$tmp"; fi
 sync -- "$tmp"
 chmod "$4" -- "$tmp"
-if [ "$7" = true ]; then
+exclusive=$7
+if [ "$8" = true ]; then
+    if [ -e "$dst" ]; then
+        cp -P -- "$dst" "$dir/old" && [ ! -L "$dir/old" ] && [ -f "$dir/old" ] &&
+            chmod 600 -- "$dir/old" && sync -- "$dir/old" &&
+            ln -T -- "$dir/old" "$dst.bak" || exit 44
+    else
+        exclusive=true
+    fi
+fi
+if [ "$exclusive" = true ]; then
     ln -T -- "$tmp" "$dst" || exit 43
 else
     mv --no-copy -fT -- "$tmp" "$dst"

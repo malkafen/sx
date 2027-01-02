@@ -5,7 +5,7 @@ sx [-t tenant] [--preset name] [-f filter] [-n name] [-g groups] [target [ssh op
 sx [-t tenant] [--preset name] target [ssh options] -- command
 sx -l [--json] [-t tenant] [filter]
 sx run [--dry-run|--diff] [-t tenant] [--preset name] [--json|--ndjson] [-T time] [-M size] [-P n] (target [ssh options] | -g groups | --regex pattern | --hosts names) [--and groups] [--exclude groups] -- command
-sx cp [--dry-run] [--json] [--atomic] [--verify] [--no-clobber] [-t tenant] [--preset name] [-T time] [-r] [-p] source... target
+sx cp [--dry-run] [--json] [--atomic] [--verify] [--no-clobber|--backup] [-t tenant] [--preset name] [-T time] [-r] [-p] source... target
 ```
 
 `sx -h`, `sx run -h` and `sx cp -h` give a short help with examples. A usage error
@@ -497,6 +497,15 @@ exists. A single hard link publishes the staged file only if the name is
 still free at the end of the transfer. The destination
 filesystem must support hard links. Uploads need GNU `ln -T`. If exclusive
 creation fails, sx reports `no_clobber` without replacing the existing file.
+
+Use `sx cp --atomic --verify --backup config.yaml web1:/opt/app/config.yaml`
+to save the previous contents in `/opt/app/config.yaml.bak` after verification
+and before replacement. In either direction `--backup` implies `--atomic`.
+The backup is a separate copy with mode 0600, published using a hard link.
+An existing backup or a backup failure stops replacement (`backup_failed`).
+A completed backup can remain if replacement fails. A missing destination is
+created exclusively without a backup. Coordinate other writers to existing
+files. Choose either `--backup` or `--no-clobber`.
 
 scp can start a separate login for each remote source. sx tries each stored
 password once per login, including on jump hosts. If the password is rejected,

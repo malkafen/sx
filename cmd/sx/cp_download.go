@@ -4,9 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 
 	"github.com/malkafen/sx/internal/app"
 	"github.com/malkafen/sx/internal/runner"
@@ -50,7 +52,7 @@ func (j copyJob) copy(ctx context.Context) (int, error) {
 	if j.remotes[0].i == 1 {
 		j.options.Upload = &app.Upload{
 			Source: j.rest[0], Target: j.remotes[0].path,
-			Preserve: j.preserve, Verify: j.verify, NoClobber: j.noClobber,
+			Preserve: j.preserve, Verify: j.verify, NoClobber: j.noClobber, Backup: j.backup,
 		}
 		return j.session.Copy(ctx, nil, j.passwords, j.options)
 	}
@@ -117,6 +119,17 @@ func (j copyJob) download(ctx context.Context) (code int, err error) {
 	if err = syncDownload(file, j.preserve); err != nil {
 		return 1, err
 	}
+	return j.commitDownload(ctx, file, target)
+}
+
+func (j copyJob) commitDownload(ctx context.Context, file, target string) (int, error) {
+	if j.backup && ctx.Err() == nil {
+		missing, err := backupFile(ctx, file+".old", target)
+		if err != nil && ctx.Err() == nil {
+			return 1, fmt.Errorf("%w: %w", app.ErrBackup, err)
+		}
+		j.noClobber = missing
+	}
 	switch ctx.Err() {
 	case context.DeadlineExceeded:
 		return runner.ExitTimeout, runner.ErrTimeout
@@ -147,4 +160,47 @@ func syncDownload(path string, preserve bool) error {
 		return err
 	}
 	return errors.Join(file.Sync(), file.Close())
+}
+
+func backupFile(ctx context.Context, tmp, target string) (missing bool, err error) {
+	src, err := os.OpenFile(target, os.O_RDONLY|syscall.O_NONBLOCK|syscall.O_NOFOLLOW, 0)
+	if os.IsNotExist(err) {
+		return true, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	defer src.Close()
+	info, err := src.Stat()
+	if err != nil || !info.Mode().IsRegular() {
+		return false, errors.New("expected a regular file")
+	}
+	dst, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
+	if err != nil {
+		return false, err
+	}
+	defer func() { err = errors.Join(err, os.Remove(tmp)) }()
+	err = copyPrevious(ctx, dst, src, info.Size())
+	if err = errors.Join(err, dst.Close()); err != nil {
+		return false, err
+	}
+	current, err := os.Lstat(target)
+	if err != nil || !os.SameFile(current, info) || current.ModTime() != info.ModTime() {
+		return false, errors.New("destination changed")
+	}
+	return false, os.Link(tmp, target+".bak")
+}
+
+func copyPrevious(ctx context.Context, dst, src *os.File, left int64) error {
+	for left > 0 {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		n, err := io.CopyN(dst, src, min(left, 1<<20))
+		if err != nil {
+			return err
+		}
+		left -= n
+	}
+	return dst.Sync()
 }
