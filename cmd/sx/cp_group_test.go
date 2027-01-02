@@ -65,3 +65,28 @@ func checkCopyLimit(t *testing.T, check func(string, int) []copyResult, args str
 		t.Fatalf("unexpected transfers: %q %v", data, err)
 	}
 }
+
+func TestCopyTrailingOptions(t *testing.T) {
+	setupCopy(t, "#!/bin/sh\ntouch probe\n", "#!/bin/sh\ntouch probe\n")
+	t.Chdir(paths.Home())
+	for _, args := range []string{
+		"--hosts web1,web2 --atomic ssh --json",
+		"-g web ssh --json=false",
+		"-g web ssh --jsno",
+		"--regex web1 ssh -p",
+		"web1:file --json",
+	} {
+		var out, diag bytes.Buffer
+		if code := cpSub(strings.Fields("-t lab "+args), &out, &diag); code != exitUsage {
+			t.Errorf("%s: %d %s %s", args, code, out.String(), diag.String())
+		}
+	}
+	if _, err := os.Stat("probe"); !os.IsNotExist(err) {
+		t.Fatal("started SSH or scp")
+	}
+	var out, diag bytes.Buffer
+	args := strings.Fields("-t lab --dry-run -g web -- ssh --json")
+	if code := cpSub(args, &out, &diag); code != 0 || strings.Count(out.String(), "--json") != 2 {
+		t.Fatalf("literal option: %d %s %s", code, out.String(), diag.String())
+	}
+}

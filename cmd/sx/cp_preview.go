@@ -22,7 +22,7 @@ func (c copyCommand) safetyFlags(args []string) string {
 		return "choose --backup or --no-clobber"
 	}
 	flags := map[string]bool{
-		"backup": c.backup, "dry-run": c.dryRun, "atomic": c.atomic,
+		"backup": c.backup, "dry-run": c.dryRun, "atomic": c.atomic, "json": c.asJSON,
 		"verify": c.verify, "no-clobber": c.noClobber, "progress": c.progress,
 	}
 	return c.checkFlagPositions(args, flags)
@@ -39,9 +39,13 @@ func (c copyCommand) checkFlagPositions(args []string, flags map[string]bool) st
 	if len(prefix) > 0 && prefix[len(prefix)-1] == "--" {
 		return ""
 	}
+	return c.checkPathNames(flags)
+}
+
+func (c copyCommand) checkPathNames(flags map[string]bool) string {
 	for _, arg := range c.rest {
 		name, _ := copyFlagValue(arg)
-		if _, ok := flags[name]; ok {
+		if _, ok := flags[name]; ok || c.sel.Active() && strings.HasPrefix(arg, "-") {
 			return "copy options go before the paths"
 		}
 	}
