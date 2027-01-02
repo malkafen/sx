@@ -5,7 +5,7 @@ sx [-t tenant] [--preset name] [-f filter] [-n name] [-g groups] [target [ssh op
 sx [-t tenant] [--preset name] target [ssh options] -- command
 sx -l [--json] [-t tenant] [filter]
 sx run [--dry-run|--diff] [-t tenant] [--preset name] [--json|--ndjson] [-T time] [-M size] [-P n] (target [ssh options] | -g groups | --regex pattern | --hosts names) [--and groups] [--exclude groups] -- command
-sx cp [--dry-run] [-t tenant] [--preset name] [-T time] [-r] [-p] source... target
+sx cp [--dry-run] [--json] [-t tenant] [--preset name] [-T time] [-r] [-p] source... target
 ```
 
 `sx -h`, `sx run -h` and `sx cp -h` give a short help with examples. A usage error
@@ -451,6 +451,18 @@ direction and paths. It never connects, refreshes SSH aliases or unlocks the
 vault. Remote existence, permissions and space remain unchecked. Use one
 direction per preview and put flags before paths. Use `--` before literal paths
 named like flags.
+
+Put `--json` first for one JSON object on stdout, including argument errors
+after that flag. The report omits paths, raw diagnostics and file contents.
+The top-level `exit` matches the command exit code unless writing the report
+fails (exit 1). `status` is `ok`, `planned` or `failed`. The `hosts` array
+is empty before host resolution. A failing result includes `error_kind`
+(`usage`, `prepare_failed`, `policy_denied`, `transfer_failed`, `timeout`
+or `interrupted`). Check `stage` before interpreting a transfer exit code.
+
+```json
+{"status":"planned","exit":0,"dry_run":true,"hosts":[{"status":"planned","exit":0,"host":"web1","direction":"upload","stage":"prepare","timed_out":false}]}
+```
 
 scp can start a separate login for each remote source. sx tries each stored
 password once per login, including on jump hosts. If the password is rejected,

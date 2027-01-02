@@ -34,10 +34,8 @@ func (c copyCommand) prepare(ctx context.Context, tenant, host string) (*app.Cop
 
 func (c copyCommand) preview(s *app.CopySession, remotes []copyRemote, stdout, stderr io.Writer) int {
 	last := len(c.rest) - 1
-	direction := "download"
-	if remotes[0].i == last {
-		direction = "upload"
-	} else if remotes[len(remotes)-1].i == last || len(remotes) != last {
+	direction := copyDirection(remotes, last)
+	if direction == "mixed" {
 		return copyUsageError(stderr, "preview needs one copy direction")
 	}
 	if err := c.checkLocal(direction); err != nil {
@@ -81,4 +79,14 @@ func checkDownloadTarget(target string, multiple bool) error {
 		return errors.New("invalid local destination")
 	}
 	return nil
+}
+
+func copyDirection(remotes []copyRemote, last int) string {
+	if remotes[0].i == last {
+		return "upload"
+	}
+	if remotes[len(remotes)-1].i == last || len(remotes) != last {
+		return "mixed"
+	}
+	return "download"
 }
