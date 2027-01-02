@@ -5,7 +5,7 @@ sx [-t tenant] [--preset name] [-f filter] [-n name] [-g groups] [target [ssh op
 sx [-t tenant] [--preset name] target [ssh options] -- command
 sx -l [--json] [-t tenant] [filter]
 sx run [--dry-run|--diff] [-t tenant] [--preset name] [--json|--ndjson] [-T time] [-M size] [-P n] (target [ssh options] | -g groups | --regex pattern | --hosts names) [--and groups] [--exclude groups] -- command
-sx cp [--dry-run] [--json] [-t tenant] [--preset name] [-T time] [-r] [-p] source... target
+sx cp [--dry-run] [--json] [--atomic] [-t tenant] [--preset name] [-T time] [-r] [-p] source... target
 ```
 
 `sx -h`, `sx run -h` and `sx cp -h` give a short help with examples. A usage error
@@ -463,6 +463,14 @@ or `interrupted`). Check `stage` before interpreting a transfer exit code.
 ```json
 {"status":"planned","exit":0,"dry_run":true,"hosts":[{"status":"planned","exit":0,"host":"web1","direction":"upload","stage":"prepare","timed_out":false}]}
 ```
+
+`sx cp --atomic web1:/tmp/app ./app` stages a single download inside a
+private directory beside the destination. After scp succeeds, sx syncs
+the file and renames it into place. An existing directory receives the
+source basename. Use a literal source without glob syntax. The destination
+file must be regular or absent. Use `-p` for source times and permissions,
+otherwise the new file is private (0600). Replacement creates a new inode.
+A cleanup error can be reported after the new file is already in place.
 
 scp can start a separate login for each remote source. sx tries each stored
 password once per login, including on jump hosts. If the password is rejected,

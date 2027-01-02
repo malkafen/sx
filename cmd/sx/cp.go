@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -12,13 +13,14 @@ import (
 	"github.com/malkafen/sx/internal/runner"
 )
 
-const cpUsage = `usage: sx cp [--dry-run] [--json] [-t tenant] [--preset name] [-T time] [-r] [-p] source... target
+const cpUsage = `usage: sx cp [--dry-run] [--json] [--atomic] [-t tenant] [--preset name] [-T time] [-r] [-p] source... target
 
 Copies with scp between here and one saved host, written name:path.
 Use the exact saved name. Jumps, keys and vault passwords work as for ssh.
 All files use the same saved address and jump hosts throughout the copy.
 If ssh -G reports no positive ServerAliveInterval, sx sets it to 10 seconds.
 
+      --atomic         replace one local file after a successful download
       --json           write one copy report to stdout
       --dry-run        check paths and policy offline, without opening the vault
       --preset <name>  use a connection preset of this tenant
@@ -47,8 +49,8 @@ var remoteRe = regexp.MustCompile(`(?s)^([^/:]+):(.*)$`)
 
 type copyCommand struct {
 	runOptions
-	result              *copyResult
-	recursive, preserve bool
+	result                      *copyResult
+	recursive, preserve, atomic bool
 }
 
 func copyUsageError(stderr io.Writer, msg string) int {
@@ -77,6 +79,7 @@ func cpSub(args []string, stdout, stderr io.Writer) int {
 func (c *copyCommand) flags() *flag.FlagSet {
 	fs := flag.NewFlagSet("sx cp", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
+	fs.BoolVar(&c.atomic, "atomic", false, "")
 	fs.BoolVar(&c.asJSON, "json", false, "")
 	fs.BoolFunc("dry-run", "", c.setDryRun)
 	registerPreset(fs, &c.preset)
@@ -162,6 +165,9 @@ func (c *copyCommand) run(ctx context.Context, tenant string, ops []string, stdo
 			return fail(err)
 		}
 	}
+	if msg := c.validateFile(remotes); msg != "" {
+		return copyUsageError(stderr, msg)
+	}
 	if c.dryRun {
 		return c.preview(s, remotes, stdout, stderr)
 	}
@@ -185,13 +191,13 @@ func (c copyCommand) transfer(ctx context.Context, s *app.CopySession, remotes [
 	if c.asJSON {
 		c.result.Stage = "transfer"
 	}
-	scpArgs := c.scpArgs(s, c.rest, remotes)
 	h := hostContext(ctx, time.Duration(c.timeout), stdout, stderr)
 	defer h.stop()
 	stdout, stderr = h.streams(0)
-	code, err := s.Copy(h.ctx, scpArgs, pw, app.CopyOptions{Stdout: stdout, Stderr: stderr, Interactive: interactive})
+	job := copyJob{c, s, remotes, pw, app.CopyOptions{Stdout: stdout, Stderr: stderr, Interactive: interactive}}
+	code, err := job.copy(h.ctx)
 	if c.asJSON {
-		c.result.TimedOut = err == runner.ErrTimeout
+		c.result.TimedOut = errors.Is(err, runner.ErrTimeout)
 		c.result.interrupted = ctx.Err() != nil
 	}
 	return h.commandExit(ctx, s.Label(), code, err, stderr)
