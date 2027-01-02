@@ -241,7 +241,11 @@ func (job copyJob) execute(ctx context.Context, stdout, stderr io.Writer) int {
 	job.options.Stdout, job.options.Stderr = stdout, stderr
 	code, err := job.copy(h.ctx)
 	if c.result != nil {
-		c.result.classify(ctx, err)
+		_, finalErr := h.result(code, err)
+		c.result.classify(ctx, finalErr)
+		if c.progress && code == 0 && err == nil && c.result.TimedOut {
+			c.result.Stage = "progress"
+		}
 	}
 	return h.commandExit(ctx, job.session.Label(), code, err, stderr)
 }

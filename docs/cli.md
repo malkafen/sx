@@ -513,7 +513,10 @@ files. Choose either `--backup` or `--no-clobber`.
 `--progress` implies `--atomic` and prints the host and byte count to stderr,
 even without a terminal. It measures bytes read from the upload source or
 written to the staged download. Check the exit code or JSON report for the
-final outcome. A dry run prints no progress.
+final outcome. A dry run prints no progress. A timeout writing progress
+after confirmed replacement reports `stage: "progress"`, `timed_out: true`
+and exit 124 for the host. The file is already in place. Check the result
+before retrying.
 
 Use `sx cp --hosts web1,web2 ./app /tmp/app` to upload one regular file to
 each selected host. Omit the host prefix on both paths. Put all options

@@ -30,6 +30,7 @@ history.
 
 ### Fixed
 
+- Report a blocked progress write after a completed `sx cp` transfer as a timeout.
 - Require the source to end at the reported size before committing atomic uploads.
 - Reject misplaced `--json` and option-like group paths before starting `sx cp`.
 - Check complete pane and layout messages across partial redraws in `make it`.
