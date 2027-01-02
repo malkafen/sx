@@ -56,6 +56,8 @@ func (r copyResult) failure() string {
 		return "timeout"
 	case r.interrupted:
 		return "interrupted"
+	case r.Stage == "verify":
+		return "verification_failed"
 	case r.Stage == "transfer":
 		return "transfer_failed"
 	case r.Exit == exitUsage:

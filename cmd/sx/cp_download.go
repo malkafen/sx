@@ -27,13 +27,16 @@ func (c copyCommand) validateFile(remotes []copyRemote) string {
 	if c.recursive || len(c.rest) != 2 || len(remotes) != 1 {
 		return "--atomic needs one file and one remote path"
 	}
+	if (c.verify || remotes[0].i == 1) && strings.HasPrefix(remotes[0].path, "~") {
+		return "use a relative or absolute path"
+	}
 	if remotes[0].i == 1 {
-		if strings.HasPrefix(remotes[0].path, "~") {
-			return "use a relative or absolute upload path"
-		}
 		return ""
 	}
-	source := remotes[0].path
+	return validateDownload(remotes[0].path)
+}
+
+func validateDownload(source string) string {
 	if source == "" || strings.HasSuffix(source, "/") || strings.ContainsAny(source, "*?[\\") {
 		return "--atomic needs a literal file name"
 	}
@@ -45,8 +48,11 @@ func (j copyJob) copy(ctx context.Context) (int, error) {
 		return j.scp(ctx, j.rest)
 	}
 	if j.remotes[0].i == 1 {
-		j.options.Upload = &app.Upload{Source: j.rest[0], Target: j.remotes[0].path, Preserve: j.preserve}
+		j.options.Upload = &app.Upload{Source: j.rest[0], Target: j.remotes[0].path, Preserve: j.preserve, Verify: j.verify}
 		return j.session.Copy(ctx, nil, j.passwords, j.options)
+	}
+	if j.verify {
+		j.options.VerifySource = j.remotes[0].path
 	}
 	return j.download(ctx)
 }

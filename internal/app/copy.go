@@ -56,11 +56,12 @@ func prepareCopy(t, preset, host string, f *config.HostsFile) (*CopySession, err
 func (s *CopySession) RemotePath(path string) string { return s.dest() + ":" + path }
 
 // CopyOptions selects the transfer, streams and terminal prompt policy.
-// Upload requires CheckRun in script mode in addition to CheckCopy.
+// Upload and VerifySource require CheckRun in script mode in addition to CheckCopy.
 type CopyOptions struct {
 	Stdout, Stderr io.Writer
 	Interactive    bool
 	Upload         *Upload
+	VerifySource   string
 }
 
 // Copy runs scp or a staged upload with one configuration for password prompts, probes and all operands.
@@ -86,6 +87,10 @@ func (s *CopySession) Copy(ctx context.Context, args []string, pw map[string]str
 	dest := append(slices.Clone(s.opts), s.dest())
 	opts, _, _ := connectionArgs(ctx, s.base, dest)
 	opts = append(opts, s.opts...)
+	return s.transfer(ctx, opts, args, pw, o)
+}
+
+func (s *CopySession) transfer(ctx context.Context, opts, args []string, pw map[string]string, o CopyOptions) (int, error) {
 	if o.Upload != nil {
 		defer s.clearCredentials()
 		return s.upload(ctx, opts, o)
@@ -94,6 +99,12 @@ func (s *CopySession) Copy(ctx context.Context, args []string, pw map[string]str
 		prog: SCPProg, op: "scp", args: append(opts, args...),
 		stdout: o.Stdout, stderr: o.Stderr, interactive: o.Interactive,
 	})
+	if code == 0 && err == nil && o.VerifySource != "" {
+		if err := s.UsePasswordsContext(ctx, pw); err != nil {
+			return copyCheckError(ctx, err)
+		}
+		return s.verifyDownload(ctx, opts, args[len(args)-1], o)
+	}
 	if errors.Is(err, runner.ErrInterrupted) {
 		return code, nil
 	}
@@ -102,8 +113,8 @@ func (s *CopySession) Copy(ctx context.Context, args []string, pw map[string]str
 
 // Upload specifies a single atomic upload over a non-PTY SSH session.
 type Upload struct {
-	Source, Target string
-	Preserve       bool
+	Source, Target   string
+	Preserve, Verify bool
 }
 
 // ErrCommitUnknown means the replacement may have happened before SSH failed.
@@ -120,33 +131,40 @@ func (s *CopySession) upload(ctx context.Context, opts []string, o CopyOptions) 
 	if err != nil || !info.Mode().IsRegular() {
 		return 1, errors.New("expected a regular upload source")
 	}
+	var digest string
+	if u.Verify {
+		digest, err = fileDigest(ctx, f, info.Size())
+		if err != nil {
+			return copyCheckError(ctx, err)
+		}
+	}
 	// A closed pipe also looks like EOF to the remote shell. Require a separate
 	// line after exactly the advertised number of bytes before committing.
 	commit := strings.NewReader("commit\n")
 	input := io.MultiReader(io.LimitReader(f, info.Size()), commit)
-	var ack uploadAck
+	var ack copyReply
 	code, err := s.exec(ctx, execSpec{
-		prog: SSHProg, op: "scp", args: append(opts, "-T", "--", s.dest(), u.command(info)),
+		prog: SSHProg, op: "scp", args: append(opts, "-T", "--", s.dest(), u.command(info, digest)),
 		stdin: input, stdout: &ack, stderr: io.Discard, interactive: o.Interactive,
 	})
 	return ack.result(commit.Len() == 0, code, err, o.Stderr)
 }
 
-type uploadAck struct {
-	buf [16]byte
+type copyReply struct {
+	buf [128]byte
 	n   int
 }
 
-func (a *uploadAck) Write(p []byte) (int, error) {
+func (a *copyReply) Write(p []byte) (int, error) {
 	a.n += copy(a.buf[a.n:], p)
 	return len(p), nil
 }
 
-func (a uploadAck) confirmed(code int, err error) bool {
+func (a copyReply) confirmed(code int, err error) bool {
 	return string(a.buf[:a.n]) == "committed\n" && err == nil && code == 0
 }
 
-func (a uploadAck) result(sent bool, code int, err error, stderr io.Writer) (int, error) {
+func (a copyReply) result(sent bool, code int, err error, stderr io.Writer) (int, error) {
 	if sent && a.confirmed(code, err) {
 		return 0, nil
 	}
@@ -159,6 +177,9 @@ func (a uploadAck) result(sent bool, code int, err error, stderr io.Writer) (int
 	if err != nil {
 		return code, err
 	}
+	if code == 42 {
+		return 1, ErrVerification
+	}
 	fmt.Fprintln(stderr, "sx: atomic upload failed")
 	return 1, nil
 }
@@ -167,14 +188,14 @@ func quoteArg(v string) string {
 	return "'" + strings.ReplaceAll(v, "'", "'\\''") + "'"
 }
 
-func (u Upload) command(info os.FileInfo) string {
+func (u Upload) command(info os.FileInfo, digest string) string {
 	mode, timestamp := "600", ""
 	if u.Preserve {
 		mode = fmt.Sprintf("%o", info.Mode().Perm())
 		timestamp = fmt.Sprintf("@%d", info.ModTime().Unix())
 	}
-	return fmt.Sprintf("sh -c %s sx %s %s %d %s %s", quoteArg(uploadScript), quoteArg(u.Target),
-		quoteArg(filepath.Base(u.Source)), info.Size(), mode, quoteArg(timestamp))
+	return fmt.Sprintf("sh -c %s sx %s %s %d %s %s %s", quoteArg(uploadScript), quoteArg(u.Target),
+		quoteArg(filepath.Base(u.Source)), info.Size(), mode, quoteArg(timestamp), quoteArg(digest))
 }
 
 const uploadScript = `set -eu
@@ -190,6 +211,10 @@ head -c "$3" > "$tmp"
 IFS= read -r commit
 [ "$commit" = commit ] || exit 1
 [ "$(wc -c < "$tmp")" -eq "$3" ] || exit 1
+if [ -n "$6" ]; then
+    sum=$(sha256sum < "$tmp") || exit 42
+    [ "$sum" = "$6  -" ] || exit 42
+fi
 if [ -n "$5" ]; then touch -d "$5" -- "$tmp"; fi
 sync -- "$tmp"
 chmod "$4" -- "$tmp"

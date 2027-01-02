@@ -8,6 +8,7 @@ history.
 
 ### Added
 
+- Verify SHA-256 before replacing the destination with `sx cp --verify`.
 - Upload a regular file atomically with `sx cp --atomic`.
 - Download one file atomically with `sx cp --atomic`.
 - Report copy and preview results on stdout with `sx cp --json`.
