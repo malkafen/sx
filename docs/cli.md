@@ -514,7 +514,9 @@ written to the staged download. Check the exit code or JSON report for the
 final outcome. A dry run prints no progress.
 
 Use `sx cp --hosts web1,web2 ./app /tmp/app` to upload one regular file to
-each selected host. Omit the host prefix on both paths. Repeat `--hosts` or
+each selected host. Omit the host prefix on both paths. Put all options
+before the paths. For literal names starting with a dash, put `--` before
+both paths, as in `sx cp -g web -- ./app --json`. Repeat `--hosts` or
 separate names with commas. sx sorts and deduplicates names, checks all
 routes, copy policies and `max_hosts` before transferring, and unlocks the
 vault once. Each host has its own timeout and destination. Use `--atomic`
