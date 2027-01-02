@@ -15,6 +15,9 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 2
+      - name: Check pull request size
+        if: github.event_name == 'pull_request'
+        run: scripts/check-pr-size.sh HEAD^
       - name: no private data
         run: scripts/check-private.sh
       - uses: actions/setup-go@v7

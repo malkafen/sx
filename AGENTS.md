@@ -46,8 +46,12 @@
 - **Short, clear error messages.** One line that says what is wrong and, if not obvious, the
  fix, like `sx: --json goes with -l`. No explanations or examples in the message: details
  belong in the usage text and `README.md`.
-- **Short pull requests only.** One topic per PR, small diff, branch from `main`; no direct
-  pushes to `main`. Merge after CI is green.
+- **Short pull requests only.** Branch from `main` for one independently testable change.
+  Aim for 100-150 changed lines. CI rejects a PR above 300 added and deleted lines
+  combined or 8 changed files. Tests and docs count. Binary files count toward the file
+  limit only. Split larger work into separate PRs before coding.
+  Stage new files and run `scripts/check-pr-size.sh` against the latest `origin/main`
+  before pushing. No direct pushes to `main`. Merge after CI is green.
 - **Docs in the same PR.** Any user-visible change (keys, flags, behaviour, install) updates
   `README.md` or the page in `docs/` in the same PR; design changes also update `PLAN.md`.
 - **Changelog in the same PR.** Any user-visible change adds a line under `## [Unreleased]` in
