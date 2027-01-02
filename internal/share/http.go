@@ -297,7 +297,7 @@ func (s *Server) help(w http.ResponseWriter, r *http.Request, what string, ps []
 	base := scheme + "://" + r.Host + "/" + r.PathValue("token")
 	pane := ""
 	if len(ps) > 1 {
-		pane = "pane=1&"
+		pane = fmt.Sprintf("pane=%d&", ps[0].ID)
 	}
 	var b strings.Builder
 	fmt.Fprintf(&b, `sx: read-only view of terminal panes a person shares with you (%s).

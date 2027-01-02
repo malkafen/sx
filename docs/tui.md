@@ -512,8 +512,9 @@ the agent access menu:
   returns to sx. Shares do not come back after a restart. Detaching does not
   pause or stop them.
 
-The access is read-only: there is no request that types into a pane. The agent reads with
-plain GET requests; the address of a share answers with this help:
+Access is read-only. The agent sends GET requests to the share URL for help
+and a list of panes. Pane IDs stay the same when other panes close. With
+multiple panes, the help examples use the first ID in the current list.
 
 | Path | Answer |
 |---|---|

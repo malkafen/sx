@@ -213,7 +213,8 @@ func TestShareHelpPanes(t *testing.T) {
 	}{
 		{nil, "", "  none now\n"},
 		{[]Pane{web}, "", webLine},
-		{[]Pane{web, db}, "pane=1&", webLine + dbLine},
+		{[]Pane{web, db}, "pane=3&", webLine + dbLine},
+		{[]Pane{db, web}, "pane=1&", dbLine + webLine},
 	} {
 		sh := shareForRequest(tc.panes...)
 		w := httptest.NewRecorder()
@@ -240,6 +241,27 @@ func TestShareHelpPanes(t *testing.T) {
 			if !strings.Contains(help, "curl -s 'http://example.com:8123/test/"+path+"'\n") {
 				t.Errorf("%d panes: missing command for %s", len(tc.panes), path)
 			}
+		}
+	}
+}
+
+func TestShareHelpAfterPaneClosed(t *testing.T) {
+	second := Pane{ID: 2, State: "live", Src: &fake{screen: []string{"second"}}}
+	third := Pane{ID: 3, State: "live", Src: &fake{}}
+	sh := shareForRequest(Pane{ID: 1, Src: &fake{}}, second, third)
+	sh.SetPanes("tab", []Pane{second, third})
+	help := httptest.NewRecorder()
+	sh.srv.handle(help, shareRequest("test", "", ""))
+	for _, op := range []string{"screen", "lines"} {
+		_, tail, ok := strings.Cut(help.Body.String(), "/test/"+op+"?")
+		query, _, end := strings.Cut(tail, "'")
+		if !ok || !end {
+			t.Fatalf("missing %s example", op)
+		}
+		w := httptest.NewRecorder()
+		sh.srv.handle(w, shareRequest("test", op, "?"+query))
+		if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "second") {
+			t.Errorf("%s?%s: got %d %q", op, query, w.Code, w.Body.String())
 		}
 	}
 }
