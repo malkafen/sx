@@ -52,8 +52,24 @@ func (p *pane) watchAfter(d time.Duration) tea.Cmd {
 		select {
 		case <-time.After(d):
 		case <-p.shown:
+		case <-p.gone:
+			return nil
 		}
 		return paneOutputMsg{p}
+	}
+}
+
+func (p *pane) releaseScreen() {
+	if p.gone != nil {
+		select {
+		case <-p.gone:
+			return
+		default:
+			close(p.gone)
+		}
+	}
+	if p.scr != nil {
+		p.scr.close()
 	}
 }
 

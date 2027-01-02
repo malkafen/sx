@@ -13,18 +13,29 @@ import (
 
 type testModel struct {
 	*teatest.TestModel
-	t      *testing.T
-	screen *vt.Emulator
-	before string
-	tail   string
+	readOutput func() []byte
+	t          *testing.T
+	screen     *vt.Emulator
+	before     string
+	tail       string
 }
 
 func start(t *testing.T, o Options) *testModel {
 	t.Helper()
-	return startModel(t, New(o))
+	tm := testScreen(t)
+	tm.TestModel = teatest.NewTestModel(t, New(o), teatest.WithInitialTermSize(tm.screen.Width(), tm.screen.Height()))
+	t.Cleanup(func() { _ = tm.Quit() })
+	tm.readOutput = func() []byte {
+		raw, err := io.ReadAll(tm.Output())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return raw
+	}
+	return tm
 }
 
-func startModel(t *testing.T, m tea.Model) *testModel {
+func testScreen(t *testing.T) *testModel {
 	t.Helper()
 	const w, h = 110, 30
 	screen := vt.NewEmulator(w, h)
@@ -35,9 +46,7 @@ func startModel(t *testing.T, m tea.Model) *testModel {
 	if _, err := screen.WriteString(ansi.SetModeLineFeedNewLine); err != nil {
 		t.Fatal(err)
 	}
-	tm := teatest.NewTestModel(t, m, teatest.WithInitialTermSize(w, h))
-	t.Cleanup(func() { _ = tm.Quit() })
-	return &testModel{TestModel: tm, t: t, screen: screen}
+	return &testModel{t: t, screen: screen}
 }
 
 // Discard stale matches before the first input in a burst. A second wait
@@ -60,10 +69,7 @@ func (tm *testModel) Type(s string) {
 
 // Emulator.String trims spaces that delimit tab titles and prompts.
 func (tm *testModel) text() string {
-	raw, err := io.ReadAll(tm.Output())
-	if err != nil {
-		tm.t.Fatal(err)
-	}
+	raw := tm.readOutput()
 	const mark = "\x1b_sx"
 	wire := tm.tail + string(raw)
 	if strings.Contains(wire, mark) {

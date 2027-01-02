@@ -89,8 +89,7 @@ func (m *model) closePane(p *pane) tea.Cmd {
 		}
 	}
 	t.remove(p)
-	close(p.gone)
-	p.scr.close()
+	p.releaseScreen()
 	empty := len(t.own()) == 0
 	if empty {
 		m.dropTab(t)
@@ -187,6 +186,7 @@ func (m *model) shutdown() {
 	}
 	var ss []*app.Session
 	for _, p := range m.allPanes() {
+		defer p.releaseScreen()
 		p.s.Close()
 		ss = append(ss, p.s)
 	}

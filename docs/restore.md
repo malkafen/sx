@@ -10,6 +10,8 @@ with `restore_text: true` (below).
 - When: 2 seconds after the tabs or panes change, every 30 minutes, on prefix `ctrl+s`
   (`layout saved`, or `layout unchanged`), and when sx stops (quit, the terminal closing with
   `detach: false`, SIGHUP, SIGTERM, SIGINT). Closing every tab and then quitting saves an empty layout.
+  Quitting releases all pane screens, including those still waiting to reconnect.
+  Detaching keeps the screens and scrollback in memory.
 - Where: `~/.local/state/sx/resurrect/`, encrypted to the key `~/.config/sx/session.key`
   (created on the first save, 0600; without it nothing is restored). Old snapshots are
   deleted after 30 days or beyond 10 MB in all. The last saved or recovered

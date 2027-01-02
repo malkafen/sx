@@ -58,6 +58,7 @@ history.
 - Keep the focused pane’s multi-input mark visible even when a status fills a narrow tab bar.
 - Forward Alt+[ from an attached client even when the next paste marker arrives in parts.
 - Close a local shell that exits with code 255 and report its exit status without a reconnect prompt.
+- Release pane screens and stop their output watchers when sx quits.
 - Keep Alt keys, typed text and the following paste when the decoder times out.
 - Distinguish SSH-only confirmations from those that include local shells when closing or quitting.
 - Keep OSC 52 clipboard replies out of panes when the terminal pauses between Base64 lines.
