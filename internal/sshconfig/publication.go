@@ -26,12 +26,16 @@ func publicationLock(ctx context.Context, mode int) (*os.File, error) {
 	if err != nil {
 		return nil, err
 	}
+	return lockDirectory(ctx, f, mode, "ssh_config")
+}
+
+func lockDirectory(ctx context.Context, f *os.File, mode int, name string) (*os.File, error) {
 	deadline := time.NewTimer(5 * time.Second)
 	defer deadline.Stop()
 	poll := time.NewTicker(10 * time.Millisecond)
 	defer poll.Stop()
 	for {
-		err = unix.Flock(int(f.Fd()), mode|unix.LOCK_NB)
+		err := unix.Flock(int(f.Fd()), mode|unix.LOCK_NB)
 		if err == nil {
 			return f, nil
 		}
@@ -45,7 +49,7 @@ func publicationLock(ctx context.Context, mode int) (*os.File, error) {
 			return nil, ctx.Err()
 		case <-deadline.C:
 			f.Close()
-			return nil, errors.New("ssh_config busy, retry shortly")
+			return nil, errors.New(name + " busy, retry shortly")
 		case <-poll.C:
 		}
 	}

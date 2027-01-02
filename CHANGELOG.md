@@ -71,6 +71,7 @@ history.
 - Keep long lines typed during login. Skip incomplete batches and pastes with a warning
   when the pane input queue fills up.
 - Reject duplicate SSH options in the host form instead of silently keeping the last value.
+- Avoid duplicate SSH Include lines and extra backups when two sessions confirm the same addition.
 - Preserve the next shell command when quitting sx right after startup or detaching.
 - Show and select a newly added or copied host when a list filter hides it.
 - Restore the attached terminal when the client receives SIGHUP, SIGTERM or SIGINT.
