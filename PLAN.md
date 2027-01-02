@@ -154,6 +154,13 @@ and [copying files](docs/cli.md#copying-files) for SCP operands.
   After the master prompt, create the same private snapshot as for group runs.
   Keep it for all `ssh -G` probes and until scp exits.
   Use one hostContext after the prompt for all probes, files and output.
+- For [atomic file transfers](docs/cli.md#atomic-file-transfers), resolve the full
+  selection and validate copy policies before vault access. Share the inventory,
+  vault bindings and snapshot. Run a separate `ssh -s` SFTP subsystem per host
+  with the same cancellation and askpass handling. Keep paths out of shell commands.
+  Stream into an exclusive sibling, close it, optionally read it back for SHA-256,
+  then commit by atomic rename or an exclusive hard link. Link backups before
+  replacement. Keep progress off JSON stdout and report each host independently.
 - Cancel `ssh -G` probes with the same process-group and terminal rules as commands.
   The TUI cancels outstanding probes on shutdown and waits for active password
   probes to release their children before exiting.

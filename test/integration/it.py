@@ -4,7 +4,7 @@
 bastion: keyuser (key ~/.ssh/k), pwuser (password); target: pwuser (password),
 reachable only through bastion.
 """
-import fcntl, glob, json, os, pty, re, select, signal, struct, subprocess, termios, time
+import fcntl, glob, hashlib, json, os, pty, re, select, signal, struct, subprocess, termios, time
 
 SX = "/sx/sx"
 M = "Master-Pass-0042"
@@ -353,6 +353,40 @@ r = subprocess.run([SX, "cp", "-t", "global", "target:/tmp/cp.txt", HOME + "/cp-
 ok(r.returncode == 0 and open(HOME + "/cp-back.txt").read() == "CP-DATA\n", "sx cp back from target", r)
 r = sx("cp", "-t", "global", src, "bastion:/nonexistent/dir/x")
 ok(r.returncode not in (0, 2), "sx cp: scp's error code", r)
+
+
+def copy_json(*args):
+    result = subprocess.run([SX, "cp", "-t", "global", "--json", *args],
+                            stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=60, env=env)
+    return result, json.loads(result.stdout) if result.stdout else []
+
+
+dest = "/tmp/sx group.txt"
+r, rows = copy_json("--hosts", "target,bastion", "--verify", src, dest)
+ok(r.returncode == 0 and [row["host"] for row in rows] == ["bastion", "target"]
+   and all(row["exit"] == 0 and row["verified"] for row in rows), "sx cp group through the bastion", r)
+
+payload = bytes(range(256)) * 257
+updated = HOME + "/updated.bin"
+open(updated, "wb").write(payload)
+remote = "target:" + dest
+r, rows = copy_json("--atomic", "--verify", "--backup", "--progress", updated, remote)
+ok(r.returncode == 0 and len(rows) == 1 and rows[0]["verified"] and rows[0]["bytes"] == len(payload)
+   and rows[0]["sha256"] == hashlib.sha256(payload).hexdigest() and rows[0].get("backup") and r.stderr,
+   "sx cp verified upload, remote backup and progress outside JSON", r)
+if rows and rows[0].get("backup"):
+    saved = HOME + "/saved.txt"
+    r, _ = copy_json("--verify", "target:" + rows[0]["backup"], saved)
+    ok(r.returncode == 0 and open(saved).read() == "CP-DATA\n", "sx cp remote backup has old data", r)
+
+r, rows = copy_json("--no-clobber", src, remote)
+ok(r.returncode != 0 and len(rows) == 1 and rows[0]["exit"] != 0, "sx cp rejects overwrite", r)
+back = HOME + "/cp-back.txt"
+r, rows = copy_json("--atomic", "--verify", "--backup", remote, back)
+ok(r.returncode == 0 and len(rows) == 1 and rows[0]["verified"] and open(back, "rb").read() == payload
+   and rows[0].get("backup") and open(rows[0]["backup"]).read() == "CP-DATA\n",
+   "sx cp downloads the intact file and preserves the local version", r)
+
 r = sx("-t", "lab", "keyuser@bastion", "-i", "~/.ssh/k", "--", "hostname")
 ok(r.returncode == 0 and "bastion" in r.stdout and "keyuser" not in hosts("lab"), "new address runs, not saved", r)
 r = sx("-t", "nosuch", "bastion", "--", "true")

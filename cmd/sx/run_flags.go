@@ -92,17 +92,7 @@ func (o *runOptions) flags() *flag.FlagSet {
 		o.mode.tail = n
 		return nil
 	})
-	o.parallel = 10
 	registerTenant(fs, &o.tenant)
-	for _, n := range []string{"g", "groups"} {
-		fs.Func(n, "", func(v string) error {
-			o.groupLists = append(o.groupLists, v)
-			return nil
-		})
-	}
-	for _, n := range []string{"P", "parallel"} {
-		fs.IntVar(&o.parallel, n, 10, "")
-	}
 	registerTimeout(fs, &o.timeout)
 	for _, n := range []string{"M", "max-output"} {
 		fs.Var(&o.maxOut, n, "")
@@ -128,6 +118,15 @@ func (o *runOptions) setDryRun(v string) error {
 }
 
 func (o *runOptions) registerSelectionFlags(fs *flag.FlagSet) {
+	for _, n := range []string{"g", "groups"} {
+		fs.Func(n, "", func(v string) error {
+			o.groupLists = append(o.groupLists, v)
+			return nil
+		})
+	}
+	for _, n := range []string{"P", "parallel"} {
+		fs.IntVar(&o.parallel, n, 10, "")
+	}
 	fs.Func("hosts", "", func(v string) error {
 		for _, part := range strings.Split(v, ",") {
 			name := strings.TrimSpace(part)

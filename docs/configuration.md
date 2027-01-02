@@ -272,7 +272,7 @@ policy:
 | `allow`, `deny` | command patterns for `readonly` and `allow` mode |
 | `cp` | `none`, `download`, `upload` or `both`. Default: `both` in `allow` mode, else `none` |
 | `cp_paths` | copies must stay at or below one of these absolute remote paths |
-| `max_hosts` | the most hosts one `sx run` may target when it includes a host with this rule |
+| `max_hosts` | the most hosts one `sx run` or `sx cp` may target when it includes a host with this rule |
 
 The rules of the tenant, of every group of the host and of the host itself all apply. Each
 must permit the action, so the strictest wins and a host rule cannot relax a group rule.
@@ -294,6 +294,9 @@ must permit the action, so the strictest wins and a host rule cannot relax a gro
 - Where commands or copies are limited, remote paths in `sx cp` cannot contain spaces,
   wildcards or other shell syntax. `cp_paths` also refuses relative paths and `..`. It does
   not resolve symlinks on the server.
+- [Atomic uploads](cli.md#atomic-file-transfers) need permission for the destination
+  directory as well as the file, since the temporary file and backup live beside it.
+  Write a directory with a trailing slash if it is itself the allowed prefix.
 - For a target given by address, even if a saved host has that address as its name, the rules
   of all saved hosts with the same address and port apply, whatever the login. Addresses are
   compared case-insensitively, without DNS. `sx -l --json` does not list rules added this way.

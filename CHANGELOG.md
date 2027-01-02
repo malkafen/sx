@@ -6,6 +6,11 @@ history.
 
 ## [Unreleased]
 
+### Added
+
+- Preview `sx cp` transfers, upload to selected hosts and get JSON results or progress.
+  Single-file transfers can verify SHA-256, replace atomically, refuse overwrites or keep a backup.
+
 ### Changed
 
 - Building sx from source now requires Go 1.26 or newer.

@@ -72,8 +72,12 @@ sx run -t lab -T 30s -M 64k --diff --json --hosts web1,web2 -- uname -r
 
 Use `--ndjson` instead of `--json` to stream individual results. Keep
 `--diff` separate from streaming and preview. For an authorized copy,
-check `sx cp -h`, verify direction and avoid unintended overwrites.
-`sx cp -t lab web1:deploy.log ./web1.log` downloads one file.
+preview the direction and selected hosts with `sx cp --dry-run --json`.
+For example, `sx cp -t lab --verify --no-clobber --json web1:deploy.log ./web1.log`
+downloads one file. For an approved replacement use `--atomic --verify --backup`.
+A group upload uses `sx cp -t lab --dry-run -g web config.yaml /opt/app/config.yaml`.
+Inspect each host's `exit`, `verified`, `committed` and any `backup` or `temporary`
+path. Check the destination before retrying an interrupted commit.
 
 ## Interpret results
 

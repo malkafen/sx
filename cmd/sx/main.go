@@ -31,6 +31,8 @@ const usage = `usage: sx [-t tenant] [--preset name] [-f filter] [-n name] [-g g
        sx run [--dry-run|--diff] [-t tenant] [--preset name] [--json|--ndjson] [-T time] [-M size] [-P n]
               (target | -g groups | --regex pattern | --hosts names) [--and groups] [--exclude groups] -- command
        sx cp [-t tenant] [--preset name] [-T time] [-r] [-p] source... target
+       sx cp [--dry-run] [--json] [--atomic] [--verify] [--backup|--no-clobber]
+             [--progress] [-g groups | --hosts names | --regex pattern] source target
 
 Terminal UI for SSH hosts. Use an exact saved name or an explicit
 address (IP, user@host or host:port), saved after the login. With -- command

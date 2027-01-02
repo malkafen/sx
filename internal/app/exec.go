@@ -71,12 +71,8 @@ type execSpec struct {
 // exec runs prog with the session's stored passwords through askpass and
 // records the use of a saved host as op.
 func (s *Session) exec(ctx context.Context, cmd execSpec) (int, error) {
-	var ask askpass.AskFunc
-	if !cmd.interactive {
-		ask = func(askpass.Prompt) (string, bool, bool) { return "", false, true }
-	}
 	started := time.Now()
-	spec := runner.Spec{Prog: cmd.prog, Args: cmd.args, Creds: s.creds, Ask: ask}
+	spec := s.commandSpec(cmd)
 	code, err := runner.Exec(ctx, spec, cmd.stdin, cmd.stdout, cmd.stderr)
 	s.clearCredentials()
 	if s.Host != "" && (err == nil || errors.Is(err, runner.ErrTimeout) ||
@@ -93,4 +89,12 @@ func (s *Session) clearCredentials() {
 		s.creds[i].Password = ""
 	}
 	s.creds = nil
+}
+
+func (s *Session) commandSpec(cmd execSpec) runner.Spec {
+	var ask askpass.AskFunc
+	if !cmd.interactive {
+		ask = func(askpass.Prompt) (string, bool, bool) { return "", false, true }
+	}
+	return runner.Spec{Prog: cmd.prog, Args: cmd.args, Creds: s.creds, Ask: ask}
 }

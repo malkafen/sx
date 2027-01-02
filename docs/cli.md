@@ -6,6 +6,8 @@ sx [-t tenant] [--preset name] target [ssh options] -- command
 sx -l [--json] [-t tenant] [filter]
 sx run [--dry-run|--diff] [-t tenant] [--preset name] [--json|--ndjson] [-T time] [-M size] [-P n] (target [ssh options] | -g groups | --regex pattern | --hosts names) [--and groups] [--exclude groups] -- command
 sx cp [-t tenant] [--preset name] [-T time] [-r] [-p] source... target
+sx cp [--dry-run] [--json] [--atomic] [--verify] [--backup|--no-clobber] [--progress] source target
+sx cp [options] [-P n] (-g groups | --hosts names | --regex pattern) [--and groups] [--exclude groups] file path
 ```
 
 `sx -h`, `sx run -h` and `sx cp -h` give a short help with examples. A usage error
@@ -426,7 +428,8 @@ host list. `--diff` cannot be combined with `--ndjson` or `--dry-run`.
 
 ## Copying files
 
-`sx cp` is scp with the saved hosts: a remote path is `host:path`, where host is the exact
+Use [atomic file transfers](#atomic-file-transfers) for previews, automation and group uploads.
+For plain scp, a remote path is `host:path`, where host is the exact
 saved name. Jump hosts, users, ports, keys and vault passwords
 work as for ssh; without a terminal the master password comes from `SX_MASTER`.
 
@@ -465,6 +468,72 @@ If sx cannot write scp's messages, it reports the error once if possible and exi
 even if scp failed or timed out. A closed pipe stops the copy. Other write failures
 let scp finish, so the file may already have been copied.
 A host named `cp` is reached as `sx -t tenant cp`.
+
+### Atomic file transfers
+
+Put options before both paths. Use one regular file and one saved host for an
+upload or a download. For a group upload, give the remote path without a host.
+
+```sh
+sx cp --dry-run --json --verify --backup config.yaml web1:/opt/app/config.yaml
+sx cp --atomic --verify --backup --json config.yaml web1:/opt/app/config.yaml
+sx cp --no-clobber --verify web1:/var/log/app.log ./web1.log
+sx cp --dry-run -g web --exclude maintenance config.yaml /opt/app/config.yaml
+sx cp -g web --exclude maintenance -P 2 --verify --progress config.yaml /opt/app/config.yaml
+sx cp --hosts web1,web2 --json --no-clobber ./app.tar.gz /tmp/
+```
+
+`--dry-run` shows the direction, requested paths, active protections, hosts, routes
+and vault requirements. With `--json`, it prints one object with `tenant`, `direction`,
+`source`, `target`, `count`, `hosts`, `atomic`, `verify`, `backup`, `no_clobber` and
+`preserve`. It checks selection and policy offline. It never opens the vault,
+starts SSH or checks file existence, permissions, server extensions or available space.
+An existing directory receives the source basename during the actual transfer.
+
+`--atomic`, `--verify`, `--backup`, `--no-clobber`, `--progress`, `--json` or a
+host selection enables atomic SFTP transfers through the system SSH client.
+Paths are literal, with no glob or tilde expansion. Use relative paths for the
+remote login directory. File symlinks and special files are rejected. For
+multiple sources and recursive copies use plain scp mode without these options.
+
+- sx creates an exclusive `.sx-*` file beside the destination. It waits for all
+  writes and close to succeed before an atomic rename. Remote replacement needs
+  the OpenSSH `posix-rename` extension. There is no delete-and-retry fallback.
+- `--verify` computes SHA-256 while copying and reads the staged file back to check
+  length and digest before replacement. This adds a full read over SSH for uploads.
+- `--no-clobber` fails if the target already exists or appears during the transfer.
+  `--backup` keeps the previous file under a unique `target.bak.*` name before
+  replacement. It makes no backup for a new target. Pick one of these options.
+  Both rely on hard links at the destination (the OpenSSH `hardlink` extension for uploads).
+  A backup shares the old inode with any open writers. Coordinate concurrent updates.
+- New files default to mode `0600`. Replacement keeps the existing owner, group and
+  ordinary permission bits. `-p` uses the source permissions and access and modification
+  times with second precision. Atomic replacement creates a new inode. ACLs, extended
+  attributes and special mode bits are outside this guarantee.
+- `--progress` sends byte counts to stderr during data transfer. Reaching the full
+  byte count precedes verification and publication. Check the final exit status.
+- `-g`, `--groups`, `--hosts`, `--regex`, `--and` and `--exclude` select hosts as for
+  [sx run](#running-a-command). All routes and copy policies including `max_hosts`
+  are checked before connecting. The vault is unlocked once. Group SSH prompts are
+  refused. `-P` / `--parallel` defaults to 10 and `-T` applies per host. Every host
+  commits independently. A failure leaves completed copies in place.
+
+A disconnect during transfer leaves the previous destination intact. sx tries to
+remove the temporary file. If the connection drops while the server applies the
+final link or rename, the file may already have changed. Check the target and any
+backup before retrying. The old file or the entire new file can be visible.
+
+`--json` writes an array in saved name order, even for one host. Each entry includes
+`host`, `direction`, `source`, `target`, `bytes`, `verified`, `committed`, `exit` and
+`duration_ms`. Optional fields include `sha256`, `backup`, `temporary` (possible
+leftover path), `stage`, `error`, `error_kind`, `timed_out` and up to 4 KiB of SSH
+`stderr`. `committed` records acknowledgement of the final operation. A failed
+connection can prevent that acknowledgement. Preparation errors follow
+[the sx run convention](#machine-readable-failures) on stderr.
+
+A failed transfer exits 1, SSH can return its own nonzero status, and a timeout
+exits 124. A selection exits 1 if any transfer failed. Preparation errors exit 2,
+policy denials 3 and usage errors 64.
 
 ## Listing hosts
 

@@ -109,7 +109,14 @@ Use `sx` for SSH and SCP on authorized hosts. Check `sx run -h` and `sx cp -h` f
   64 KiB of stdout and of stderr of each host, so a large log does not flood the context.
 - `sx cp [-t tenant] [-r] SRC... HOST:PATH` / `sx cp HOST:PATH... DST` copies files to or from one saved host.
   `sx cp -T 5m ...` limits the whole copy after vault unlock, including SSH checks.
-  A timeout exits 124 and can leave a partial file.
+  A timeout exits 124 and plain scp can leave a partial file.
+- For one regular file, preview with `sx cp --dry-run --json config.yaml web1:/opt/app/config.yaml`.
+  Use `sx cp --atomic --verify --backup --json config.yaml web1:/opt/app/config.yaml`
+  to check SHA-256 before replacing the file and keep the old version. To refuse
+  an overwrite use `--no-clobber` in place of `--backup`. Progress goes to stderr with `--progress`.
+- `sx cp --dry-run --json -g web config.yaml /opt/app/config.yaml` previews a group upload.
+  Use `--hosts web1,web2` for exact names. Inspect each host's exit status and backup path.
+  A lost connection during the final rename can leave the result uncertain. Check before retrying.
 - When stdin is not a terminal, timeouts and signals stop local SSH jump processes too.
   With a terminal on stdin, ssh and scp stay in the same job as sx so Ctrl+Z and `fg` work.
   See [terminal limitations](docs/cli.md#stopping-local-ssh-processes).
