@@ -1,6 +1,13 @@
 # Rules for contributors and coding agents
 
 - **English only** in the repository: code, comments, docs, commit messages, PRs, releases.
+- **Use proven, maintained Go libraries.** Prefer the Go standard library and existing
+  OpenSSH tools. When adding or updating modules, choose the latest compatible stable
+  releases. Check upstream support, release notes and security advisories for direct and
+  transitive changes. Do not introduce unsupported versions, deprecated APIs or prereleases.
+  Explain the module and version choice in the PR. Prefer v1 or later and assess API
+  stability for any v0 module.
+  Review `go.mod`, `go.sum` and `go mod graph`, then run `go mod verify`.
 - **Comments only for what the code cannot say.** No comments that retell the code, and no
  history (what changed, what it replaced, why it was fixed): that is in git. Comment only:
  - constraints and invariants the code does not show, e.g. "do not clear the screen before
