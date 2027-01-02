@@ -54,6 +54,20 @@ func PrepareGroup(t, preset string, sel Selection, command []string) (jobs []Pre
 	if err != nil {
 		return nil, nil, err
 	}
+	return prepareGroup(t, preset, sel, command, f)
+}
+
+// PrepareCopyGroup refreshes aliases and resolves uploads from the same inventory.
+// Use the returned snapshot as for PrepareGroup.
+func PrepareCopyGroup(ctx context.Context, t, preset string, sel Selection) ([]Prepared, func() (func(), error), error) {
+	f, err := sshconfig.SyncTenant(ctx, t)
+	if err != nil {
+		return nil, nil, err
+	}
+	return prepareGroup(t, preset, sel, nil, f)
+}
+
+func prepareGroup(t, preset string, sel Selection, command []string, f *config.HostsFile) (jobs []Prepared, snapshot func() (func(), error), err error) {
 	names, err := sel.names(f, t)
 	if err != nil {
 		return nil, nil, err

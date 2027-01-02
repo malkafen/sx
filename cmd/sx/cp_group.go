@@ -18,7 +18,7 @@ func (c *copyCommand) copyGroup(ctx context.Context, tenant string, streams runS
 		return copyUsageError(streams.stderr, msg)
 	}
 	diag := runDiagnostics{Writer: streams.stderr}
-	plan, err := c.prepareRun(ctx, tenant)
+	plan, err := c.prepareUploadGroup(ctx, tenant)
 	if err != nil {
 		return diag.fail("prepare_failed", err)
 	}
@@ -46,6 +46,17 @@ func (c *copyCommand) copyGroup(ctx context.Context, tenant string, streams runS
 	}
 	defer remove()
 	return c.uploadAll(ctx, jobs, plan.passwords, streams.stdout)
+}
+
+func (c copyCommand) prepareUploadGroup(ctx context.Context, tenant string) (*runPlan, error) {
+	if c.dryRun {
+		return c.prepareRun(ctx, tenant)
+	}
+	jobs, snapshot, err := app.PrepareCopyGroup(ctx, tenant, c.preset, c.sel)
+	if err != nil {
+		return nil, err
+	}
+	return &runPlan{jobs: jobs, snapshot: snapshot}, nil
 }
 
 func (c copyCommand) groupPaths() ([]copyRemote, string) {

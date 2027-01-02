@@ -90,3 +90,37 @@ func TestCopyTrailingOptions(t *testing.T) {
 		t.Fatalf("literal option: %d %s %s", code, out.String(), diag.String())
 	}
 }
+
+func TestCopyGroupRefreshesAliases(t *testing.T) {
+	setupCopy(t, "#!/bin/sh\nexit 0\n", `#!/bin/sh
+set -eu
+[ "$1" = -F ]
+[ "$2" != "$GENERATED" ]
+grep -Fq 'HostName 203.0.113.42' "$2"
+grep -Fq 'HostName 203.0.113.42' "$GENERATED"
+`)
+	t.Setenv("GENERATED", paths.GeneratedSSHConfig())
+	t.Chdir(paths.Home())
+	f, err := config.LoadHosts("lab")
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.Find("web2").Host = "203.0.113.42"
+	if err := config.SaveHosts("lab", f); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct{ flags, address string }{
+		{"--dry-run", "192.0.2.12"},
+		{"", "203.0.113.42"},
+	} {
+		var out, diag bytes.Buffer
+		args := strings.Fields("-t lab --hosts web2 " + tc.flags + " ssh target")
+		if code := cpSub(args, &out, &diag); code != 0 {
+			t.Fatalf("exit %d: %s %s", code, out.String(), diag.String())
+		}
+		data, err := os.ReadFile(paths.GeneratedSSHConfig())
+		if err != nil || !strings.Contains(string(data), "HostName "+tc.address+"\n") {
+			t.Fatalf("%q: expected %s in ssh_config: %s (%v)", tc.flags, tc.address, data, err)
+		}
+	}
+}

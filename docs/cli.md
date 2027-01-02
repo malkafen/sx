@@ -538,7 +538,9 @@ routes, copy policies and `max_hosts` before transferring, and unlocks the
 vault once. Each host has its own timeout and destination. Use `--atomic`
 for safe replacement on each host. There is no cross-host rollback.
 
-`--dry-run` previews the selection offline. A transfer failure on one host
+A group upload refreshes the generated SSH aliases and uses a private snapshot
+of the same inventory for all selected hosts. `--dry-run` previews the selection
+offline without refreshing aliases. A transfer failure on one host
 does not stop the others. Results are in host name order. JSON includes
 `not_run` for resolved hosts skipped after cancellation or a preparation
 error. Group transfers exit 0 on success or 1 if any failed or did not run.

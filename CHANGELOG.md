@@ -30,6 +30,7 @@ history.
 
 ### Fixed
 
+- Refresh SSH aliases before group uploads with `sx cp`.
 - Clarify group copy policy, timeout and reporting rules in the CLI guide.
 - Exit 2 when a group copy is interrupted during vault unlock.
 - Report an occupied local backup name during `sx cp --dry-run --backup`.
