@@ -5,7 +5,7 @@ sx [-t tenant] [--preset name] [-f filter] [-n name] [-g groups] [target [ssh op
 sx [-t tenant] [--preset name] target [ssh options] -- command
 sx -l [--json] [-t tenant] [filter]
 sx run [--dry-run|--diff] [-t tenant] [--preset name] [--json|--ndjson] [-T time] [-M size] [-P n] (target [ssh options] | -g groups | --regex pattern | --hosts names) [--and groups] [--exclude groups] -- command
-sx cp [--dry-run] [--json] [--atomic] [-t tenant] [--preset name] [-T time] [-r] [-p] source... target
+sx cp [--dry-run] [--json] [--atomic] [--verify] [-t tenant] [--preset name] [-T time] [-r] [-p] source... target
 ```
 
 `sx -h`, `sx run -h` and `sx cp -h` give a short help with examples. A usage error
@@ -484,6 +484,13 @@ arrive. A failed rename never falls back to copying over the destination.
 If SSH loses the confirmation, `commit_unknown` means the file may
 already have been replaced. Inspect the destination before retrying.
 A server crash or forced termination can leave a temporary directory.
+
+`--verify` implies `--atomic`. It compares the source and staged file
+with SHA-256 before replacement. The remote host needs `sha256sum` and
+permission for scripts. Downloads use a second SSH login with the same
+configuration to hash the remote source. Use relative or absolute paths.
+A missing checksum or mismatch fails with `verification_failed` and
+leaves the destination intact. Keep the source unchanged while copying.
 
 scp can start a separate login for each remote source. sx tries each stored
 password once per login, including on jump hosts. If the password is rejected,
