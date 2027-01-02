@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"path/filepath"
 	"strconv"
 	"strings"
 
@@ -123,7 +122,7 @@ func previewBackup(target string) error {
 func checkDownloadTarget(target string, multiple bool) error {
 	info, err := os.Stat(target)
 	if os.IsNotExist(err) && !multiple && !strings.HasSuffix(target, "/") && target != "" {
-		info, err = os.Stat(filepath.Dir(target))
+		info, err = os.Stat(downloadParent(target))
 		multiple = true
 	}
 	if err != nil {
