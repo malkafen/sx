@@ -545,6 +545,11 @@ copies or use `--parallel N` with a positive limit. For example,
 uploads at a time. Cancellation stops active transfers and skips queued
 hosts. Progress can arrive in any order. Results stay in host name order.
 
+With `-T`, writing the final group summary, preview or JSON report to
+stdout gets a separate deadline of the same length for the entire report,
+plus the usual output grace period. A failed report write exits 1. The
+transfers have already finished when the group summary is written.
+
 scp can start a separate login for each remote source. sx tries each stored
 password once per login, including on jump hosts. If the password is rejected,
 sx asks on the terminal or refuses the retry when there is no terminal.
