@@ -59,6 +59,7 @@ func (j copyJob) copy(ctx context.Context) (int, error) {
 	}
 	if j.verify {
 		j.options.VerifySource = j.remotes[0].path
+		j.options.PreserveTimes = j.preserve
 	}
 	return j.download(ctx)
 }

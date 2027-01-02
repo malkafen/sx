@@ -6,6 +6,9 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
+
+	"golang.org/x/sys/unix"
 
 	"github.com/malkafen/sx/internal/paths"
 )
@@ -67,4 +70,34 @@ func prepareBadChecksum(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", paths.Home()+":"+os.Getenv("PATH"))
+}
+
+func TestVerifyDownloadPreservesTimes(t *testing.T) {
+	setupCopy(t, `#!/bin/sh
+[ "$1" = -G ] && exit 0
+echo 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad  -'
+`, `#!/bin/sh
+for dst do :; done
+case " $* " in *" -p "*) cp -p source "$dst" ;; *) exit 1 ;; esac
+`)
+	t.Chdir(paths.Home())
+	if err := os.WriteFile("source", []byte("abc"), 0400); err != nil {
+		t.Fatal(err)
+	}
+	atime, mtime := time.Unix(1654320000, 0), time.Unix(1654321000, 0)
+	if err := os.Chtimes("source", atime, mtime); err != nil {
+		t.Fatal(err)
+	}
+	var out, diag bytes.Buffer
+	args := []string{"-t", "lab", "--verify", "-p", "web1:source", "target"}
+	if code := cpSub(args, &out, &diag); code != 0 {
+		t.Fatalf("exit %d: %s", code, diag.String())
+	}
+	var st unix.Stat_t
+	if err := unix.Stat("target", &st); err != nil {
+		t.Fatal(err)
+	}
+	if st.Atim.Nano() != atime.UnixNano() || st.Mtim.Nano() != mtime.UnixNano() {
+		t.Fatalf("download times: atime %v, mtime %v", st.Atim, st.Mtim)
+	}
 }

@@ -36,6 +36,7 @@ history.
 - Bound blocked `sx cp` summary, preview and JSON output when a timeout is set.
 - Report a blocked progress write after a completed `sx cp` transfer as a timeout.
 - Require the source to end at the reported size before committing atomic uploads.
+- Preserve the access time on downloads with `sx cp --verify -p`.
 - Reject misplaced `--json` and option-like group paths before starting `sx cp`.
 - Check complete pane and layout messages across partial redraws in `make it`.
 - Cancel tenant deletion if the tenant directory changed during confirmation.
