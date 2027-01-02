@@ -14,11 +14,13 @@ import (
 
 const cpUsage = `usage: sx cp [--dry-run] [--json] [--atomic] [--verify] [--no-clobber|--backup] [--progress] [-t tenant] [--preset name] [-T time] [-r] [-p] source... target
 
-Copies with scp between here and one saved host, written name:path.
+Copies between here and one saved host, written name:path.
+Use --hosts for one local file and a remote path without a host prefix.
 Use the exact saved name. Jumps, keys and vault passwords work as for ssh.
 All files use the same saved address and jump hosts throughout the copy.
 If ssh -G reports no positive ServerAliveInterval, sx sets it to 10 seconds.
 
+      --hosts <names>  upload to comma-separated saved names (exit 1 on transfer failure)
       --progress       show file byte counts on stderr (implies --atomic)
       --backup         save the previous file as PATH.bak (implies --atomic)
       --no-clobber     require a new destination file (implies --atomic)
@@ -35,6 +37,7 @@ If ssh -G reports no positive ServerAliveInterval, sx sets it to 10 seconds.
   -p                   keep times and modes
 
 Examples:
+  sx cp --hosts web1,web2 ./app.tar.gz /tmp/
   sx cp -T 5m ./app.tar.gz web1:/tmp/
   sx cp web1:a.conf web1:b.conf ./
   sx cp -r db1:/var/log/nginx ./logs
@@ -53,6 +56,7 @@ var remoteRe = regexp.MustCompile(`(?s)^([^/:]+):(.*)$`)
 type copyCommand struct {
 	runOptions
 	result                              *copyResult
+	results                             []copyResult
 	recursive, preserve, atomic, verify bool
 	noClobber, backup, progress         bool
 	progressOut                         io.Writer
@@ -87,6 +91,7 @@ func cpSub(args []string, stdout, stderr io.Writer) int {
 func (c *copyCommand) flags() *flag.FlagSet {
 	fs := flag.NewFlagSet("sx cp", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
+	c.registerHostNames(fs)
 	fs.BoolVar(&c.progress, "progress", false, "")
 	fs.BoolVar(&c.backup, "backup", false, "")
 	fs.BoolVar(&c.noClobber, "no-clobber", false, "")
@@ -123,6 +128,9 @@ func (c *copyCommand) executeCopy(ctx context.Context, fs *flag.FlagSet, args []
 	t, code := commandTenant(ctx, c.tenant, opts, runDiagnostics{Writer: stderr})
 	if code != 0 {
 		return code
+	}
+	if c.sel.Active() {
+		return c.copyGroup(ctx, t, streams)
 	}
 	return c.run(ctx, t, ops, stdout, stderr)
 }
@@ -199,7 +207,13 @@ func (c copyCommand) transfer(ctx context.Context, s *app.CopySession, remotes [
 			return failureCode(err)
 		}
 	}
-	if c.asJSON {
+	job := copyJob{c, s, remotes, pw, app.CopyOptions{Interactive: interactive}}
+	return job.execute(ctx, stdout, stderr)
+}
+
+func (job copyJob) execute(ctx context.Context, stdout, stderr io.Writer) int {
+	c := &job.copyCommand
+	if c.result != nil {
 		c.result.Stage = "transfer"
 	}
 	if c.progress {
@@ -208,12 +222,15 @@ func (c copyCommand) transfer(ctx context.Context, s *app.CopySession, remotes [
 	h := hostContext(ctx, time.Duration(c.timeout), stdout, stderr)
 	defer h.stop()
 	stdout, stderr = c.copyStreams(h)
-	job := copyJob{c, s, remotes, pw, app.CopyOptions{Stdout: stdout, Stderr: stderr, Interactive: interactive}}
+	if c.sel.Active() {
+		stderr = io.Discard
+	}
+	job.options.Stdout, job.options.Stderr = stdout, stderr
 	code, err := job.copy(h.ctx)
-	if c.asJSON {
+	if c.result != nil {
 		c.result.classify(ctx, err)
 	}
-	return h.commandExit(ctx, s.Label(), code, err, stderr)
+	return h.commandExit(ctx, job.session.Label(), code, err, stderr)
 }
 
 func (c copyCommand) scpArgs(s *app.CopySession, ops []string, remotes []copyRemote) []string {

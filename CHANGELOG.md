@@ -8,6 +8,7 @@ history.
 
 ### Added
 
+- Upload one file to selected saved hosts with `sx cp --hosts`.
 - Show byte counts on stderr with `sx cp --progress`, including with `--json`.
 - Save the previous file with `sx cp --backup` before replacement.
 - Prevent overwrites even with concurrent writers using `sx cp --no-clobber`.
