@@ -30,7 +30,7 @@ func (m *model) editSettings(cfg *app.SettingsSnapshot, name string, p config.Pr
 }
 
 func (m *model) connectionMenu() tea.Cmd {
-	cfg, err := app.LoadSettings(m.tenant)
+	cfg, err := app.LoadListSettings(m.tenant, m.listCfg)
 	if err != nil {
 		m.setErr(err)
 		return nil

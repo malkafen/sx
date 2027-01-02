@@ -52,6 +52,7 @@ history.
 - Keep the current tenant when a host list selected from a menu no longer exists.
 - Preserve long runs of text after Alt+] before an eight-bit paste.
 - Offer Ctrl+D only for saved presets so cancelling a new preset leaves the inventory untouched.
+- Keep connection defaults and presets from recreating a removed inventory.
 - Preserve text typed after Alt+] when an eight-bit paste arrives in the same read.
 - Keep text past 512 characters when adding or editing hosts, including pasted group lists and notes.
 - Preserve leading and trailing spaces in unchanged host notes when saving the form.
