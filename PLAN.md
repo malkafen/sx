@@ -490,6 +490,8 @@ for gestures, key bindings and clipboard configuration.
   at hard breaks and the selection end. For a wide glyph that fills the row,
   arm the emulator's pending wrap. If it needs to wrap one column early,
   record the shorter row so copying skips the unused cell.
+  Retain a wrap across prefix edits until the write or erase reaches its
+  boundary. Either half of a wide cell counts as touching that boundary.
   Move wrap marks with full-width row shifts, including alternate-screen scrolling.
   Discard affected marks when only part of each row moves.
 - Clear selection on input to the pane, screen changes, resize or close. Scrolling

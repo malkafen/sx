@@ -64,6 +64,7 @@ type screen struct {
 	shareMargin [2]shareMargins
 	regions     [2]rowRange
 	repeat      int
+	splitREP    bool
 	regionWrap  int // last history row joins the first row below a fixed header
 }
 
@@ -184,7 +185,7 @@ func (s *screen) writeSharedControl(p []byte, text bool, op shareOp, prev parser
 	s.writeRun(p, text, op, ground)
 }
 
-func (s *screen) writeCells(p []byte, text bool, op shareOp, ground bool) {
+func (s *screen) writeSpan(p []byte, text bool, op shareOp, ground bool, repeat int) {
 	if len(p) == 0 {
 		return
 	}
@@ -197,19 +198,14 @@ func (s *screen) writeCells(p []byte, text bool, op shareOp, ground bool) {
 	if text && s.textMayMoveRows(len(p), pos, alt, margins) {
 		op = shareMove
 	}
-	prints := text || op == shareRepeat
-	first := top + pos.Y
-	if prints {
-		first = s.writeRows(p, top, pos.Y, op)
+	if text || repeat > 0 {
+		s.writeEditedRows(p, top, pos, op, repeat)
 	} else {
 		_, _ = s.vt.Write(p)
 	}
 	if len(s.shared) > 0 {
 		op = s.shareOpAfterWrite(pos, op)
 		s.updateShared(sharePosition{top: top, y: pos.Y, alt: alt}, text, op, ground)
-	}
-	if prints {
-		s.recordWraps(first, alt)
 	}
 }
 
@@ -231,19 +227,6 @@ func (s *screen) shareOpAfterWrite(pos uv.Position, op shareOp) shareOp {
 		return shareMove
 	}
 	return op
-}
-
-// recordWraps starts at the absolute line before vt.Write with s.mu held.
-func (s *screen) recordWraps(first int, alt bool) {
-	wrapped := s.wrapped
-	if alt {
-		wrapped = s.altWrap
-	}
-	last := s.added + s.vt.ScrollbackLen() + s.vt.CursorPosition().Y
-	for l := first; l < last; l++ {
-		wrapped[l] = s.vt.Width()
-	}
-	delete(wrapped, last)
 }
 
 // connect forwards keys and answers to terminal queries to w (ssh's pty).
