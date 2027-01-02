@@ -1,4 +1,4 @@
-# SSH for the AI era
+# One SSH workspace for humans, scripts and AI agents.
 
 **Let AI see your terminal. Keep control of your servers.**
 
